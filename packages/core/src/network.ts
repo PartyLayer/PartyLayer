@@ -80,6 +80,19 @@ export function isValidCAIP2(networkId: string): boolean {
 /** The recognized, well-known Canton CAIP-2 ids (e.g. canton:da-mainnet). */
 const KNOWN_CAIP2 = new Set(Object.values(CANTON_NETWORKS));
 
+// Send Connect reports these CAIP-2 references for the same Canton environments.
+// Compare the equivalents locally while preserving the wallet's wire identifier.
+const CANTON_NETWORK_ALIASES = new Map([
+  ['canton:devnet', CANTON_NETWORKS.devnet],
+  ['canton:testnet', CANTON_NETWORKS.testnet],
+  ['canton:mainnet', CANTON_NETWORKS.mainnet],
+]);
+
+function comparableNetworkId(networkId: string): string {
+  const id = toCAIP2Network(networkId).networkId;
+  return CANTON_NETWORK_ALIASES.get(id) ?? id;
+}
+
 /**
  * Whether `networkId` normalizes to a recognized, well-known Canton network
  * (mainnet/testnet/devnet/local, in short or CAIP-2 form). `canton:unknown`,
@@ -92,7 +105,7 @@ const KNOWN_CAIP2 = new Set(Object.values(CANTON_NETWORKS));
  */
 export function isRecognizedNetwork(networkId: string): boolean {
   try {
-    return KNOWN_CAIP2.has(toCAIP2Network(networkId).networkId);
+    return KNOWN_CAIP2.has(comparableNetworkId(networkId));
   } catch {
     return false;
   }
@@ -102,7 +115,7 @@ export function isRecognizedNetwork(networkId: string): boolean {
  * Detect a DIFFERENT-network mismatch between an `expected` (dApp-configured)
  * and `actual` (wallet-reported) network.
  *
- * Rule: normalize both (short→CAIP-2 where possible), then compare.
+ * Normalize short names and known Canton aliases to CAIP-2 for comparison.
  *   - EQUAL  → `null` (no mismatch) — same network, INCLUDING two equal
  *     unrecognized values (e.g. both `canton:unknown`). This protects a
  *     legitimate same-network restore from a false positive.
@@ -129,7 +142,7 @@ export function detectNetworkMismatch(
 ): { expected: string; actual: string } | null {
   const normalize = (v: string): string => {
     try {
-      return toCAIP2Network(v).networkId;
+      return comparableNetworkId(v);
     } catch {
       return v; // unparseable → compare raw (never fail open on difference)
     }

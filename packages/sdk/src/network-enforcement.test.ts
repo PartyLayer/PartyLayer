@@ -36,7 +36,7 @@ class MockNetAdapter implements WalletAdapter {
   readonly name = 'Mock Net Wallet';
   constructor(private readonly walletNetwork: string) {}
   getCapabilities(): CapabilityKey[] {
-    return ['connect', 'signMessage'];
+    return ['connect', 'signMessage', 'submitTransaction'];
   }
   async detectInstalled(): Promise<AdapterDetectResult> {
     return { installed: true };
@@ -46,10 +46,13 @@ class MockNetAdapter implements WalletAdapter {
       partyId: toPartyId('party::mock'),
       // The wallet reports ITS network here (the SDK reads result.session.network).
       session: { walletId: this.walletId, network: this.walletNetwork, createdAt: Date.now() },
-      capabilities: ['connect', 'signMessage'],
+      capabilities: this.getCapabilities(),
     };
   }
   async disconnect(): Promise<void> {}
+  submitTransaction = vi.fn(async (): Promise<never> => {
+    throw new Error('The network guard must run before dispatch');
+  });
   signMessage = vi.fn(
     async (): Promise<SignedMessage> =>
       ({ signature: toSignature('0xsig'), signedAt: Date.now() } as unknown as SignedMessage),
@@ -135,10 +138,13 @@ describe('network enforcement', () => {
   });
 
   it("'guard' (default) lets connect proceed (flag set) but blocks transactions", async () => {
-    const client = makeClient({ configNetwork: 'mainnet', walletNetwork: 'devnet' }); // default guard
+    const client = makeClient({ configNetwork: 'devnet', walletNetwork: 'canton:mainnet' }); // default guard
     const session = await client.connect({ walletId: toWalletId('mock-net') });
-    expect(session.networkMismatch).toEqual({ expected: 'canton:da-mainnet', actual: 'canton:da-devnet' });
-    await expect(client.signMessage({ message: 'hello' } as never)).rejects.toBeInstanceOf(NetworkMismatchError);
+    expect(session.networkMismatch).toEqual({ expected: 'canton:da-devnet', actual: 'canton:da-mainnet' });
+    await expect(client.signMessage({ message: 'hello' })).rejects.toBeInstanceOf(NetworkMismatchError);
+    await expect(client.submitTransaction({ signedTx: { commands: [] } })).rejects.toBeInstanceOf(NetworkMismatchError);
+    const adapter = client.getAdapter('mock-net') as MockNetAdapter;
+    expect(adapter.submitTransaction).not.toHaveBeenCalled();
   });
 
   it("'off' detects + flags + emits but never blocks", async () => {

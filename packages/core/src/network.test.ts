@@ -88,6 +88,21 @@ describe('detectNetworkMismatch', () => {
     expect(detectNetworkMismatch('canton:da-mainnet', 'mainnet')).toBeNull();
   });
 
+  it.each(['devnet', 'testnet', 'mainnet'])('compares Send’s %s network to the same Canton environment', (network) => {
+    const reported = `canton:${network}`;
+    expect(toCAIP2Network(reported).networkId).toBe(reported);
+    expect(isRecognizedNetwork(reported)).toBe(true);
+    expect(detectNetworkMismatch(network, reported)).toBeNull();
+    expect(detectNetworkMismatch(reported, `canton:da-${network}`)).toBeNull();
+  });
+
+  it('rejects a Send mainnet session for a Devnet dApp', () => {
+    expect(detectNetworkMismatch('devnet', 'canton:mainnet')).toEqual({
+      expected: 'canton:da-devnet',
+      actual: 'canton:da-mainnet',
+    });
+  });
+
   // ── The fail-open fix: a recognized expected vs an UNRECOGNIZED-but-different
   //    actual (e.g. canton:unknown, as popup/remote wallets report) is a
   //    MISMATCH — NOT silently accepted. The full matrix: ───────────────────────
