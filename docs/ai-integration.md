@@ -56,7 +56,7 @@ Use the [quick start](./quick-start.md) for the complete Vite or Next.js provide
 
 ## Review generated code
 
-- Use the intended network/channel. Send is Mainnet-only; Vala is Devnet beta. Do not bypass the wallet catalog filter to make an unavailable wallet appear.
+- Use the intended network/channel. Send Connect must be set to the same network as the dApp. Vala is Devnet beta. Do not bypass the wallet catalog filter to make an unavailable wallet appear.
 - Configure WalletConnect with your project ID and Bron with your own OAuth/API settings when needed. Do not copy credentials from examples.
 - Keep one native discovery owner and the full CIP-0103 request/result shapes. Do not create a second session from cached UI data.
 - Do not treat a connected party or a message signature as verified application login, a successful transfer or a settled swap. Those have separate backend/ledger requirements.

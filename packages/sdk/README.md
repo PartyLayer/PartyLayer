@@ -74,7 +74,7 @@ const client = createPartyLayer({
 | `adapters` | Replaces the included catalog |
 | `registryUrl` | Defaults to `https://registry.partylayer.xyz` |
 
-Hosted wallets require the user's own login and approval. Send is Mainnet-only in the catalog. See [configuration and wallet limits](https://partylayer.xyz/docs/wallets).
+Hosted wallets require the user's own login and approval. Match the network selected in Send Connect to the dApp. See [configuration and wallet limits](https://partylayer.xyz/docs/wallets).
 
 ## Supported wallets
 
@@ -90,7 +90,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
-| Send | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
 <!-- WALLETS:END -->

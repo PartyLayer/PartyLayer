@@ -29,10 +29,11 @@ is in use. Do not run multiple Next dev/build processes against the same `.next`
 | `/cost-demo` | Cost-related UI examples |
 | `/debug` | Registry and event diagnostics |
 
-The homepage and kit demo explicitly use **Devnet beta** and a same-origin registry
-at `/registry`. Send is absent because its catalog entry supports Mainnet only.
-Vala's beta listing is not proof of live transaction acceptance. Use an independent
-app with an explicit network to test another supported environment.
+The homepage and kit demo default to **Devnet beta** and use a same-origin registry
+at `/registry`. Use the network selector or a `?network=testnet` or
+`?network=mainnet` link to test another environment. Set Send Connect to the
+same network. The catalog documents availability, while the
+[live acceptance record](../../docs/wallet-acceptance.md) tracks transaction tests.
 
 ## Registry and wallet configuration
 

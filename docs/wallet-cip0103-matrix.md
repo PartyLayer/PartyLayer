@@ -14,7 +14,7 @@ than interpreting registry metadata as a guarantee that a method is available.
 | Wallet | Default runtime path | Registry networks | Important boundary |
 | --- | --- | --- | --- |
 | Console | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | Native account/network responses; declared base64 message encoding. The old SDK wrapper is an explicit compatibility path. |
-| Send | CIP-0103 announce through official discovery | Mainnet | Mainnet-only; never offer it as a Devnet test wallet. |
+| Send | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | The user selects the dApp network in Send Connect. See the live acceptance record for verification by network. |
 | Cauri | Official `cauriAdapterFactory` through shared discovery | Devnet, Mainnet | Hosted approval. Native provider events can be forwarded; the generic adapter does not promise normalized transaction-status events. |
 | OneSwap V2 | Hosted CIP-0103 profile through shared discovery | Devnet, Mainnet | `prepareExecuteAndWait` is unsupported; negotiate once, then use `prepareExecute`. Fresh explicit connection is required after reload. |
 | Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | Hosted popup and its declared network host; official SDK requires the older compatible Canton SDK peer. |

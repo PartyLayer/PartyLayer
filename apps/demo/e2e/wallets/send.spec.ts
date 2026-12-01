@@ -1,23 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { SEND_KERNEL_ID } from '@partylayer/adapter-send';
 
-/**
- * DOM-level smoke tests for the Send wallet adapter — registry-driven
- * detection model (Prompt 6).
- *
- * The real Send extension requires Touch ID / Face ID for any signing,
- * which Playwright cannot drive. These tests stub `window.canton`
- * before navigation and validate the picker-side surface only:
- *
- * The public showcase is Devnet. Send is Mainnet-only, so even a detected
- * Mainnet provider must not bypass the catalog's network filter. Canonical
- * and build-specific identities must not leak a raw kernel ID into the UI.
- * Other wallets remain available according to network and application config.
- * Mainnet discovery/identity matching is covered by the SDK contract tests;
- * this Devnet UI test does not establish real Send login or signing acceptance.
- *
- * Real account/passkey acceptance remains a separate manual check.
- */
+// Browser fixtures for the registry and CIP-0103 protocol. Actual account
+// login, passkey approval and ledger confirmation are tracked separately.
+const SEND_KERNEL_ID = 'ldmohiccoioolenadmogclhoklmanpgi';
+const SEND_INSTALL_URL = 'https://chromewebstore.google.com/detail/send-connect/' + SEND_KERNEL_ID;
+const NETWORKS = ['mainnet', 'testnet', 'devnet'] as const;
 
 const BUILD_SPECIFIC_KERNEL_ID = 'lpnfhpbpmlobjlgkdmnjieeihjmihhjd';
 
@@ -81,18 +68,16 @@ async function openWalletModal(page: Page): Promise<void> {
   });
 }
 
-test.describe('Send adapter — DOM-level smoke (registry-driven detection)', () => {
+test.describe('Send Connect registry and discovery', () => {
   test.describe('canonical Send install', () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(buildCantonStub(SEND_CANONICAL));
     });
 
-    test('a canonical Mainnet Send provider stays out of the Devnet picker', async ({ page }) => {
+    test('the canonical Send provider has one registry card on the Devnet landing page', async ({ page }) => {
       await openWalletModal(page);
       const modal = page.getByRole('dialog');
-      // Wait for the real catalog before asserting absence.
-      await expect(modal.getByText(/^Cantor8/i).first()).toBeVisible();
-      await expect(modal.getByText(/^Send$/)).toHaveCount(0);
+      await expect(modal.getByRole('button', { name: /^Send CIP-0103/i })).toHaveCount(1);
       await expect(modal.getByText(SEND_KERNEL_ID)).toHaveCount(0);
     });
 
@@ -188,16 +173,15 @@ test.describe('Send adapter — DOM-level smoke (registry-driven detection)', ()
       await page.addInitScript(buildCantonStub(SEND_BUILD_SPECIFIC));
     });
 
-    test('a build-specific Mainnet Send provider cannot bypass the Devnet filter', async ({ page }) => {
+    test('the picker keeps one Send card for a legacy build-specific provider', async ({ page }) => {
       await openWalletModal(page);
       const modal = page.getByRole('dialog');
-      await expect(modal.getByText(/^Cantor8/i).first()).toBeVisible();
-      await expect(modal.getByText(/^Send$/)).toHaveCount(0);
+      await expect(modal.getByRole('button', { name: /^Send CIP-0103/i })).toHaveCount(1);
       await expect(modal.getByText(BUILD_SPECIFIC_KERNEL_ID)).toHaveCount(0);
     });
   });
 
-  test('both public catalogs declare Send as Mainnet-only', async ({ request }) => {
+  test('both public catalogs declare the same three networks and announce transport', async ({ request }) => {
     for (const channel of ['stable', 'beta']) {
       const response = await request.get(`/registry/v1/${channel}/registry.json`);
       expect(response.ok()).toBe(true);
@@ -205,7 +189,71 @@ test.describe('Send adapter — DOM-level smoke (registry-driven detection)', ()
       const send = registry.wallets.find((wallet: { id: string }) => wallet.id === 'send');
       expect(send).toBeDefined();
       expect(send.name).toBe('Send');
-      expect(send.supportedNetworks).toEqual(['mainnet']);
+      expect(send.supportedNetworks).toEqual([...NETWORKS]);
+      expect(send.adapter.transport).toBe('announce');
+    }
+  });
+
+  for (const network of NETWORKS) {
+    test(`offers the official Send installation on ${network}`, async ({ page }) => {
+      await page.goto(`/kit-demo?network=${network}`);
+      await expect(page.getByRole('combobox', { name: 'Canton network' })).toHaveValue(network);
+      await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
+      const modal = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
+      await modal.getByRole('button', { name: /^Send CIP-0103/i }).click();
+      await expect(page.locator(`a[href="${SEND_INSTALL_URL}"]`)).toBeVisible({ timeout: 15000 });
+    });
+  }
+
+  test('CIP-0103 reports the actual Send network when it differs from the dApp', async ({ page }) => {
+    await page.addInitScript((id) => {
+      const network = { networkId: 'canton:mainnet' };
+      let connected = false;
+
+      window.addEventListener('canton:requestProvider', () => {
+        window.dispatchEvent(new CustomEvent('canton:announceProvider', {
+          detail: { id, target: id, name: 'Send Connect', rdns: 'it.send.connect' },
+        }));
+      });
+
+      window.addEventListener('message', (event) => {
+        if (event.source !== window || event.origin !== location.origin || event.data?.target !== id) return;
+        if (event.data.type === 'SPLICE_WALLET_EXT_PING') {
+          window.postMessage({ type: 'SPLICE_WALLET_EXT_ACK', target: id }, location.origin);
+          return;
+        }
+        const request = event.data.type === 'SPLICE_WALLET_REQUEST' ? event.data.request : null;
+        if (!request?.id) return;
+        if (request.method === 'connect') connected = true;
+        const results: Record<string, unknown> = {
+          connect: { isConnected: true, isNetworkConnected: true },
+          status: { connection: { isConnected: connected }, provider: { id }, network },
+          getActiveNetwork: network,
+          getPrimaryAccount: { partyId: 'send-fixture::party', primary: true, ...network },
+        };
+        window.postMessage({
+          type: 'SPLICE_WALLET_RESPONSE',
+          response: { jsonrpc: '2.0', id: request.id, result: results[request.method] ?? null },
+        }, location.origin);
+      });
+    }, SEND_KERNEL_ID);
+
+    await page.goto('/kit-demo?network=devnet');
+    await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Send CIP-0103/i }).click();
+    await expect(page.getByText('canton:mainnet', { exact: true })).toBeVisible();
+    const wrongNetwork = page.getByRole('button', { name: 'Wrong network', exact: true });
+    await expect(wrongNetwork).toBeVisible();
+    await wrongNetwork.click();
+    await expect(page.getByText(/switch to (canton:da-)?devnet in your wallet, then reconnect/i)).toBeVisible();
+  });
+
+  test('the Send page links to the demo on every supported network', async ({ page }) => {
+    await page.goto('/wallets/send');
+    for (const network of NETWORKS) {
+      const label = network[0].toUpperCase() + network.slice(1);
+      await expect(page.getByRole('link', { name: `Try on ${label}` }))
+        .toHaveAttribute('href', `/kit-demo?network=${network}`);
     }
   });
 

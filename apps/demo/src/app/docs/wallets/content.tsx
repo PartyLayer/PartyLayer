@@ -107,9 +107,8 @@ export default function WalletsPage() {
           of the separate sign-then-submit pattern. Calling <Code>{'signTransaction'}</Code> on any of
           them throws <Code>{'CapabilityNotSupportedError'}</Code> pointing you at this fix.</LI>
         <LI><Strong>Send:</Strong> the default catalog uses the native announce path.
-          It is Mainnet-only in the catalog and requires the wallet&apos;s own login/passkey approval.
-          The standalone compatibility adapter has its own provider identity guard; it is not required
-          for the default kit. See <A href="/docs/wallets/send">the Send guide</A>.</LI>
+          Select Devnet, Testnet or Mainnet in the extension to match the dApp.
+          Send Connect handles login and passkey approval. See <A href="/docs/wallets/send">the Send guide</A>.</LI>
         <LI><Strong>Loop, ledgerApi (limited):</Strong> Supports <Code>{'POST /v2/state/acs'}</Code>,{' '}
           <Code>{'GET /v2/state/acs/active-contracts'}</Code>, <Code>{'POST /v2/commands/submit'}</Code>,{' '}
           and <Code>{'POST /v2/commands/submit-and-wait'}</Code>. Other endpoints are not available,

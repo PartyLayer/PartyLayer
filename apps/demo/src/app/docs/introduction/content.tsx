@@ -49,7 +49,7 @@ export default function App() {
       <H2 id="wallets">Wallet availability</H2>
       <P>
         The selected network, registry channel and effective capabilities determine the wallet list.
-        Vala is Devnet beta; Send is Mainnet-only in the catalog. WalletConnect needs your project
+        Vala is Devnet beta. Select the same Canton network in Send Connect and the dApp. WalletConnect needs your project
         ID and Bron needs your OAuth/API configuration. Users still log in to or install their wallet.
       </P>
       <P>

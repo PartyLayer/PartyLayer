@@ -86,7 +86,7 @@ npm run dev`}</CodeBlock>
       <UL>
         <LI>Default runtimes are included and load as needed. Network and registry channel filter the catalog.</LI>
         <LI><Strong>Vala:</Strong> Devnet with <Code>channel="beta"</Code>.</LI>
-        <LI><Strong>Send:</Strong> Mainnet-only in the catalog.</LI>
+        <LI><Strong>Send:</Strong> Select the same network in Send Connect and the dApp.</LI>
         <LI><Strong>WalletConnect:</Strong> your project ID through <Code>walletConnect</Code>.</LI>
         <LI><Strong>Bron:</Strong> your OAuth/API configuration through <Code>bron</Code>.</LI>
         <LI>Use <Code>additionalAdapters</Code> to extend the catalog; <Code>adapters</Code> replaces it.</LI>

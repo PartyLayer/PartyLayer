@@ -128,8 +128,12 @@ outcome as well as the wallet's input transfer; a deposit alone is not swap succ
 [Loop's official integration guide](https://support.looptech.io/en/articles/16925385-how-to-integrate-your-app-with-loop)
 provides its test URLs and funding instructions.
 
-Send is Mainnet-only in the catalog. Do not attempt to manufacture a Devnet Send
-result or use a real-value Mainnet swap as an implicit test. Nightly's published
+Send Connect 0.6.5 exposes Devnet, Testnet and Mainnet. On all three, the
+extension announced itself, reported its network through `status` and opened
+its approval window from the local PartyLayer picker. Authenticated
+Devnet and Testnet submission tests require funded test accounts and valid
+commands. For a traffic purchase, reconcile the resulting ledger update and
+the target participant’s traffic balance. Nightly's published
 CantonSwap docs identify a Mainnet RPC; they are not evidence of a Devnet faucet.
 
 ## Final live acceptance procedure
