@@ -129,7 +129,7 @@ For optional data hooks, wrap the kit in `QueryClientProvider`. In a Next.js cli
 | Development network | `network="devnet"` |
 | Testnet or Mainnet | Set `network` explicitly; the wallet list follows catalog network support |
 | Vala | `network="devnet" channel="beta"` |
-| Send | `network="mainnet"`; absent from the Devnet catalog |
+| Send | Select the same Devnet, Testnet or Mainnet network in the dApp and Send Connect |
 | WalletConnect | `walletConnect={walletConnect}` with your own project ID |
 | Bron | `bron={bron}` with your OAuth/API configuration |
 | Add custom integrations | `additionalAdapters={customAdapters}` |

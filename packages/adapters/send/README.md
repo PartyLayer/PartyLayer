@@ -37,7 +37,7 @@ Adapter for [Send](https://cantonwallet.com), a passkey-based Canton wallet. Sen
 npm install @partylayer/adapter-send
 ```
 
-Users connect through a browser extension. Direct them to [sigilry.org](https://sigilry.org) for current installation instructions before they can connect.
+Users connect through the [Send Connect Chrome extension](https://chromewebstore.google.com/detail/send-connect/ldmohiccoioolenadmogclhoklmanpgi).
 
 ---
 
@@ -56,8 +56,8 @@ export default function App() {
 ```
 
 `PartyLayerKit` discovers Send through CIP-0103 automatically; no separate wallet
-package or registration is needed. Send supports Mainnet, so it is not offered
-in a Devnet wallet list. The wallet extension must be installed and unlocked.
+package or registration is needed. Select the same Canton network in the dApp
+and Send Connect, and sign in on that network.
 
 For an existing application, place the kit around your application instead of
 adding another kit inside a child component. See the [quick start](https://partylayer.xyz/docs/quick-start).

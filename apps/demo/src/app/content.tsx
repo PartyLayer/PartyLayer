@@ -70,7 +70,7 @@ const NPM_URL = 'https://www.npmjs.com/package/@partylayer/react';
 const wallets = sortByCanonicalOrder(
   [
     { id: 'console', name: 'Console Wallet', desc: 'Official Console Wallet for Canton Network', transport: 'Extension + Mobile' },
-    { id: 'send', name: 'Send', desc: 'Passkey-based Canton wallet (mainnet)', transport: 'CIP-0103 announce' },
+    { id: 'send', name: 'Send', desc: 'Passkey-based Canton browser wallet', transport: 'CIP-0103 announce' },
     { id: 'loop', name: '5N Loop', desc: '5N Loop Wallet for Canton Network', transport: 'QR Code / Popup' },
     { id: 'walley', name: 'Walley', desc: 'Popup/remote CIP-0103 wallet for Canton Network', transport: 'Popup / Remote' },
     { id: 'cantor8', name: 'Cantor8 (C8)', desc: 'Cantor8 Wallet for Canton Network', transport: 'Hosted Popup' },
@@ -85,7 +85,7 @@ const wallets = sortByCanonicalOrder(
  * canonical registry (NOT the static `wallets` above, which is only the hero
  * PREVIEW), so every new registry wallet (e.g. walley) appears automatically.
  * We use the UNFILTERED registryClient.getRegistry(), not useWallets(), which
- * network-filters + gates (it would drop Send/mainnet on this devnet demo). The
+ * filters the picker by network and the app’s configuration. The
  * call is SWR-cached in the client, so the cards + strip share one fetch and
  * stay in sync. */
 type RegWallet = {
@@ -131,10 +131,7 @@ function transportLabel(w: RegWallet): string {
   return 'Browser';
 }
 
-/** Description as shown on the ecosystem cards. Strips a trailing network-scope
- *  sentence ("… Mainnet only."), the cards are a network-agnostic ecosystem
- *  overview, so a per-network caveat (only Send carries one today) is confusing
- *  on the devnet demo. Registry data itself is untouched. */
+/** Trim the legacy Mainnet-only suffix from cached catalog descriptions. */
 function cardDescription(w: RegWallet): string {
   return (w.description ?? '').replace(/\s*Mainnet only\.?\s*$/i, '').trim();
 }
@@ -825,7 +822,6 @@ function Hero({ onConnect }: { onConnect: () => void }) {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                               <span style={{ fontWeight: 500, color: t.fg }}>{wallet.name}</span>
-                              {wallet.id === 'send' && <span style={{ fontSize: 11, color: t.slate600 }}>Mainnet</span>}
                             </div>
                           </div>
 
