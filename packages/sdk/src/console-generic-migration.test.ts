@@ -89,8 +89,11 @@ function sendRecorder(opts: { statusNetwork?: string } = {}): Rec {
       if (method === 'status')
         return opts.statusNetwork ? { network: { networkId: opts.statusNetwork } } : {};
       if (method === 'getPrimaryAccount')
-        return { partyId: 'party::send', publicKey: 'pk', networkId: 'CANTON_NETWORK' };
+        return { partyId: 'party::send', publicKey: 'pk', networkId: opts.statusNetwork ?? 'CANTON_NETWORK' };
       if (method === 'connect') return { isConnected: true };
+      if (method === 'signMessage') return { signature: 'fixture-signature' };
+      if (method === 'prepareExecuteAndWait')
+        return { tx: { commandId: 'send-test', payload: { updateId: 'send-update' } } };
       return {};
     },
     on() {
@@ -138,16 +141,25 @@ describe('networkId resolution (Console): unrecognized account network -> ctx.ne
 
 // ── networkId fix: Send (must NOT regress) ───────────────────────────────────
 describe('networkId resolution (Send): recognized report preserved; latent false-positive removed', () => {
-  it('Send reporting a RECOGNIZED status network is UNCHANGED (no regression)', async () => {
+  it.each(['devnet', 'testnet', 'mainnet'])('keeps the Send-reported %s network for CIP-0103 requests', async (network) => {
+    const statusNetwork = `canton:${network}`;
+    const provider = sendRecorder({ statusNetwork });
     const adapter = new GenericAnnounceAdapter({
       announceId: SEND_ID,
       walletId: toWalletId('send'),
-      provider: sendRecorder({ statusNetwork: 'canton:da-mainnet' }),
+      provider,
     });
-    const res = await adapter.connect(ctx('mainnet'));
-    // BEFORE and AFTER both pick the recognized reported network (it is first + recognized).
-    expect(res.session.network).toBe('canton:da-mainnet');
-    expect(detectNetworkMismatch('mainnet', res.session.network!)).toBeNull();
+    const context = ctx(network);
+    const { partyId, session } = await adapter.connect(context);
+    expect(session.network).toBe(statusNetwork);
+    expect(detectNetworkMismatch(network, session.network!)).toBeNull();
+    const connected = { ...session, partyId } as never;
+    expect((await adapter.signMessage!(context, connected, { message: 'test message' })).signature)
+      .toBe('fixture-signature');
+    const signedTx = { commandId: 'send-test', commands: [] };
+    expect((await adapter.submitTransaction(context, connected, { signedTx })).updateId).toBe('send-update');
+    expect(provider.calls).toContainEqual({ method: 'signMessage', params: { message: 'test message' } });
+    expect(provider.calls).toContainEqual({ method: 'prepareExecuteAndWait', params: signedTx });
   });
 
   it('Send reporting NO network (account "CANTON_NETWORK") -> ctx.network (latent fix)', async () => {

@@ -108,14 +108,15 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     const { adapter } = make({ restore: true });
     expect(adapter.getCapabilities()).toContain('restore');
 
-    const ok = await adapter.restore!(ctx, { partyId: toPartyId('party::gen-1') } as never);
+    const persisted = { partyId: toPartyId('party::gen-1'), network: 'canton:da-devnet' };
+    const ok = await adapter.restore!(ctx, persisted as never);
     expect(ok).not.toBeNull();
     expect(String((ok as { walletId: unknown }).walletId)).toBe('browser:ext:genid');
 
-    const mismatch = await adapter.restore!(ctx, { partyId: toPartyId('party::other') } as never);
+    const mismatch = await adapter.restore!(ctx, { ...persisted, partyId: toPartyId('party::other') } as never);
     expect(mismatch).toBeNull();
 
-    const expired = await adapter.restore!(ctx, { partyId: toPartyId('party::gen-1'), expiresAt: 1 } as never);
+    const expired = await adapter.restore!(ctx, { ...persisted, expiresAt: 1 } as never);
     expect(expired).toBeNull();
   });
 
@@ -211,6 +212,7 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     const { adapter } = make({ restore: true, staticMetadata: { signingMethod: 'webauthn-prf', networkId: 'STATIC-NET' } });
     const restored = await adapter.restore!(ctx, {
       partyId: toPartyId('party::gen-1'),
+      network: 'canton:da-devnet',
       metadata: { signingMethod: 'OLD', keepme: 'yes' },
     } as never);
     const meta = (restored as { metadata: Record<string, string> }).metadata;
