@@ -57,6 +57,10 @@ export default function SendContent() {
         Use <Code>PartyLayerKit</Code> with your dApp’s network. The kit discovers the installed
         extension automatically and the registry supplies its listing.
       </P>
+      <P>
+        Existing apps should resolve <Code>@partylayer/core</Code> to version <Code>0.16.2</Code> or
+        later for Send Connect’s network checks. Check your lockfile when updating the SDK.
+      </P>
       <CodeBlock language="tsx">{`import { ConnectButton, PartyLayerKit } from '@partylayer/react';
 
 export function WalletConnection() {
