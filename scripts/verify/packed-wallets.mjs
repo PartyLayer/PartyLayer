@@ -124,7 +124,8 @@ try {
     assert.ok(wallets.some(w => String(w.walletId) === entry.id), entry.id + ' missing from packed defaults');
     assert.ok(client.getAdapter(entry.id), entry.id + ' runtime missing');
   }
-  assert.ok(!wallets.some(w => String(w.walletId) === 'send'), 'mainnet-only Send leaked onto Devnet');
+  assert.ok(wallets.some(w => String(w.walletId) === 'send'), 'CIP-0103 Send missing on Devnet');
+  assert.equal(client.getAdapter('send'), undefined, 'Send must use discovery in the default kit');
 } finally { client.destroy(); }
 console.log('Single npm command: ESM, CommonJS, SSR initialization and all official defaults passed');
 `);

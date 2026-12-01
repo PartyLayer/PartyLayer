@@ -129,7 +129,7 @@ For optional data hooks, wrap the kit in `QueryClientProvider`. In a Next.js cli
 | Development network | `network="devnet"` |
 | Testnet or Mainnet | Set `network` explicitly; the wallet list follows catalog network support |
 | Vala | `network="devnet" channel="beta"` |
-| Send | `network="mainnet"`; absent from the Devnet catalog |
+| Send | Select the same Devnet, Testnet or Mainnet network in the dApp and Send Connect |
 | WalletConnect | `walletConnect={walletConnect}` with your own project ID |
 | Bron | `bron={bron}` with your OAuth/API configuration |
 | Add custom integrations | `additionalAdapters={customAdapters}` |
@@ -161,7 +161,7 @@ A successful connection or message signature does not verify a token transfer or
 
 | Symptom | Check |
 | --- | --- |
-| A wallet is missing | Network/channel support, WalletConnect/Bron configuration and whether `adapters` replaced the defaults. Send is Mainnet-only; Vala requires Devnet beta. |
+| A wallet is missing | Network/channel support, WalletConnect/Bron configuration and whether `adapters` replaced the defaults. Match the network selected in Send Connect. Vala requires Devnet beta. |
 | Wallet picker is empty | Registry/discovery errors, network/channel filters and custom adapter configuration. A failed registry fetch is only one possible cause. |
 | Popup does not open | Start the flow directly from a user click and check popup blocking. Use the default button to preserve the supported popup flow. |
 | Wallet rejects signing | Check the connected session's capabilities, network and current wallet authentication. Preserve the wallet's error when diagnosing a deployment problem. |

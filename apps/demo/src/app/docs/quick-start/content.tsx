@@ -135,7 +135,7 @@ export function Account() {
       <UL>
         <LI><Strong>Network:</Strong> set <Code>network</Code> to <Code>devnet</Code>, <Code>testnet</Code> or <Code>mainnet</Code>. The catalog follows network support.</LI>
         <LI><Strong>Vala:</Strong> set <Code>network="devnet" channel="beta"</Code>.</LI>
-        <LI><Strong>Send:</Strong> Mainnet-only in the catalog; it is absent on Devnet.</LI>
+        <LI><Strong>Send:</Strong> Select the same Canton network in Send Connect and the dApp.</LI>
         <LI><Strong>WalletConnect:</Strong> supply your own project ID through <Code>walletConnect</Code>.</LI>
         <LI><Strong>Bron:</Strong> supply your OAuth/API configuration through <Code>bron</Code>.</LI>
         <LI><Strong>Custom integrations:</Strong> <Code>additionalAdapters</Code> extends the catalog; <Code>adapters</Code> replaces it.</LI>

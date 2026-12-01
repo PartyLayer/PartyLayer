@@ -12,7 +12,7 @@ candidate code, not live wallet or ledger acceptance. Review date: 2026-10-24.
 | Nightly | Implemented in the default integration | `createTransferCommand` receives receiver, decimal-string amount, instrument ID **and admin**, memo and expiry. `submitTransactionCommand` reports approval/rejection and the actual update ID. |
 | Loop | Implemented in the default integration | Official `transfer` receives receiver, decimal-string amount, `instrument_id` **and `instrument_admin`**, memo and expiry. Wait mode is required; success must include the actual `update_id`. |
 | Console | Implemented only in the explicit legacy wrapper | `submitCommands` takes token ID, amount, receiver, memo and required expiry. Its token field does not carry the issuer/admin; the wallet's resolution and approval display still need live acceptance. The default native connection does not expose this optional verb. |
-| Send | Unavailable | Native CIP-0103 command submission remains available; the kit does not invent a universal transfer command builder. Mainnet-only in the catalog. |
+| Send | Unavailable | Native CIP-0103 command submission remains available; the kit does not invent a universal transfer command builder. Select the dApp network in Send Connect. |
 | Cauri | Unavailable | Official generic provider accepts application-prepared commands, not this kit intent-level verb. |
 | Walley | Unavailable | Official generic provider accepts application-prepared commands, not this kit intent-level verb. |
 | OneSwap V2 | Unavailable | Generic command execution is separate from OneSwap's protocol/API swap lifecycle. |

@@ -38,7 +38,7 @@ export function WalletConnection() {
 }`}</CodeBlock>
     <H2 id="review">Review generated code</H2>
     <UL>
-      <LI>Send is Mainnet-only; Vala is Devnet beta. Do not bypass catalog filtering. WalletConnect and Bron need the application’s own configuration.</LI>
+      <LI>Select the dApp network in Send Connect. Vala is Devnet beta. Do not bypass catalog filtering. WalletConnect and Bron need the application’s own configuration.</LI>
       <LI>Preserve one native discovery owner and complete CIP-0103 results/events. Cached UI state is not wallet authorization.</LI>
       <LI>A connected party or message signature does not prove application login, a transfer or a swap. Use independent backend/ledger verification.</LI>
       <LI>Run the generated application’s build, typecheck and relevant tests. CLI 0.7.0 adds read-only --doctor diagnostics; check its published version before use.</LI>

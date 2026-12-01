@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-06-24T00:00:00Z",
+    "publishedAt": "2026-12-01T14:27:23Z",
     "channel": "stable",
-    "sequence": 21,
+    "sequence": 22,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -213,10 +213,10 @@
     {
       "id": "send",
       "name": "Send",
-      "description": "Passkey-based Canton wallet. Mainnet only.",
-      "homepage": "https://cantonwallet.com",
+      "description": "Passkey-based browser wallet for Canton dApps.",
+      "homepage": "https://chromewebstore.google.com/detail/send-connect/ldmohiccoioolenadmogclhoklmanpgi",
       "icon": "https://registry.partylayer.xyz/wallets/send-logo.jpg",
-      "supportedNetworks": ["mainnet"],
+      "supportedNetworks": ["mainnet", "testnet", "devnet"],
       "capabilities": {
         "signMessage": true,
         "signTransaction": false,
@@ -237,7 +237,8 @@
         }
       },
       "installation": {
-        "windowProperty": "canton"
+        "windowProperty": "canton",
+        "extensionId": "ldmohiccoioolenadmogclhoklmanpgi"
       },
       "sdkVersion": ">=0.3.6",
       "providerDetection": {

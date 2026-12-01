@@ -33,7 +33,7 @@ network assumptions aligned. The default is Devnet. Runtime dependencies are inc
 no per-wallet installation or registration is needed.
 
 - Vala: Devnet with `channel="beta"` on `PartyLayerKit`.
-- Send: Mainnet-only in the catalog.
+- Send Connect uses the network selected in the extension.
 - WalletConnect: your project ID through a stable `walletConnect` configuration.
 - Bron: your OAuth/API configuration through `bron`.
 - `additionalAdapters` extends the defaults; `adapters` replaces them.

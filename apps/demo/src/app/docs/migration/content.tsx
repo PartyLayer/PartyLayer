@@ -41,7 +41,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <H2 id="verify">Verify before shipping</H2>
     <UL>
       <LI>Build/typecheck changed call sites; test connect, rejection, restore, account/network changes and cross-tab logout.</LI>
-      <LI>Check network/channel policy: Send is Mainnet-only; Vala requires Devnet beta. Configure WalletConnect/Bron with your own settings.</LI>
+      <LI>Check network/channel policy: Match the dApp network in Send Connect. Vala requires Devnet beta. Configure WalletConnect/Bron with your own settings.</LI>
       <LI>Verify backend authentication independently. Validate transfers and swaps with valid commands, test funds and independent ledger confirmation.</LI>
     </UL>
     <Callout type="note">CLI 0.7.0 and newer include offline --doctor diagnostics. CLI 0.7.0 is published on npm, with public installation and a generated React production build verified. Doctor checks installation metadata; it does not establish wallet or ledger acceptance.</Callout>

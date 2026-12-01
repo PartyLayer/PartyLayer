@@ -78,7 +78,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
   {
     id: 'send',
     name: "Send",
-    networks: ['mainnet'],
+    networks: ['mainnet', 'testnet', 'devnet'],
     capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
     optIn: false,
     adapter: "@partylayer/adapter-send",

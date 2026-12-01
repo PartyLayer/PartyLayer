@@ -70,7 +70,7 @@ Read the [Canton React wallet connection guide](https://partylayer.xyz/docs/rain
 | --- | --- |
 | Supported wallets on your network | Set `network="devnet"`, `"testnet"` or `"mainnet"` |
 | Vala beta | `network="devnet" channel="beta"` |
-| Send | Select `mainnet`; the catalog does not list it on Devnet |
+| Send | Select the same Canton network in your dApp and Send Connect |
 | WalletConnect | Pass a stable `walletConnect={{ projectId: 'YOUR_PROJECT_ID' }}` configuration |
 | Bron | Pass application-owned OAuth/API configuration through `bron` |
 | Extend the catalog | Use `additionalAdapters` |
@@ -92,7 +92,7 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
-| Send | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
 <!-- WALLETS:END -->

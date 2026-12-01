@@ -94,7 +94,7 @@ Do not automatically resubmit a transaction after a timeout or mismatched comman
 ## Verify before shipping
 
 1. Build and typecheck the existing app; exercise any changed hook call sites.
-2. Check the target network/channel: Send is Mainnet-only; Vala requires Devnet and `channel="beta"`. WalletConnect needs your project ID, and Bron needs your own configuration.
+2. Check the target network/channel: Select the same network in Send Connect and the dApp. Vala requires Devnet and `channel="beta"`. WalletConnect needs your project ID, and Bron needs your own configuration.
 3. Test connect, reject, refresh/restore, account/network changes and disconnect in two tabs. Confirm logout is not resurrected by a UI cache.
 4. Test server-verified sign-in separately from message signing. A successful message signature does not establish token transfer or swap settlement.
 5. Validate transfers/swaps with valid commands, test funding and independent ledger confirmation on supported networks.

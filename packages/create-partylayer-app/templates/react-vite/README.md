@@ -28,7 +28,7 @@ import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
 Switch networks by changing `network` to `"testnet"` or `"mainnet"` in `src/App.tsx`.
 
-A wallet session is not backend authentication. Use the [authentication guide](https://partylayer.xyz/docs/authentication) for sign-in and independently verify ledger outcomes for transfers/swaps. Send is Mainnet-only in the catalog.
+A wallet session is not backend authentication. Use the [authentication guide](https://partylayer.xyz/docs/authentication) for sign-in and independently verify ledger outcomes for transfers/swaps. Select the dApp network in Send Connect.
 
 ## Build
 

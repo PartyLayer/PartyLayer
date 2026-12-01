@@ -44,7 +44,7 @@ Change the `createPartyLayer` options in `src/main.ts`:
 
 - `network: 'devnet'`, `'testnet'` or `'mainnet'` filters the catalog.
 - Vala requires `network: 'devnet', channel: 'beta'`.
-- Send is Mainnet-only in the catalog.
+- Select the dApp network in Send Connect.
 - WalletConnect needs `walletConnect: { projectId: 'YOUR_PROJECT_ID' }`.
 - Bron needs application-owned OAuth/API configuration through `bron`.
 - `additionalAdapters` extends defaults; `adapters` replaces them.

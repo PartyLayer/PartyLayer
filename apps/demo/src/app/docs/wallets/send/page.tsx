@@ -3,7 +3,7 @@ import SendContent from './content';
 
 const title = 'Send';
 const description =
-  'PartyLayer adapter for the Send Canton wallet. CIP-0103 native via Sigilry, mainnet-only, with registry-driven detection so Send and other splice-wallet-kernel extensions coexist safely at window.canton.';
+  'Connect Send to a Canton dApp with PartyLayer and CIP-0103 on Devnet, Testnet or Mainnet. Set up discovery, message signing and transaction submission.';
 const url = 'https://partylayer.xyz/docs/wallets/send';
 
 export const metadata: Metadata = {

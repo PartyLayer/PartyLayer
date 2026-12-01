@@ -178,8 +178,9 @@ describe('public default wallet catalog', () => {
     expect(mocks.create.mock.calls.filter(([, id]) => id === 'vala')).toHaveLength(1);
   });
 
-  it('keeps mainnet-only Send out of Devnet even when directly requested', async () => {
-    const { c } = client();
+  it('enforces the registry network limit even for a directly requested native wallet', async () => {
+    const { c, r } = client();
+    r.wallets.find(wallet => wallet.id === 'send')!.supportedNetworks = ['mainnet'];
     expect((await c.listWallets()).some(w => String(w.walletId) === 'send')).toBe(false);
     await expect(c.connect({ walletId: toWalletId('send') })).rejects.toThrow();
   });

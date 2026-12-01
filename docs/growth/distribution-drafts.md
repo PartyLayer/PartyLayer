@@ -6,7 +6,7 @@ These are drafts, not sent messages or agreed partnerships. Send only after chec
 
 > We have published PartyLayer's updated Canton wallet connection kit. React apps install `@partylayer/react @tanstack/react-query` and render `PartyLayerKit` plus `ConnectButton`; supported wallet runtimes are included. CIP-0103 remains the provider standard. Would you be open to a short PartyLayer integration example in your dApp documentation, with your actual supported networks and setup requirements? We can prepare the example and verify it together. Quick start: https://partylayer.xyz/docs/quick-start — support: https://partylayer.xyz/docs/integration-support.
 
-Before sending, add the correct wallet-specific link from https://partylayer.xyz/wallets and verify current provider/network information. For Vala retain Devnet beta and resolve the deployment/API and valid-transaction acceptance requirements. For Loop retain the unresolved key-unlock finding until vendor-assisted retesting. Send is Mainnet-only in the current catalog. Never use this generic draft to claim a particular wallet passed all tests.
+Before sending, add the correct wallet-specific link from https://partylayer.xyz/wallets and verify current provider/network information. For Vala retain Devnet beta and resolve the deployment/API and valid-transaction acceptance requirements. For Loop retain the unresolved key-unlock finding until vendor-assisted retesting. For Send Connect, check the catalog separately from live wallet and ledger acceptance. Never use this generic draft to claim a particular wallet passed all tests.
 
 ## Application integration invitation
 
