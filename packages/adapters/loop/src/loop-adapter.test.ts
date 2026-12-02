@@ -14,7 +14,7 @@ import {
   toPartyId,
   toSessionId,
 } from '@partylayer/core';
-import { UnauthorizedError, PaymentRequiredError, RequestTimeoutError } from '@fivenorth/loop-sdk';
+import { loop, UnauthorizedError, PaymentRequiredError, RequestTimeoutError } from '@fivenorth/loop-sdk';
 
 // Check if we're in a browser environment
 
@@ -807,16 +807,32 @@ describe('LoopAdapter', () => {
     it('maps the supported networks', () => {
       expect(map('local')).toBe('local');
       expect(map('devnet')).toBe('devnet');
+      expect(map('testnet')).toBe('testnet');
       expect(map('mainnet')).toBe('mainnet');
-    });
-
-    it('throws on testnet (Loop has none) instead of silently substituting', () => {
-      expect(() => map('testnet')).toThrow(/does not support the "testnet" network/);
     });
 
     it('throws on an unknown network', () => {
       expect(() => map('whatever')).toThrow(/does not support/);
     });
+  });
+
+  it('opens the vendor flow with Testnet selected', async () => {
+    vi.stubGlobal('window', {});
+    const provider = {
+      party_id: 'party::testnet',
+      getAccount: async () => ({ has_preapproval: true }),
+    } as Parameters<NonNullable<Parameters<typeof loop.init>[0]['onAccept']>>[0];
+    const init = vi.spyOn(loop, 'init').mockImplementation(({ onAccept }) => onAccept?.(provider));
+    const connect = vi.spyOn(loop, 'connect').mockResolvedValue();
+    try {
+      const result = await adapter.connect({ ...createMockContext(), network: 'testnet' });
+      expect(init).toHaveBeenCalledWith(expect.objectContaining({ network: 'testnet' }));
+      expect(result.session).toMatchObject({ network: 'testnet', hasPreapproval: true });
+    } finally {
+      connect.mockRestore();
+      init.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
