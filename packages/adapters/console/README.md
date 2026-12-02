@@ -1,11 +1,9 @@
 # @partylayer/adapter-console
 
-> **Default application integration:** The React kit already includes this compatibility
-> runtime where applicable. Install `@partylayer/react @tanstack/react-query` in one
-> command and use `PartyLayerKit` with `ConnectButton`; no per-wallet package
-> installation is required. See [the quick start](https://partylayer.xyz/docs/quick-start).
-> The instructions below are for explicitly using this standalone compatibility package.
-> Native provider paths and limits are recorded in the [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md).
+> **Default application integration:** `PartyLayerKit` and `ConnectButton` use
+> official CIP-0103 discovery for Console on Devnet, Testnet and Mainnet. Install
+> `@partylayer/react @tanstack/react-query` and follow the
+> [quick start](https://partylayer.xyz/docs/quick-start).
 
 > **Legacy integration.** This package predates the generic bridge and is kept for
 > compatibility; a new wallet should not copy this pattern. New wallets integrate
@@ -25,16 +23,16 @@
 
 ## Overview
 
-Adapter for the [Console Wallet](https://www.digitalasset.com/) browser extension. Uses the official `@console-wallet/dapp-sdk` which communicates via `window.postMessage`.
-
-> **Note**: This adapter is included in `@partylayer/sdk` by default. You only need to install it separately if building a custom setup.
+This compatibility package supports apps that explicitly register `ConsoleAdapter`.
+It uses the callback-first Console dApp SDK 2.2.8 for the extension and mobile
+connection modes. See the [Console integration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallets/console.md).
 
 ---
 
 ## Installation
 
 ```bash
-npm install @partylayer/adapter-console
+npm install @partylayer/sdk @partylayer/adapter-console
 ```
 
 ---
@@ -43,10 +41,12 @@ npm install @partylayer/adapter-console
 
 ```typescript
 import { createPartyLayer } from '@partylayer/sdk';
+import { ConsoleAdapter } from '@partylayer/adapter-console';
 
 const client = createPartyLayer({
   network: 'devnet',
   app: { name: 'My Canton dApp' },
+  additionalAdapters: [new ConsoleAdapter()],
 });
 // Call from your Connect button's click handler.
 export async function connectWallet() {

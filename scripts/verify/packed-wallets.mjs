@@ -131,6 +131,8 @@ try {
   }
   assert.ok(wallets.some(w => String(w.walletId) === 'send'), 'CIP-0103 Send missing on Devnet');
   assert.equal(client.getAdapter('send'), undefined, 'Send must use discovery in the default kit');
+  assert.ok(wallets.some(w => String(w.walletId) === 'console'), 'CIP-0103 Console missing on Devnet');
+  assert.equal(client.getAdapter('console'), undefined, 'Console must use discovery in the default kit');
 } finally { client.destroy(); }
 console.log('Single npm command: ESM, CommonJS, SSR initialization and all official defaults passed');
 `);
