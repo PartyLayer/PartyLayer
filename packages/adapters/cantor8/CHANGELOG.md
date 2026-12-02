@@ -1,5 +1,16 @@
 # @partylayer/adapter-cantor8
 
+## 0.6.0
+
+### Minor Changes
+
+- 9e08855: Support Cantor8 message signing through its official SDK. Send the exact challenge and connected party to the wallet and reject stale, changed or malformed signing results.
+
+### Patch Changes
+
+- Updated dependencies [9e08855]
+  - @partylayer/core@0.16.3
+
 ## 0.5.3
 
 ### Patch Changes

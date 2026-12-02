@@ -1,5 +1,20 @@
 # @partylayer/react
 
+## 3.4.1
+
+### Patch Changes
+
+- 9e08855: Use the catalog's Chrome Web Store extension ID on the desktop Chromium installation screen, with the wallet website available on other browsers.
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+  - @partylayer/sdk@0.22.2
+  - @partylayer/core@0.16.3
+  - @partylayer/registry-client@0.7.3
+
 ## 3.4.0
 
 ### Minor Changes

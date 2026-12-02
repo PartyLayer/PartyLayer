@@ -1,5 +1,14 @@
 # @partylayer/adapter-loop
 
+## 0.6.4
+
+### Patch Changes
+
+- 9e08855: List Loop on Testnet only when the SDK and registered adapter support it. Preserve the Devnet and Mainnet list for clients using the existing registry contract.
+- 9e08855: Use Five North's Loop SDK 0.18 and route Testnet to the vendor's Testnet environment. Preserve the existing approval, transaction and transfer API.
+- Updated dependencies [9e08855]
+  - @partylayer/core@0.16.3
+
 ## 0.6.3
 
 ### Patch Changes

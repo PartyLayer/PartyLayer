@@ -1,5 +1,13 @@
 # @partylayer/registry-client
 
+## 0.7.3
+
+### Patch Changes
+
+- 9e08855: List Loop on Testnet only when the SDK and registered adapter support it. Preserve the Devnet and Mainnet list for clients using the existing registry contract.
+- Updated dependencies [9e08855]
+  - @partylayer/core@0.16.3
+
 ## 0.7.2
 
 ### Patch Changes

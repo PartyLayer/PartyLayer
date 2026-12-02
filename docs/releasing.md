@@ -78,6 +78,7 @@ This:
 - Updates package.json versions based on changesets
 - Generates CHANGELOG.md entries
 - Removes used changeset files
+- Refreshes package versions in the generated public AI reference
 
 ### 4. Commit and Push
 

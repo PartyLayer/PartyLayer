@@ -1,5 +1,27 @@
 # @partylayer/sdk
 
+## 0.22.2
+
+### Patch Changes
+
+- 9e08855: Support Cantor8 message signing through its official SDK. Send the exact challenge and connected party to the wallet and reject stale, changed or malformed signing results.
+- 9e08855: Keep discoverable wallets visible in beta, preserve their announced names and icons, and combine dual registrations when the announced provider's status confirms the same installed wallet identity.
+- 9e08855: List Loop on Testnet only when the SDK and registered adapter support it. Preserve the Devnet and Mainnet list for clients using the existing registry contract.
+- 9e08855: Use Five North's Loop SDK 0.18 and route Testnet to the vendor's Testnet environment. Preserve the existing approval, transaction and transfer API.
+- 9e08855: Pin the legacy Console integration to Console dApp SDK 2.2.8 so clean installs use the tested callback-first event API. The default Console integration continues to use CIP-0103 discovery.
+- 9e08855: Use the current official Canton DiscoveryClient for native sessions, keeping the existing PartyLayer provider and identity contracts.
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+- Updated dependencies [9e08855]
+  - @partylayer/adapter-cantor8@0.6.0
+  - @partylayer/provider@0.6.3
+  - @partylayer/core@0.16.3
+  - @partylayer/registry-client@0.7.3
+  - @partylayer/adapter-loop@0.6.4
+  - @partylayer/adapter-console@0.5.3
+
 ## 0.22.1
 
 ### Patch Changes
