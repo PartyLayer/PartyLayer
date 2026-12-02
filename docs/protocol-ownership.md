@@ -15,6 +15,10 @@ complete asset capabilities from the registry. A newer vendor version is not
 automatically treated as live-wallet acceptance. The published baseline above
 remains historical until the coordinated npm release is verified.
 
+The 2026-12-02 update pins official discovery **1.20.0**. The native owner still
+uses the public adapter lifecycle. The separate **0.24.0** dApp SDK remains the
+runtime peer required by Walley.
+
 One official Canton `DiscoveryClient` owns the active native provider and native
 connection. PartyLayer owns approved runtime loading, registry policy, announced
 metadata, branded UI, boundary validation and reactive application views. Existing
