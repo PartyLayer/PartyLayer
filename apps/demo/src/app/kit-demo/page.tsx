@@ -893,10 +893,7 @@ export default function KitDemoPage() {
               padding: '14px 16px', marginTop: '20px',
               borderRadius: '12px', border: `1px solid ${c.border}`, backgroundColor: c.muted,
             }}>
-              <DemoNetworkSelector
-                {...networkControl}
-                style={{ background: c.bg, borderColor: c.border }}
-              />
+              <DemoNetworkSelector {...networkControl} dark={isDark} />
               <span style={{ fontSize: '13px', fontWeight: 600, color: c.fg }}>Accent</span>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {ACCENT_SWATCHES.map((sw) => {
@@ -1133,7 +1130,7 @@ export default function KitDemoPage() {
                 {[
                   { label: 'CIP-0103 Integration', hasIcon: true },
                   { label: 'Auto-Discovery', hasIcon: false },
-                  { label: 'Devnet', hasIcon: false },
+                  { label: networkControl.networkLabel, hasIcon: false },
                 ].map((badge) => (
                   <span key={badge.label} style={{
                     display: 'inline-flex',

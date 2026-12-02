@@ -56,6 +56,17 @@ async function scan(page: Page, testInfo: TestInfo, selector: string) {
 }
 
 for (const mode of ['Light', 'Dark'] as const) {
+  test(`${mode} network selector exposes its value and options with readable contrast`, async ({ page }, testInfo) => {
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    const trigger = page.getByRole('combobox', { name: 'Canton network' });
+    await expect(trigger).toHaveAccessibleDescription('Devnet');
+    await trigger.click();
+    const list = page.getByRole('listbox', { name: 'Canton network' });
+    await expect(list.getByRole('option', { name: 'Devnet', selected: true })).toBeVisible();
+    await expect(list.getByRole('option', { name: /Mainnet.*Production network/ })).toBeVisible();
+    await scan(page, testInfo, '[role="combobox"], [role="listbox"]');
+  });
+
   test(`${mode} wallet picker, search and education have accessible names and contrast`, async ({
     page,
   }, testInfo) => {

@@ -1,0 +1,184 @@
+.trigger,
+.list {
+  --network-surface: #fff;
+  --network-text: #0b0f1a;
+  --network-muted: #526079;
+  --network-border: #dce1e9;
+  --network-hover: #f4f6f9;
+  --network-selected: #fffae8;
+  --network-selection-border: #efd271;
+  --network-check: #fff0b3;
+  --network-check-ink: #694b00;
+  --network-focus: #8b6500;
+  --network-shadow: 0 20px 42px -16px rgb(15 23 42 / 28%), 0 4px 12px rgb(15 23 42 / 8%);
+  color: var(--network-text);
+}
+
+.trigger[data-theme='dark'],
+.list[data-theme='dark'] {
+  --network-surface: #151926;
+  --network-text: #eef1f7;
+  --network-muted: #a6b0c4;
+  --network-border: #343b4c;
+  --network-hover: #232a3b;
+  --network-selected: #2d2615;
+  --network-selection-border: #635223;
+  --network-check: #4a3a12;
+  --network-check-ink: #ffe08a;
+  --network-focus: #ffcc00;
+  --network-shadow: 0 20px 42px -12px rgb(0 0 0 / 64%), 0 4px 12px rgb(0 0 0 / 18%);
+}
+
+.trigger {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: start;
+  gap: 16px;
+  min-height: 48px;
+  min-width: min(146px, 100%);
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--network-border);
+  border-radius: 12px;
+  background: var(--network-surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  border-color: var(--network-selection-border);
+  background: var(--network-selected);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--network-focus);
+  outline-offset: 3px;
+}
+
+.triggerText,
+.optionText {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.label {
+  color: var(--network-muted);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+
+.value,
+.optionName {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 3px 1px;
+  border: solid var(--network-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform 140ms ease;
+}
+
+.trigger[aria-expanded='true'] .chevron {
+  transform: translateY(3px) rotate(225deg);
+}
+
+.list {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 3px;
+  width: min(264px, calc(100vw - 24px));
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--network-border);
+  border-radius: 16px;
+  background: var(--network-surface);
+  box-shadow: var(--network-shadow);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  overscroll-behavior: contain;
+  animation: reveal 130ms ease-out;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21px;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.option[aria-selected='true'] {
+  border-color: var(--network-selection-border);
+  background: var(--network-selected);
+}
+
+.option[data-active]:not([aria-selected='true']) {
+  background: var(--network-hover);
+}
+
+body:has(.trigger:focus-visible) .option[data-active] {
+  outline: 2px solid var(--network-focus);
+  outline-offset: -2px;
+}
+
+.description {
+  color: var(--network-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.check {
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: var(--network-check-ink);
+  background: var(--network-check);
+}
+
+.check::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+@keyframes reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (hover: hover) {
+  .option:hover:not([aria-selected='true']) { background: var(--network-hover); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list { animation: none; }
+  .trigger, .chevron { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .option[aria-selected='true'] { border-color: Highlight; }
+  .check { color: ButtonText; }
+}

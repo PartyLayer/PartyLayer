@@ -16,7 +16,7 @@ test('the wallet directory links to Ekiden on Testnet and Mainnet', async ({ pag
   await page.getByRole('link', { name: 'Try on Testnet' }).click();
 
   const network = page.getByRole('combobox', { name: 'Canton network' });
-  await expect(network).toHaveValue('testnet');
+  await expect(network).toHaveAccessibleDescription('Testnet');
   await page.getByRole('button', { name: /Connect Wallet/i }).first().click();
   const modal = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
   await modal.getByRole('button', { name: /Ekiden Wallet/i }).click();
@@ -24,8 +24,8 @@ test('the wallet directory links to Ekiden on Testnet and Mainnet', async ({ pag
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
 
-  await network.focus();
-  await network.selectOption('devnet');
+  await network.click();
+  await page.getByRole('option', { name: /^Devnet\b/ }).click();
   await expect(network).toBeFocused();
   await page.getByRole('button', { name: /Connect Wallet/i }).first().click();
   await expect(modal.getByRole('button', { name: /Vala Wallet/i })).toBeVisible();
@@ -39,11 +39,19 @@ test('the landing wallet list and Mainnet picker show the same Ekiden entry', as
 
   const demo = page.locator('#demo');
   const network = demo.getByRole('combobox', { name: 'Canton network' });
-  await expect(network).toHaveValue('devnet');
-  await network.selectOption('mainnet');
+  await expect(network).toHaveAccessibleDescription('Devnet');
+  await network.click();
+  const picker = page.getByRole('listbox', { name: 'Canton network' });
+  await expect(picker.getByRole('option', { name: 'Devnet', selected: true })).toBeVisible();
+  const bounds = (await picker.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
+  await picker.getByRole('option', { name: /^Mainnet\b/ }).click();
   await expect(page).toHaveURL(/\?network=mainnet$/);
   await page.reload();
-  await expect(network).toHaveValue('mainnet');
+  await expect(network).toHaveAccessibleDescription('Mainnet');
   await demo.getByRole('button', { name: 'Connect Wallet', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
   await expect(modal.getByRole('button', { name: /Ekiden Wallet/i })).toHaveCount(1);

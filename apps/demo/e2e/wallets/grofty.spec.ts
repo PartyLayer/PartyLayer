@@ -4,7 +4,7 @@ test('Grofty is offered on Mainnet with its published extension install link', a
   await page.goto('/wallets/grofty');
   await expect(page.getByRole('link', { name: /^Try on (Devnet|Testnet)$/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Try on Mainnet' }).click();
-  await expect(page.getByRole('combobox', { name: 'Canton network' })).toHaveValue('mainnet');
+  await expect(page.getByRole('combobox', { name: 'Canton network' })).toHaveAccessibleDescription('Mainnet');
 
   await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
   const modal = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
