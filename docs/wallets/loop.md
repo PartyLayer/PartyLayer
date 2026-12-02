@@ -43,6 +43,11 @@ wallet as well as selecting it in the kit. Use the
 [registry directory](https://partylayer.xyz/wallets/loop) to check which networks
 the deployed catalog offers.
 
+The updated kit and Loop adapter support Devnet, Testnet and Mainnet. Testnet
+appears when the installed SDK understands the registry's network declaration and
+the installed adapter reports Testnet support. Existing SDK releases through
+0.22.1 and legacy Loop adapters through 0.6.3 retain Devnet and Mainnet.
+
 Five North also offers a [CIP-0103 provider](https://docs.fivenorth.io/loop-sdk/cip103/).
 In Loop SDK 0.18.0 the provider is cached by the exported singleton. Initializing
 that singleton for another network leaves the cached provider attached to the

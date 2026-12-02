@@ -54,6 +54,12 @@
           "minItems": 1,
           "items": { "type": "string", "enum": ["devnet", "testnet", "mainnet"] }
         },
+        "additionalNetworks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["devnet", "testnet", "mainnet"] }
+        },
         "capabilities": {
           "type": "object",
           "required": [

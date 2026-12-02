@@ -158,7 +158,7 @@ const console = new ConsoleAdapter();
 
   loop: {
     summary:
-      'Loop opens its own QR or popup connection flow. PartyLayer loads the official SDK when the user connects or restores a session. The network list below shows where the catalog offers Loop.',
+      'Loop opens its own QR or popup connection flow. PartyLayer loads the official SDK when the user connects or restores a session. Testnet requires an SDK and Loop adapter with Testnet support.',
     installPackage: '@partylayer/adapter-loop',
     construct: `import { LoopAdapter } from '@partylayer/adapter-loop';
 

@@ -59,7 +59,7 @@ for (const network of ['devnet', 'testnet', 'mainnet']) {
   } finally { client.destroy(); }
 }
 
-const networks = (w) => (w.supportedNetworks ?? []).join(', ');
+const supportedNetworks = (w) => [...w.supportedNetworks, ...(w.additionalNetworks ?? [])];
 const optIn = (w) => (w.adapter?.requiresConfig ? 'Yes' : 'No');
 const capabilities = (w) => {
   const on = CAP_KEYS.filter((k) => effectiveCapabilities.get(w.id)?.includes(k) === true);
@@ -72,7 +72,7 @@ function markdownTable() {
     '| Wallet | Networks | Capabilities | Opt-in | Additional setup |',
     '|--------|----------|--------------|--------|---------|',
     ...wallets.map(
-      (w) => `| ${w.name} | ${networks(w)} | ${capabilities(w)} | ${optIn(w)} | ${w.id === 'walletconnect' ? 'Your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'} |`,
+      (w) => `| ${w.name} | ${supportedNetworks(w).join(', ')} | ${capabilities(w)} | ${optIn(w)} | ${w.id === 'walletconnect' ? 'Your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'} |`,
     ),
   ];
   return lines.join('\n');
@@ -83,7 +83,7 @@ function dataModule() {
   const entries = wallets
     .map((w) => {
       const caps = CAP_KEYS.map((k) => `${k}: ${effectiveCapabilities.get(w.id)?.includes(k) === true}`).join(', ');
-      const nets = (w.supportedNetworks ?? []).map((n) => `'${n}'`).join(', ');
+      const nets = supportedNetworks(w).map((n) => `'${n}'`).join(', ');
       return (
         `  {\n` +
         `    id: '${w.id}',\n` +

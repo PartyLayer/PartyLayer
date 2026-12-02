@@ -28,6 +28,7 @@ import type {
   TransferIntent,
   TransferResult,
   TransactionStatus,
+  NetworkId,
 } from '@partylayer/core';
 import {
   toWalletId,
@@ -120,9 +121,16 @@ async function mapLoopStructuredError(
  */
 export type LoopAdapterEvent = 'txStatus';
 
+const LOOP_NETWORKS = ['local', 'devnet', 'testnet', 'mainnet'] as const;
+type LoopNetwork = (typeof LOOP_NETWORKS)[number];
+
 export class LoopAdapter implements WalletAdapter {
   readonly walletId = toWalletId('loop');
   readonly name = '5N Loop';
+
+  supportsNetwork(network: NetworkId): network is LoopNetwork {
+    return LOOP_NETWORKS.some(supported => supported === network);
+  }
 
   private currentProvider: LoopProvider | null = null;
 
@@ -1094,13 +1102,10 @@ export class LoopAdapter implements WalletAdapter {
    *
    * Forward only networks supported by the vendor SDK.
    */
-  private mapNetworkToLoop(network: string): 'local' | 'devnet' | 'testnet' | 'mainnet' {
-    if (network === 'local') return 'local';
-    if (network === 'devnet') return 'devnet';
-    if (network === 'testnet') return 'testnet';
-    if (network === 'mainnet') return 'mainnet';
+  private mapNetworkToLoop(network: NetworkId): LoopNetwork {
+    if (this.supportsNetwork(network)) return network;
     throw new Error(
-      `Loop wallet does not support the "${network}" network (supported: local, devnet, testnet, mainnet).`,
+      `Loop wallet does not support the "${network}" network (supported: ${LOOP_NETWORKS.join(', ')}).`,
     );
   }
 }

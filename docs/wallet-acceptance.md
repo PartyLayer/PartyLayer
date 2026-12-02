@@ -151,7 +151,7 @@ entries offered by the public registry.
 
 The extension results cover discovery of installed providers. The registry list
 for users who have yet to install an extension is curated separately. Loop
-Testnet catalog activation follows the runtime release. Loop's optional CIP-0103
+Testnet is discoverable by SDK and adapter versions that support it. Loop's optional CIP-0103
 provider returned error 4900 after switching the SDK initialization from Testnet
 to Devnet in the same page. The existing Loop connection API remains the kit's
 path for all catalog networks.

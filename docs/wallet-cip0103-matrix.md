@@ -21,7 +21,7 @@ than interpreting registry metadata as a guarantee that a method is available.
 | Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | Hosted popup and its declared network host; official SDK requires the older compatible Canton SDK peer. |
 | Vala | Official `valaAdapterFactory` through shared discovery | Devnet, beta only | Deployment signing API must be enabled. Live transaction acceptance remains open. No transaction-status event guarantee. |
 | Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
-| Loop | Existing compatibility integration with official Loop SDK | Devnet, Mainnet | Popup/QR transport. Message signing, ledger submission and intent-level transfer are separate operations. |
+| Loop | Existing compatibility integration with official Loop SDK | Devnet, Testnet, Mainnet | Testnet requires the network-aware integration. Popup/QR transport. Message signing, ledger submission and intent-level transfer are separate operations. |
 | Cantor8 | Existing compatibility integration with official C8 SDK | Devnet, Mainnet | Real hosted popup, not a deep-link stub. The shipped 0.4 runtime has no message signing; submit acknowledgement contains a command ID, not a ledger update ID. |
 | Nightly | Existing compatibility integration with injected Canton API | Devnet, Testnet, Mainnet | Callback API, not a generic CIP provider. Wallet network must be checked in the wallet where it cannot be read independently. |
 | WalletConnect | Existing integration with official Canton SDK | Devnet, Testnet, Mainnet | Requires an application project ID and an actual compatible wallet/approved session. |

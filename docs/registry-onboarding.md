@@ -37,6 +37,7 @@ Set `signMessage: false` if your wallet cannot sign an arbitrary message, for ex
 | `cip0103` | object | `{ native: boolean, evidence?: string, since?: string }` |
 | `originAllowlist` | `string[]` | Restrict which dApp origins may connect |
 | `sdkVersion` | `string` | Adapter version range, e.g. `>=0.2.5` |
+| `additionalNetworks` | `NetworkId[]` | Networks offered only when the registered adapter reports support through `supportsNetwork(network)`. Older clients continue to read `supportedNetworks`. |
 
 ### Example: injected, CIP-0103 native wallet
 

@@ -181,7 +181,7 @@ export function getRegistrySnapshot(): RegistrySnapshot {
       transportLabel: transport
         ? (TRANSPORT_LABELS[transport] ?? transport)
         : 'Not declared',
-      networks: entry.supportedNetworks,
+      networks: [...entry.supportedNetworks, ...(entry.additionalNetworks ?? [])],
       capabilities: entry.adapter.transport === 'discovery-adapter'
         ? Object.fromEntries(getDiscoveryCapabilities(entry.capabilities).map(key => [key, true]))
         : (stableCapabilities.get(entry.id) ?? entry.capabilities) as unknown as Record<string, boolean>,

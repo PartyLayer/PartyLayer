@@ -40,7 +40,7 @@ import {
   isOfficialAdapterFactory,
 } from '@partylayer/core';
 import { RegistryClient } from '@partylayer/registry-client';
-import type { RegistryStatus } from '@partylayer/registry-client';
+import type { RegistryStatus, RegistryWalletEntry } from '@partylayer/registry-client';
 import {
   createProviderBridge,
   createExtensionChannelProvider,
@@ -543,9 +543,11 @@ export class PartyLayerClientBase {
     try { registry = await this.registryClient.getRegistry(); } catch { return; }
     await Promise.all(registry.wallets.map(async (entry) => {
       const id = toWalletId(entry.id);
-      if (this.adapters.has(id) || !entry.supportedNetworks.includes(this.config.network) ||
+      const network = this.config.network;
+      if (this.adapters.has(id) ||
+          (!entry.supportedNetworks.includes(network) && !entry.additionalNetworks?.includes(network)) ||
           (entry.adapter?.transport === 'discovery-adapter' &&
-           !entry.adapter.networkHosts?.[this.config.network])) return;
+           !entry.adapter.networkHosts?.[network])) return;
       let pending = this.defaultLoads.get(entry.id);
       if (!pending) {
         pending = (async () => {
@@ -557,9 +559,10 @@ export class PartyLayerClientBase {
                 factory: entryAdapter, name: entry.name, networkHosts: entry.adapter?.networkHosts,
                 capabilities: entry.capabilities,
               }) : entryAdapter;
+            if (!this.registryNetworkSupported(entry, adapter)) return;
             // Construct before listing; create(host) remains synchronous on click.
             if (typeof window !== 'undefined' && adapter instanceof GenericDiscoveryAdapter) {
-              adapter.resolveOfficial(this.config.network);
+              adapter.resolveOfficial(network);
             }
             this.registerAdapter(adapter);
             this.registryDefaultIds.add(id);
@@ -574,6 +577,12 @@ export class PartyLayerClientBase {
       }
       await pending;
     }));
+  }
+
+  private registryNetworkSupported(entry: RegistryWalletEntry, adapter?: WalletAdapter): boolean {
+    const network = this.config.network;
+    return entry.supportedNetworks.includes(network) ||
+      (entry.additionalNetworks?.includes(network) === true && adapter?.supportsNetwork?.(network) === true);
   }
 
   /**
@@ -597,21 +606,25 @@ export class PartyLayerClientBase {
    * adapters-only) or every non-announce entry is registered.
    */
   private async gateUnconnectableEntries(wallets: WalletInfo[]): Promise<WalletInfo[]> {
-    if (!this.runtime.browserDiscovery) return wallets.filter(wallet => this.adapters.has(wallet.walletId));
+    if (!this.runtime.browserDiscovery) wallets = wallets.filter(wallet => this.adapters.has(wallet.walletId));
     let hidden: Set<string> | null = null;
     const announceCapabilities = new Map<string, CapabilityKey[]>();
+    const additionalNetworks = new Map<string, NetworkId[]>();
     try {
       const registry = await this.registryClient.getRegistry();
       for (const entry of registry.wallets) {
+        const adapter = this.adapters.get(toWalletId(entry.id));
+        if (entry.additionalNetworks && adapter) {
+          additionalNetworks.set(entry.id, entry.additionalNetworks.filter(network => adapter.supportsNetwork?.(network) === true));
+        }
         // Announce wallets stay visible with no app adapter: the SDK drives them
         // from the registry entry, so installing the extension is enough.
         if (entry.adapter?.transport === 'announce' && this.runtime.browserDiscovery) {
           announceCapabilities.set(entry.id, getAnnounceCapabilities(deriveAnnounceConfig(entry)));
           continue;
         }
-        const walletId = toWalletId(entry.id);
-        if (!this.adapters.has(walletId)) {
-          (hidden ??= new Set<string>()).add(String(walletId));
+        if (!adapter) {
+          (hidden ??= new Set<string>()).add(entry.id);
         }
       }
     } catch {
@@ -620,7 +633,13 @@ export class PartyLayerClientBase {
     }
     return wallets.filter((w) => !hidden?.has(String(w.walletId))).map((w) => {
       const capabilities = announceCapabilities.get(String(w.walletId));
-      return capabilities ? { ...w, capabilities } : w;
+      const networks = additionalNetworks.get(String(w.walletId));
+      if (!capabilities && !networks?.length) return w;
+      return {
+        ...w,
+        capabilities: capabilities ?? w.capabilities,
+        networks: networks?.length ? [...new Set([...w.networks, ...networks])] : w.networks,
+      };
     });
   }
 
@@ -1002,7 +1021,7 @@ export class PartyLayerClientBase {
         const nativeAdapter = this.adapters.get(options.walletId);
         if (nativeAdapter) {
           const entry = await this.registryClient.getWalletEntry(String(options.walletId)).catch(() => null);
-          if (entry?.supportedNetworks?.length && !entry.supportedNetworks.includes(this.config.network)) {
+          if (entry?.supportedNetworks?.length && !this.registryNetworkSupported(entry, nativeAdapter)) {
             throw new WalletNotFoundError(`${String(options.walletId)} is unavailable on ${this.config.network}`);
           }
           isNativeWallet = true;

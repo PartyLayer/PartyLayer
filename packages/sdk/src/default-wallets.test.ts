@@ -95,7 +95,7 @@ describe('public default wallet catalog', () => {
       } });
       const wallets = await c.listWallets();
       expect(wallets.map(w => String(w.walletId)).sort()).toEqual(
-        r.wallets.filter(w => w.supportedNetworks.includes(network)).map(w => w.id).sort(),
+        r.wallets.filter(w => w.supportedNetworks.includes(network) || w.additionalNetworks?.includes(network)).map(w => w.id).sort(),
       );
       for (const wallet of wallets) {
         expect(wallet.networks).toContain(network);
@@ -111,6 +111,30 @@ describe('public default wallet catalog', () => {
         );
       }
     }
+  });
+
+  it('shows Loop on Testnet only when the registered runtime supports it', async () => {
+    const walletId = toWalletId('loop');
+    const legacyAdapter: WalletAdapter = {
+      walletId,
+      name: 'Legacy Loop',
+      getCapabilities: () => ['connect', 'disconnect'],
+      detectInstalled: async () => ({ installed: true }),
+      connect: vi.fn(),
+      disconnect: async () => {},
+    };
+    const { c: upgraded, r } = client({ network: 'testnet' });
+    const loopEntry = r.wallets.find(w => w.id === walletId)!;
+    expect(loopEntry.supportedNetworks).toEqual(['devnet', 'mainnet']);
+    expect(loopEntry.additionalNetworks).toEqual(['testnet']);
+    expect(registryEntryToWalletInfo(loopEntry, 'beta').networks).toEqual(['devnet', 'mainnet']);
+    expect(await upgraded.listWallets()).toContainEqual(expect.objectContaining({
+      walletId, networks: expect.arrayContaining(['devnet', 'testnet', 'mainnet']),
+    }));
+    const { c: legacy } = client({ network: 'testnet', adapters: [legacyAdapter] });
+    expect(await legacy.listWallets()).not.toContainEqual(expect.objectContaining({ walletId }));
+    await expect(legacy.connect({ walletId })).rejects.toThrow(/unavailable on testnet/);
+    expect(legacyAdapter.connect).not.toHaveBeenCalled();
   });
 
   it('omits both transports that require developer credentials by default', async () => {
