@@ -17,6 +17,7 @@ obtain your own permission from each mark's owner before redistributing these fi
 | cauri.svg | Cauri Wallet |
 | console.png | Console Wallet |
 | ekiden.png | Ekiden Wallet. From the official Chrome Web Store extension. |
+| grofty-wallet.png | Grofty Wallet. Supplied by the wallet team in [PR #289](https://github.com/PartyLayer/PartyLayer/pull/289). |
 | loop.svg | 5N Loop |
 | nightly.png | Nightly |
 | oneswap.svg | OneSwap V2 Wallet. Used with the vendor's permission. |

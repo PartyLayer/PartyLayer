@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-01T14:27:23Z",
+    "publishedAt": "2026-12-02T11:02:21Z",
     "channel": "beta",
-    "sequence": 17,
+    "sequence": 19,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -58,6 +58,7 @@
       "homepage": "https://cantonloop.com",
       "icon": "https://registry.partylayer.xyz/wallets/loop.svg",
       "supportedNetworks": ["devnet", "mainnet"],
+      "additionalNetworks": ["testnet"],
       "capabilities": {
         "signMessage": true,
         "signTransaction": false,
@@ -82,7 +83,7 @@
       "icon": "https://registry.partylayer.xyz/wallets/cantor8.png",
       "supportedNetworks": ["devnet", "mainnet"],
       "capabilities": {
-        "signMessage": false,
+        "signMessage": true,
         "signTransaction": false,
         "submitTransaction": true,
         "transactionStatus": true,
@@ -393,6 +394,47 @@
       "cip0103": {
         "native": true,
         "evidence": "https://chromewebstore.google.com/detail/ekiden-wallet/dafiiombcijhkeajodhdclhmaajnjajb"
+      }
+    },
+    {
+      "id": "grofty",
+      "name": "Grofty Wallet",
+      "beta": true,
+      "description": "Self-custodial browser wallet for Canton Mainnet.",
+      "homepage": "https://grofty.cc",
+      "icon": "https://registry.partylayer.xyz/wallets/grofty-wallet.png",
+      "supportedNetworks": ["mainnet"],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": true,
+        "switchNetwork": false,
+        "multiParty": false,
+        "events": true
+      },
+      "adapter": {
+        "type": "grofty-announce",
+        "transport": "announce",
+        "config": { "restore": true }
+      },
+      "installation": {
+        "windowProperty": "cantonWallet",
+        "extensionId": "ojlgdkgfbpkjceancgnniegbgadgmhig"
+      },
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          {
+            "field": "provider.id",
+            "match": "exact",
+            "values": ["grofty-wallet", "ojlgdkgfbpkjceancgnniegbgadgmhig", "wallet@grofty.cc"]
+          }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://github.com/groftywallet/grofty-dapp-sdk"
       }
     }
   ]

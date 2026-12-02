@@ -90,6 +90,8 @@ try {
   await auditConsumer(minimal, join(root, 'artifacts/packed-wallets/react-audit.json'));
   const beta = await readFile(join(root, 'registry/v1/beta/registry.json'), 'utf8');
   await writeFile(join(minimal, 'registry.json'), beta);
+  const consoleSdk = JSON.parse(await readFile(join(root,
+    'packages/adapters/console/node_modules/@console-wallet/dapp-sdk/package.json'), 'utf8'));
   await writeFile(join(minimal, 'probe.mjs'), `
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -101,6 +103,9 @@ import { renderToString } from 'react-dom/server';
 import { PartyLayerProvider, PartyLayerLocaleProvider, usePartyLayerLocale } from '@partylayer/react';
 import { TransferForm, TransferInbox, OperationStatus, useReviewedTransaction } from '@partylayer/react/operations';
 const require = createRequire(import.meta.url);
+const requireFromConsole = createRequire(require.resolve('@partylayer/adapter-console'));
+assert.equal(requireFromConsole('@console-wallet/dapp-sdk/package.json').version,
+  ${JSON.stringify(consoleSdk.version)}, 'The installed Console SDK must match the event API tested in the workspace');
 assert.equal(typeof require('@partylayer/sdk').createPartyLayer, 'function');
 assert.equal(typeof require('@partylayer/react').PartyLayerKit, 'function');
 assert.equal(typeof require('@partylayer/react').useAuthentication, 'function');
@@ -126,6 +131,8 @@ try {
   }
   assert.ok(wallets.some(w => String(w.walletId) === 'send'), 'CIP-0103 Send missing on Devnet');
   assert.equal(client.getAdapter('send'), undefined, 'Send must use discovery in the default kit');
+  assert.ok(wallets.some(w => String(w.walletId) === 'console'), 'CIP-0103 Console missing on Devnet');
+  assert.equal(client.getAdapter('console'), undefined, 'Console must use discovery in the default kit');
 } finally { client.destroy(); }
 console.log('Single npm command: ESM, CommonJS, SSR initialization and all official defaults passed');
 `);

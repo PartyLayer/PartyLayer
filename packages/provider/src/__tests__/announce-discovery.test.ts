@@ -151,7 +151,8 @@ describe('discoverProviders — the "Send missed" production scenario', () => {
 
 describe('discoverProviders — dedup + no-regression', () => {
   it('Console reachable via BOTH window.canton AND announce appears EXACTLY ONCE', async () => {
-    setWindowCanton(mockProvider('console-id')); // window.canton owner, provider.id = console-id
+    const directProvider = mockProvider('console-id');
+    setWindowCanton(directProvider);
     const stop = mockExtension([
       { providerId: 'console-id', name: 'Console', icon: 'data:c', target: 'c-target' },
     ]);
@@ -168,6 +169,42 @@ describe('discoverProviders — dedup + no-regression', () => {
     // 'canton' scan path id), so the SDK bridge can match it.
     expect(consoleEntries[0].id).toBe('console-id');
     expect(consoleEntries[0].identityResolved).toBe(true);
+    expect(consoleEntries[0].provider).toBe(directProvider);
+    expect(consoleEntries[0].name).toBe('Console');
+    expect(consoleEntries[0].icon).toBe('data:c');
+  });
+
+  it('combines an extension ID and a different injected ID when status binds them', async () => {
+    const direct = consoleLikeInjected('wallet-provider');
+    setWindowCanton(direct);
+    const stop = mockExtension([{ id: 'wallet-extension', name: 'Wallet' }, { id: 'other-extension', name: 'Wallet' }]);
+    try {
+      const wallets = await discoverProviders({
+        timeoutMs: 0,
+        createProvider: (wallet) => consoleLikeInjected(
+          wallet.id === 'wallet-extension' ? 'wallet-provider' : 'other-provider',
+        ),
+      });
+      expect(wallets.map(({ id }) => id)).toEqual(['wallet-provider', 'other-extension']);
+      expect(wallets[0]).toMatchObject({ name: 'Wallet', provider: direct, announcementId: 'wallet-extension' });
+    } finally {
+      stop();
+    }
+  });
+
+  it('does not merge competing announcements that report the same injected ID', async () => {
+    setWindowCanton(consoleLikeInjected('wallet-provider'));
+    const stop = mockExtension([{ id: 'first-extension' }, { id: 'second-extension' }]);
+    try {
+      const wallets = await discoverProviders({
+        timeoutMs: 0,
+        createProvider: () => consoleLikeInjected('wallet-provider'),
+      });
+      expect(wallets.map(({ id }) => id)).toEqual(['wallet-provider', 'first-extension', 'second-extension']);
+      expect(wallets[0].announcementId).toBeUndefined();
+    } finally {
+      stop();
+    }
   });
 
   it('a window.canton-owning wallet that does NOT announce still appears once', async () => {

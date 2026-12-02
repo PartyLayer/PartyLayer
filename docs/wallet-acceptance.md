@@ -136,6 +136,33 @@ commands. For a traffic purchase, reconcile the resulting ledger update and
 the target participant’s traffic balance. Nightly's published
 CantonSwap docs identify a Mainnet RPC; they are not evidence of a Devnet faucet.
 
+## Browser wallet coverage review, 2026-12-02
+
+Each extension test used its official Chrome Web Store package and a fresh
+browser profile. The stable and beta checks used the same Mainnet catalog
+entries offered by the public registry.
+
+| Wallet | Browser discovery or connection evidence | Account approval and ledger evidence |
+| --- | --- | --- |
+| Metatarz 1.5.0 | One named item in stable and beta. The direct connection request requires a Canton account to be activated in the extension. The provider documents Mainnet and Testnet. | Open |
+| MahaWallet 1.2.9 | One named item in stable and beta. The direct provider reports that the wallet is locked or uninitialized. The wallet documents an early-access code. | Open |
+| Grofty 2.0.10 | One installed wallet item in stable and beta. The extension announcement and the direct provider both report `grofty-wallet` from `status`. The SDK connection request opened the extension's onboarding page. The Mainnet beta entry adds a catalog and installation entry for users without the extension. | Open |
+| Loop SDK 0.18.0 | Devnet, Testnet and Mainnet each returned an HTTP 201 pairing ticket. Each generated URL points at the corresponding Five North wallet host. | Open |
+
+The extension results cover discovery of installed providers. The registry list
+for users who have yet to install an extension is curated separately. Loop
+Testnet is discoverable by SDK and adapter versions that support it. Loop's optional CIP-0103
+provider returned error 4900 after switching the SDK initialization from Testnet
+to Devnet in the same page. The existing Loop connection API remains the kit's
+path for all catalog networks.
+
+Metatarz and MahaWallet continue to use installed-provider discovery. The
+Canton Foundation directory records
+[Metatarz's evidence](https://github.com/canton-foundation/wallets/blob/main/wallets/metatarz.yaml)
+and [MahaWallet's declaration](https://wallets.canton.foundation/wallet.html?id=mahawallet).
+Record the supported network and each PartyLayer approval result before adding
+catalog capability claims for those integrations.
+
 ## Final live acceptance procedure
 
 For each supported wallet/network, record wallet/runtime version, origin, time,

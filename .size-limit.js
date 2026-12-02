@@ -23,10 +23,9 @@ const RN_PEERS = ['react', 'react-native', 'react-native-svg', '@react-native-as
 // a web bundler emits these as a separate chunk that is NOT downloaded on the initial
 // createPartyLayer path, so they are excluded here to keep each number the marginal
 // INITIAL-bundle contribution (the same reason assets and peers are excluded above).
-// @cantor8/wallet-connect-sdk is lazily imported by the Cantor8 adapter, loaded only
-// when a user selects Cantor8.
 const LAZY_WALLET_SDKS = [
   '@cantor8/wallet-connect-sdk',
+  '@fivenorth/loop-sdk',
   '@k2flabs/walley-dapp-sdk',
   '@lithiumdigital/cauri-dapp-sdk',
   '@oneswap/wallet-cip0103-adapter',

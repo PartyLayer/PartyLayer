@@ -50,6 +50,8 @@ export interface RegistryWalletEntry {
   icon?: string;
   /** Supported networks */
   supportedNetworks: NetworkId[];
+  /** Additional networks offered only when the installed adapter explicitly supports them. */
+  additionalNetworks?: NetworkId[];
   /** Wallet capabilities */
   capabilities: {
     signMessage: boolean;
@@ -339,6 +341,8 @@ export function validateWalletEntry(
     typeof e.id === 'string' &&
     typeof e.name === 'string' &&
     Array.isArray(e.supportedNetworks) &&
+    (e.additionalNetworks === undefined || (Array.isArray(e.additionalNetworks) &&
+      e.additionalNetworks.every((network) => typeof network === 'string' && network.length > 0))) &&
     typeof e.capabilities === 'object' &&
     e.capabilities !== null &&
     typeof adapter === 'object' &&

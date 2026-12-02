@@ -69,7 +69,7 @@ export function generateAiDocs(root = ROOT) {
   const table = [
     '| Wallet | Catalog networks | Channel | Application setup |',
     '| --- | --- | --- | --- |',
-    ...wallets.map(wallet => `| ${wallet.name} | ${wallet.supportedNetworks.join(', ')} | ${stableIds.has(wallet.id) ? 'stable' : 'beta'} | ${wallet.id === 'walletconnect' ? 'Your WalletConnect project ID' : wallet.id === 'bron' ? 'Your OAuth/API configuration' : wallet.adapter.requiresConfig ? 'Application configuration required' : 'Included runtime'} |`),
+    ...wallets.map(wallet => `| ${wallet.name} | ${[...wallet.supportedNetworks, ...(wallet.additionalNetworks ?? [])].join(', ')} | ${stableIds.has(wallet.id) ? 'stable' : 'beta'} | ${wallet.id === 'walletconnect' ? 'Your WalletConnect project ID' : wallet.id === 'bron' ? 'Your OAuth/API configuration' : wallet.adapter.requiresConfig ? 'Application configuration required' : 'Included runtime'} |`),
   ].join('\n');
   const versions = ['react', 'sdk', 'create-partylayer-app'].map(name => {
     const manifest = JSON.parse(read(`packages/${name}/package.json`));

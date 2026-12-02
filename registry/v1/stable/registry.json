@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-01T14:27:23Z",
+    "publishedAt": "2026-12-02T11:02:21Z",
     "channel": "stable",
-    "sequence": 22,
+    "sequence": 24,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -58,6 +58,7 @@
       "homepage": "https://cantonloop.com",
       "icon": "https://registry.partylayer.xyz/wallets/loop.svg",
       "supportedNetworks": ["devnet", "mainnet"],
+      "additionalNetworks": ["testnet"],
       "capabilities": {
         "signMessage": true,
         "signTransaction": false,
@@ -82,7 +83,7 @@
       "icon": "https://registry.partylayer.xyz/wallets/cantor8.png",
       "supportedNetworks": ["devnet", "mainnet"],
       "capabilities": {
-        "signMessage": false,
+        "signMessage": true,
         "signTransaction": false,
         "submitTransaction": true,
         "transactionStatus": true,

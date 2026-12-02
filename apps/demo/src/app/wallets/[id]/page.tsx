@@ -220,8 +220,8 @@ export default async function WalletIntegrationPage({ params }: { params: Promis
             {[
               ['Transport', w.transportLabel],
               ['Release channel', w.channel],
-              ['Adapter package', w.adapterPackage],
-              ['SDK version', w.sdkVersion || 'not declared'],
+              ['Integration', w.integrationLabel],
+              ...(w.sdkVersion ? [['SDK version', w.sdkVersion]] : []),
               ['Networks', w.networks.join(', ')],
               [
                 'CIP-0103',
@@ -251,7 +251,7 @@ export default async function WalletIntegrationPage({ params }: { params: Promis
                   style={{
                     padding: '9px 12px',
                     borderBottom: `1px solid ${t.border}`,
-                    fontFamily: k === 'Adapter package' || k === 'Networks' ? t.mono : undefined,
+                    fontFamily: k === 'Networks' ? t.mono : undefined,
                     fontSize: k === 'Adapter package' || k === 'Networks' ? 13 : 14,
                   }}
                 >
@@ -291,11 +291,13 @@ export default function App() {
   );
 }`}</CodeBlock>
 
-          <details style={{ marginBottom: 24 }}>
-            <summary>Advanced: custom provider construction</summary>
-            <p>Only for applications replacing the default catalog.</p>
-            <CodeBlock>{note.construct}</CodeBlock>
-          </details>
+          {note.construct && (
+            <details style={{ marginBottom: 24 }}>
+              <summary>Advanced: custom provider construction</summary>
+              <p>Only for applications replacing the default catalog.</p>
+              <CodeBlock>{note.construct}</CodeBlock>
+            </details>
+          )}
 
           <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Connection flow</h2>
           <p style={{ fontSize: 15, color: t.slate700, maxWidth: '62ch', margin: '0 0 24px', lineHeight: 1.7 }}>
@@ -383,9 +385,8 @@ export default function App() {
         <>
           <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Troubleshooting</h2>
           <p style={{ fontSize: 15, color: t.slate700, maxWidth: '62ch', margin: '0 0 16px' }}>
-            Every symptom below is a real rejection path in{' '}
-            <code style={{ fontFamily: t.mono, fontSize: 13 }}>{w.adapterPackage}</code>, quoted from
-            the adapter rather than reconstructed.
+            These examples cover the adapter in the advanced setup above,{' '}
+            <code style={{ fontFamily: t.mono, fontSize: 13 }}>{w.adapterPackage}</code>.
           </p>
           <div style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 28 }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14, minWidth: 680 }}>

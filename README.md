@@ -86,8 +86,8 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Wallet | Networks | Capabilities | Opt-in | Additional setup |
 |--------|----------|--------------|--------|---------|
 | Console Wallet | devnet, testnet, mainnet | signMessage, submitTransaction, restore | No | Included |
-| 5N Loop | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| Cantor8 | devnet, mainnet | submitTransaction, events | No | Included |
+| 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Cantor8 | devnet, mainnet | signMessage, submitTransaction, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |

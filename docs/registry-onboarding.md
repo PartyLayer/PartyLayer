@@ -22,6 +22,10 @@ The `capabilities` object requires these booleans: `signMessage`, `signTransacti
 
 Set `signMessage: false` if your wallet cannot sign an arbitrary message, for example a custodial wallet that answers `signMessage` with the CIP-0103 unsupported code. On the announce path this is authoritative: the reported capability set then omits `signMessage`, so a dApp does not offer a sign action that would fail. Declaring it true when the wallet cannot sign is the setting to avoid.
 
+Set `installation.extensionId` to the published Chrome Web Store ID to show
+the install link on desktop Chromium. Keep `homepage` pointed at the wallet's
+website so users on other platforms can find their installation options.
+
 ### Optional fields
 
 | Field | Type | Notes |
@@ -37,6 +41,7 @@ Set `signMessage: false` if your wallet cannot sign an arbitrary message, for ex
 | `cip0103` | object | `{ native: boolean, evidence?: string, since?: string }` |
 | `originAllowlist` | `string[]` | Restrict which dApp origins may connect |
 | `sdkVersion` | `string` | Adapter version range, e.g. `>=0.2.5` |
+| `additionalNetworks` | `NetworkId[]` | Networks offered only when the registered adapter reports support through `supportsNetwork(network)`. Older clients continue to read `supportedNetworks`. |
 
 ### Example: injected, CIP-0103 native wallet
 

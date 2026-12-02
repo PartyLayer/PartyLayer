@@ -25,6 +25,8 @@ export interface DiscoveredProvider {
   name?: string;
   /** Icon (data: URI or URL) — populated for announce-discovered wallets. */
   icon?: string;
+  /** An alternate announcement ID matched by the provider's status response. */
+  announcementId?: string;
   /**
    * Whether this entry's STABLE IDENTITY was resolved (additive; A2.1).
    *
@@ -521,18 +523,22 @@ async function resolveInjectedKey(
   const sync = (d.provider as unknown as { id?: unknown }).id;
   if (typeof sync === 'string' && sync.length > 0) return { key: sync, resolved: true };
 
-  try {
-    const status = await raceTimeout(
-      d.provider.request<{ provider?: { id?: unknown } }>({ method: 'status' }),
-      INJECTED_ID_PROBE_TIMEOUT_MS,
-    );
-    const pid = status?.provider?.id;
-    if (typeof pid === 'string' && pid.length > 0) return { key: pid, resolved: true };
-  } catch {
-    // timeout / throw / non-responsive → fall back to the path id (UNRESOLVED)
-  }
+  const id = await readStatusProviderId(d.provider);
+  if (id) return { key: id, resolved: true };
   // A2.1: identity-less bare slot — keyed by the path id, but NOT a real identity.
   return { key: d.id, resolved: false };
+}
+
+async function readStatusProviderId(provider: CIP0103Provider): Promise<string | undefined> {
+  try {
+    const status = await raceTimeout(
+      provider.request<{ provider?: { id?: unknown } }>({ method: 'status' }),
+      INJECTED_ID_PROBE_TIMEOUT_MS,
+    );
+    return firstNonEmptyString(status?.provider?.id);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -542,9 +548,8 @@ async function resolveInjectedKey(
  * Dedup keys:
  *   - INJECTED entries: resolved via {@link resolveInjectedKey} (sync id →
  *     capped read-only status() probe → path id). Resolved in PARALLEL.
- *   - ANNOUNCE entries: their `d.id` (== announce id == target == the wallet's
- *     `provider.id`). NOT status-probed — an offline announce wallet (e.g. Send)
- *     would otherwise hang up to the channel timeout.
+ *   - ANNOUNCE entries normally use their announce ID. A bounded status
+ *     probe can match an alias when a distinct injected ID is also present.
  *
  * INJECTED entries are processed FIRST so the direct `window.canton` provider
  * wins over the announce postMessage shim for a wallet reachable both ways
@@ -563,6 +568,21 @@ export async function discoverProviders(
 
   const out: DiscoveredProvider[] = [];
   const seen = new Set<string>();
+  const announcedById = new Map(announcedResults.map((entry) => [entry.id, entry]));
+  const injectedIds = new Set(injectedKeys.filter(({ resolved }) => resolved).map(({ key }) => key));
+  const unmatchedInjectedIds = new Set([...injectedIds].filter((id) => !announcedById.has(id)));
+  const aliasMatches = new Map<string, DiscoveredProvider[]>();
+  if (unmatchedInjectedIds.size > 0) {
+    const candidates = announcedResults.filter((entry) => !injectedIds.has(entry.id));
+    const statusIds = await Promise.all(candidates.map((entry) => readStatusProviderId(entry.provider)));
+    candidates.forEach((entry, index) => {
+      const id = statusIds[index];
+      if (!id || !unmatchedInjectedIds.has(id)) return;
+      const matches = aliasMatches.get(id) ?? [];
+      matches.push(entry);
+      aliasMatches.set(id, matches);
+    });
+  }
 
   // INJECTED first — the direct window.canton provider wins on duplicate ids.
   // A2.1: tag identityResolved so consumers can drop identity-less bare slots
@@ -576,10 +596,21 @@ export async function discoverProviders(
     // slot status() → "lpnf…" → bridges to console) instead of the discovery
     // PATH id ("canton") which matches nothing and synthesized the phantom.
     // When UNRESOLVED it keeps the path id and is flagged so consumers drop it.
-    out.push({ ...d, id: resolved ? key : d.id, identityResolved: resolved });
+    const matches = aliasMatches.get(key);
+    const alias = resolved && matches?.length === 1 ? matches[0] : undefined;
+    const announced = resolved ? announcedById.get(key) ?? alias : undefined;
+    if (alias) seen.add(alias.id);
+    out.push({
+      ...d,
+      id: resolved ? key : d.id,
+      identityResolved: resolved,
+      ...(alias ? { announcementId: alias.id } : {}),
+      ...(announced?.name ? { name: announced.name } : {}),
+      ...(announced?.icon ? { icon: announced.icon } : {}),
+    });
   });
 
-  // ANNOUNCE entries keyed by their own id (no status probe → offline-safe).
+  // Retain announcements that did not match an injected wallet.
   // The announce id IS the wallet's real identity (provider.md), so resolved.
   for (const d of announcedResults) {
     if (seen.has(d.id)) continue;

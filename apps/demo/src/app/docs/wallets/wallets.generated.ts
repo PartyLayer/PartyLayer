@@ -30,7 +30,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
   {
     id: 'loop',
     name: "5N Loop",
-    networks: ['devnet', 'mainnet'],
+    networks: ['devnet', 'mainnet', 'testnet'],
     capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
     optIn: false,
     adapter: "@partylayer/adapter-loop",
@@ -39,7 +39,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     id: 'cantor8',
     name: "Cantor8",
     networks: ['devnet', 'mainnet'],
-    capabilities: { signMessage: false, signTransaction: false, submitTransaction: true, ledgerApi: false, restore: false, events: true },
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: false, restore: false, events: true },
     optIn: false,
     adapter: "@partylayer/adapter-cantor8",
   },

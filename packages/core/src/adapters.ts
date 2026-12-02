@@ -373,6 +373,8 @@ export interface WalletAdapter {
   readonly walletId: WalletId;
   /** Wallet display name */
   readonly name: string;
+  /** Report network support when the registry requires an explicit adapter match. */
+  supportsNetwork?(network: NetworkId): boolean;
 
   /**
    * Get supported capabilities

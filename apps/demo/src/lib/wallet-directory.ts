@@ -98,6 +98,7 @@ export interface DirectoryWallet {
   transportLabel: string;
   networks: string[];
   capabilities: Record<string, boolean>;
+  integrationLabel: string;
   adapterPackage: string;
   sdkVersion: string;
   channel: 'stable' | 'beta';
@@ -180,12 +181,13 @@ export function getRegistrySnapshot(): RegistrySnapshot {
       transportLabel: transport
         ? (TRANSPORT_LABELS[transport] ?? transport)
         : 'Not declared',
-      networks: entry.supportedNetworks,
+      networks: [...entry.supportedNetworks, ...(entry.additionalNetworks ?? [])],
       capabilities: entry.adapter.transport === 'discovery-adapter'
         ? Object.fromEntries(getDiscoveryCapabilities(entry.capabilities).map(key => [key, true]))
         : (stableCapabilities.get(entry.id) ?? entry.capabilities) as unknown as Record<string, boolean>,
+      integrationLabel: entry.adapter.transport === 'announce' ? 'CIP-0103 discovery' : entry.adapter.type,
       adapterPackage: entry.adapter.type,
-      sdkVersion: entry.sdkVersion ?? '',
+      sdkVersion: entry.adapter.transport === 'announce' ? '' : (entry.sdkVersion ?? ''),
       channel,
       beta: channel === 'beta' || entry.beta === true,
       cip0103Native: entry.cip0103?.native,

@@ -28,6 +28,7 @@ import type {
   TransferIntent,
   TransferResult,
   TransactionStatus,
+  NetworkId,
 } from '@partylayer/core';
 import {
   toWalletId,
@@ -41,19 +42,8 @@ import {
   toTransferIntent,
 } from '@partylayer/core';
 import type { ErrorCode } from '@partylayer/core';
-import {
-  loop,
-  RequestTimeoutError,
-  UnauthorizedError,
-  PaymentRequiredError,
-  RejectRequestError,
-  PopupClosedError,
-} from '@fivenorth/loop-sdk';
-
-// The SDK does not re-export its `Provider` type by name from the package root,
-// so derive it from `loop.init`'s `onAccept` parameter. This is the REAL 0.13.x
-// provider (with getAccount, signMessage, submitTransaction, getActiveContracts).
-type LoopProvider = Parameters<NonNullable<Parameters<typeof loop.init>[0]['onAccept']>>[0];
+type LoopSdk = typeof import('@fivenorth/loop-sdk');
+type LoopProvider = Parameters<NonNullable<Parameters<LoopSdk['loop']['init']>[0]['onAccept']>>[0];
 type LoopSubmitPayload = Parameters<LoopProvider['submitTransaction']>[0];
 
 /**
@@ -64,10 +54,13 @@ type LoopSubmitPayload = Parameters<LoopProvider['submitTransaction']>[0];
  * the SDK's structured errors, so callers keep their existing descriptive
  * wrapping for everything else. The original error is always preserved as `cause`.
  */
-function mapLoopStructuredError(
+async function mapLoopStructuredError(
   err: unknown,
   context: { operation: string; hint?: string },
-): PartyLayerError | null {
+): Promise<PartyLayerError | null> {
+  const vendor = await import('@fivenorth/loop-sdk').catch(() => null);
+  if (!vendor) return null;
+  const { RequestTimeoutError, UnauthorizedError, PaymentRequiredError, RejectRequestError, PopupClosedError } = vendor;
   const suffix = context.hint ? ` ${context.hint}` : '';
   const make = (message: string, code: ErrorCode, details?: Record<string, unknown>) =>
     new PartyLayerError(message, code, { cause: err, details: { operation: context.operation, ...details } });
@@ -128,9 +121,16 @@ function mapLoopStructuredError(
  */
 export type LoopAdapterEvent = 'txStatus';
 
+const LOOP_NETWORKS = ['local', 'devnet', 'testnet', 'mainnet'] as const;
+type LoopNetwork = (typeof LOOP_NETWORKS)[number];
+
 export class LoopAdapter implements WalletAdapter {
   readonly walletId = toWalletId('loop');
   readonly name = '5N Loop';
+
+  supportsNetwork(network: NetworkId): network is LoopNetwork {
+    return LOOP_NETWORKS.some(supported => supported === network);
+  }
 
   private currentProvider: LoopProvider | null = null;
 
@@ -310,6 +310,7 @@ export class LoopAdapter implements WalletAdapter {
 
       // Map network to Loop format
       const loopNetwork = this.mapNetworkToLoop(ctx.network);
+      const { loop } = await import('@fivenorth/loop-sdk');
 
       return new Promise<AdapterConnectResult>((resolve, reject) => {
         let resolved = false;
@@ -450,6 +451,7 @@ export class LoopAdapter implements WalletAdapter {
    */
   async disconnect(_ctx: AdapterContext, _session: Session): Promise<void> {
     try {
+      const { loop } = await import('@fivenorth/loop-sdk');
       loop.logout();
     } catch {
       // Ignore logout errors
@@ -476,6 +478,7 @@ export class LoopAdapter implements WalletAdapter {
 
       // Try auto-connect — the SDK checks localStorage for a valid auth token
       const loopNetwork = this.mapNetworkToLoop(persisted.network || ctx.network);
+      const { loop } = await import('@fivenorth/loop-sdk');
 
       return new Promise<Session | null>((resolve) => {
         let resolved = false;
@@ -945,7 +948,7 @@ export class LoopAdapter implements WalletAdapter {
           : '';
       // Structured Loop errors (timeout/auth/limit) get a stable code; everything
       // else keeps the descriptive query context. Original error preserved as cause.
-      const structured = mapLoopStructuredError(err, { operation: `getActiveContracts (${filterDesc})` });
+      const structured = await mapLoopStructuredError(err, { operation: `getActiveContracts (${filterDesc})` });
       if (structured) throw structured;
       throw new Error(
         `Loop getActiveContracts() failed for ${filterDesc}.${hint}`
@@ -1010,7 +1013,7 @@ export class LoopAdapter implements WalletAdapter {
       // Structured Loop errors (timeout/auth/limit/reject) get a stable code so a
       // consumer can react (retry vs reconnect vs top-up); everything else keeps
       // the descriptive message. Original error preserved as cause in both paths.
-      const structured = mapLoopStructuredError(err, { operation: `Loop Wallet ${op}`, hint });
+      const structured = await mapLoopStructuredError(err, { operation: `Loop Wallet ${op}`, hint });
       if (structured) throw structured;
       const message = (err as Error)?.message || 'Loop SDK submission failed without an error message';
       throw new Error(
@@ -1097,17 +1100,12 @@ export class LoopAdapter implements WalletAdapter {
   /**
    * Map a PartyLayer network ID to the Loop SDK network format.
    *
-   * Loop serves only local / devnet / mainnet. Unsupported networks (e.g.
-   * testnet — Loop has none) throw a clear error at connect (via the adapter's
-   * existing error path) instead of being silently substituted to the wrong
-   * network.
+   * Forward only networks supported by the vendor SDK.
    */
-  private mapNetworkToLoop(network: string): 'local' | 'devnet' | 'mainnet' {
-    if (network === 'local') return 'local';
-    if (network === 'devnet') return 'devnet';
-    if (network === 'mainnet') return 'mainnet';
+  private mapNetworkToLoop(network: NetworkId): LoopNetwork {
+    if (this.supportsNetwork(network)) return network;
     throw new Error(
-      `Loop wallet does not support the "${network}" network (supported: local, devnet, mainnet).`,
+      `Loop wallet does not support the "${network}" network (supported: ${LOOP_NETWORKS.join(', ')}).`,
     );
   }
 }

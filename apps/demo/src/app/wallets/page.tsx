@@ -12,7 +12,7 @@ import { getRegistrySnapshot, CAPABILITY_API } from '../../lib/wallet-directory'
 
 const title = 'Canton wallets: registry, transports and capabilities';
 const description =
-  'Every wallet in the PartyLayer registry, with the transport each one connects over, its adapter package, whether it is CIP-0103 native, the networks it reaches, and the capability flags that map to real SDK calls.';
+  'Wallets and connection options in the PartyLayer registry, with their integration paths, network coverage and SDK capabilities.';
 const url = 'https://partylayer.xyz/wallets';
 
 export const metadata: Metadata = {
@@ -81,7 +81,7 @@ export default function WalletsDirectoryPage() {
         name: 'How many wallets support Canton through PartyLayer?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: `The directory lists ${snapshot.stableCount} stable wallets and ${snapshot.betaCount} additional beta wallets. ${nativeCount} declare CIP-0103 native support with an evidence link, one declares it is not native, and ${undeclaredCount} declare nothing either way.`,
+          text: `The directory has ${snapshot.stableCount} stable entries, including WalletConnect, and ${snapshot.betaCount} additional beta wallets. ${nativeCount} entries declare native CIP-0103 support and ${undeclaredCount} have no CIP-0103 declaration.`,
         },
       },
       {
@@ -181,7 +181,7 @@ export default function WalletsDirectoryPage() {
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14, minWidth: 760 }}>
           <thead>
             <tr style={{ background: t.muted }}>
-              {['Wallet', 'Transport', 'CIP-0103', 'Networks', 'Adapter package'].map((h) => (
+              {['Wallet', 'Transport', 'CIP-0103', 'Networks', 'Integration'].map((h) => (
                 <th
                   key={h}
                   style={{
@@ -248,7 +248,7 @@ export default function WalletsDirectoryPage() {
                   {w.networks.join(', ')}
                 </td>
                 <td style={{ padding: '10px 12px', borderBottom: `1px solid ${t.border}`, verticalAlign: 'top', fontFamily: t.mono, fontSize: 13 }}>
-                  {w.adapterPackage}
+                  {w.integrationLabel}
                   {w.sdkVersion ? (
                     <div style={{ color: t.slate500, fontSize: 12 }}>{w.sdkVersion}</div>
                   ) : null}
