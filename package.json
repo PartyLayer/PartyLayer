@@ -50,7 +50,7 @@
     "gen:readme": "node scripts/gen-readme.mjs --write",
     "gate:readme": "node scripts/gen-readme.mjs",
     "changeset": "changeset",
-    "version-packages": "changeset version",
+    "version-packages": "changeset version && pnpm gen:ai-docs",
     "release": "pnpm build && node scripts/copy-license.mjs && changeset publish",
     "license:copy": "node scripts/copy-license.mjs",
     "size": "size-limit",
