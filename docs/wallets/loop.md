@@ -18,9 +18,8 @@ export function WalletUI() {
 }
 ```
 
-PartyLayer supplies its existing compatibility integration with the official
-`@fivenorth/loop-sdk`. This is a popup/QR connection, not the generic CIP-0103
-announce path. The reviewed runtime is recorded in the
+PartyLayer opens Loop's popup or QR flow using the official
+`@fivenorth/loop-sdk`. The reviewed runtime is recorded in the
 [wallet matrix](../wallet-cip0103-matrix.md).
 
 ## Supported behavior
@@ -40,8 +39,15 @@ being silently rerouted. See [transports](../transports.md) and
 Restoration uses the vendor's saved session when it remains valid; an expired or
 missing authorization requires an explicit reconnect. The wallet's connect result
 does not independently report the effective network, so check the network in the
-wallet as well as selecting it in the kit. The shipped catalog offers Devnet and
-Mainnet; the Loop compatibility mapper does not support Testnet.
+wallet as well as selecting it in the kit. Use the
+[registry directory](https://partylayer.xyz/wallets/loop) to check which networks
+the deployed catalog offers.
+
+Five North also offers a [CIP-0103 provider](https://docs.fivenorth.io/loop-sdk/cip103/).
+In Loop SDK 0.18.0 the provider is cached by the exported singleton. Initializing
+that singleton for another network leaves the cached provider attached to the
+previous initialization. The kit uses the existing connection API while this
+lifecycle is incompatible with switching between configured networks in one page.
 
 ## Submission outcomes
 

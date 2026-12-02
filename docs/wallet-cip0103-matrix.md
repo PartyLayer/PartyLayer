@@ -1,10 +1,11 @@
 # Wallet integration and verification matrix
 
-Reviewed on 2026-10-24 against this candidate branch, the registry and installed
+Reviewed on 2026-12-02 against the registry and installed
 published wallet runtimes. This is an integration inventory, not a certification
 that every deployed wallet can sign or settle every transaction.
 
-The stable registry contains ten entries; beta adds Vala on Devnet. The runtime
+The stable registry contains ten entries, including WalletConnect. Beta adds
+Vala on Devnet and Ekiden on Testnet and Mainnet. The runtime
 catalog filters by network, credentials and actual implemented capabilities.
 Use `client.listWallets()` and the connected session capability snapshot rather
 than interpreting registry metadata as a guarantee that a method is available.
@@ -19,6 +20,7 @@ than interpreting registry metadata as a guarantee that a method is available.
 | OneSwap V2 | Hosted CIP-0103 profile through shared discovery | Devnet, Mainnet | `prepareExecuteAndWait` is unsupported; negotiate once, then use `prepareExecute`. Fresh explicit connection is required after reload. |
 | Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | Hosted popup and its declared network host; official SDK requires the older compatible Canton SDK peer. |
 | Vala | Official `valaAdapterFactory` through shared discovery | Devnet, beta only | Deployment signing API must be enabled. Live transaction acceptance remains open. No transaction-status event guarantee. |
+| Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
 | Loop | Existing compatibility integration with official Loop SDK | Devnet, Mainnet | Popup/QR transport. Message signing, ledger submission and intent-level transfer are separate operations. |
 | Cantor8 | Existing compatibility integration with official C8 SDK | Devnet, Mainnet | Real hosted popup, not a deep-link stub. The shipped 0.4 runtime has no message signing; submit acknowledgement contains a command ID, not a ledger update ID. |
 | Nightly | Existing compatibility integration with injected Canton API | Devnet, Testnet, Mainnet | Callback API, not a generic CIP provider. Wallet network must be checked in the wallet where it cannot be read independently. |
@@ -38,10 +40,10 @@ passed PartyLayer's compatibility and live acceptance checks.
 
 | Published runtime | Installed | Latest reviewed | Decision |
 | --- | --- | --- | --- |
-| `@canton-network/core-wallet-discovery` | 1.15.0 | 1.15.0 | Official native discovery owner. |
-| `@fivenorth/loop-sdk` | 0.15.1 | 0.15.1 | Current; the observed private-key unlock failure is not evidence of an outdated SDK. |
+| `@canton-network/core-wallet-discovery` | 1.16.0 | 1.20.0 | Official native discovery owner. Upgrade behind the wallet and bundle regression gates. |
+| `@fivenorth/loop-sdk` | 0.18.0 | 0.18.0 | The existing integration uses the vendor's three-network SDK. Testnet catalog activation follows release of the updated runtime. |
 | `@console-wallet/dapp-sdk` | 2.2.8 | 3.0.0 | Retained for the explicit legacy wrapper. Default native announce does not depend on this wrapper. Review 3.x separately before replacing its contract. |
-| `@cantor8/wallet-connect-sdk` | 0.4.0 | 0.9.0 | Retained compatibility version. 0.9 adds signing and changes account/session handling; those features are not advertised by the shipped 0.4 integration. |
+| `@cantor8/wallet-connect-sdk` | 0.9.0 | 0.9.0 | The vendor exposes message signing. The PartyLayer adapter still exposes transaction submission through the existing reviewed path. |
 | `@k2flabs/walley-dapp-sdk` | 1.2.0 | 1.2.0 | Current; preserve its `@canton-network/dapp-sdk ^0.24.0` peer. |
 | `@lithiumdigital/cauri-dapp-sdk` | 0.2.0 | 0.2.0 | Current. |
 | `@oneswap/wallet-cip0103-adapter` | 0.2.0 (test only) | 0.2.0 | Its `@partylayer/core ^0.12.1` peer excludes core 0.16. It is a development-only protocol oracle; the runtime uses an independent hosted profile. |

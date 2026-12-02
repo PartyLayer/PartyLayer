@@ -92,7 +92,7 @@ const vala = valaAdapterFactory;
   },
   console: {
     summary:
-      'ConsoleAdapter is the reference integration in this repository and the one with the widest surface. It is the only adapter here whose registry entry declares an announce transport, so an installed wallet is discovered through the CIP-0103 announcement rather than by probing a window property. It reaches all three networks, and it is the only one in this set that serves desktop and mobile from a single entry.',
+      'PartyLayer discovers Console Wallet through CIP-0103 on Devnet, Testnet and Mainnet. The optional ConsoleAdapter configures the separate extension and mobile QR flows described below.',
     installPackage: '@partylayer/adapter-console',
     construct: `import { ConsoleAdapter } from '@partylayer/adapter-console';
 
@@ -105,9 +105,9 @@ const console = new ConsoleAdapter();
 //   new ConsoleAdapter({ target: 'remote' })  QR and deep link only`,
     requiresConfig: false,
     connectionFlow:
-      "With the default 'combined' target the adapter resolves its transport at connect time rather than up front, so until connect succeeds there is no transport to report. That is why diagnostics show no transport for a combined-mode adapter that has not connected yet. In 'local' mode it calls checkExtensionAvailability() first and refuses to start a flow that cannot finish.",
+      'The default kit connects to the installed Console provider through Canton discovery. Applications that explicitly register ConsoleAdapter can use its combined mode or select the local or mobile path.',
     transportImplication:
-      "Because one adapter covers both the extension and the QR path, a single picker entry serves a desktop user with the extension installed and a phone user without it. The cost is that you cannot tell in advance which path a given user will take, so any copy you write around the connect button has to make sense for both. If you need to know, pin the target and register two entries rather than reading the transport before connect.",
+      'Use the native browser extension with the default kit. For Console’s QR and deep-link flow, follow the advanced setup above and select the remote target.',
     notAvailable: [
       {
         what: 'switchNetwork',
@@ -158,7 +158,7 @@ const console = new ConsoleAdapter();
 
   loop: {
     summary:
-      'LoopAdapter connects through a script-loaded SDK rather than a browser extension, so there is nothing for a user to install first. The registry classifies its transport as a QR or popup flow opened by the wallet SDK. It is available on devnet and mainnet, and it is one of two adapters in this set that can restore a session without a fresh scan.',
+      'Loop opens its own QR or popup connection flow. PartyLayer loads the official SDK when the user connects or restores a session. The network list below shows where the catalog offers Loop.',
     installPackage: '@partylayer/adapter-loop',
     construct: `import { LoopAdapter } from '@partylayer/adapter-loop';
 
@@ -166,17 +166,13 @@ const console = new ConsoleAdapter();
 const loop = new LoopAdapter();`,
     requiresConfig: false,
     connectionFlow:
-      'Detection returns true in any browser because the SDK is script-loaded rather than injected, so there is no installed-or-not signal to read before the user starts. The wallet SDK opens its own window. On a return visit the adapter tries an auto-connect restore first and falls back to a fresh flow if that times out.',
+      'The official SDK opens the Loop connection window. On a return visit PartyLayer tries to restore the existing vendor session. If restoration fails, the user can connect again.',
     transportImplication:
       'There is no install state to render, which changes the shape of your picker: selecting this wallet always opens a flow, and a user with no Loop account discovers that only after the window appears. Budget for a visible cancel path and a retry, because a QR flow that the user abandons is a normal outcome here rather than an error condition.',
     notAvailable: [
       {
         what: 'signTransaction',
         why: 'The registry entry declares signTransaction: false. LoopAdapter offers submit but no detached sign-only path.',
-      },
-      {
-        what: 'testnet',
-        why: 'The registry entry lists devnet and mainnet only.',
       },
     ],
     gotchas: [
