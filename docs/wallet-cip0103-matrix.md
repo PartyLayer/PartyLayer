@@ -43,7 +43,7 @@ passed PartyLayer's compatibility and live acceptance checks.
 | --- | --- | --- | --- |
 | `@canton-network/core-wallet-discovery` | 1.20.0 | 1.20.0 | Official native discovery owner. The native provider and the installed wallet runtimes share the public lifecycle and account contract. |
 | `@fivenorth/loop-sdk` | 0.18.0 | 0.18.0 | The existing integration uses the vendor's three-network SDK. Testnet is available when the installed SDK and Loop adapter support it. |
-| `@console-wallet/dapp-sdk` | 2.2.8 | 3.0.0 | Retained for the explicit legacy wrapper. Default native announce does not depend on this wrapper. Review 3.x separately before replacing its contract. |
+| `@console-wallet/dapp-sdk` | 2.2.8 | 3.0.0 | The legacy wrapper uses the 2.x callback-first subscriptions. Version 3 requires subscription options and returns unsubscribe handlers. The default kit connects through native announce. |
 | `@cantor8/wallet-connect-sdk` | 0.9.0 | 0.9.0 | The kit uses the published message signing and combined transaction submission methods. |
 | `@k2flabs/walley-dapp-sdk` | 1.2.0 | 1.2.0 | Current; preserve its `@canton-network/dapp-sdk ^0.24.0` peer. |
 | `@lithiumdigital/cauri-dapp-sdk` | 0.2.0 | 0.2.0 | Current. |
