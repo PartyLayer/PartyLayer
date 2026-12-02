@@ -1,5 +1,13 @@
 # @partylayer/adapter-console
 
+## 0.5.3
+
+### Patch Changes
+
+- 9e08855: Pin the legacy Console integration to Console dApp SDK 2.2.8 so clean installs use the tested callback-first event API. The default Console integration continues to use CIP-0103 discovery.
+- Updated dependencies [9e08855]
+  - @partylayer/core@0.16.3
+
 ## 0.5.2
 
 ### Patch Changes

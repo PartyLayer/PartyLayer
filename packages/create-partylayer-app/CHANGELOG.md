@@ -1,5 +1,11 @@
 # create-partylayer-app
 
+## 0.7.3
+
+### Patch Changes
+
+- bfd0323: Update the starter guides to explain matching the network in Send Connect and the dApp.
+
 ## 0.7.2
 
 ### Patch Changes

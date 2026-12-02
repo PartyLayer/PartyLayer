@@ -1,5 +1,13 @@
 # @partylayer/provider
 
+## 0.6.3
+
+### Patch Changes
+
+- 9e08855: Keep discoverable wallets visible in beta, preserve their announced names and icons, and combine dual registrations when the announced provider's status confirms the same installed wallet identity.
+- Updated dependencies [9e08855]
+  - @partylayer/core@0.16.3
+
 ## 0.6.2
 
 ### Patch Changes
