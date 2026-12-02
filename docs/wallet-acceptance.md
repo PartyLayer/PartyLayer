@@ -144,9 +144,9 @@ entries offered by the public registry.
 
 | Wallet | Browser discovery or connection evidence | Account approval and ledger evidence |
 | --- | --- | --- |
-| Metatarz 1.5.0 | One item, with the announced name, in stable and beta. The provider documents Mainnet and Testnet. | Open |
-| MahaWallet 1.2.9 | One item, with the announced name, in stable and beta. The wallet requires an early-access code. | Open |
-| Grofty 2.0.10 | One item in stable and beta. The extension announcement and the direct provider both report `grofty-wallet` from `status`. The provider documents Mainnet. | Open |
+| Metatarz 1.5.0 | One named item in stable and beta. The direct connection request requires a Canton account to be activated in the extension. The provider documents Mainnet and Testnet. | Open |
+| MahaWallet 1.2.9 | One named item in stable and beta. The direct provider reports that the wallet is locked or uninitialized. The wallet documents an early-access code. | Open |
+| Grofty 2.0.10 | One item in stable and beta. The extension announcement and the direct provider both report `grofty-wallet` from `status`. The SDK connection request opened the extension's onboarding page. The provider documents Mainnet. | Open |
 | Loop SDK 0.18.0 | Devnet, Testnet and Mainnet each returned an HTTP 201 pairing ticket. Each generated URL points at the corresponding Five North wallet host. | Open |
 
 The extension results cover discovery of installed providers. The registry list
