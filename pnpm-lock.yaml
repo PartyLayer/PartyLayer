@@ -542,7 +542,7 @@ importers:
   packages/adapters/console:
     dependencies:
       '@console-wallet/dapp-sdk':
-        specifier: ^2.2.8
+        specifier: 2.2.8
         version: 2.2.8(react@19.3.1)
       '@partylayer/core':
         specifier: workspace:^
