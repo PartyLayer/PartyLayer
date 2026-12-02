@@ -17,11 +17,11 @@ vi.mock('@console-wallet/dapp-sdk', () => ({
 
 import { createPartyLayer } from './client';
 
-function makeClient() {
-  const c = createPartyLayer({ network: 'devnet', app: { name: 't' } });
+function makeClient(channel: 'stable' | 'beta' = 'stable') {
+  const c = createPartyLayer({ network: 'devnet', channel, app: { name: 't' } });
   vi.spyOn(c.registryClient, 'getWallets').mockResolvedValue([]);
   vi.spyOn(c.registryClient, 'getRegistry').mockResolvedValue({
-    metadata: { registryVersion: '1', schemaVersion: '1', publishedAt: 'x', channel: 'stable', sequence: 1 },
+    metadata: { registryVersion: '1', schemaVersion: '1', publishedAt: 'x', channel, sequence: 1 },
     wallets: [],
   } as never);
   return c;
@@ -34,6 +34,20 @@ function announce(id: string) {
 }
 
 describe('(e) client persistent announce accumulator → listWallets', () => {
+  it.each(['stable', 'beta'] as const)('lists a newly discovered wallet in the %s channel', async (channel) => {
+    const client = makeClient(channel);
+    try {
+      announce('uncatalogued');
+      await expect(client.listWallets()).resolves.toContainEqual(expect.objectContaining({
+        walletId: 'browser:ext:uncatalogued',
+        name: 'uncatalogued',
+        channel,
+      }));
+    } finally {
+      client.destroy();
+    }
+  });
+
   it('surfaces a >1s-LATE announce (past the detect bound) via the persistent accumulator', async () => {
     const client = makeClient();
     // Announce fired 1100ms after construction — past the Send DETECT bound

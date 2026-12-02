@@ -211,6 +211,13 @@ function matchKnownByIdentity(
   });
 }
 
+function matchDiscoveredWallet(id: string, wallets: WalletInfo[]): WalletInfo | undefined {
+  return findMatchingWalletInfo(
+    { provider: { id } } as unknown as Parameters<typeof findMatchingWalletInfo>[0],
+    wallets,
+  ) ?? matchKnownByIdentity(id, wallets);
+}
+
 export const DEFAULT_CONNECT_TIMEOUT_MS = 120_000;
 
 /** Platform-specific integrations are supplied by the browser/native entrypoint. */
@@ -731,9 +738,21 @@ export class PartyLayerClientBase {
         // Merge the persistent accumulator (late/inject-time announces), deduped
         // by id; the fresh snapshot takes precedence. Empty registry → identical.
         const byId = new Map<string, DiscoveredProvider>();
-        for (const d of snapshot) byId.set(d.id, d);
-        for (const d of this.announceRegistry.values())
-          if (!byId.has(d.id)) byId.set(d.id, d);
+        const matchedAnnouncements = new Set<string>();
+        for (const d of snapshot) {
+          const announced = this.announceRegistry.get(d.id);
+          if (d.announcementId) matchedAnnouncements.add(d.announcementId);
+          byId.set(d.id, {
+            ...d,
+            name: d.name ?? announced?.name,
+            icon: d.icon ?? announced?.icon,
+          });
+        }
+        for (const announced of this.announceRegistry.values()) {
+          if (!byId.has(announced.id) && !matchedAnnouncements.has(announced.id)) {
+            byId.set(announced.id, announced);
+          }
+        }
         const discovered = [...byId.values()];
 
         const entries: WalletInfo[] = [];
@@ -747,13 +766,8 @@ export class PartyLayerClientBase {
           // the status() probe timing.
           if (d.identityResolved === false) continue;
           // Identity bridge: does a known wallet claim this provider id?
-          const known =
-            findMatchingWalletInfo(
-              { provider: { id: d.id } } as unknown as Parameters<
-                typeof findMatchingWalletInfo
-              >[0],
-              base,
-            ) ?? matchKnownByIdentity(d.id, base);
+          const known = matchDiscoveredWallet(d.id, base) ??
+            (d.announcementId ? matchDiscoveredWallet(d.announcementId, base) : undefined);
           if (known) {
             // A bespoke/registered adapter already represents this wallet (e.g.
             // Send) → unchanged: its existing entry + adapter serve it.
@@ -861,7 +875,7 @@ export class PartyLayerClientBase {
             adapter: { packageName: 'announced', versionRange: '*' },
             docs: [],
             networks: [this.config.network || 'devnet'],
-            channel: 'stable',
+            channel: this.config.channel ?? 'stable',
           } as WalletInfo);
         }
         this.announceEntriesCache = entries;
