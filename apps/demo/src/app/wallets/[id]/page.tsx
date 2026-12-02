@@ -291,11 +291,13 @@ export default function App() {
   );
 }`}</CodeBlock>
 
-          <details style={{ marginBottom: 24 }}>
-            <summary>Advanced: custom provider construction</summary>
-            <p>Only for applications replacing the default catalog.</p>
-            <CodeBlock>{note.construct}</CodeBlock>
-          </details>
+          {note.construct && (
+            <details style={{ marginBottom: 24 }}>
+              <summary>Advanced: custom provider construction</summary>
+              <p>Only for applications replacing the default catalog.</p>
+              <CodeBlock>{note.construct}</CodeBlock>
+            </details>
+          )}
 
           <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Connection flow</h2>
           <p style={{ fontSize: 15, color: t.slate700, maxWidth: '62ch', margin: '0 0 24px', lineHeight: 1.7 }}>

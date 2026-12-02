@@ -39,7 +39,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     id: 'cantor8',
     name: "Cantor8",
     networks: ['devnet', 'mainnet'],
-    capabilities: { signMessage: false, signTransaction: false, submitTransaction: true, ledgerApi: false, restore: false, events: true },
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: false, restore: false, events: true },
     optIn: false,
     adapter: "@partylayer/adapter-cantor8",
   },

@@ -25,7 +25,11 @@
 
 ## Overview
 
-Adapter for the [Cantor8 (C8) Wallet](https://cantor8.tech/about), using deep link transport with QR code support for mobile wallet connections.
+The [Cantor8 (C8) Wallet](https://cantor8.tech/about) integration uses the official
+SDK's hosted popup on Devnet and Mainnet. It supports message signing for the
+connected party and combined transaction signing and submission. Transaction
+submission returns a command acknowledgement. Verify the resulting ledger
+update through your application's read source.
 
 > **Note**: This adapter is included in `@partylayer/sdk` by default. You only need to install it separately if building a custom setup.
 

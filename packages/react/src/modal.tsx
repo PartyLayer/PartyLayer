@@ -250,6 +250,19 @@ function getWalletUrl(wallet: WalletInfo): string | null {
   return null;
 }
 
+function getWalletInstallUrl(wallet: WalletInfo): string | null {
+  const website = getWalletUrl(wallet);
+  const extensionId = wallet.installHints?.extensionId;
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  if (extensionId && /^[a-p]{32}$/.test(extensionId) &&
+      /\b(?:Chrome|Chromium)\//.test(agent) && !/\b(?:Android|Mobile)\b/.test(agent)) {
+    const store = 'https://chromewebstore.google.com/detail/';
+    if (website?.startsWith(store) && website.endsWith(`/${extensionId}`)) return website;
+    return `${store}${extensionId}`;
+  }
+  return website;
+}
+
 /**
  * Transport class (from the registry) → the picker's clean subtitle label.
  *
@@ -2357,7 +2370,7 @@ export function WalletModal({
   const renderNotInstalledView = () => {
     if (!selectedWallet) return null;
     const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
-    const installUrl = getWalletUrl(selectedWallet);
+    const installUrl = getWalletInstallUrl(selectedWallet);
 
     return (
       <>

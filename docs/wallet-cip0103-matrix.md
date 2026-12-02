@@ -5,7 +5,7 @@ published wallet runtimes. This is an integration inventory, not a certification
 that every deployed wallet can sign or settle every transaction.
 
 The stable registry contains ten entries, including WalletConnect. Beta adds
-Vala on Devnet and Ekiden on Testnet and Mainnet. The runtime
+Vala on Devnet, Ekiden on Testnet and Mainnet, and Grofty on Mainnet. The runtime
 catalog filters by network, credentials and actual implemented capabilities.
 Use `client.listWallets()` and the connected session capability snapshot rather
 than interpreting registry metadata as a guarantee that a method is available.
@@ -21,8 +21,9 @@ than interpreting registry metadata as a guarantee that a method is available.
 | Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | Hosted popup and its declared network host; official SDK requires the older compatible Canton SDK peer. |
 | Vala | Official `valaAdapterFactory` through shared discovery | Devnet, beta only | Deployment signing API must be enabled. Live transaction acceptance remains open. No transaction-status event guarantee. |
 | Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
+| Grofty | CIP-0103 announce through shared discovery | Mainnet, beta only | Install Grofty Wallet 2.0.4 or newer. The provider supplies approval-based submission and a limited set of ledger reads. The kit exposes the standard provider without advertising general Ledger API access. |
 | Loop | Existing compatibility integration with official Loop SDK | Devnet, Testnet, Mainnet | Testnet requires the network-aware integration. Popup/QR transport. Message signing, ledger submission and intent-level transfer are separate operations. |
-| Cantor8 | Existing compatibility integration with official C8 SDK | Devnet, Mainnet | Real hosted popup, not a deep-link stub. The shipped 0.4 runtime has no message signing; submit acknowledgement contains a command ID, not a ledger update ID. |
+| Cantor8 | Existing compatibility integration with official C8 SDK | Devnet, Mainnet | Hosted popup. The kit uses the wallet's message signing method and checks the active party around approval. Submission acknowledgement contains the command ID. |
 | Nightly | Existing compatibility integration with injected Canton API | Devnet, Testnet, Mainnet | Callback API, not a generic CIP provider. Wallet network must be checked in the wallet where it cannot be read independently. |
 | WalletConnect | Existing integration with official Canton SDK | Devnet, Testnet, Mainnet | Requires an application project ID and an actual compatible wallet/approved session. |
 | Bron | Existing OAuth/remote signer integration | Devnet, Testnet, Mainnet | Requires enterprise credentials. Submission is not implemented by this integration. |
@@ -40,10 +41,10 @@ passed PartyLayer's compatibility and live acceptance checks.
 
 | Published runtime | Installed | Latest reviewed | Decision |
 | --- | --- | --- | --- |
-| `@canton-network/core-wallet-discovery` | 1.16.0 | 1.20.0 | Official native discovery owner. Upgrade behind the wallet and bundle regression gates. |
-| `@fivenorth/loop-sdk` | 0.18.0 | 0.18.0 | The existing integration uses the vendor's three-network SDK. Testnet catalog activation follows release of the updated runtime. |
+| `@canton-network/core-wallet-discovery` | 1.20.0 | 1.20.0 | Official native discovery owner. The native provider and the installed wallet runtimes share the public lifecycle and account contract. |
+| `@fivenorth/loop-sdk` | 0.18.0 | 0.18.0 | The existing integration uses the vendor's three-network SDK. Testnet is available when the installed SDK and Loop adapter support it. |
 | `@console-wallet/dapp-sdk` | 2.2.8 | 3.0.0 | Retained for the explicit legacy wrapper. Default native announce does not depend on this wrapper. Review 3.x separately before replacing its contract. |
-| `@cantor8/wallet-connect-sdk` | 0.9.0 | 0.9.0 | The vendor exposes message signing. The PartyLayer adapter still exposes transaction submission through the existing reviewed path. |
+| `@cantor8/wallet-connect-sdk` | 0.9.0 | 0.9.0 | The kit uses the published message signing and combined transaction submission methods. |
 | `@k2flabs/walley-dapp-sdk` | 1.2.0 | 1.2.0 | Current; preserve its `@canton-network/dapp-sdk ^0.24.0` peer. |
 | `@lithiumdigital/cauri-dapp-sdk` | 0.2.0 | 0.2.0 | Current. |
 | `@oneswap/wallet-cip0103-adapter` | 0.2.0 (test only) | 0.2.0 | Its `@partylayer/core ^0.12.1` peer excludes core 0.16. It is a development-only protocol oracle; the runtime uses an independent hosted profile. |
@@ -123,3 +124,4 @@ intent-level API separately from generic command submission.
 - [Console SDK](https://www.npmjs.com/package/@console-wallet/dapp-sdk), published 2.2.8 and 3.0.0 package types/README
 - [Nightly Canton commands](https://docs.nightly.app/docs/canton/canton/transaction_commands/)
 - [Vala SDK](https://www.npmjs.com/package/@vala-wallet/dapp-sdk), published 0.1.0 provider source/types
+- [Grofty dApp SDK](https://github.com/groftywallet/grofty-dapp-sdk), browser extension requirements and supported request methods

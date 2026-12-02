@@ -5,12 +5,8 @@
  * which opens a popup to the hosted Cantor8 wallet and speaks its own popup +
  * `postMessage` protocol.
  *
- * This is NOT CIP-0103: the SDK exposes no `request({ method })`, no
- * `signMessage`, and no `prepareExecute`, and it discovers itself over a
- * proprietary `c8#provider_discovery` window event rather than
- * `canton:announceProvider`. Until Cantor8 ships an official `ProviderAdapter`
- * (the generic discovery path), a bespoke wrapper on the real SDK is the honest
- * way to integrate it, replacing the previous `cantor8://` deep-link stub.
+ * The official SDK uses its own provider and `c8#provider_discovery` event.
+ * PartyLayer integrates that provider through this compatibility adapter.
  *
  * What maps to a real SDK method, and what does not:
  * - `connect`  → `C8WalletProvider.connect()` + `getAccounts()` for the party.
@@ -18,12 +14,10 @@
  * - `submitTransaction` → `signAndExecute()` (the SDK fuses sign + execute).
  * - tx status → the SDK's `txChanged` event, surfaced as the `events` capability
  *   via `on('txStatus')`.
- * - `signMessage` has NO counterpart in the SDK. It is NOT simulated, NOT routed
- *   through a transaction method, and does NOT silently succeed. It fails with
- *   `CapabilityNotSupportedError`.
+ * - `signMessage` → `C8WalletProvider.signMessage()` for the connected party.
  * - The SDK's networks are `devnet` and `mainnet` only.
  *
- * Reference: `@cantor8/wallet-connect-sdk` (npm, 0.4.0); docs at cantor8.mintlify.app.
+ * Reference: `@cantor8/wallet-connect-sdk` (npm, 0.9.0).
  */
 
 import type {
@@ -41,7 +35,8 @@ import type {
 import {
   toWalletId,
   toPartyId,
-  CapabilityNotSupportedError,
+  toSignature,
+  PartyLayerError,
   mapUnknownErrorToPartyLayerError,
   type CapabilityKey,
 } from '@partylayer/core';
@@ -98,9 +93,7 @@ export class Cantor8Adapter implements WalletAdapter {
   }
 
   getCapabilities(): CapabilityKey[] {
-    // No 'signMessage' (the SDK has none) and no 'signTransaction' (the SDK only
-    // fuses sign + execute via signAndExecute). Tx status is delivered as events.
-    return ['connect', 'disconnect', 'submitTransaction', 'events', 'popup'];
+    return ['connect', 'disconnect', 'signMessage', 'submitTransaction', 'events', 'popup'];
   }
 
   /** The SDK supports devnet and mainnet only; anything else fails at connect. */
@@ -223,21 +216,42 @@ export class Cantor8Adapter implements WalletAdapter {
     }
   }
 
-  /**
-   * Cantor8 has NO arbitrary-message signing. Per the honesty rule: do not
-   * simulate it, do not route it through `signAndExecute` (which is for
-   * transactions), and do not silently succeed. Fail with the typed capability
-   * error. `signMessage` is also absent from `getCapabilities()`, so the SDK's
-   * capability guard blocks it first; this is the belt-and-suspenders backstop.
-   */
-  signMessage(
+  /** Bind the direct SDK signature to the same connected account before and after approval. */
+  async signMessage(
     _ctx: AdapterContext,
-    _session: Session,
-    _params: SignMessageParams,
+    session: Session,
+    params: SignMessageParams,
   ): Promise<SignedMessage> {
-    return Promise.reject(
-      new CapabilityNotSupportedError(String(this.walletId), 'signMessage'),
-    );
+    try {
+      const provider = this.provider;
+      if (!provider) throw new PartyLayerError('Cantor8 wallet is disconnected', 'SESSION_EXPIRED');
+      const assertAccount = async () => {
+        const { accounts } = await provider.getAccounts();
+        if (this.provider !== provider || accounts?.[0]?.partyId !== session.partyId) {
+          throw new PartyLayerError('Cantor8 account has changed. Reconnect to sign.', 'SESSION_EXPIRED');
+        }
+      };
+
+      await assertAccount();
+      const signature = await provider.signMessage(params.message, session.partyId);
+      await assertAccount();
+      if (typeof signature !== 'string' || !signature.trim()) {
+        throw new Error('Cantor8 returned an invalid message signature');
+      }
+      return {
+        signature: toSignature(signature),
+        partyId: session.partyId,
+        message: params.message,
+        nonce: params.nonce,
+        domain: params.domain,
+      };
+    } catch (error) {
+      throw mapUnknownErrorToPartyLayerError(error, {
+        walletId: this.walletId,
+        phase: 'signMessage',
+        transport: 'popup',
+      });
+    }
   }
 
   /**

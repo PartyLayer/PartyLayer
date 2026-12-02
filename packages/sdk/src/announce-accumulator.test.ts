@@ -7,6 +7,8 @@
  * uses via waitForAnnouncedProvider. Also asserts destroy() tears the listener down.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { registryEntryToWalletInfo, type RegistryWalletEntry } from '@partylayer/registry-client';
+import betaRegistry from '../../../registry/v1/beta/registry.json';
 
 vi.mock('@console-wallet/dapp-sdk', () => ({
   consoleWallet: {
@@ -17,12 +19,17 @@ vi.mock('@console-wallet/dapp-sdk', () => ({
 
 import { createPartyLayer } from './client';
 
-function makeClient(channel: 'stable' | 'beta' = 'stable') {
-  const c = createPartyLayer({ network: 'devnet', channel, app: { name: 't' } });
-  vi.spyOn(c.registryClient, 'getWallets').mockResolvedValue([]);
+function makeClient(
+  channel: 'stable' | 'beta' = 'stable',
+  network: 'devnet' | 'mainnet' = 'devnet',
+  wallets: RegistryWalletEntry[] = [],
+) {
+  const c = createPartyLayer({ network, channel, app: { name: 't' }, adapters: [] });
+  vi.spyOn(c.registryClient, 'getWallets').mockImplementation(async () => wallets.map(wallet => registryEntryToWalletInfo(wallet, channel)));
+  vi.spyOn(c.registryClient, 'getWalletEntry').mockImplementation(async id => wallets.find(wallet => wallet.id === id)!);
   vi.spyOn(c.registryClient, 'getRegistry').mockResolvedValue({
     metadata: { registryVersion: '1', schemaVersion: '1', publishedAt: 'x', channel, sequence: 1 },
-    wallets: [],
+    wallets,
   } as never);
   return c;
 }
@@ -60,6 +67,24 @@ describe('(e) client persistent announce accumulator → listWallets', () => {
     const ids = (await client.listWallets({ includeExperimental: true })).map((w) => String(w.walletId));
     expect(ids).toContain('browser:ext:latewallet');
     client.destroy();
+  });
+
+  it.each(['grofty-wallet', 'ojlgdkgfbpkjceancgnniegbgadgmhig'])('matches Grofty provider %s to the Mainnet beta entry', async (id) => {
+    const { wallets } = betaRegistry as { wallets: RegistryWalletEntry[] };
+    const grofty = wallets.filter(wallet => wallet.id === 'grofty');
+    const mainnet = makeClient('beta', 'mainnet', grofty);
+    const devnet = makeClient('beta', 'devnet', grofty);
+    try {
+      announce(id);
+      const listed = await mainnet.listWallets();
+      expect(listed.map(wallet => wallet.walletId)).toEqual(['grofty']);
+      expect(listed[0].capabilities).toEqual(['connect', 'signMessage', 'submitTransaction', 'restore', 'events']);
+      expect(mainnet.getAdapter('grofty')).toBeDefined();
+      expect(await devnet.listWallets()).toEqual([]);
+    } finally {
+      mainnet.destroy();
+      devnet.destroy();
+    }
   });
 
   it('destroy() tears down the accumulator — a later announce is not captured', async () => {

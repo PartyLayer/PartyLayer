@@ -10,8 +10,7 @@
  * - connect() reads the party from the SDK's getAccounts(), not from connect().
  * - the network guard rejects anything but devnet/mainnet before touching the SDK.
  * - submitTransaction() maps to the SDK's signAndExecute() with the right args.
- * - signMessage() FAILS cleanly (CapabilityNotSupportedError) and never routes
- *   through signAndExecute or resolves. The wallet has no message signing.
+ * - signMessage() passes the exact message and connected party to the SDK.
  * - detectInstalled() follows the gateway contract for a hosted popup: it reports
  *   available in a browser without a user-agent sniff and without waiting on the
  *   in-page discovery event (which a hosted popup never fires); the real check is
@@ -29,6 +28,7 @@ const h = vi.hoisted(() => ({
     getAccounts: 0,
     signAndExecute: [] as Array<Record<string, unknown>>,
   },
+  signMessage: vi.fn<[message: string, partyId: string], Promise<string>>(),
   accounts: { accounts: [{ partyId: 'cantor::alice', holdings: [] }] } as {
     accounts: Array<{ partyId: string; holdings: unknown[] }>;
   },
@@ -56,6 +56,9 @@ vi.mock('@cantor8/wallet-connect-sdk', () => {
     signAndExecute(input: Record<string, unknown>) {
       h.calls.signAndExecute.push(input);
       return Promise.resolve(); // the real SDK returns void
+    }
+    signMessage(message: string, partyId: string) {
+      return h.signMessage(message, partyId);
     }
     status() {
       return Promise.resolve({ connected: true });
@@ -98,6 +101,7 @@ beforeEach(() => {
   h.calls.disconnect = 0;
   h.calls.getAccounts = 0;
   h.calls.signAndExecute = [];
+  h.signMessage.mockReset().mockResolvedValue('signature-from-c8');
   h.accounts = { accounts: [{ partyId: 'cantor::alice', holdings: [] }] };
   h.discover = true;
   h.discoveredCount = 0;
@@ -105,13 +109,13 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Cantor8Adapter: capabilities', () => {
-  it('declares no signMessage and no signTransaction (the SDK has neither)', () => {
+  it('declares message signing and combined submission', () => {
     const caps = new Cantor8Adapter().getCapabilities();
     expect(caps).toContain('connect');
     expect(caps).toContain('disconnect');
     expect(caps).toContain('submitTransaction');
     expect(caps).toContain('events');
-    expect(caps).not.toContain('signMessage');
+    expect(caps).toContain('signMessage');
     expect(caps).not.toContain('signTransaction');
     expect(caps).not.toContain('deeplink');
   });
@@ -176,13 +180,45 @@ describe('Cantor8Adapter: submitTransaction maps to signAndExecute', () => {
   });
 });
 
-describe('Cantor8Adapter: signMessage fails cleanly (no counterpart in the SDK)', () => {
-  it('rejects with a capability error, never resolves, and never routes through signAndExecute', async () => {
+describe('Cantor8Adapter message signatures', () => {
+  it('uses the SDK signing method for the exact message and party', async () => {
     const adapter = new Cantor8Adapter();
     await adapter.connect(ctx('devnet'));
-    const result = adapter.signMessage(ctx('devnet'), session, { message: 'hello' });
-    await expect(result).rejects.toThrow(/capability|signMessage/i);
-    expect(h.calls.signAndExecute).toHaveLength(0); // NOT routed through a tx method
+    const params = { message: 'Hello Canton · İstanbul', nonce: 'test-nonce', domain: 'dapp.test' };
+    await expect(adapter.signMessage(ctx('devnet'), session, params)).resolves.toEqual({
+      ...params, signature: 'signature-from-c8', partyId: session.partyId,
+    });
+    expect(h.signMessage).toHaveBeenCalledTimes(1);
+    expect(h.signMessage).toHaveBeenCalledWith(params.message, session.partyId);
+    expect(h.calls.signAndExecute).toHaveLength(0);
+  });
+
+  it('does not request a signature for a stale party', async () => {
+    const adapter = new Cantor8Adapter();
+    await adapter.connect(ctx('devnet'));
+    h.accounts = { accounts: [] };
+    await expect(adapter.signMessage(ctx('devnet'), session, { message: 'hello' }))
+      .rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(h.signMessage).not.toHaveBeenCalled();
+  });
+
+  it('discards the result if the party changes during approval', async () => {
+    const adapter = new Cantor8Adapter();
+    await adapter.connect(ctx('devnet'));
+    h.signMessage.mockImplementationOnce(async () => {
+      h.accounts = { accounts: [{ partyId: 'cantor::bob', holdings: [] }] };
+      return 'uncorrelated-signature';
+    });
+    await expect(adapter.signMessage(ctx('devnet'), session, { message: 'hello' }))
+      .rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+  });
+
+  it('rejects an empty signature', async () => {
+    const adapter = new Cantor8Adapter();
+    await adapter.connect(ctx('devnet'));
+    h.signMessage.mockResolvedValueOnce('');
+    await expect(adapter.signMessage(ctx('devnet'), session, { message: 'hello' }))
+      .rejects.toThrow(/invalid message signature/);
   });
 });
 

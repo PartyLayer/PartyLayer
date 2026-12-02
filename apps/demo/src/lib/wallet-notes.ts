@@ -63,6 +63,28 @@ export interface WalletNote {
 
 
 export const WALLET_NOTES: Record<string, WalletNote> = {
+  grofty: {
+    summary:
+      'Connect to Grofty Wallet through standard CIP-0103 browser discovery. Select Mainnet and the beta channel. The Grofty team documents support for extension version 2.0.4 and newer.',
+    installPackage: '',
+    construct: '',
+    requiresConfig: false,
+    connectionFlow:
+      'The kit matches the installed extension and connects to its announced provider. Account access, message signing and transaction approval are handled by the wallet.',
+    transportImplication:
+      'On desktop Chromium browsers the picker links to the Chrome Web Store. Complete Grofty onboarding in the extension before connecting.',
+    notAvailable: [
+      { what: 'Devnet and Testnet', why: 'The beta entry follows the Mainnet network documented by Grofty.' },
+      { what: 'General Ledger API access', why: 'The provider documents a fixed set of read operations. The kit omits the general ledgerApi capability.' },
+    ],
+    gotchas: [
+      {
+        title: 'Reconcile transaction outcomes',
+        body: 'Use the returned update ID and a supported read source to verify a completed operation. Account approval and message signing are separate wallet actions.',
+      },
+    ],
+    troubleshooting: [],
+  },
   vala: {
     summary:
       'Vala is available as a Devnet beta through its published ProviderAdapter. PartyLayer wraps the official factory through the generic discovery bridge; the registry supplies the wallet host. Select the beta channel to use this integration.',
@@ -207,7 +229,7 @@ const loop = new LoopAdapter();`,
 
   cantor8: {
     summary:
-      'Cantor8Adapter is the narrowest integration in this set: through it a dApp can submit transactions and read their status, and nothing else. If your app gates anything on a signed message, this adapter is not the path. It is also the one adapter here whose submit call takes a wallet-SDK-shaped payload rather than the shape the other adapters accept, which is the detail most likely to cost you an afternoon.',
+      'The Cantor8 integration uses the wallet SDK to sign messages and submit transactions through a hosted popup on Devnet and Mainnet.',
     installPackage: '@partylayer/adapter-cantor8',
     construct: `import { Cantor8Adapter } from '@partylayer/adapter-cantor8';
 
@@ -223,10 +245,6 @@ const cantor8 = new Cantor8Adapter();
       'The origin your page runs on is part of the handshake, so a deployment whose public origin differs from the one the browser sees, behind a proxy or on a preview URL, is the case to check first when a handshake never completes. Overriding dappUrl exists for exactly that, and is not something a normal browser app needs to set.',
     notAvailable: [
       {
-        what: 'signMessage',
-        why: 'The registry entry declares signMessage: false and Cantor8Adapter implements no signMessage path. useSignMessage() will not work through this adapter.',
-      },
-      {
         what: 'signTransaction',
         why: 'The registry entry declares signTransaction: false.',
       },
@@ -237,8 +255,8 @@ const cantor8 = new Cantor8Adapter();
         body: 'This adapter does not accept the same signedTx shape as the others. It requires the object the wallet SDK\'s signAndExecute expects: { note?, partyId, commandId, commandsJson, disclosedContracts? }. Passing a signed payload built for another adapter fails here.',
       },
       {
-        title: 'Plan the connect UI around submit-only',
-        body: 'Because this integration supports neither signMessage nor signTransaction, an app that gates login on a signed message has no path through this adapter. Decide that before you offer the wallet in your picker, not after a user selects it.',
+        title: 'Sign for the connected party',
+        body: 'Use useSignMessage() with the complete challenge. The kit asks Cantor8 to sign the exact string and checks the connected party before and after approval.',
       },
     ],
     troubleshooting: [
