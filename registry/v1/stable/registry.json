@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-02T11:02:21Z",
+    "publishedAt": "2026-12-02T15:26:06Z",
     "channel": "stable",
-    "sequence": 24,
+    "sequence": 25,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -36,6 +36,7 @@
       },
       "installation": {
         "windowProperty": "consoleWallet",
+        "extensionId": "lpnfhpbpmlobjlgkdmnjieeihjmihhjd",
         "deeplink": "https://consolewallet.io/wallet-connect"
       },
       "sdkVersion": ">=0.2.5",
@@ -141,7 +142,8 @@
         "type": "@partylayer/adapter-nightly"
       },
       "installation": {
-        "windowProperty": "nightly"
+        "windowProperty": "nightly",
+        "extensionId": "fiikommddbeccaoicoejoniammnalkfa"
       },
       "sdkVersion": ">=0.1.0"
     },
