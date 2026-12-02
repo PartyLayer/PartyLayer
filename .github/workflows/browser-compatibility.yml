@@ -29,8 +29,11 @@ concurrency:
 jobs:
   ui:
     name: Chromium, Firefox and WebKit UI
-    # Upgrade the image with Playwright, rather than following ubuntu-latest.
     runs-on: ubuntu-24.04
+    # Keep the bundled browsers in step with the Playwright version in the lockfile.
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.0-noble@sha256:35c7d48b4ccaf3aca5018f5f1bf7f50c7da7d61d176c530741f4f2e9ca336c34
+      options: --user 1001 --ipc=host
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -40,8 +43,9 @@ jobs:
           node-version: '20'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check Playwright image version
+        run: test "$(pnpm exec playwright --version)" = "Version 1.58.0"
       - run: pnpm build
-      - run: pnpm --filter partylayer-demo exec playwright install --with-deps chromium firefox webkit
       - run: pnpm --filter partylayer-demo exec playwright test --config playwright.compatibility.config.ts
       - uses: actions/upload-artifact@v4
         if: always()
