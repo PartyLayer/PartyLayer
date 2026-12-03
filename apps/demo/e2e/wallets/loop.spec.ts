@@ -7,7 +7,7 @@ test('the Loop directory links to the single Testnet picker entry', async ({ pag
   await tryOnTestnet.click();
 
   const network = page.getByRole('combobox', { name: 'Canton network' });
-  await expect(network).toHaveValue('testnet');
+  await expect(network).toHaveAccessibleDescription('Testnet');
   await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
   const modal = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
   const loop = modal.getByRole('button', { name: /^5N Loop\b/i });

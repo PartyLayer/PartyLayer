@@ -197,7 +197,8 @@ test.describe('Send Connect registry and discovery', () => {
   for (const network of NETWORKS) {
     test(`offers the official Send installation on ${network}`, async ({ page }) => {
       await page.goto(`/kit-demo?network=${network}`);
-      await expect(page.getByRole('combobox', { name: 'Canton network' })).toHaveValue(network);
+      await expect(page.getByRole('combobox', { name: 'Canton network' }))
+        .toHaveAccessibleDescription(new RegExp(`^${network}$`, 'i'));
       await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
       const modal = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
       await modal.getByRole('button', { name: /^Send CIP-0103/i }).click();

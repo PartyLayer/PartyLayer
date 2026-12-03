@@ -47,6 +47,36 @@ test('wallet dialog keeps Tab inside and restores the opener after Escape', asyn
   await expect(opener).toBeFocused();
 });
 
+test('network selector previews choices and only changes the network on confirmation', async ({ page }) => {
+  const trigger = page.getByRole('combobox', { name: 'Canton network' });
+  const listbox = page.getByRole('listbox', { name: 'Canton network' });
+  await trigger.focus();
+  await trigger.press('ArrowDown');
+  await expect(listbox.getByRole('option', { name: 'Devnet', selected: true })).toBeVisible();
+  await trigger.press('End');
+  const mainnet = listbox.getByRole('option', { name: /^Mainnet\b/ });
+  await expect(trigger).toHaveAttribute('aria-activedescendant', (await mainnet.getAttribute('id'))!);
+  await expect(trigger).toHaveAccessibleDescription('Devnet');
+  await trigger.press('Escape');
+  await expect(listbox).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page).not.toHaveURL(/network=/);
+
+  await trigger.press('ArrowDown');
+  await trigger.press('Tab');
+  await expect(listbox).toBeHidden();
+  await expect(trigger).not.toBeFocused();
+  await expect(trigger).toHaveAccessibleDescription('Devnet');
+
+  await trigger.focus();
+  await trigger.press('t');
+  await trigger.press('Enter');
+  await expect(page).toHaveURL(/network=testnet/);
+  await expect(listbox).toBeHidden();
+  await expect(trigger).toHaveAccessibleDescription('Testnet');
+  await expect(trigger).toBeFocused();
+});
+
 test('account actions support keyboard navigation and Tab leaves the menu', async ({ page }) => {
   await connectToMockWallet(page);
   const trigger = page.getByRole('button', { name: /party:/i });
