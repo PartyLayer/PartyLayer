@@ -1732,7 +1732,7 @@ function FAQ() {
                   <div style={{ padding: '0 20px 20px' }}>
                     <p style={{ fontSize: 16, lineHeight: 1.6, color: t.slate600, margin: 0 }}>
                       {item.answer}
-                      {item.link && <> <Link href={item.link.href} style={{ color: '#806000' }}>{item.link.label}</Link>.</>}
+                      {item.link && <> <a href={item.link.href} style={{ color: '#806000' }}>{item.link.label}</a>.</>}
                     </p>
                   </div>
                 </div>
@@ -1882,7 +1882,7 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
           <WalletGrid />
           <DeveloperQuickstart />
           <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 24px 32px', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
-            <Link href="/docs/quick-start" style={{ color: '#806000' }}>React and Next.js quickstart →</Link>
+            <a href="/docs/quick-start" style={{ color: '#806000' }}>React and Next.js quickstart →</a>
             <a href="/docs/integration-support" style={{ color: '#806000' }}>Get integration help →</a>
           </div>
           <DemoCTA onConnect={openModal} networkControl={networkControl} />
