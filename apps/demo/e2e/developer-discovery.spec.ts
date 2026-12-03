@@ -14,12 +14,15 @@ for (const route of guides) {
   });
 }
 
-test('homepage and wallet directory lead developers to the new guides', async ({ page }) => {
+test('homepage and wallet directory lead developers to the integration guides', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Coming from RainbowKit? Build on Canton →' })).toHaveAttribute('href', guides[0]);
-  await page.getByRole('link', { name: 'Coming from RainbowKit? Build on Canton →' }).click();
-  await expect(page).toHaveURL(new RegExp(`${guides[0]}$`));
-  await expect(page.getByRole('main')).toContainText('independent project');
+  const faq = page.locator('#faq');
+  await expect(faq.getByRole('button', { name: 'How do I add Canton wallets to my React app?' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(faq).toContainText('PartyLayer discovers CIP-0103 wallets');
+  await expect(faq.getByRole('link', { name: 'Read the React quickstart' })).toHaveAttribute('href', '/docs/quick-start');
+  await page.getByRole('link', { name: 'React and Next.js quickstart →' }).click();
+  await expect(page).toHaveURL(/\/docs\/quick-start$/);
+  await expect(page.getByRole('main')).toContainText('npm install @partylayer/react @tanstack/react-query');
   await page.goto('/wallets');
   await expect(page.getByRole('link', { name: 'React and Next.js quick start' })).toHaveAttribute('href', '/docs/quick-start');
   await expect(page.getByRole('link', { name: 'Integration help', exact: true })).toHaveAttribute('href', guides[1]);

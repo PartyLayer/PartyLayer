@@ -1644,8 +1644,9 @@ function DemoCTA({ onConnect, networkControl }: {
 
 const faqItems = [
   {
-    question: 'Is there a RainbowKit-style wallet kit for Canton?',
-    answer: 'PartyLayer provides a ready-made React Connect Wallet button, picker, account menu, themes and supported wallet runtimes in one installation. It follows CIP-0103 for Canton wallet integration. PartyLayer is independent from RainbowKit; EVM methods and complete feature parity are not implied. Start with the RainbowKit for Canton guide in our documentation.',
+    question: 'How do I add Canton wallets to my React app?',
+    answer: 'Wrap your app with PartyLayerKit and render ConnectButton. Users get a wallet picker and account menu that you can theme to match your app. PartyLayer discovers CIP-0103 wallets and shows the options available on your chosen Canton network.',
+    link: { href: '/docs/quick-start', label: 'Read the React quickstart' },
   },
   {
     question: 'Is PartyLayer open source?',
@@ -1729,7 +1730,10 @@ function FAQ() {
                   transition: `all 220ms ${t.ease}`,
                 }}>
                   <div style={{ padding: '0 20px 20px' }}>
-                    <p style={{ fontSize: 16, lineHeight: 1.6, color: t.slate600, margin: 0 }}>{item.answer}</p>
+                    <p style={{ fontSize: 16, lineHeight: 1.6, color: t.slate600, margin: 0 }}>
+                      {item.answer}
+                      {item.link && <> <a href={item.link.href} style={{ color: '#806000' }}>{item.link.label}</a>.</>}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1852,7 +1856,7 @@ const faqJsonLd = {
     name: item.question,
     acceptedAnswer: {
       '@type': 'Answer',
-      text: item.answer,
+      text: item.link ? `${item.answer} ${item.link.label}.` : item.answer,
     },
   })),
 };
@@ -1878,7 +1882,7 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
           <WalletGrid />
           <DeveloperQuickstart />
           <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 24px 32px', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
-            <a href="/docs/rainbowkit-for-canton" style={{ color: '#806000' }}>Coming from RainbowKit? Build on Canton →</a>
+            <a href="/docs/quick-start" style={{ color: '#806000' }}>React and Next.js quickstart →</a>
             <a href="/docs/integration-support" style={{ color: '#806000' }}>Get integration help →</a>
           </div>
           <DemoCTA onConnect={openModal} networkControl={networkControl} />
