@@ -507,6 +507,7 @@ const badge = {
 
 const navLinks: { label: string; href: string; badge?: string; external?: boolean }[] = [
   { label: 'Docs', href: '/docs' },
+  { label: 'Demo', href: '/kit-demo' },
   { label: 'Features', href: '#features' },
   { label: 'Wallets', href: '#wallets' },
   { label: 'Quickstart', href: '#quickstart' },
@@ -566,11 +567,11 @@ function Nav({ onConnect }: { onConnect: () => void }) {
         height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         fontFamily: t.font,
       }}>
-        <Logo size={bp === 'mobile' ? 'sm' : 'md'} />
+        <Logo size={bp === 'desktop' ? 'md' : 'sm'} />
 
         {/* Desktop/Tablet nav links */}
         {bp !== 'mobile' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: bp === 'tablet' ? 16 : 32 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: bp === 'tablet' ? 12 : 24 }}>
             {navLinks.map(link => (
               <a key={link.href} href={link.href}
                 {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
@@ -640,6 +641,7 @@ function Nav({ onConnect }: { onConnect: () => void }) {
           background: 'rgba(255,255,255,0.97)', backdropFilter: 'blur(16px)',
           borderBottom: `1px solid ${t.border}`, boxShadow: t.shadow.modal,
           padding: '8px 24px 16px', fontFamily: t.font,
+          maxHeight: 'calc(100dvh - 64px)', overflowY: 'auto', overscrollBehavior: 'contain',
         }}>
           {navLinks.map(link => (
             <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)}
@@ -1885,6 +1887,7 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
         <Footer />
       </Background>
       <WalletModal
+        key={networkControl.network}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         onConnect={() => setModalOpen(false)}
@@ -1916,7 +1919,6 @@ export default function Home() {
   // and removes the prior loading-skeleton flash.
   return (
     <PartyLayerKit
-      key={network}
       network={network}
       channel="beta"
       walletIcons={DEMO_WALLET_ICONS}

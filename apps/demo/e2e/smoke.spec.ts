@@ -138,4 +138,21 @@ test('mobile landing keeps brand, navigation and connect controls inside the vie
   await expect(connect).toBeInViewport({ ratio: 1 });
   await connect.click();
   await expect(page.getByRole('dialog', { name: 'Connect Wallet' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await nav.getByRole('button', { name: 'Toggle navigation' }).click();
+  const demo = page.locator('header').getByRole('link', { name: 'Demo', exact: true });
+  await expect(demo).toBeInViewport({ ratio: 1 });
+  await demo.click();
+  await expect(page).toHaveURL(/\/kit-demo$/);
+});
+
+test('the Demo link fits in the tablet navbar and opens Kit Demo', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 844 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation');
+  const demo = nav.getByRole('link', { name: 'Demo', exact: true });
+  await expect(demo).toBeInViewport({ ratio: 1 });
+  await expect(nav.getByRole('button', { name: 'Connect Wallet', exact: true })).toBeInViewport({ ratio: 1 });
+  await demo.click();
+  await expect(page).toHaveURL(/\/kit-demo$/);
 });

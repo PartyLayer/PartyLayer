@@ -15,7 +15,7 @@ import { render, screen, act, waitFor } from '@testing-library/react';
 import { createMockWallet } from '@partylayer/testing';
 import type { PartyLayerClient, Session, WalletInfo } from '@partylayer/sdk';
 import { PartyLayerProvider } from '../context';
-import { useWallets } from '../hooks';
+import { useClientSession, useWallets } from '../hooks';
 
 type Handler = (e: unknown) => void;
 
@@ -92,4 +92,25 @@ describe('useWallets — reactive to wallets:changed', () => {
     await new Promise((r) => setTimeout(r, 60));
     expect(client.listWallets).toHaveBeenCalledTimes(1);
   });
+});
+
+it('exposes a fresh snapshot as soon as the client changes', async () => {
+  const previous = makeFakeClient();
+  previous.__setWallets([wallet('previous-wallet')]);
+  previous.getActiveSession.mockResolvedValue({ walletId: 'previous-wallet' } as Session);
+  const next = makeFakeClient();
+  next.listWallets.mockImplementation(() => new Promise(() => {}));
+
+  function Snapshot() {
+    const { wallets, isLoading } = useWallets();
+    const session = useClientSession();
+    return <output>{[session?.walletId, wallets.length, isLoading].join('|')}</output>;
+  }
+
+  const { rerender } = render(<PartyLayerProvider client={previous}><Snapshot /></PartyLayerProvider>);
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('previous-wallet|1|false'));
+  const snapshot = screen.getByRole('status');
+  rerender(<PartyLayerProvider client={next}><Snapshot /></PartyLayerProvider>);
+  expect(screen.getByRole('status')).toBe(snapshot);
+  expect(snapshot.textContent).toBe('|0|true');
 });
