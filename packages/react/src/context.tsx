@@ -81,10 +81,20 @@ export function PartyLayerProvider({
   sessionOptions,
   transactionJournal,
 }: PartyLayerProviderProps) {
+  const [stateClient, setStateClient] = useState(client);
   const [session, setSession] = useState<Session | null>(null);
   const [wallets, setWallets] = useState<WalletInfo[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+
+  // Discard the previous client's snapshot before children render with a new client.
+  if (stateClient !== client) {
+    setStateClient(client);
+    setSession(null);
+    setWallets([]);
+    setIsLoading(true);
+    setError(null);
+  }
 
   // ── Shared session store (6b) ──────────────────────────────────────────────
   // One store per client, created at render so the hooks can read it on first

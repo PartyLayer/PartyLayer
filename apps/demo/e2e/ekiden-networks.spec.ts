@@ -36,10 +36,14 @@ test('the landing wallet list and Mainnet picker show the same Ekiden entry', as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('#wallets').getByRole('heading', { name: 'Ekiden Wallet', exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' });
+  await page.evaluate(() => window.history.replaceState(window.history.state, '', '#demo'));
 
   const demo = page.locator('#demo');
   const network = demo.getByRole('combobox', { name: 'Canton network' });
   await expect(network).toHaveAccessibleDescription('Devnet');
+  await network.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await network.click();
   const picker = page.getByRole('listbox', { name: 'Canton network' });
   await expect(picker.getByRole('option', { name: 'Devnet', selected: true })).toBeVisible();
@@ -48,8 +52,15 @@ test('the landing wallet list and Mainnet picker show the same Ekiden entry', as
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
   expect(bounds.y).toBeGreaterThanOrEqual(0);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
-  await picker.getByRole('option', { name: /^Mainnet\b/ }).click();
-  await expect(page).toHaveURL(/\?network=mainnet$/);
+  const mainnet = picker.getByRole('option', { name: /^Mainnet\b/ });
+  const option = (await mainnet.boundingBox())!;
+  const position = await network.evaluate((element) => element.getBoundingClientRect().top);
+  await page.mouse.click(option.x + option.width / 2, option.y + option.height / 2);
+  await expect(page).toHaveURL(/\?network=mainnet#demo$/);
+  await expect(network).toBeFocused();
+  await expect(network).toHaveAccessibleDescription('Mainnet');
+  const positionAfterSwitch = await network.evaluate((element) => element.getBoundingClientRect().top);
+  expect(Math.abs(positionAfterSwitch - position)).toBeLessThan(1);
   await page.reload();
   await expect(network).toHaveAccessibleDescription('Mainnet');
   await demo.getByRole('button', { name: 'Connect Wallet', exact: true }).click();

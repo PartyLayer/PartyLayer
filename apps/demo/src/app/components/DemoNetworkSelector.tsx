@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './DemoNetworkSelector.module.css';
 
@@ -19,35 +19,21 @@ function isDemoNetwork(value: string | null): value is DemoNetwork {
 
 export function useDemoNetwork() {
   const [network, setNetwork] = useState<DemoNetwork>('devnet');
-  const restoreFocus = useRef(false);
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('network');
     if (isDemoNetwork(requested)) setNetwork(requested);
   }, []);
 
-  // The demo remounts the wallet kit on a network change so the new client
-  // starts with fresh wallet and session state. Preserve focus across that remount.
-  const triggerRef = useCallback((trigger: HTMLButtonElement | null) => {
-    if (trigger && restoreFocus.current) {
-      restoreFocus.current = false;
-      trigger.focus({ preventScroll: true });
-      requestAnimationFrame(() => {
-        if (document.activeElement === trigger) trigger.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      });
-    }
-  }, []);
-
   function onChange(next: DemoNetwork) {
     if (next === network) return;
-    restoreFocus.current = true;
     setNetwork(next);
     const url = new URL(window.location.href);
     url.searchParams.set('network', next);
     window.history.replaceState(window.history.state, '', url);
   }
 
-  return { network, networkLabel: networks[network].name, onChange, triggerRef };
+  return { network, networkLabel: networks[network].name, onChange };
 }
 
 export type DemoNetworkControl = ReturnType<typeof useDemoNetwork>;
@@ -56,7 +42,6 @@ export function DemoNetworkSelector({
   network,
   networkLabel,
   onChange,
-  triggerRef,
   dark = false,
 }: DemoNetworkControl & { dark?: boolean }) {
   const id = useId();
@@ -69,10 +54,6 @@ export function DemoNetworkSelector({
   const open = active !== null;
   const theme = dark ? 'dark' : 'light';
   const selected = networkOrder.indexOf(network);
-  const setTrigger = useCallback((button: HTMLButtonElement | null) => {
-    trigger.current = button;
-    triggerRef(button);
-  }, [triggerRef]);
 
   useLayoutEffect(() => {
     if (!open || !trigger.current || !list.current) return;
@@ -106,11 +87,6 @@ export function DemoNetworkSelector({
       if (!button.contains(target) && !popup.contains(target)) setActive(null);
     }
 
-    // A focused trigger can shift out of view when the demo remounts.
-    const anchor = button.getBoundingClientRect();
-    if (anchor.top < 0 || anchor.bottom > document.documentElement.clientHeight) {
-      button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    }
     place();
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
@@ -182,7 +158,7 @@ export function DemoNetworkSelector({
     <>
       <button
         type="button"
-        ref={setTrigger}
+        ref={trigger}
         className={styles.trigger}
         data-theme={theme}
         role="combobox"
