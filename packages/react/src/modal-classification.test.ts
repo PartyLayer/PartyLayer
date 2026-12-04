@@ -2,30 +2,37 @@
 /**
  * Wallet-picker classification lock-down + truth table.
  *
- * Drives the REAL WalletModal: for each of the eight stable-registry wallets it
- * clicks the entry, makes connect fail with WALLET_NOT_INSTALLED (the wallet-absent
- * case), and asserts which view the picker shows. The bar, from the ecosystem
- * convention (RainbowKit gates its install affordance on a declared browser
- * extension), is: a wallet that is NEVER a browser extension must never be told to
- * install one; it gets the path it actually supports.
+ * Drives the real picker with browser extension, popup and pairing entries.
+ * The connection error and wallet transport determine which action appears.
  *
  * The WalletInfo shapes below match what registry-client's registryEntryToWalletInfo
  * produces for the stable entries (metadata.transport + the injected/deeplink/
  * remoteSigner capability tokens), verified against packages/registry-client/src/
  * schema.ts. React.createElement (no JSX) matches the package's test toolchain.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useState } from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { toWalletId } from '@partylayer/core';
+import {
+  WalletNotFoundError,
+  WalletNotInstalledError,
+  toWalletId,
+  type CapabilityKey,
+  type WalletInfo,
+} from '@partylayer/core';
+
+const connectionError = vi.fn<[walletId: string], Error>();
+const store = 'https://chromewebstore.google.com/detail/';
+const chromeUserAgent = 'Mozilla/5.0 Chrome/149.0.0.0';
+let userAgent = chromeUserAgent;
 
 function w(
   id: string,
   name: string,
   transport: string,
-  transportCaps: string[],
-  extra: Record<string, unknown> = {},
-) {
+  transportCaps: CapabilityKey[],
+  extra: Partial<WalletInfo> = {},
+): WalletInfo {
   return {
     walletId: toWalletId(id),
     name,
@@ -35,16 +42,28 @@ function w(
     adapter: { packageName: 'builtin', versionRange: '*' },
     docs: [],
     networks: ['devnet'],
+    channel: 'stable',
     metadata: { transport },
     ...extra,
   };
 }
 
-// The eight stable wallets, by their real registry-derived shape.
 const WALLETS = [
-  w('console', 'Console Wallet', 'extensionMobile', ['injected', 'deeplink', 'remoteSigner'], { cip0103: { native: true } }),
-  w('send', 'Send', 'extension', ['injected'], { cip0103: { native: true } }),
-  w('nightly', 'Nightly', 'extension', ['injected']),
+  w('console', 'Console Wallet', 'extensionMobile', ['injected', 'deeplink', 'remoteSigner'], {
+    cip0103: { native: true }, installHints: { extensionId: 'lpnfhpbpmlobjlgkdmnjieeihjmihhjd' },
+  }),
+  w('send', 'Send', 'extension', ['injected'], {
+    cip0103: { native: true }, installHints: { extensionId: 'ldmohiccoioolenadmogclhoklmanpgi' },
+  }),
+  w('nightly', 'Nightly', 'extension', ['injected'], {
+    installHints: { extensionId: 'fiikommddbeccaoicoejoniammnalkfa' },
+  }),
+  w('ekiden', 'Ekiden Wallet', 'extension', ['injected'], {
+    installHints: { extensionId: 'dafiiombcijhkeajodhdclhmaajnjajb' },
+  }),
+  w('grofty', 'Grofty Wallet', '', [], {
+    website: 'https://grofty.cc', installHints: { extensionId: 'ojlgdkgfbpkjceancgnniegbgadgmhig' },
+  }),
   w('cantor8', 'Cantor8', 'mobile', ['deeplink']),
   w('loop', '5N Loop', 'scan', []),
   w('bron', 'Bron', 'enterprise', []),
@@ -53,6 +72,7 @@ const WALLETS = [
   // A future entry with a novel installation shape and NO extension signal must
   // default to the unavailable view, never the install prompt.
   w('futurewallet', 'FutureWallet', 'somethingnew', []),
+  w('injected-wallet', 'Injected Wallet', 'extension', ['injected'], { website: 'javascript:void(0)' }),
 ];
 
 vi.mock('./hooks', () => ({
@@ -60,8 +80,8 @@ vi.mock('./hooks', () => ({
   useConnect: () => {
     const [error, setError] = useState<Error | null>(null);
     return {
-      connect: async () => {
-        setError(Object.assign(new Error('not installed'), { code: 'WALLET_NOT_INSTALLED' }));
+      connect: async ({ walletId }: { walletId: string }) => {
+        setError(connectionError(walletId));
         return null;
       },
       error,
@@ -95,7 +115,16 @@ vi.mock('qrcode', () => ({ toString: vi.fn(async () => '<svg></svg>') }));
 // eslint-disable-next-line import/first
 import { WalletModal } from './modal';
 
-afterEach(cleanup);
+beforeEach(() => {
+  connectionError.mockImplementation((walletId) => new WalletNotInstalledError(walletId));
+  userAgent = chromeUserAgent;
+  vi.spyOn(window.navigator, 'userAgent', 'get').mockImplementation(() => userAgent);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function openAndClick(name: string) {
   render(createElement(WalletModal, { isOpen: true, onClose: () => {}, onConnect: () => {} }));
@@ -105,9 +134,28 @@ function openAndClick(name: string) {
 const INSTALL_PROMPT = /browser extension isn't installed/i;
 
 describe('picker classification: browser-extension wallets show the install prompt', () => {
-  it.each([['Send'], ['Nightly']])('%s (extension, absent) → install prompt', async (name) => {
-    openAndClick(name);
+  it.each(WALLETS.filter((wallet) => typeof wallet.installHints?.extensionId === 'string'))(
+    '$name links to its Chrome Web Store listing after a failed connection',
+    async (wallet) => {
+      openAndClick(wallet.name);
+      expect(await screen.findByText(INSTALL_PROMPT)).toBeTruthy();
+      const link = screen.getByRole('link', { name: `Install ${wallet.name}` });
+      expect(link.getAttribute('href')).toBe(store + wallet.installHints?.extensionId);
+      expect(screen.queryByText(/generating qr code/i)).toBeNull();
+    },
+  );
+
+  it('offers the vendor website outside desktop Chromium', async () => {
+    userAgent = 'Mozilla/5.0 Firefox/149.0';
+    openAndClick('Grofty Wallet');
+    const link = await screen.findByRole('link', { name: 'Install Grofty Wallet' });
+    expect(link.getAttribute('href')).toBe('https://grofty.cc');
+  });
+
+  it('does not use a non-web URL as an installer', async () => {
+    openAndClick('Injected Wallet');
     expect(await screen.findByText(INSTALL_PROMPT)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Install Injected Wallet' })).toBeNull();
   });
 });
 
@@ -134,12 +182,27 @@ describe('picker classification: non-extension wallets NEVER show an install pro
   );
 });
 
-describe('picker classification: dual-transport wallet falls back, not "install"', () => {
-  it('Console (extension + mobile) → does NOT show the install prompt (QR fallback)', async () => {
-    openAndClick('Console Wallet');
-    // Give the WALLET_NOT_INSTALLED effect a tick to route.
-    await new Promise((r) => setTimeout(r, 0));
+describe('picker recovery when the SDK cannot find the selected wallet', () => {
+  it('gives neutral installation guidance for a known extension', async () => {
+    connectionError.mockImplementation((walletId) => new WalletNotFoundError(walletId));
+    openAndClick('Send');
+    expect(await screen.findByText(/wallet not detected/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Install Send' }).getAttribute('href'))
+      .toBe(store + 'ldmohiccoioolenadmogclhoklmanpgi');
     expect(screen.queryByText(INSTALL_PROMPT)).toBeNull();
-    expect(screen.queryByText(/is not available here/i)).toBeNull();
+  });
+
+  it('preserves a network-specific error for a browser wallet', async () => {
+    connectionError.mockReturnValue(new WalletNotFoundError('send is unavailable on devnet'));
+    openAndClick('Send');
+    expect(await screen.findByText(/unavailable on devnet/i)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Install Send' })).toBeNull();
+  });
+
+  it('preserves the connection error for a hosted wallet', async () => {
+    connectionError.mockImplementation((walletId) => new WalletNotFoundError(walletId));
+    openAndClick('Walley');
+    expect(await screen.findByText('Wallet "walley" not found')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Install Walley' })).toBeNull();
   });
 });

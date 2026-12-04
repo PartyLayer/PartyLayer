@@ -156,50 +156,19 @@ function isPureRemoteWallet(wallet: WalletInfo): boolean {
   );
 }
 
-/**
- * What the picker should do when a wallet is clicked but the wallet is not present,
- * driven by what the registry DECLARES (the registry-derived `metadata.transport`
- * plus the transport capability tokens) rather than a hardcoded predicate.
- *
- * The ecosystem convention (RainbowKit) is that an install affordance exists ONLY
- * for a wallet that actually has a browser extension (its connector declares
- * `downloadUrls.browserExtension`); a wallet that is never an extension gets the
- * path it actually supports and can never surface an "install extension" prompt.
- * We follow that: only `install` and `extensionThenFallback` ever mention installing
- * an extension, and both require a real extension signal.
- *
- *  - `install`               a browser extension that is simply not installed
- *                            (nightly, send). Telling the user to install it is correct.
- *  - `extensionThenFallback` a wallet that is EITHER an extension OR mobile/remote
- *                            (console). The extension being absent falls back to its
- *                            other transport (the existing QR-fallback phase).
- *  - `deeplink`              never an extension; reached by a mobile deep link
- *                            (cantor8). Its absence needs the link, not an install.
- *  - `pairing`              never an extension; reached remotely by a pairing URI
- *                            (walletconnect). Its absence needs the pairing surface.
- *  - `unavailable`          never an extension; loaded by a script-tag SDK (loop),
- *                            supplied by the dApp as a discovery adapter (walley), or
- *                            reached by a hosted OAuth sign-in the dApp configures
- *                            (bron). Its absence is an app-configuration problem the
- *                            end user cannot fix, so the message says so.
- */
-type WalletAbsentAction = 'install' | 'extensionThenFallback' | 'deeplink' | 'pairing' | 'unavailable';
+type WalletAbsentAction = 'install' | 'deeplink' | 'pairing' | 'unavailable';
+const CHROME_EXTENSION_ID = /^[a-p]{32}$/;
 
+/** Choose recovery guidance from the wallet's advertised transports after a connection ends. */
 function getWalletAbsentAction(wallet: WalletInfo): WalletAbsentAction {
   const t = wallet.metadata?.transport;
   const caps = wallet.capabilities;
-  const hasExtension = t === 'extension' || t === 'extensionMobile' || caps.includes('injected');
+  const hasExtension = t === 'extension' || t === 'extensionMobile' || caps.includes('injected') ||
+    CHROME_EXTENSION_ID.test(wallet.installHints?.extensionId ?? '');
   const isRemote = caps.includes('remoteSigner');
   const hasDeeplink = caps.includes('deeplink');
 
-  // Has a browser extension: install prompts are legitimate here (only here).
-  if (t === 'extensionMobile' || (hasExtension && (hasDeeplink || isRemote))) {
-    return 'extensionThenFallback';
-  }
-  if (t === 'extension' || hasExtension) {
-    return 'install';
-  }
-  // No browser extension below: an install-extension prompt is NEVER correct.
+  if (hasExtension) return 'install';
   if (isRemote) return 'pairing'; // remote pairing (walletconnect: remote + mobileConnect)
   if (hasDeeplink) return 'deeplink'; // mobile deep link (cantor8)
   // script-tag SDK (loop, transport 'scan'), discovery adapter (walley, 'popup'),
@@ -241,12 +210,16 @@ const KNOWN_WALLET_URLS: Record<string, string> = {
 };
 
 function getWalletUrl(wallet: WalletInfo): string | null {
-  if (wallet.website) return wallet.website;
-  const id = String(wallet.walletId).replace(/^cip0103:/, '');
-  for (const [key, url] of Object.entries(KNOWN_WALLET_URLS)) {
-    if (id.toLowerCase().includes(key)) return url;
+  const id = String(wallet.walletId).replace(/^cip0103:/, '').toLowerCase();
+  for (const href of [wallet.website, KNOWN_WALLET_URLS[id], ...(wallet.docs ?? [])]) {
+    if (!href) continue;
+    try {
+      const { protocol, username, password } = new URL(href);
+      if ((protocol === 'https:' || protocol === 'http:') && !username && !password) return href;
+    } catch {
+      // Try the next published link.
+    }
   }
-  if (wallet.docs?.length > 0) return wallet.docs[0];
   return null;
 }
 
@@ -254,7 +227,7 @@ function getWalletInstallUrl(wallet: WalletInfo): string | null {
   const website = getWalletUrl(wallet);
   const extensionId = wallet.installHints?.extensionId;
   const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
-  if (extensionId && /^[a-p]{32}$/.test(extensionId) &&
+  if (extensionId && CHROME_EXTENSION_ID.test(extensionId) &&
       /\b(?:Chrome|Chromium)\//.test(agent) && !/\b(?:Android|Mobile)\b/.test(agent)) {
     const store = 'https://chromewebstore.google.com/detail/';
     if (website?.startsWith(store) && website.endsWith(`/${extensionId}`)) return website;
@@ -696,26 +669,18 @@ export function WalletModal({
 
   // Transition to error/not-installed view when connect fails
   useEffect(() => {
-    if (error && view === 'connecting') {
+    if (error && view === 'connecting' && selectedWallet) {
       setConnectError(error);
       cleanupConnectResources();
       const code = 'code' in error ? (error as { code: string }).code : '';
+      const action = getWalletAbsentAction(selectedWallet);
       if (code === 'WALLET_NOT_INSTALLED') {
-        // Registry-driven: only a wallet that actually HAS a browser extension may
-        // ever be told to install one. Everything else gets the path it supports.
-        const action = getWalletAbsentAction(selectedWallet!);
-        if (action === 'extensionThenFallback') {
-          // Extension absent for a dual wallet → fall back to its QR phase.
-          setConnectPhase('qr');
-          setConnectError(null);
-        } else if (action === 'install') {
-          setView('not-installed'); // a real browser extension, just not installed
-        } else {
-          // deeplink / pairing / unavailable: never an extension, so an install
-          // prompt is wrong. The unavailable view reads getWalletAbsentAction and
-          // renders the deep link, the pairing surface, or a configuration message.
-          setView('unavailable');
-        }
+        // Pairing UI is driven by an active connection, which has now ended.
+        setView(action === 'install' ? 'not-installed' : 'unavailable');
+      } else if (code === 'WALLET_NOT_FOUND' && action === 'install' &&
+        (error as { details?: { walletId?: string } }).details?.walletId === String(selectedWallet.walletId) &&
+        getWalletInstallUrl(selectedWallet)) {
+        setView('not-installed');
       } else {
         setView('error');
       }
@@ -2371,6 +2336,7 @@ export function WalletModal({
     if (!selectedWallet) return null;
     const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
     const installUrl = getWalletInstallUrl(selectedWallet);
+    const couldNotDetect = connectError && 'code' in connectError && connectError.code === 'WALLET_NOT_FOUND';
 
     return (
       <>
@@ -2426,7 +2392,7 @@ export function WalletModal({
             maxWidth: '300px',
             margin: '0 auto 28px',
           }}>
-            <bdi dir="auto">{t('extensionMissing', { wallet: selectedWallet.name })}</bdi>
+            <bdi dir="auto">{couldNotDetect ? t('notDetected') : t('extensionMissing', { wallet: selectedWallet.name })}</bdi>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
