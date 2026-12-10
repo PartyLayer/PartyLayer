@@ -60,7 +60,8 @@ describe('Loop native provider boundary', () => {
   });
   it.each(['dev', 'da-devnet', 'canton:devnet', 'canton:da-devnet'])('accepts alias %s without a network switch', async network => {
     const adapter = new Adapter();
-    expect(adapter.supportsNetwork(network)).toBe(true);
+    // The public predicate narrows canonical names only; connect accepts aliases.
+    expect(adapter.supportsNetwork(network)).toBe(false);
     const result = await adapter.connect(context(network));
     expect(vendor.init).toHaveBeenCalledWith(expect.objectContaining({ network: 'devnet' }));
     expect(result.session.network).toBe('devnet');
@@ -150,6 +151,62 @@ describe('Loop native provider boundary', () => {
     request.mockRejectedValueOnce(new Error('Ticket revocation unavailable'));
     await expect(adapter.disconnect(ctx, saved())).rejects.toThrow(/revocation/);
     expect(vendor.logout).toHaveBeenCalledTimes(1); expect(ctx.storage.clear).not.toHaveBeenCalled();
+  });
+  it('disposes an active owner without revoking its ticket and silently restores a new adapter', async () => {
+    const first = new Adapter(); const oldEvents = vi.fn(); first.on('txStatus', oldEvents);
+    await first.connect(context()); request.mockClear();
+    first.dispose(); first.dispose();
+    expect(request).not.toHaveBeenCalled(); expect(vendor.logout).not.toHaveBeenCalled();
+    // A still-authorized vendor provider need not emit another onAccept callback.
+    request.mockImplementation(async ({ method }) => {
+      if (method === 'status') return { connection, network: { networkId: account.networkId } };
+      if (method === 'getPrimaryAccount') return account;
+      throw new Error(`Unexpected request ${method}`);
+    });
+    const second = new Adapter(); expect(await second.restore(context(), saved())).toMatchObject({ partyId: account.partyId });
+    const events = vi.fn(); second.on('txStatus', events);
+    vendor.init.mock.calls[0][0].onTransactionUpdate({ update_id: 'restored-update' });
+    expect(events).toHaveBeenCalledTimes(1); expect(oldEvents).not.toHaveBeenCalled();
+    expect(vendor.init).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalledWith({ method: 'connect' });
+    expect(request).not.toHaveBeenCalledWith({ method: 'disconnect' });
+  });
+  it('ignores a disposed restore completion after a newer owner has restored', async () => {
+    const first = new Adapter(); await first.connect(context());
+    let finish!: (value: unknown) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const restoring = first.restore(context(), saved());
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    first.dispose(); expect(await restoring).toBeNull();
+    const second = new Adapter(); expect(await second.restore(context(), saved())).not.toBeNull();
+    finish({ connection, network: { networkId: account.networkId } }); await Promise.resolve();
+    await expect(second.ledgerApi(context(), saved(), { requestMethod: 'GET', resource: '/v2/state/ledger-end' })).resolves.toEqual({ response: '{"offset":77}' });
+    expect(request).not.toHaveBeenCalledWith({ method: 'disconnect' });
+  });
+  it('removes the connect abort listener once the session has been accepted', async () => {
+    const abort = new AbortController(); const adapter = new Adapter();
+    await adapter.connect(context(), { signal: abort.signal }); request.mockClear(); abort.abort();
+    expect(request).not.toHaveBeenCalled();
+    await expect(adapter.ledgerApi(context(), saved(), { requestMethod: 'GET', resource: '/v2/state/ledger-end' })).resolves.toEqual({ response: '{"offset":77}' });
+  });
+  it('pre-aborted connect performs no initialization or wallet work', async () => {
+    const abort = new AbortController(); abort.abort();
+    await expect(new Adapter().connect(context(), { signal: abort.signal })).rejects.toThrow(/cancel/i);
+    expect(vendor.init).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+  });
+  it.each(['abort', 'dispose'])('%s cancels a pending user connect and revokes its pending ticket', async action => {
+    let finish!: (value: unknown) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const abort = new AbortController(); const adapter = new Adapter();
+    const connecting = adapter.connect(context(), { signal: abort.signal });
+    const rejected = expect(connecting).rejects.toThrow(/cancel/i);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    if (action === 'abort') abort.abort(); else adapter.dispose();
+    await rejected;
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ method: 'disconnect' }));
+    finish(connection); await Promise.resolve();
+    await expect(adapter.ledgerApi(context(), saved(), { requestMethod: 'GET', resource: '/v2/state/ledger-end' })).rejects.toThrow(/Not connected/);
+    expect(vendor.init).toHaveBeenCalledTimes(1);
   });
   it('passes modern ledger bodies and separate query unchanged to native ledgerApi', async () => {
     const adapter = new Adapter(); const ctx = context(); await adapter.connect(ctx);

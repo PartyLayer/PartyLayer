@@ -152,14 +152,15 @@ export class LoopAdapter implements WalletAdapter {
   readonly walletId = toWalletId('loop');
   readonly name = '5N Loop';
 
-  supportsNetwork(network: NetworkId): boolean {
-    return loopNetwork(network) !== undefined;
+  supportsNetwork(network: NetworkId): network is LoopNetwork {
+    return LOOP_NETWORKS.some(supported => supported === network);
   }
 
   private currentProvider: LoopProvider | null = null;
   private runtime: LoopRuntime | null = null;
   private revision = 0;
   private pending = false;
+  private connecting = false;
   private cancelPending: (() => void) | null = null;
 
   private async acquire(ctx: AdapterContext, revision: number): Promise<LoopRuntime> {
@@ -188,7 +189,7 @@ export class LoopAdapter implements WalletAdapter {
         network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null,
         logout: () => loop.logout(),
         accept: provider => {
-          if (!runtime?.owner || runtime.closing) return;
+          if (!runtime || runtime.closing) return;
           runtime.legacy = provider;
         },
         transactionUpdate: payload => {
@@ -209,13 +210,13 @@ export class LoopAdapter implements WalletAdapter {
     if (revision !== this.revision) throw new Error('Loop connection was canceled');
   }
 
-  private async bounded<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+  private async bounded<T>(work: () => Promise<T>, timeoutMs: number): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const canceled = new Promise<never>((_, reject) => {
       this.cancelPending = () => reject(new Error('Loop connection was canceled'));
       timer = setTimeout(() => reject(new Error('Loop connection timed out')), timeoutMs);
     });
-    try { return await Promise.race([work, canceled]); }
+    try { return await Promise.race([work(), canceled]); }
     finally {
       clearTimeout(timer);
       this.cancelPending = null;
@@ -420,17 +421,28 @@ export class LoopAdapter implements WalletAdapter {
     opts?: {
       timeoutMs?: number;
       partyId?: PartyId;
+      signal?: AbortSignal;
     },
   ): Promise<AdapterConnectResult> {
+    if (opts?.signal?.aborted) throw new Error('Loop connection was canceled');
     if (this.pending) throw new Error('A Loop connection attempt is already in progress');
     this.pending = true;
+    this.connecting = true;
     const revision = ++this.revision;
     let runtime: LoopRuntime | undefined;
+    const abort = () => {
+      if (revision !== this.revision) return;
+      ++this.revision;
+      this.cancelPending?.();
+      if (this.runtime) void this.release(this.runtime).catch(() => {});
+    };
+    opts?.signal?.addEventListener('abort', abort, { once: true });
     try {
       if (typeof window === 'undefined') throw new WalletNotInstalledError(this.walletId, 'Browser environment required');
       runtime = await this.acquire(ctx, revision);
+      this.checkRevision(revision);
       const active = runtime;
-      return await this.bounded((async () => {
+      return await this.bounded(async () => {
         const connected = await active.native.request({ method: 'connect' });
         this.checkRevision(revision);
         if (!connected.isConnected || !connected.isNetworkConnected) {
@@ -445,12 +457,19 @@ export class LoopAdapter implements WalletAdapter {
           session: { walletId: this.walletId, network: active.network, createdAt: Date.now(), ...preapproval },
           capabilities: this.getCapabilities(),
         };
-      })(), opts?.timeoutMs ?? 300000);
+      }, opts?.timeoutMs ?? 300000);
     } catch (err) {
       // Cancel the ticket on a failed attempt; never reopen or replay writes.
-      if (runtime && revision === this.revision) void this.release(runtime).catch(() => {});
+      if (runtime && revision === this.revision) {
+        ++this.revision;
+        void this.release(runtime).catch(() => {});
+      }
       throw mapUnknownErrorToPartyLayerError(err, { walletId: this.walletId, phase: 'connect', transport: 'popup' });
-    } finally { this.pending = false; }
+    } finally {
+      opts?.signal?.removeEventListener('abort', abort);
+      this.pending = false;
+      this.connecting = false;
+    }
   }
 
   /**
@@ -490,6 +509,27 @@ export class LoopAdapter implements WalletAdapter {
     this.currentProvider = null;
   }
 
+  /**
+   * Release this client without revoking an established vendor authorization.
+   * SDK destruction can preserve the ticket for a subsequent client's silent
+   * restore. Only an unfinished user connect tears down its approval UI/ticket.
+   */
+  dispose(): void {
+    ++this.revision;
+    this.cancelPending?.();
+    const runtime = this.runtime;
+    if (runtime?.owner === this) {
+      if (this.pending && this.connecting) {
+        void this.release(runtime).catch(() => {});
+      } else if (!runtime.closing) {
+        runtime.owner = null;
+      }
+    }
+    this.runtime = null;
+    this.currentProvider = null;
+    this.listeners.clear();
+  }
+
   /** Restore by inspecting the saved authorization without opening a connect UI. */
   async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
     if (typeof window === 'undefined' || this.pending) return null;
@@ -500,14 +540,18 @@ export class LoopAdapter implements WalletAdapter {
     let runtime: LoopRuntime | undefined;
     try {
       runtime = await this.acquire(ctx, revision);
+      this.checkRevision(revision);
       const active = runtime;
-      return await this.bounded((async () => {
+      return await this.bounded(async () => {
         const account = await this.liveAccount(active, revision);
         if (account.partyId !== persisted.partyId) throw new Error('Stored Loop account does not match the live account');
         return { ...persisted, walletId: this.walletId, network: active.network };
-      })(), 5000);
+      }, 5000);
     } catch (err) {
-      if (runtime && revision === this.revision) void this.release(runtime).catch(() => {});
+      if (runtime && revision === this.revision) {
+        ++this.revision;
+        void this.release(runtime).catch(() => {});
+      }
       ctx.logger.debug('Loop session is not restorable', err);
       return null;
     } finally { this.pending = false; }

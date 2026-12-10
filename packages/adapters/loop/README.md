@@ -68,7 +68,10 @@ network; equivalent Testnet, Mainnet and local names are normalized as well.
 
 Loop SDK 0.18 caches its provider against its first initialization. PartyLayer
 initializes that singleton once and reuses it across disconnects and recreated
-adapter instances. Disconnect before another adapter takes ownership. Changing
+adapter instances. Explicit disconnect revokes the vendor session; `dispose()`
+releases an established adapter owner and subscriptions while retaining its ticket
+for a new client's silent restoration. Disposing or aborting an unfinished connect
+cancels its approval flow instead. Changing
 Loop networks on the same page requires a reload; reinitializing the singleton
 would leave the provider bound to the old connection. Avoid independently calling
 `loop.init()` while PartyLayer owns this integration.
