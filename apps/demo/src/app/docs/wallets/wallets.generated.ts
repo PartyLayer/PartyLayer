@@ -63,7 +63,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     id: 'cauri',
     name: "Cauri Wallet",
     networks: ['devnet', 'mainnet'],
-    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: false, restore: false, events: false },
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: false, events: false },
     optIn: false,
     adapter: "@lithiumdigital/cauri-dapp-sdk",
   },

@@ -90,7 +90,7 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| Cauri Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
+| Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction | No | Included |
