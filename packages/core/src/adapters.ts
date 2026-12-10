@@ -375,6 +375,8 @@ export interface WalletAdapter {
   readonly name: string;
   /** Report network support when the registry requires an explicit adapter match. */
   supportsNetwork?(network: NetworkId): boolean;
+  /** Release client-owned resources without revoking a restorable wallet session. */
+  dispose?(): void;
 
   /**
    * Get supported capabilities

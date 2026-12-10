@@ -232,6 +232,7 @@ export interface ClientRuntime {
 export class PartyLayerClientBase {
   private config: PartyLayerConfig;
   private adapters = new Map<WalletId, WalletAdapter>();
+  private readonly builtinAdapters: WalletAdapter[];
   private destroyed = false;
   private initialized = false;
   private readonly defaultLoads = new Map<string, Promise<void>>();
@@ -309,7 +310,8 @@ export class PartyLayerClientBase {
     // Register wallet adapters
     // If no adapters provided, use the no-config built-in adapters
     // (getBuiltinAdapters() = Loop, Cantor8, Nightly; Console/Send arrive via announce)
-    const defaults = config.adapters ?? runtime.getBuiltinAdapters?.() ?? [];
+    this.builtinAdapters = config.adapters ? [] : runtime.getBuiltinAdapters?.() ?? [];
+    const defaults = config.adapters ?? this.builtinAdapters;
     const adaptersToRegister = [...defaults, ...(config.additionalAdapters ?? [])];
 
     for (const adapterOrClass of adaptersToRegister) {
@@ -1698,6 +1700,16 @@ export class PartyLayerClientBase {
     this.destroyed = true;
     this.sessionProvider?.destroy();
     this.nativeOwner?.destroy();
+    for (const adapter of this.builtinAdapters) {
+      try {
+        adapter.dispose?.();
+      } catch (error) {
+        this.log('warn', 'wallet:dispose_failed', 'Unable to release wallet resources', {
+          walletId: adapter.walletId,
+          error: String(error),
+        });
+      }
+    }
     // Flush and destroy telemetry if it supports it
     if (this.telemetry && 'destroy' in this.telemetry && typeof this.telemetry.destroy === 'function') {
       (this.telemetry as { destroy: () => void }).destroy();
