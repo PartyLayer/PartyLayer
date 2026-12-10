@@ -178,6 +178,20 @@ describe('public default wallet catalog', () => {
     expect((await reloaded.signMessage({ message: 'after reload' })).signature).toBe('signed');
   });
 
+  it.each(['vala', 'cauri', 'walley'])('preserves ledger query fields through the default %s provider', async (id) => {
+    const { c } = client();
+    const session = await c.connect({ walletId: toWalletId(id) });
+    expect(session.capabilitiesSnapshot).toContain('ledgerApi');
+    const params = {
+      requestMethod: 'post' as const,
+      resource: '/v2/commands/completions',
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+      body: { beginExclusive: 10, parties: [String(session.partyId)] },
+    };
+    await c.ledgerApi(params);
+    expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
+  });
+
   it('does not import or synthesize Vala on stable/mainnet, including capability queries', async () => {
     const { c } = client({ network: 'mainnet', channel: 'stable' });
     const wallets = await c.listWallets({ requiredCapabilities: ['signMessage'] });
