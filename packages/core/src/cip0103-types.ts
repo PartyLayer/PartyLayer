@@ -149,6 +149,8 @@ export interface CIP0103LedgerApiRequest {
   requestMethod: 'get' | 'post' | 'patch' | 'put' | 'delete';
   resource: string;
   body?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+  path?: Record<string, unknown>;
 }
 
 export interface CIP0103LedgerApiResponse {

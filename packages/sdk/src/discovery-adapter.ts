@@ -142,7 +142,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
         const result = await this.provider.request<{ response?: string }>({
           method: 'ledgerApi', params: {
             requestMethod: normalizeLedgerMethodLower(params.requestMethod),
-            resource: params.resource, body: ledgerApiBodyToObject(params.body),
+            resource: params.resource,
+            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
+            ...(params.query !== undefined ? { query: params.query } : {}),
+            ...(params.path !== undefined ? { path: params.path } : {}),
           },
         });
         return { response: typeof result?.response === 'string' ? result.response : JSON.stringify(result ?? null) };

@@ -246,3 +246,37 @@ describe('submitViaPrepareExecute', () => {
     });
   });
 });
+
+
+describe('execution receipt evidence', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  const updateId = '1220' + 'ab'.repeat(32);
+  it.each(['failed', 'rejected'])('surfaces explicit %s instead of returning an acknowledgement', async status => {
+    const { provider, calls } = makeProvider(() => ({ tx: { status, commandId, payload: { updateId } } }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: status, commandId } });
+    expect(calls).toEqual(['prepareExecuteAndWait']);
+  });
+  it.each([
+    { updateId: commandId }, { transactionHash: commandId },
+    { tx: { commandId, payload: { updateId: commandId, completionOffset: 10 } } },
+    { updateId: 'a744f0dc-bb37-4b14-b8b1-f3a2ac653dae' },
+  ])('keeps a command identifier out of ledger receipt fields: %j', async result => {
+    const { provider, calls } = makeProvider(() => result);
+    const receipt = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts());
+    expect(receipt).toMatchObject({ commandId });
+    expect(receipt.updateId).toBeUndefined();
+    expect(receipt.transactionHash).toBeUndefined();
+    expect(calls).toEqual(['prepareExecuteAndWait']);
+  });
+  it.each(['transactionHash', 'txId'])('recognizes a Canton update hash in the %s alias without requiring a status', async alias => {
+    const { provider } = makeProvider(() => ({ [alias]: updateId }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .resolves.toMatchObject({ commandId, updateId, transactionHash: updateId });
+  });
+  it('preserves request correlation when a nested receipt omits commandId', async () => {
+    const { provider } = makeProvider(() => ({ tx: { payload: { updateId, completionOffset: 4 } } }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .resolves.toMatchObject({ commandId, updateId, completionOffset: 4 });
+  });
+});

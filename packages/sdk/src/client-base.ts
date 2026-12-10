@@ -1538,6 +1538,13 @@ export class PartyLayerClientBase {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
+      const transactionStatus = error.details?.transactionStatus;
+      if (transactionStatus === 'failed' || transactionStatus === 'rejected') {
+        this.emit('tx:status', {
+          type: 'tx:status', sessionId: session.sessionId, status: 'failed',
+          raw: { commandId: error.details?.commandId, status: transactionStatus },
+        }, correlationId);
+      }
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }

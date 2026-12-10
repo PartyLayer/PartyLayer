@@ -104,6 +104,15 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     expect(seen).toHaveLength(1); // unsubscribed
   });
 
+  it('maps explicit rejected status but ignores unknown transaction states', () => {
+    const { adapter, provider } = make({ events: true });
+    const seen: unknown[] = [];
+    adapter.on!('txStatus', p => seen.push(p));
+    provider.emit('txChanged', { status: 'processing', commandId: 'c1' });
+    provider.emit('txChanged', { status: 'rejected', commandId: 'c2' });
+    expect(seen).toEqual([{ status: 'failed', commandId: 'c2', raw: { status: 'rejected', commandId: 'c2' } }]);
+  });
+
   it('(c) restore → silent probe + party-match; mismatch and expiry → null', async () => {
     const { adapter } = make({ restore: true });
     expect(adapter.getCapabilities()).toContain('restore');

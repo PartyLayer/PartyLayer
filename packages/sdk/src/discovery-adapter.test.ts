@@ -109,10 +109,19 @@ describe('GenericDiscoveryAdapter', () => {
     expect(adapter.getCapabilities()).toEqual(['connect', 'disconnect', 'ledgerApi']);
     expect(await adapter.ledgerApi!(ctx, session, {
       requestMethod: 'GET', resource: '/v2/version', body: '{"test":1}',
+      query: { limit: 100, stream_idle_timeout_ms: 500 }, path: { party: 'alice' },
     })).toEqual({ response: '{"ok":true}' });
     expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({
-      method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/version', body: { test: 1 } },
+      method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/version', body: { test: 1 },
+        query: { limit: 100, stream_idle_timeout_ms: 500 }, path: { party: 'alice' } },
     });
+  });
+
+  it('omits absent optional ledger fields for strict provider validators', async () => {
+    const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
+    const adapter = new GenericDiscoveryAdapter({ official, capabilities: { ledgerApi: true } });
+    await adapter.ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/state/ledger-end' });
+    expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
   });
 
   it('does NOT call official.provider() at construction (SSR-safe / lazy)', () => {
