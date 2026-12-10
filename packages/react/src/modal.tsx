@@ -875,9 +875,10 @@ export function WalletModal({
 
   const handleRetry = useCallback(() => {
     if (selectedWallet) {
+      resetConnect();
       handleWalletClick(selectedWallet);
     }
-  }, [selectedWallet, handleWalletClick]);
+  }, [selectedWallet, handleWalletClick, resetConnect]);
 
   const handleSwitchToMobile = useCallback(() => {
     // Cancel current connect and restart with QR flow

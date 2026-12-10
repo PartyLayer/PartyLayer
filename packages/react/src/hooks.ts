@@ -135,6 +135,7 @@ export function useConnect() {
 
   const connect = useCallback(
     async (options?: ConnectOptions): Promise<Session | null> => {
+      if (pendingRef.current?.client === client) return null;
       const id = ++connectIdRef.current;
       abortPending();
       const controller = new AbortController();

@@ -69,6 +69,21 @@ it('aborts a reset attempt and invokes the next connection synchronously in its 
   expect(hook.result.current.error).toBeNull();
 });
 
+it('ignores a duplicate click while the first wallet is still approving', async () => {
+  let finish!: (value: Session) => void;
+  const session = { sessionId: 'connected' } as Session;
+  context.client = { connect: vi.fn(() => new Promise<Session>(resolve => { finish = resolve; })) };
+  const hook = renderHook(() => useConnect());
+  let pending!: Promise<Session | null>;
+  act(() => { pending = hook.result.current.connect(); });
+
+  await expect(hook.result.current.connect()).resolves.toBeNull();
+  expect(context.client.connect).toHaveBeenCalledTimes(1);
+  expect(context.client.connect.mock.calls[0][0].signal.aborted).toBe(false);
+  await act(async () => { finish(session); await pending; });
+  await expect(pending).resolves.toBe(session);
+});
+
 it('forwards caller cancellation and removes its listener after settlement', async () => {
   const external = new AbortController();
   const add = vi.spyOn(external.signal, 'addEventListener');
