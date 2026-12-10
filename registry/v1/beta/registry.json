@@ -266,7 +266,6 @@
       "icon": "https://registry.partylayer.xyz/wallets/walley-logo.png",
       "supportedNetworks": ["mainnet", "testnet", "devnet"],
       "capabilities": {
-        "ledgerApi": true,
         "signMessage": true,
         "signTransaction": false,
         "submitTransaction": true,

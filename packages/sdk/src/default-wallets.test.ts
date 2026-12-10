@@ -24,10 +24,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('@k2flabs/walley-dapp-sdk', () => ({ WalleyAdapter: class {
   constructor({ host }: { host: string }) { return mocks.create(host, 'walley'); }
 } }));
-vi.mock('./hosted-cauri', () => ({ cauriHostedAdapterFactory: {
+vi.mock('#partylayer-hosted-cauri', () => ({ cauriHostedAdapterFactory: {
   providerId: 'cauri', create: (host: string) => mocks.create(host, 'cauri'),
 } }));
-vi.mock('./hosted-vala', () => ({ valaHostedAdapterFactory: {
+vi.mock('#partylayer-hosted-vala', () => ({ valaHostedAdapterFactory: {
   providerId: 'vala', create: (host: string) => mocks.create(host, 'vala'),
 } }));
 vi.mock('#partylayer-hosted-wallet-profiles', () => ({
@@ -178,7 +178,7 @@ describe('public default wallet catalog', () => {
     expect((await reloaded.signMessage({ message: 'after reload' })).signature).toBe('signed');
   });
 
-  it.each(['vala', 'cauri', 'walley'])('preserves ledger query fields through the default %s provider', async (id) => {
+  it.each(['vala', 'cauri'])('preserves ledger query fields through the default %s provider', async (id) => {
     const { c } = client();
     const session = await c.connect({ walletId: toWalletId(id) });
     expect(session.capabilitiesSnapshot).toContain('ledgerApi');

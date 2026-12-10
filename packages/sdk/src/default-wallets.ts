@@ -11,7 +11,7 @@ const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFac
     return { providerId: 'walley', create: (host) => new WalleyAdapter({ host }) };
   },
   cauri: async () => {
-    const { cauriHostedAdapterFactory } = await import('./hosted-cauri');
+    const { cauriHostedAdapterFactory } = await import('#partylayer-hosted-cauri');
     return cauriHostedAdapterFactory;
   },
   oneswap: async (network) => {
@@ -25,7 +25,7 @@ const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFac
     };
   },
   vala: async () => {
-    const { valaHostedAdapterFactory } = await import('./hosted-vala');
+    const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
     return valaHostedAdapterFactory;
   },
 };
