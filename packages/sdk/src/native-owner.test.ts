@@ -330,6 +330,40 @@ function rejectStatus(request: ReturnType<typeof fixture>['request'], error: unk
 }
 
 describe('explicit native authentication loss', () => {
+  it('does not trust an account when the live status explicitly returns false', async () => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    request.mockResolvedValueOnce(true).mockResolvedValueOnce({ partyId: 'party::alice' }).mockResolvedValueOnce(false);
+    await expect(owner.connect('native-fixture')).rejects.toThrow(/no longer active/);
+    expect(owner.getSession()).toBeNull();
+  });
+
+  it.each([false, { connection: { isConnected: false } }, { error: { code: 4100 } }])(
+    'does not invalidate a new same-wallet connection when an old probe returns %j',
+    async (result) => {
+      const { owner, source, request, listeners } = fixture();
+      await owner.prepare('native-fixture', source, 'devnet');
+      await owner.connect('native-fixture');
+      const oldProvider = owner.getProvider();
+      const oldStatusListener = [...listeners.get('statusChanged')!][0];
+      const status = deferred<unknown>();
+      request.mockReturnValueOnce(status.promise);
+      const oldProbe = oldProvider.request({ method: 'status' }).catch(error => error);
+
+      await owner.disconnect();
+      await owner.prepare('native-fixture', source, 'devnet');
+      await owner.connect('native-fixture');
+      const activeProvider = owner.getProvider();
+      expect(activeProvider).not.toBe(oldProvider);
+
+      oldStatusListener({ isConnected: false });
+      status.resolve(result && 'error' in result ? Promise.reject(result) : result);
+      await expect(oldProbe).resolves.toEqual(result);
+      expect(owner.getProvider()).toBe(activeProvider);
+      expect(owner.getSession()?.id).toBe('native-fixture');
+    },
+  );
+
   it.each(authLosses)('does not commit a cached account after an unauthorized status: %j', async error => {
     const { owner, source, request } = fixture();
     await owner.prepare('native-fixture', source, 'devnet');

@@ -11,7 +11,7 @@ import type {
   OfficialProviderAdapter,
 } from '@partylayer/core';
 import { detectNetworkMismatch, isRecognizedNetwork } from '@partylayer/core';
-import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
+import { assertConnectionAccepted, assertPrimaryParty, explicitlyDisconnected } from './connection-result';
 
 export interface NativeIdentity {
   account: CIP0103Account;
@@ -91,8 +91,7 @@ async function readIdentity(
     if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
     /* Account-only providers are supported when optional status is unavailable. */
   }
-  if (status?.isConnected === false || status?.connection?.isConnected === false)
-    throw disconnected();
+  if (explicitlyDisconnected(status)) throw disconnected();
   const network =
     [status?.network?.networkId, account.networkId, registration.network].find(
       (value): value is NetworkId => typeof value === 'string' && isRecognizedNetwork(value)
@@ -199,11 +198,12 @@ export class NativeConnectionOwner {
     raw: CIP0103Provider,
     registration: Registration
   ): ReturnType<ProviderAdapter['provider']> {
+    const isActive = () => this.client?.getActiveSession()?.provider === provider;
     const provider: CIP0103Provider = {
       request: async <T>(args: Parameters<CIP0103Provider['request']>[0]): Promise<T> => {
         if (this.disposed) throw disconnected();
         if (args.method !== 'connect') {
-          if (this.client?.getActiveSession()?.provider !== provider) throw disconnected();
+          if (!isActive()) throw disconnected();
           if (!this.projection && args.method !== 'disconnect') throw disconnected();
           if (
             this.identityRefreshing &&
@@ -226,15 +226,12 @@ export class NativeConnectionOwner {
             // Authorization of a ledger/signing method can be narrower than the
             // connection. Only identity-probe refusals or global disconnection
             // retire the session; a rejected write is never replayed.
-            if ((IDENTITY_METHODS.includes(args.method) && hasErrorCode(error, IDENTITY_LOSS_CODES)) ||
-              hasErrorCode(error, [4900])) this.invalidate(registration.id);
+            if (isActive() && ((IDENTITY_METHODS.includes(args.method) && hasErrorCode(error, IDENTITY_LOSS_CODES)) ||
+              hasErrorCode(error, [4900]))) this.invalidate(registration.id);
             throw error;
           }
-          if (args.method === 'status') {
-            const status = result as NativeIdentity['status'];
-            if (status?.isConnected === false || status?.connection?.isConnected === false) {
-              this.invalidate(registration.id);
-            }
+          if (isActive() && args.method === 'status' && explicitlyDisconnected(result)) {
+            this.invalidate(registration.id);
           }
           return result;
         }
@@ -420,12 +417,8 @@ export class NativeConnectionOwner {
   private attach(id: string): void {
     const provider = this.getProvider(id);
     const update = (payload: unknown) => {
-      const status = payload as NativeIdentity['status'];
-      if (
-        status?.connection?.isConnected === false ||
-        status?.isConnected === false ||
-        (Array.isArray(payload) && payload.length === 0)
-      ) {
+      if (this.client?.getActiveSession()?.provider !== provider || this.projection?.id !== id) return;
+      if (explicitlyDisconnected(payload) || (Array.isArray(payload) && payload.length === 0)) {
         this.invalidate(id);
         return;
       }

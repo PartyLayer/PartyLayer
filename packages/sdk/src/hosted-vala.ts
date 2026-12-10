@@ -19,6 +19,7 @@ function createConnection(host: string) {
 
   // A provider being torn down must never clear a newer session saved elsewhere.
   function clearSession() {
+    if (lifetime.signal.aborted) return;
     const stored = storage.load();
     if (session && stored?.token === session.token && stored.sessionId === session.sessionId) {
       storage.clear();
