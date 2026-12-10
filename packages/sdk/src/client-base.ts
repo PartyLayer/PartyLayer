@@ -969,7 +969,6 @@ export class PartyLayerClientBase {
       const plan = await this.resolveConnectPlan(options);
       return await this.completeConnect(plan, options, correlationId, attempt);
     } catch (err) {
-      this.warmPlans.clear();
       const timeoutMs = options?.timeoutMs || DEFAULT_CONNECT_TIMEOUT_MS;
       const error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'connect',
@@ -1179,6 +1178,30 @@ export class PartyLayerClientBase {
     let result: AdapterConnectResult;
     try {
       result = await Promise.race([connectPromise, timeoutPromise]);
+    } catch (error) {
+      if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+        this.warmPlans.clear();
+        if (adapter instanceof GenericDiscoveryAdapter && nativeOwnerBindings.has(adapter) &&
+            !options?.requiredCapabilities && !options?.allowWallets) {
+          // A refused/dismissed hosted attempt may have released the native
+          // owner. Prepare it again before the next click, without reopening
+          // the wallet or waiting on the registry.
+          try {
+            // The owner's abortable connect settles after it has torn down
+            // the old provider, even if the vendor never responds.
+            await connectPromise.catch(() => {});
+            if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+              await adapter.prepareNativeConnection(ctx.network);
+              if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+                this.warmPlans.set(selectedWallet.walletId, plan);
+              }
+            }
+          } catch {
+            // Preserve the original connection error.
+          }
+        }
+      }
+      throw error;
     } finally {
       // Always clear the timer: on the success path it would otherwise fire
       // later and abort a live session's adapter.

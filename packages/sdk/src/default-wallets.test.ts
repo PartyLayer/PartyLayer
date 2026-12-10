@@ -24,10 +24,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('@k2flabs/walley-dapp-sdk', () => ({ WalleyAdapter: class {
   constructor({ host }: { host: string }) { return mocks.create(host, 'walley'); }
 } }));
-vi.mock('@lithiumdigital/cauri-dapp-sdk', () => ({ cauriAdapterFactory: {
+vi.mock('./hosted-cauri', () => ({ cauriHostedAdapterFactory: {
   providerId: 'cauri', create: (host: string) => mocks.create(host, 'cauri'),
 } }));
-vi.mock('@vala-wallet/dapp-sdk', () => ({ valaAdapterFactory: {
+vi.mock('./hosted-vala', () => ({ valaHostedAdapterFactory: {
   providerId: 'vala', create: (host: string) => mocks.create(host, 'vala'),
 } }));
 vi.mock('#partylayer-hosted-wallet-profiles', () => ({
