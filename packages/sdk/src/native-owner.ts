@@ -39,6 +39,16 @@ interface Operation {
 
 const SILENT_PROBE_TIMEOUT_MS = 10_000;
 
+/** Structured provider errors only; unsupported optional methods remain compatible. */
+function hasErrorCode(error: unknown, codes: readonly number[]): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const value = error as { code?: unknown; error?: { code?: unknown } };
+  return [value.code, value.error?.code].some(code => typeof code === 'number' && codes.includes(code));
+}
+
+const IDENTITY_LOSS_CODES = [401, 403, 4100, 4900] as const;
+const IDENTITY_METHODS = ['status', 'getPrimaryAccount', 'listAccounts', 'getActiveNetwork', 'isConnected'];
+
 function disconnected(): Error {
   return new Error('Native wallet connection is no longer active');
 }
@@ -78,7 +88,8 @@ async function readIdentity(
   try {
     status = await abortable(provider.request({ method: 'status' }), signal);
   } catch (error) {
-    if (signal.aborted) throw error; /* Account-only providers are supported. */
+    if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
+    /* Account-only providers are supported when optional status is unavailable. */
   }
   if (status?.isConnected === false || status?.connection?.isConnected === false)
     throw disconnected();
@@ -206,9 +217,19 @@ export class NativeConnectionOwner {
           ) {
             throw new Error('Native wallet identity is being refreshed');
           }
-          const result = await (args.method === 'disconnect' && this.operation
-            ? abortable(raw.request<T>(args), this.operation.abort.signal)
-            : raw.request<T>(args));
+          let result: T;
+          try {
+            result = await (args.method === 'disconnect' && this.operation
+              ? abortable(raw.request<T>(args), this.operation.abort.signal)
+              : raw.request<T>(args));
+          } catch (error) {
+            // Authorization of a ledger/signing method can be narrower than the
+            // connection. Only identity-probe refusals or global disconnection
+            // retire the session; a rejected write is never replayed.
+            if ((IDENTITY_METHODS.includes(args.method) && hasErrorCode(error, IDENTITY_LOSS_CODES)) ||
+              hasErrorCode(error, [4900])) this.invalidate(registration.id);
+            throw error;
+          }
           if (args.method === 'status') {
             const status = result as NativeIdentity['status'];
             if (status?.isConnected === false || status?.connection?.isConnected === false) {
