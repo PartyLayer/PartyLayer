@@ -31,15 +31,16 @@ capabilities rather than assuming a wallet supports a separate `signTransaction`
 Loop combines approval/signing and submission; it has no separate sign-only path
 in this integration.
 
-The Ledger API compatibility mapping supports active-contract queries and the
-implemented command submission endpoints. Unsupported endpoints throw rather than
-being silently rerouted. See [transports](../transports.md) and
+The default kit sends authorized Ledger API v2 calls through Loop's CIP-0103
+provider. This includes ledger-end, active contracts using `eventFormat`, and
+completions with a separate query object when the wallet authorizes them.
+Unsupported endpoints surface the wallet error. See [transports](../transports.md) and
 [typed transfer support](../typed-transfer-support.md) for the exact boundary.
 
-Restoration uses the vendor's saved session when it remains valid; an expired or
-missing authorization requires an explicit reconnect. The wallet's connect result
-does not independently report the effective network, so check the network in the
-wallet as well as selecting it in the kit. Use the
+Restoration checks the saved party, live network and active Ledger API session.
+An expired or missing authorization requires an explicit reconnect. Alternate
+Canton network identifiers such as `canton:devnet` and
+`canton:da-devnet` refer to the same network. Use the
 [registry directory](https://partylayer.xyz/wallets/loop) to check which networks
 the deployed catalog offers.
 
@@ -51,8 +52,9 @@ the installed adapter reports Testnet support. Existing SDK releases through
 Five North also offers a [CIP-0103 provider](https://docs.fivenorth.io/loop-sdk/cip103/).
 In Loop SDK 0.18.0 the provider is cached by the exported singleton. Initializing
 that singleton for another network leaves the cached provider attached to the
-previous initialization. The kit uses the existing connection API while this
-lifecycle is incompatible with switching between configured networks in one page.
+previous initialization. PartyLayer initializes it once per page so reconnecting
+or replacing a client on the same network can reuse it. Reload before connecting
+Loop on a different network.
 
 ## Submission outcomes
 
