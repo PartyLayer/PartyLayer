@@ -32,6 +32,7 @@ import {
   CapabilityNotSupportedError,
   NetworkMismatchError,
   OriginNotAllowedError,
+  UserRejectedError,
   detectNetworkMismatch,
   mapUnknownErrorToPartyLayerError,
   capabilityGuard,
@@ -944,6 +945,7 @@ export class PartyLayerClientBase {
    * Connect to a wallet
    */
   async connect(options?: ConnectOptions): Promise<Session> {
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.initialize();
     this.nativeOwner?.assertAvailable();
     this.restorationBlocked = true;
@@ -1139,6 +1141,7 @@ export class PartyLayerClientBase {
     correlationId: string = newCorrelationId(),
     attempt?: number,
   ): Promise<Session> {
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.nativeOwner?.assertAvailable();
     this.restorationBlocked = true;
     const currentAttempt = attempt ?? ++this.connectionAttempt;
@@ -1149,6 +1152,7 @@ export class PartyLayerClientBase {
     // platform path: a prepared browser connect must retain its user gesture.
     const entropy = createSecureSessionId(this.crypto);
     const sessionId = typeof entropy === 'string' ? entropy : await entropy;
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
     if (this.destroyed || currentAttempt !== this.connectionAttempt) throw new Error('Wallet connection was superseded');
     if (!nativeOwnerBindings.has(adapter) && this.nativeOwner?.getSession()) this.nativeOwner.release();
 
@@ -1170,7 +1174,14 @@ export class PartyLayerClientBase {
     });
 
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
+    let cancel: (() => void) | undefined;
+    const interrupted = new Promise<never>((_, reject) => {
+      cancel = () => {
+        abort.abort();
+        reject(new UserRejectedError('connection'));
+      };
+      if (options?.signal?.aborted) cancel();
+      else options?.signal?.addEventListener('abort', cancel, { once: true });
       timeoutHandle = setTimeout(() => {
         abort.abort();
         reject(new Error(`Connection timed out after ${timeoutMs}ms - user did not complete wallet connection`));
@@ -1179,7 +1190,7 @@ export class PartyLayerClientBase {
 
     let result: AdapterConnectResult;
     try {
-      result = await Promise.race([connectPromise, timeoutPromise]);
+      result = await Promise.race([connectPromise, interrupted]);
     } catch (error) {
       if (!this.destroyed && currentAttempt === this.connectionAttempt) {
         this.warmPlans.clear();
@@ -1208,6 +1219,7 @@ export class PartyLayerClientBase {
       // Always clear the timer: on the success path it would otherwise fire
       // later and abort a live session's adapter.
       if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+      if (cancel) options?.signal?.removeEventListener('abort', cancel);
     }
     if (this.destroyed || currentAttempt !== this.connectionAttempt) throw new Error('Wallet connection was superseded');
 

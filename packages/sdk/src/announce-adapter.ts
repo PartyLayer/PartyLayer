@@ -288,7 +288,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       // Wallet-reported network (truthful), per A1b — fall back to dApp config.
       let status: AnnounceStatus | undefined;
       try {
-        status = native?.status ?? await this.provider.request<AnnounceStatus>({ method: 'status' });
+      status = native ? native.status : await this.provider.request<AnnounceStatus>({ method: 'status' });
       } catch {
         // status is optional for some wallets — fall through to account/config.
       }

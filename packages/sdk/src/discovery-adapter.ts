@@ -297,7 +297,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     // Wallet-reported network (truthful) → fall back to account, then dApp config.
     let reportedNetwork: string | undefined;
     try {
-      const status = native?.status ?? await this.provider.request<{ network?: { networkId?: string } }>({
+      const status = native ? native.status : await this.provider.request<{ network?: { networkId?: string } }>({
         method: 'status',
       });
       reportedNetwork = status?.network?.networkId;
