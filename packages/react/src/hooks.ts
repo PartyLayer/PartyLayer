@@ -105,6 +105,16 @@ export function useConnect() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const connectIdRef = useRef(0);
+  const [stateClient, setStateClient] = useState(client);
+  if (stateClient !== client) {
+    connectIdRef.current++;
+    setStateClient(client);
+    setIsConnecting(false);
+    setError(null);
+  }
+  // A completed SDK request may outlive this hook or its client. Its session
+  // remains SDK-owned; only the current UI attempt may consume the result.
+  useEffect(() => () => { connectIdRef.current++; }, []);
 
   const connect = useCallback(
     async (options?: ConnectOptions): Promise<Session | null> => {
@@ -134,12 +144,12 @@ export function useConnect() {
     [client]
   );
 
-  /** Reset connecting state (e.g. when modal is closed mid-connect) */
+  /** Reset connecting state; identity also changes when the client is replaced. */
   const reset = useCallback(() => {
     connectIdRef.current++;
     setIsConnecting(false);
     setError(null);
-  }, []);
+  }, [client]);
 
   return { connect, isConnecting, error, reset };
 }

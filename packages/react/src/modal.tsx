@@ -628,6 +628,9 @@ export function WalletModal({
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const attemptRef = useRef(0);
+  const successTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Cleanup MutationObserver and timeout
   const cleanupConnectResources = useCallback(() => {
@@ -642,21 +645,34 @@ export function WalletModal({
     removeSdkQrContainer();
   }, []);
 
-  // Reset state when modal opens
+  const invalidateAttempt = useCallback(() => {
+    attemptRef.current++;
+    if (successTimeoutRef.current) clearTimeout(successTimeoutRef.current);
+    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    successTimeoutRef.current = null;
+    closeTimeoutRef.current = null;
+    cleanupConnectResources();
+  }, [cleanupConnectResources]);
+
+  // Closing, reopening, or replacing the client retires all previous UI work.
   useEffect(() => {
+    invalidateAttempt();
+    resetConnect();
+    setClosing(false);
     if (isOpen) {
       setView('list');
       setDisplayedView('list'); // start on the list with no transition
       setViewExiting(false);
       setSelectedWallet(null);
-      setClosing(false);
+      setConnectError(null);
+      setMismatchInfo(null);
       setConnectPhase('default');
       setQrSvgHtml(null);
       setDeepLinkUrl(null);
       setWalletQuery('');
-      cleanupConnectResources();
     }
-  }, [isOpen, cleanupConnectResources]);
+    return invalidateAttempt;
+  }, [isOpen, invalidateAttempt, resetConnect]);
 
   // Cross-fade between views: when `view` changes, exit the currently-displayed
   // view, then swap. Skipped while closing (the panel exit handles that) and under
@@ -691,9 +707,6 @@ export function WalletModal({
     return () => clearTimeout(t);
   }, [view, displayedView, closing]);
 
-  // Cleanup on unmount
-  useEffect(() => cleanupConnectResources, [cleanupConnectResources]);
-
   // Transition to error/not-installed view when connect fails
   useEffect(() => {
     if (error && view === 'connecting') {
@@ -723,7 +736,7 @@ export function WalletModal({
   }, [error, view, selectedWallet, cleanupConnectResources]);
 
   const handleClose = useCallback(() => {
-    cleanupConnectResources();
+    invalidateAttempt();
     resetConnect();
     setView('list');
     setSelectedWallet(null);
@@ -732,11 +745,11 @@ export function WalletModal({
     setQrSvgHtml(null);
     setDeepLinkUrl(null);
     setClosing(true);
-    setTimeout(() => {
+    closeTimeoutRef.current = setTimeout(() => {
       setClosing(false);
       onClose();
     }, 150);
-  }, [onClose, resetConnect, cleanupConnectResources]);
+  }, [onClose, resetConnect, invalidateAttempt]);
 
   useDialogFocus(modalRef, isOpen || closing, displayedView, handleClose);
 
@@ -776,7 +789,8 @@ export function WalletModal({
    * as a mobile deep-link. Only adapters that emit a URI (WalletConnect) trigger
    * this; everything else keeps its existing flow.
    */
-  const handleDisplayUri = useCallback(async (uri: string) => {
+  const handleDisplayUri = useCallback(async (uri: string, attempt: number) => {
+    if (attempt !== attemptRef.current) return;
     // This callback is the WalletConnect pairing path, never an arbitrary browser URL.
     if (!uri.startsWith('wc:') || uri.length > 8192) return;
     setDeepLinkUrl(uri);
@@ -784,13 +798,15 @@ export function WalletModal({
     try {
       const QRCode = await import('qrcode');
       const svg = await QRCode.toString(uri, { type: 'svg', margin: 1, width: 240 });
-      setQrSvgHtml(svg);
+      if (attempt === attemptRef.current) setQrSvgHtml(svg);
     } catch {
       // Keep the "Generating QR code..." spinner; the deep-link still works.
     }
   }, []);
 
   const handleWalletClick = useCallback(async (wallet: WalletInfo) => {
+    invalidateAttempt();
+    const attempt = attemptRef.current;
     setSelectedWallet(wallet);
     setConnectError(null);
     setView('connecting');
@@ -828,10 +844,12 @@ export function WalletModal({
       // QR-only / remote-signer wallets (e.g. WalletConnect): when the adapter
       // emits a pairing URI, render the QR in-modal. Wallets that drive their
       // own QR never call onDisplayUri, so their flow is unchanged.
-      connectOptions.onDisplayUri = handleDisplayUri;
+      connectOptions.onDisplayUri = uri => { void handleDisplayUri(uri, attempt); };
     }
 
     const session = await connect(connectOptions);
+
+    if (attempt !== attemptRef.current) return;
 
     cleanupConnectResources();
 
@@ -843,7 +861,8 @@ export function WalletModal({
         setView('network-mismatch');
       } else {
         setView('success');
-        setTimeout(() => {
+        successTimeoutRef.current = setTimeout(() => {
+          if (attempt !== attemptRef.current) return;
           onConnect?.(session.sessionId);
           onClose();
         }, 800);
@@ -852,7 +871,7 @@ export function WalletModal({
     // If session is null, the useConnect hook's error state will trigger
     // the useEffect above to route to the appropriate error view ('strict'
     // policy throws NetworkMismatchError → handled there via getErrorMessage).
-  }, [connect, onConnect, onClose, startQrObserver, cleanupConnectResources, handleDisplayUri]);
+  }, [connect, onConnect, onClose, startQrObserver, cleanupConnectResources, handleDisplayUri, invalidateAttempt]);
 
   const handleRetry = useCallback(() => {
     if (selectedWallet) {
@@ -862,6 +881,8 @@ export function WalletModal({
 
   const handleSwitchToMobile = useCallback(() => {
     // Cancel current connect and restart with QR flow
+    invalidateAttempt();
+    const attempt = attemptRef.current;
     resetConnect();
     setConnectPhase('qr');
     setConnectError(null);
@@ -879,6 +900,8 @@ export function WalletModal({
         preferInstalled: false,
       });
 
+      if (attempt !== attemptRef.current) return;
+
       cleanupConnectResources();
 
       if (session) {
@@ -887,24 +910,25 @@ export function WalletModal({
           setView('network-mismatch');
         } else {
           setView('success');
-          setTimeout(() => {
+          successTimeoutRef.current = setTimeout(() => {
+            if (attempt !== attemptRef.current) return;
             onConnect?.(session.sessionId);
             onClose();
           }, 800);
         }
       }
     })();
-  }, [selectedWallet, connect, resetConnect, onConnect, onClose, startQrObserver, cleanupConnectResources]);
+  }, [selectedWallet, connect, resetConnect, onConnect, onClose, startQrObserver, cleanupConnectResources, invalidateAttempt]);
 
   const handleBackToList = useCallback(() => {
-    cleanupConnectResources();
+    invalidateAttempt();
     resetConnect();
     setView('list');
     setSelectedWallet(null);
     setConnectPhase('default');
     setQrSvgHtml(null);
     setDeepLinkUrl(null);
-  }, [resetConnect, cleanupConnectResources]);
+  }, [resetConnect, invalidateAttempt]);
 
   if (!isOpen && !closing) return null;
 

@@ -276,6 +276,17 @@ export function ConnectButton({
   const openAtEndRef = useRef(false);
   const disconnectFocusRef = useRef(false);
 
+  // A connection can replace another connection without passing through null.
+  // Close transient picker/account UI for every new session, including one
+  // established externally, rather than waiting for the modal's success timer.
+  useEffect(() => {
+    if (session) {
+      setModalOpen(false);
+      setDropdownOpen(false);
+      setCopied(false);
+    }
+  }, [session]);
+
   useEffect(() => {
     if (dropdownOpen && showDisconnect) {
       const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
