@@ -822,14 +822,19 @@ describe('LoopAdapter', () => {
       party_id: 'party::testnet',
       getAccount: async () => ({ has_preapproval: true }),
     } as Parameters<NonNullable<Parameters<typeof loop.init>[0]['onAccept']>>[0];
-    const init = vi.spyOn(loop, 'init').mockImplementation(({ onAccept }) => onAccept?.(provider));
-    const connect = vi.spyOn(loop, 'connect').mockResolvedValue();
+    const init = vi.spyOn(loop, 'init').mockImplementation(() => {});
+    const native = vi.spyOn(loop, 'getCip103Provider').mockReturnValue({ request: vi.fn(async ({ method }) => {
+      if (method === 'connect') { init.mock.calls[0][0].onAccept?.(provider); return { isConnected: true, isNetworkConnected: true }; }
+      if (method === 'status') return { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:testnet' } };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::testnet', networkId: 'canton:testnet' };
+      return null;
+    }) } as unknown as ReturnType<typeof loop.getCip103Provider>);
     try {
       const result = await adapter.connect({ ...createMockContext(), network: 'testnet' });
       expect(init).toHaveBeenCalledWith(expect.objectContaining({ network: 'testnet' }));
       expect(result.session).toMatchObject({ network: 'testnet', hasPreapproval: true });
     } finally {
-      connect.mockRestore();
+      native.mockRestore();
       init.mockRestore();
       vi.unstubAllGlobals();
     }

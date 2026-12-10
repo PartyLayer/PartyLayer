@@ -58,6 +58,35 @@ export async function connectWallet() {
 
 ---
 
+## Connection and ledger behavior
+
+The adapter uses Loop's native CIP-0103 provider for connection verification,
+restoration and Ledger API requests. A session is accepted only when the wallet
+and ledger network are connected and its live party and network match the
+requested session. `canton:devnet` and `canton:da-devnet` identify the same Loop
+network; equivalent Testnet, Mainnet and local names are normalized as well.
+
+Loop SDK 0.18 caches its provider against its first initialization. PartyLayer
+initializes that singleton once and reuses it across disconnects and recreated
+adapter instances. Disconnect before another adapter takes ownership. Changing
+Loop networks on the same page requires a reload; reinitializing the singleton
+would leave the provider bound to the old connection. Avoid independently calling
+`loop.init()` while PartyLayer owns this integration.
+
+Ledger requests preserve the body, separate query and path fields, and the
+vendor's endpoint restrictions. Modern active-contract `eventFormat` bodies are
+forwarded without translating them to legacy filters. Pass completions options
+in `query`, rather than appending them to `resource`. Responses retain
+PartyLayer's `{ response: JSON.stringify(body) }` compatibility shape. A vendor
+error is surfaced without retrying through another endpoint or request format.
+
+Existing message signing, combined transaction submission, transfer and
+transaction-event APIs retain their documented behavior. An asynchronous
+submission acknowledgement is not a committed ledger update, and a command or
+submission ID is never substituted for an update ID. The adapter does not retry
+writes or automatically reopen a rejected connection.
+
+
 ## Links
 
 - [GitHub Repository](https://github.com/PartyLayer/PartyLayer)

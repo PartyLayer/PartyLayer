@@ -39,11 +39,14 @@ import {
   CapabilityNotSupportedError,
   mapUnknownErrorToPartyLayerError,
   ledgerApiBodyToString,
+  ledgerApiBodyToObject,
+  normalizeLedgerMethodLower,
   toTransferIntent,
 } from '@partylayer/core';
 import type { ErrorCode } from '@partylayer/core';
 type LoopSdk = typeof import('@fivenorth/loop-sdk');
 type LoopProvider = Parameters<NonNullable<Parameters<LoopSdk['loop']['init']>[0]['onAccept']>>[0];
+type NativeProvider = ReturnType<LoopSdk['loop']['getCip103Provider']>;
 type LoopSubmitPayload = Parameters<LoopProvider['submitTransaction']>[0];
 
 /**
@@ -124,15 +127,140 @@ export type LoopAdapterEvent = 'txStatus';
 const LOOP_NETWORKS = ['local', 'devnet', 'testnet', 'mainnet'] as const;
 type LoopNetwork = (typeof LOOP_NETWORKS)[number];
 
+// Loop 0.18 caches its CIP provider over the first Connection. Re-initializing
+// the SDK replaces that connection without replacing the provider. Share this
+// ownership across adapter instances, including clients recreated after logout.
+interface LoopRuntime {
+  network: LoopNetwork;
+  native: NativeProvider;
+  owner: LoopAdapter | null;
+  legacy: LoopProvider | null;
+  closing: Promise<void> | null;
+  logout: () => void;
+  transactionUpdate: (payload: unknown) => void;
+  accept: (provider: LoopProvider) => void;
+}
+const runtimes = new WeakMap<LoopSdk['loop'], LoopRuntime>();
+
+function loopNetwork(network: string): LoopNetwork | undefined {
+  const short = network.replace(/^canton:/, '').replace(/^da-/, '');
+  const alias = short === 'dev' ? 'devnet' : short === 'test' ? 'testnet' : short === 'main' ? 'mainnet' : short;
+  return LOOP_NETWORKS.find(value => value === alias);
+}
+
 export class LoopAdapter implements WalletAdapter {
   readonly walletId = toWalletId('loop');
   readonly name = '5N Loop';
 
-  supportsNetwork(network: NetworkId): network is LoopNetwork {
-    return LOOP_NETWORKS.some(supported => supported === network);
+  supportsNetwork(network: NetworkId): boolean {
+    return loopNetwork(network) !== undefined;
   }
 
   private currentProvider: LoopProvider | null = null;
+  private runtime: LoopRuntime | null = null;
+  private revision = 0;
+  private pending = false;
+  private cancelPending: (() => void) | null = null;
+
+  private async acquire(ctx: AdapterContext, revision: number): Promise<LoopRuntime> {
+    const network = this.mapNetworkToLoop(ctx.network);
+    const { loop } = await import('@fivenorth/loop-sdk');
+    this.checkRevision(revision);
+    let runtime = runtimes.get(loop);
+    if (runtime && runtime.network !== network) {
+      throw new Error('Loop was initialized for another network. Reload the page before changing Loop networks.');
+    }
+    if (runtime?.closing) throw new Error('Loop disconnect is still in progress');
+    if (runtime?.owner && runtime.owner !== this) {
+      throw new Error('Another Loop adapter owns the connection. Disconnect it before connecting again.');
+    }
+    if (!runtime) {
+      // The callbacks target the current owner, rather than retaining a client
+      // that was destroyed and recreated. Do not recreate the vendor singleton.
+      const current: { runtime?: LoopRuntime } = {};
+      loop.init({
+        appName: ctx.appName, network,
+        options: { openMode: 'popup', requestSigningMode: 'popup' },
+        onAccept: provider => current.runtime?.accept(provider),
+        onTransactionUpdate: payload => current.runtime?.transactionUpdate(payload),
+      });
+      runtime = {
+        network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null,
+        logout: () => loop.logout(),
+        accept: provider => {
+          if (!runtime?.owner || runtime.closing) return;
+          runtime.legacy = provider;
+        },
+        transactionUpdate: payload => {
+          const owner = runtime?.owner;
+          if (owner && !runtime?.closing) owner.dispatch('txStatus', owner.mapTransactionUpdate(payload));
+        },
+      };
+      current.runtime = runtime;
+      runtimes.set(loop, runtime);
+    }
+    runtime.owner = this;
+    this.runtime = runtime;
+    this.currentProvider = null;
+    return runtime;
+  }
+
+  private checkRevision(revision: number): void {
+    if (revision !== this.revision) throw new Error('Loop connection was canceled');
+  }
+
+  private async bounded<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const canceled = new Promise<never>((_, reject) => {
+      this.cancelPending = () => reject(new Error('Loop connection was canceled'));
+      timer = setTimeout(() => reject(new Error('Loop connection timed out')), timeoutMs);
+    });
+    try { return await Promise.race([work, canceled]); }
+    finally {
+      clearTimeout(timer);
+      this.cancelPending = null;
+    }
+  }
+
+  private async liveAccount(runtime: LoopRuntime, revision: number) {
+    const status = await runtime.native.request({ method: 'status' });
+    this.checkRevision(revision);
+    if (!status.connection.isConnected || !status.connection.isNetworkConnected) {
+      throw new Error('Loop wallet session or ledger network is not connected');
+    }
+    const account = await runtime.native.request({ method: 'getPrimaryAccount' });
+    this.checkRevision(revision);
+    if (!account.partyId || loopNetwork(account.networkId) !== runtime.network
+      || loopNetwork(status.network?.networkId ?? '') !== runtime.network) {
+      throw new Error('Loop wallet account or active network does not match the requested network');
+    }
+    if (!runtime.legacy || runtime.legacy.party_id !== account.partyId) {
+      throw new Error('Loop provider identity does not match the authorized account');
+    }
+    this.currentProvider = runtime.legacy;
+    return account;
+  }
+
+  private async release(runtime: LoopRuntime): Promise<void> {
+    if (runtime.owner !== this) return;
+    this.currentProvider = null;
+    runtime.closing ??= (async () => {
+      try { await runtime.native.request({ method: 'disconnect' }); }
+      catch (error) {
+        // A failed ticket revocation must not keep a cached local authorization.
+        // Vendor logout clears only Loop's own session and pending requests.
+        runtime.logout();
+        throw error;
+      } finally {
+        runtime.legacy = null;
+        runtime.owner = null;
+        if (this.runtime === runtime) this.runtime = null;
+        this.currentProvider = null;
+        runtime.closing = null;
+      }
+    })();
+    await runtime.closing;
+  }
 
   /**
    * Handlers registered through {@link on}, dispatched by the SDK hooks wired in
@@ -294,129 +422,35 @@ export class LoopAdapter implements WalletAdapter {
       partyId?: PartyId;
     },
   ): Promise<AdapterConnectResult> {
+    if (this.pending) throw new Error('A Loop connection attempt is already in progress');
+    this.pending = true;
+    const revision = ++this.revision;
+    let runtime: LoopRuntime | undefined;
     try {
-      if (typeof window === 'undefined') {
-        throw new WalletNotInstalledError(
-          this.walletId,
-          'Browser environment required',
-        );
-      }
-
-      ctx.logger.debug('Connecting to Loop Wallet', {
-        appName: ctx.appName,
-        origin: ctx.origin,
-        network: ctx.network,
-      });
-
-      // Map network to Loop format
-      const loopNetwork = this.mapNetworkToLoop(ctx.network);
-      const { loop } = await import('@fivenorth/loop-sdk');
-
-      return new Promise<AdapterConnectResult>((resolve, reject) => {
-        let resolved = false;
-        const timeout = opts?.timeoutMs || 300000; // 5 min default for QR scan
-
-        const timeoutId = setTimeout(() => {
-          if (!resolved) {
-            resolved = true;
-            reject(
-              new Error(
-                'Connection timeout — user did not complete QR scan',
-              ),
-            );
-          }
-        }, timeout);
-
-        // Initialize and connect via the official SDK
-        loop.init({
-          appName: ctx.appName,
-          network: loopNetwork,
-          // THE ONLY SIGNAL CARRYING A TRANSACTION'S OUTCOME.
-          //
-          // From the vendor's own README (identical in 0.13.2 and 0.13.4):
-          //   "submitTransaction is the default async path. It returns the
-          //    submission result first (including command_id and submission_id),
-          //    then the ledger update arrives later via onTransactionUpdate with
-          //    update_id and update_data."
-          //   "On success it also includes update_id and update_data (ledger
-          //    transaction tree); on failure it includes status: 'failed' and
-          //    error.error_message."
-          //
-          // Our submitTransaction() uses that async path, so its receipt is a
-          // submission acknowledgement, not an outcome. This hook used to go to
-          // ctx.logger.debug and nowhere else, which meant a consumer submitting
-          // through Loop could never learn whether the transaction committed.
-          onTransactionUpdate: (payload) => {
-            const update = this.mapTransactionUpdate(payload);
-            ctx.logger.debug('Loop transaction update', {
-              status: update.status,
-              updateId: update.txId,
-            });
-            this.dispatch('txStatus', update);
-          },
-          options: {
-            openMode: 'popup',
-            requestSigningMode: 'popup',
-          },
-          onAccept: async (provider: LoopProvider) => {
-            if (resolved) return;
-            resolved = true;
-            clearTimeout(timeoutId);
-
-            this.currentProvider = provider;
-            const partyId = toPartyId(provider.party_id);
-
-            ctx.logger.info('Connected to Loop Wallet', {
-              partyId: provider.party_id,
-            });
-
-            // Fund-safety passthrough: read the wallet's payout-preapproval signal
-            // so consumers can tell whether a payout to this party lands directly
-            // or may strand as an unaccepted offer. Best-effort: getAccount()
-            // failing must NOT break connect; proceed with the fields absent.
-            const preapproval = await this.readPreapproval(provider, ctx);
-
-            resolve({
-              partyId,
-              session: {
-                walletId: this.walletId,
-                // Loop's connect callback does not report the connected network
-                // → not wallet-reported, so network-mismatch detection is
-                // limited for this adapter (echoes the requested ctx.network).
-                network: ctx.network,
-                createdAt: Date.now(),
-                ...preapproval,
-              },
-              capabilities: this.getCapabilities(),
-            });
-          },
-          onReject: () => {
-            if (resolved) return;
-            resolved = true;
-            clearTimeout(timeoutId);
-            reject(new Error('User rejected connection'));
-          },
-        });
-
-        // Initiate connection (opens QR code overlay or auto-connects)
-        loop.connect().catch((err) => {
-          if (resolved) return;
-          resolved = true;
-          clearTimeout(timeoutId);
-          reject(err);
-        });
-      });
+      if (typeof window === 'undefined') throw new WalletNotInstalledError(this.walletId, 'Browser environment required');
+      runtime = await this.acquire(ctx, revision);
+      const active = runtime;
+      return await this.bounded((async () => {
+        const connected = await active.native.request({ method: 'connect' });
+        this.checkRevision(revision);
+        if (!connected.isConnected || !connected.isNetworkConnected) {
+          throw new Error('Loop wallet session or ledger network is not connected');
+        }
+        const account = await this.liveAccount(active, revision);
+        if (opts?.partyId && account.partyId !== opts.partyId) throw new Error('Loop connected account does not match the requested party');
+        const preapproval = this.currentProvider ? await this.readPreapproval(this.currentProvider, ctx) : {};
+        this.checkRevision(revision);
+        return {
+          partyId: toPartyId(account.partyId),
+          session: { walletId: this.walletId, network: active.network, createdAt: Date.now(), ...preapproval },
+          capabilities: this.getCapabilities(),
+        };
+      })(), opts?.timeoutMs ?? 300000);
     } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
-        walletId: this.walletId,
-        phase: 'connect',
-        transport: 'popup',
-        details: {
-          origin: ctx.origin,
-          network: ctx.network,
-        },
-      });
-    }
+      // Cancel the ticket on a failed attempt; never reopen or replay writes.
+      if (runtime && revision === this.revision) void this.release(runtime).catch(() => {});
+      throw mapUnknownErrorToPartyLayerError(err, { walletId: this.walletId, phase: 'connect', transport: 'popup' });
+    } finally { this.pending = false; }
   }
 
   /**
@@ -450,86 +484,33 @@ export class LoopAdapter implements WalletAdapter {
    * the WebSocket, and removes the QR overlay if visible.
    */
   async disconnect(_ctx: AdapterContext, _session: Session): Promise<void> {
-    try {
-      const { loop } = await import('@fivenorth/loop-sdk');
-      loop.logout();
-    } catch {
-      // Ignore logout errors
-    }
+    ++this.revision;
+    this.cancelPending?.();
+    if (this.runtime) await this.release(this.runtime);
     this.currentProvider = null;
   }
 
-  /**
-   * Restore session.
-   *
-   * Loop SDK persists sessions in localStorage. We can attempt
-   * autoConnect() to restore a valid session without showing the QR code.
-   */
-  async restore(
-    ctx: AdapterContext,
-    persisted: PersistedSession,
-  ): Promise<Session | null> {
+  /** Restore by inspecting the saved authorization without opening a connect UI. */
+  async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
+    if (typeof window === 'undefined' || this.pending) return null;
+    if (persisted.expiresAt !== undefined && Date.now() >= persisted.expiresAt) return null;
+    if (loopNetwork(persisted.network) !== loopNetwork(ctx.network)) return null;
+    this.pending = true;
+    const revision = ++this.revision;
+    let runtime: LoopRuntime | undefined;
     try {
-      if (typeof window === 'undefined') return null;
-
-      if (persisted.expiresAt && Date.now() >= persisted.expiresAt) {
-        return null;
-      }
-
-      // Try auto-connect — the SDK checks localStorage for a valid auth token
-      const loopNetwork = this.mapNetworkToLoop(persisted.network || ctx.network);
-      const { loop } = await import('@fivenorth/loop-sdk');
-
-      return new Promise<Session | null>((resolve) => {
-        let resolved = false;
-
-        // 5 second timeout for auto-connect
-        const timeoutId = setTimeout(() => {
-          if (!resolved) {
-            resolved = true;
-            ctx.logger.debug(
-              'Loop Wallet auto-connect timed out, session not restorable',
-            );
-            resolve(null);
-          }
-        }, 5000);
-
-        loop.init({
-          appName: ctx.appName,
-          network: loopNetwork,
-          onAccept: (provider: LoopProvider) => {
-            if (resolved) return;
-            resolved = true;
-            clearTimeout(timeoutId);
-
-            this.currentProvider = provider;
-            ctx.logger.debug('Restored Loop Wallet session via auto-connect', {
-              partyId: provider.party_id,
-            });
-
-            resolve({ ...persisted, walletId: this.walletId });
-          },
-          onReject: () => {
-            if (resolved) return;
-            resolved = true;
-            clearTimeout(timeoutId);
-            resolve(null);
-          },
-        });
-
-        // autoConnect checks localStorage and reconnects if valid
-        loop.autoConnect().catch(() => {
-          if (!resolved) {
-            resolved = true;
-            clearTimeout(timeoutId);
-            resolve(null);
-          }
-        });
-      });
+      runtime = await this.acquire(ctx, revision);
+      const active = runtime;
+      return await this.bounded((async () => {
+        const account = await this.liveAccount(active, revision);
+        if (account.partyId !== persisted.partyId) throw new Error('Stored Loop account does not match the live account');
+        return { ...persisted, walletId: this.walletId, network: active.network };
+      })(), 5000);
     } catch (err) {
-      ctx.logger.warn('Failed to restore Loop Wallet session', err);
+      if (runtime && revision === this.revision) void this.release(runtime).catch(() => {});
+      ctx.logger.debug('Loop session is not restorable', err);
       return null;
-    }
+    } finally { this.pending = false; }
   }
 
   /**
@@ -780,9 +761,10 @@ export class LoopAdapter implements WalletAdapter {
   /**
    * Ledger API endpoints that Loop SDK can fulfill via native methods.
    *
-   * Loop SDK does not expose a generic Ledger API proxy. Instead, it
-   * provides purpose-built methods (getActiveContracts, getHolding,
-   * submitTransaction, etc.) that we map to Canton Ledger API endpoints.
+   * Connected sessions use the vendor CIP-0103 ledger proxy with the original
+   * body and separate query/path fields. The vendor enforces endpoint access;
+   * native errors are never retried through a legacy method. The compatibility
+   * mapping below is retained for legacy providers without a native session.
    *
    * Supported endpoints:
    * - POST /v2/state/acs — via getActiveContracts()
@@ -801,6 +783,19 @@ export class LoopAdapter implements WalletAdapter {
     params: LedgerApiParams,
   ): Promise<LedgerApiResult> {
     try {
+      if (this.runtime?.owner === this && !this.runtime.closing) {
+        const result = await this.runtime.native.request({
+          method: 'ledgerApi',
+          // Loop validates optional keys when present: omit undefined rather
+          // than sending a body:undefined on a bodyless GET.
+          params: Object.fromEntries(Object.entries({
+            ...params,
+            requestMethod: normalizeLedgerMethodLower(params.requestMethod),
+            body: ledgerApiBodyToObject(params.body),
+          }).filter(([, value]) => value !== undefined)),
+        });
+        return { response: JSON.stringify(result) };
+      }
       if (!this.currentProvider) {
         throw new Error('Not connected to Loop Wallet');
       }
@@ -1103,7 +1098,8 @@ export class LoopAdapter implements WalletAdapter {
    * Forward only networks supported by the vendor SDK.
    */
   private mapNetworkToLoop(network: NetworkId): LoopNetwork {
-    if (this.supportsNetwork(network)) return network;
+    const normalized = loopNetwork(network);
+    if (normalized) return normalized;
     throw new Error(
       `Loop wallet does not support the "${network}" network (supported: ${LOOP_NETWORKS.join(', ')}).`,
     );
