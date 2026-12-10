@@ -32,6 +32,7 @@ import {
   CapabilityNotSupportedError,
   NetworkMismatchError,
   OriginNotAllowedError,
+  UserRejectedError,
   detectNetworkMismatch,
   mapUnknownErrorToPartyLayerError,
   capabilityGuard,
@@ -155,7 +156,6 @@ interface ConnectPlan {
   selectedWallet: WalletInfo;
   adapter: WalletAdapter;
   ctx: AdapterContext;
-  isNativeWallet: boolean;
 }
 
 /**
@@ -232,6 +232,7 @@ export interface ClientRuntime {
 export class PartyLayerClientBase {
   private config: PartyLayerConfig;
   private adapters = new Map<WalletId, WalletAdapter>();
+  private readonly builtinAdapters: WalletAdapter[];
   private destroyed = false;
   private initialized = false;
   private readonly defaultLoads = new Map<string, Promise<void>>();
@@ -309,7 +310,8 @@ export class PartyLayerClientBase {
     // Register wallet adapters
     // If no adapters provided, use the no-config built-in adapters
     // (getBuiltinAdapters() = Loop, Cantor8, Nightly; Console/Send arrive via announce)
-    const defaults = config.adapters ?? runtime.getBuiltinAdapters?.() ?? [];
+    this.builtinAdapters = config.adapters ? [] : runtime.getBuiltinAdapters?.() ?? [];
+    const defaults = config.adapters ?? this.builtinAdapters;
     const adaptersToRegister = [...defaults, ...(config.additionalAdapters ?? [])];
 
     for (const adapterOrClass of adaptersToRegister) {
@@ -942,6 +944,7 @@ export class PartyLayerClientBase {
    * Connect to a wallet
    */
   async connect(options?: ConnectOptions): Promise<Session> {
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.initialize();
     this.nativeOwner?.assertAvailable();
     this.restorationBlocked = true;
@@ -969,7 +972,6 @@ export class PartyLayerClientBase {
       const plan = await this.resolveConnectPlan(options);
       return await this.completeConnect(plan, options, correlationId, attempt);
     } catch (err) {
-      this.warmPlans.clear();
       const timeoutMs = options?.timeoutMs || DEFAULT_CONNECT_TIMEOUT_MS;
       const error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'connect',
@@ -991,6 +993,10 @@ export class PartyLayerClientBase {
     options?: ConnectOptions,
     prefetchedWallets?: WalletInfo[],
   ): Promise<ConnectPlan> {
+    if (options?.walletId && options.allowWallets &&
+        !options.allowWallets.includes(options.walletId)) {
+      throw new WalletNotFoundError(String(options.walletId));
+    }
     // Get available wallets
     const wallets =
       prefetchedWallets ??
@@ -1009,7 +1015,8 @@ export class PartyLayerClientBase {
 
     // Select wallet
     let selectedWallet: WalletInfo;
-    let isNativeWallet = false;
+    // A synthesized row can still refer to a real registry entry.
+    let fallbackEntry: RegistryWalletEntry | null | undefined;
     if (options?.walletId) {
       const found = availableWallets.find(
         (w) => w.walletId === options.walletId
@@ -1020,11 +1027,13 @@ export class PartyLayerClientBase {
         // Fallback: check if a native CIP-0103 adapter is registered
         const nativeAdapter = this.adapters.get(options.walletId);
         if (nativeAdapter) {
-          const entry = await this.registryClient.getWalletEntry(String(options.walletId)).catch(() => null);
-          if (entry?.supportedNetworks?.length && !this.registryNetworkSupported(entry, nativeAdapter)) {
+          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId)).catch((error: unknown) => {
+            if (error instanceof WalletNotFoundError) return null;
+            throw error;
+          });
+          if (fallbackEntry?.supportedNetworks?.length && !this.registryNetworkSupported(fallbackEntry, nativeAdapter)) {
             throw new WalletNotFoundError(`${String(options.walletId)} is unavailable on ${this.config.network}`);
           }
-          isNativeWallet = true;
           selectedWallet = {
             walletId: options.walletId,
             name: nativeAdapter.name,
@@ -1068,25 +1077,17 @@ export class PartyLayerClientBase {
       throw new WalletNotFoundError(walletId);
     }
 
-    // Check origin allowlist (skip for native CIP-0103 wallets and
-    // adapter-merged wallets that aren't in the registry)
-    if (!isNativeWallet) {
-      try {
-        const walletEntry = await this.registryClient.getWalletEntry(String(selectedWallet.walletId));
-        if (walletEntry.originAllowlist && walletEntry.originAllowlist.length > 0) {
-          if (!walletEntry.originAllowlist.includes(this.origin)) {
-            throw new OriginNotAllowedError(
-              this.origin,
-              walletEntry.originAllowlist
-            );
-          }
-        }
-      } catch (e) {
-        // Wallet not in registry (adapter-merged) — skip origin check
-        if (!(e instanceof WalletNotFoundError)) {
-          throw e;
-        }
+    try {
+      const walletEntry = fallbackEntry === undefined
+        ? await this.registryClient.getWalletEntry(String(selectedWallet.walletId))
+        : fallbackEntry;
+      const origins = walletEntry?.originAllowlist;
+      if (origins?.length && !origins.includes(this.origin)) {
+        throw new OriginNotAllowedError(this.origin, origins);
       }
+    } catch (error) {
+      // A custom adapter without registry metadata has no registry origin policy.
+      if (!(error instanceof WalletNotFoundError)) throw error;
     }
 
     // Check capabilities
@@ -1124,7 +1125,7 @@ export class PartyLayerClientBase {
       await adapter.prepareNativeConnection(ctx.network);
     }
 
-    return { selectedWallet, adapter, ctx, isNativeWallet };
+    return { selectedWallet, adapter, ctx };
   }
 
   /**
@@ -1138,6 +1139,7 @@ export class PartyLayerClientBase {
     correlationId: string = newCorrelationId(),
     attempt?: number,
   ): Promise<Session> {
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.nativeOwner?.assertAvailable();
     this.restorationBlocked = true;
     const currentAttempt = attempt ?? ++this.connectionAttempt;
@@ -1148,6 +1150,7 @@ export class PartyLayerClientBase {
     // platform path: a prepared browser connect must retain its user gesture.
     const entropy = createSecureSessionId(this.crypto);
     const sessionId = typeof entropy === 'string' ? entropy : await entropy;
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
     if (this.destroyed || currentAttempt !== this.connectionAttempt) throw new Error('Wallet connection was superseded');
     if (!nativeOwnerBindings.has(adapter) && this.nativeOwner?.getSession()) this.nativeOwner.release();
 
@@ -1169,7 +1172,14 @@ export class PartyLayerClientBase {
     });
 
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
+    let cancel: (() => void) | undefined;
+    const interrupted = new Promise<never>((_, reject) => {
+      cancel = () => {
+        abort.abort();
+        reject(new UserRejectedError('connection'));
+      };
+      if (options?.signal?.aborted) cancel();
+      else options?.signal?.addEventListener('abort', cancel, { once: true });
       timeoutHandle = setTimeout(() => {
         abort.abort();
         reject(new Error(`Connection timed out after ${timeoutMs}ms - user did not complete wallet connection`));
@@ -1178,11 +1188,36 @@ export class PartyLayerClientBase {
 
     let result: AdapterConnectResult;
     try {
-      result = await Promise.race([connectPromise, timeoutPromise]);
+      result = await Promise.race([connectPromise, interrupted]);
+    } catch (error) {
+      if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+        this.warmPlans.clear();
+        if (adapter instanceof GenericDiscoveryAdapter && nativeOwnerBindings.has(adapter) &&
+            !options?.requiredCapabilities && !options?.allowWallets) {
+          // A refused/dismissed hosted attempt may have released the native
+          // owner. Prepare it again before the next click, without reopening
+          // the wallet or waiting on the registry.
+          try {
+            // The owner's abortable connect settles after it has torn down
+            // the old provider, even if the vendor never responds.
+            await connectPromise.catch(() => {});
+            if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+              await adapter.prepareNativeConnection(ctx.network);
+              if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+                this.warmPlans.set(selectedWallet.walletId, plan);
+              }
+            }
+          } catch {
+            // Preserve the original connection error.
+          }
+        }
+      }
+      throw error;
     } finally {
       // Always clear the timer: on the success path it would otherwise fire
       // later and abort a live session's adapter.
       if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+      if (cancel) options?.signal?.removeEventListener('abort', cancel);
     }
     if (this.destroyed || currentAttempt !== this.connectionAttempt) throw new Error('Wallet connection was superseded');
 
@@ -1266,7 +1301,18 @@ export class PartyLayerClientBase {
     const plan = await this.resolveConnectPlan(options);
     return {
       walletId: plan.selectedWallet.walletId,
-      connect: (o?: ConnectOptions) => this.completeConnect(plan, o ?? options),
+      connect: async (overrides?: ConnectOptions) => {
+        const walletId = plan.selectedWallet.walletId;
+        const next = { ...options, ...overrides };
+        if ((next.walletId && next.walletId !== walletId) ||
+            (next.allowWallets && !next.allowWallets.includes(walletId))) {
+          throw new WalletNotFoundError(String(walletId));
+        }
+        if (next.requiredCapabilities) {
+          capabilityGuard(plan.adapter, next.requiredCapabilities as CapabilityKey[]);
+        }
+        return this.completeConnect(plan, next);
+      },
     };
   }
 
@@ -1501,6 +1547,13 @@ export class PartyLayerClientBase {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
+      const transactionStatus = error.details?.transactionStatus;
+      if (transactionStatus === 'failed' || transactionStatus === 'rejected') {
+        this.emit('tx:status', {
+          type: 'tx:status', sessionId: session.sessionId, status: 'failed',
+          raw: { commandId: error.details?.commandId, status: transactionStatus },
+        }, correlationId);
+      }
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
@@ -1675,6 +1728,16 @@ export class PartyLayerClientBase {
     this.destroyed = true;
     this.sessionProvider?.destroy();
     this.nativeOwner?.destroy();
+    for (const adapter of this.builtinAdapters) {
+      try {
+        adapter.dispose?.();
+      } catch (error) {
+        this.log('warn', 'wallet:dispose_failed', 'Unable to release wallet resources', {
+          walletId: adapter.walletId,
+          error: String(error),
+        });
+      }
+    }
     // Flush and destroy telemetry if it supports it
     if (this.telemetry && 'destroy' in this.telemetry && typeof this.telemetry.destroy === 'function') {
       (this.telemetry as { destroy: () => void }).destroy();

@@ -142,7 +142,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
         const result = await this.provider.request<{ response?: string }>({
           method: 'ledgerApi', params: {
             requestMethod: normalizeLedgerMethodLower(params.requestMethod),
-            resource: params.resource, body: ledgerApiBodyToObject(params.body),
+            resource: params.resource,
+            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
+            ...(params.query !== undefined ? { query: params.query } : {}),
+            ...(params.path !== undefined ? { path: params.path } : {}),
           },
         });
         return { response: typeof result?.response === 'string' ? result.response : JSON.stringify(result ?? null) };
@@ -297,7 +300,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     // Wallet-reported network (truthful) → fall back to account, then dApp config.
     let reportedNetwork: string | undefined;
     try {
-      const status = native?.status ?? await this.provider.request<{ network?: { networkId?: string } }>({
+      const status = native ? native.status : await this.provider.request<{ network?: { networkId?: string } }>({
         method: 'status',
       });
       reportedNetwork = status?.network?.networkId;

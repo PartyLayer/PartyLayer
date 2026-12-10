@@ -11,8 +11,8 @@ const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFac
     return { providerId: 'walley', create: (host) => new WalleyAdapter({ host }) };
   },
   cauri: async () => {
-    const { cauriAdapterFactory } = await import('@lithiumdigital/cauri-dapp-sdk');
-    return cauriAdapterFactory as unknown as OfficialAdapterFactory;
+    const { cauriHostedAdapterFactory } = await import('#partylayer-hosted-cauri');
+    return cauriHostedAdapterFactory;
   },
   oneswap: async (network) => {
     const { createOneSwapHostedAdapter } = await import('#partylayer-hosted-wallet-profiles');
@@ -25,8 +25,8 @@ const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFac
     };
   },
   vala: async () => {
-    const { valaAdapterFactory } = await import('@vala-wallet/dapp-sdk');
-    return valaAdapterFactory as unknown as OfficialAdapterFactory;
+    const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
+    return valaHostedAdapterFactory;
   },
 };
 

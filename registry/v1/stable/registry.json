@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-02T11:02:21Z",
+    "publishedAt": "2026-12-10T17:30:47Z",
     "channel": "stable",
-    "sequence": 24,
+    "sequence": 25,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -153,6 +153,7 @@
       "icon": "https://registry.partylayer.xyz/wallets/cauri.svg",
       "supportedNetworks": ["devnet", "mainnet"],
       "capabilities": {
+        "ledgerApi": true,
         "signMessage": true,
         "signTransaction": true,
         "submitTransaction": true,

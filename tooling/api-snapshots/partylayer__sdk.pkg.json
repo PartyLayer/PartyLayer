@@ -12,6 +12,16 @@
     }
   },
   "imports": {
+    "#partylayer-hosted-cauri": {
+      "types": "./dist/internal/hosted-cauri.d.ts",
+      "import": "./dist/internal/hosted-cauri.mjs",
+      "require": "./dist/internal/hosted-cauri.js"
+    },
+    "#partylayer-hosted-vala": {
+      "types": "./dist/internal/hosted-vala.d.ts",
+      "import": "./dist/internal/hosted-vala.mjs",
+      "require": "./dist/internal/hosted-vala.js"
+    },
     "#partylayer-hosted-wallet-profiles": {
       "types": "./dist/internal/hosted-wallet-profiles.d.ts",
       "import": "./dist/internal/hosted-wallet-profiles.mjs",

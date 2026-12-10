@@ -27,6 +27,8 @@ import {
   toWalletId,
   toPartyId,
   WalletNotFoundError,
+  RegistryFetchFailedError,
+  OriginNotAllowedError,
   type AdapterConnectResult,
   type AdapterContext,
   type AdapterDetectResult,
@@ -93,15 +95,25 @@ function makeClient() {
     app: { name: 'popup-fast-path test', origin: 'https://test.example.com' },
     adapters: [official, normal],
   });
-  // Hermetic registry: no network. No registry entries → wallets are
-  // adapter-merged; getWalletEntry throws WalletNotFoundError (origin check skipped).
+  // Visibility checks read the registry directly as well as through getWallets.
+  // With an empty catalog, the fixture wallets come from the registered adapters.
+  const getRegistry = vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue({
+    metadata: {
+      registryVersion: '1.0.0',
+      schemaVersion: '1.0.0',
+      publishedAt: '2026-01-01T00:00:00.000Z',
+      channel: 'stable',
+      sequence: 1,
+    },
+    wallets: [],
+  });
   const getWallets = vi
     .spyOn(client.registryClient, 'getWallets')
     .mockResolvedValue([]);
   vi.spyOn(client.registryClient, 'getWalletEntry').mockRejectedValue(
     new WalletNotFoundError('not-in-registry'),
   );
-  return { client, official, normal, getWallets };
+  return { client, official, normal, getWallets, getRegistry };
 }
 
 const WALLEY = toWalletId('walley');
@@ -110,20 +122,22 @@ describe('popup-safe connect fast-path', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('prepareConnect resolves guards up-front; connect() then reaches adapter.connect with NO re-listing (gesture survival)', async () => {
-    const { client, official, getWallets } = makeClient();
+    const { client, official, getWallets, getRegistry } = makeClient();
 
     const prepared = await client.prepareConnect({ walletId: WALLEY });
     expect(prepared.walletId).toBe(WALLEY);
     expect(getWallets).toHaveBeenCalled(); // guards resolved during prepare
 
+    const req = vi.mocked(official.provider().request);
     getWallets.mockClear();
-    await prepared.connect();
+    getRegistry.mockClear();
+    const connection = prepared.connect();
 
-    // The prepared connect must NOT re-run wallet listing — proving zero awaited
-    // guards precede adapter.connect().
+    // Check before awaiting the connection, while the user gesture is still active.
+    expect(req).toHaveBeenCalledWith({ method: 'connect' });
     expect(getWallets).not.toHaveBeenCalled();
-    const req = (official.provider() as CIP0103Provider).request as ReturnType<typeof vi.fn>;
-    expect(req.mock.calls.some((c) => c[0].method === 'connect')).toBe(true);
+    expect(getRegistry).not.toHaveBeenCalled();
+    await connection;
   });
 
   it('after listWallets warms the plan, connect() fast-paths (no re-listing)', async () => {
@@ -135,13 +149,7 @@ describe('popup-safe connect fast-path', () => {
       'detectInstalled',
     );
     await client.listWallets({ includeExperimental: true });
-    // Warm-up is fire-and-forget. It used to be observed through
-    // `official.detect`, which the install guard no longer calls: a
-    // discovery-adapter's availability is derived from its transport rather
-    // than probed. The guard still runs, and it still goes through the
-    // ADAPTER's detectInstalled — so spy there instead. Same event, one layer
-    // in, and it no longer depends on a vendor call we deliberately removed.
-    await vi.waitFor(() => expect(detectSpy).toHaveBeenCalled());
+    expect(detectSpy).toHaveBeenCalled();
 
     getWallets.mockClear();
     const session = await client.connect({ walletId: WALLEY });
@@ -166,5 +174,57 @@ describe('popup-safe connect fast-path', () => {
     // No listWallets() call → no warm plan.
     await client.connect({ walletId: WALLEY });
     expect(getWallets).toHaveBeenCalled(); // slow path resolved the plan inline
+  });
+
+  it('does not fall back to a registered wallet outside the requested allowlist', async () => {
+    const { client, official } = makeClient();
+    try {
+      await expect(client.connect({ walletId: WALLEY, allowWallets: [toWalletId('normal')] }))
+        .rejects.toBeInstanceOf(WalletNotFoundError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('applies registry origin policy when a registered adapter falls back to a synthesized entry', async () => {
+    const { client, official } = makeClient();
+    try {
+      vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.mocked(client.registryClient.getWalletEntry).mockResolvedValue({
+        originAllowlist: ['https://approved.example.com'],
+      } as never);
+      await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(OriginNotAllowedError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('does not treat a registry failure as an adapter without an origin policy', async () => {
+    const { client, official } = makeClient();
+    try {
+      vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(new RegistryFetchFailedError('https://registry.example'));
+      await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(RegistryFetchFailedError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('checks execution-time restrictions on a prewarmed connection without opening the wallet', async () => {
+    const { client, official } = makeClient();
+    try {
+      const prepared = await client.prepareConnect({ walletId: WALLEY });
+      await expect(prepared.connect({ allowWallets: [toWalletId('normal')] })).rejects.toBeInstanceOf(WalletNotFoundError);
+      await expect(prepared.connect({ walletId: toWalletId('normal') })).rejects.toBeInstanceOf(WalletNotFoundError);
+      await expect(prepared.connect({ requiredCapabilities: ['signTransaction'] })).rejects.toMatchObject({
+        code: 'CAPABILITY_NOT_SUPPORTED',
+      });
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
   });
 });

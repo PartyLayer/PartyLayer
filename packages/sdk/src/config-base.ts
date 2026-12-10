@@ -200,6 +200,8 @@ export interface ConnectOptions {
   requiredCapabilities?: string[];
   /** Timeout in milliseconds */
   timeoutMs?: number;
+  /** Cancels a pending connection without disconnecting an established session. */
+  signal?: AbortSignal;
   /**
    * Called with a pairing/display URI (e.g. a WalletConnect `wc:` URI) the
    * moment the adapter produces one, before approval. Used by the connect UI

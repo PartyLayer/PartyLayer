@@ -15,6 +15,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { toWalletId } from '@partylayer/core';
 
 const connectMock = vi.fn();
+const resetMock = vi.fn();
 
 const WC_WALLET = {
   walletId: toWalletId('walletconnect'),
@@ -39,7 +40,7 @@ const DUAL_WALLET = {
 
 vi.mock('./hooks', () => ({
   useWallets: () => ({ wallets: [WC_WALLET, DUAL_WALLET], isLoading: false }),
-  useConnect: () => ({ connect: connectMock, error: null, reset: vi.fn() }),
+  useConnect: () => ({ connect: connectMock, error: null, reset: resetMock }),
   useRegistryStatus: () => ({ status: { verified: true }, refresh: vi.fn() }),
 }));
 vi.mock('./theme', () => ({

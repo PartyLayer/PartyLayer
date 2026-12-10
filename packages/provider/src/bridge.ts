@@ -90,6 +90,8 @@ export interface BridgeableClient {
     requestMethod: string;
     resource: string;
     body?: string | Record<string, unknown>;
+    query?: Record<string, unknown>;
+    path?: Record<string, unknown>;
   }): Promise<{ response: string }>;
   getRegistryStatus(): unknown;
   on(event: string, handler: (event: unknown) => void | Promise<void>): () => void;
@@ -107,10 +109,11 @@ export function createProviderBridge(client: BridgeableClient): CIP0103Provider 
   const eventBus = new CIP0103EventBus();
   // Track commandIds that already emitted 'pending' to avoid double-emission
   const pendingEmitted = new Set<string>();
+  const failedEmitted = new Set<string>();
 
   const bridge: CIP0103Provider = {
     async request<T>(args: CIP0103RequestPayload): Promise<T> {
-      return handleRequest(client, args, eventBus, pendingEmitted) as Promise<T>;
+      return handleRequest(client, args, eventBus, pendingEmitted, failedEmitted) as Promise<T>;
     },
     on<T>(event: string, listener: CIP0103EventListener<T>): CIP0103Provider {
       eventBus.on(event, listener);
@@ -129,7 +132,7 @@ export function createProviderBridge(client: BridgeableClient): CIP0103Provider 
   };
 
   eventBus.setOwner(bridge);
-  wireEvents(client, eventBus, pendingEmitted);
+  wireEvents(client, eventBus, pendingEmitted, failedEmitted);
 
   return bridge;
 }
@@ -141,6 +144,7 @@ async function handleRequest(
   args: CIP0103RequestPayload,
   eventBus: CIP0103EventBus,
   pendingEmitted: Set<string>,
+  failedEmitted: Set<string>,
 ): Promise<unknown> {
   validateRequestPayload(args);
   const { method, params } = args;
@@ -259,11 +263,13 @@ async function handleRequest(
           const code = (reason as { code?: unknown } | null)?.code;
           // A lost submit response has an unknown ledger outcome. Only a failure
           // before the write, or explicit user/transaction rejection, establishes failure here.
-          if (!submitting || code === 4001 || code === 'USER_REJECTED' || code === -32003) {
+          const transactionStatus = record(record(reason)?.details)?.transactionStatus;
+          if (!failedEmitted.has(cmdId) && (!submitting || code === 4001 || code === 'USER_REJECTED' || code === -32003 ||
+            transactionStatus === 'failed' || transactionStatus === 'rejected')) {
             eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'failed', commandId: cmdId });
           }
           throw reason;
-        } finally { pendingEmitted.delete(cmdId); }
+        } finally { pendingEmitted.delete(cmdId); failedEmitted.delete(cmdId); }
         return undefined;
       }
 
@@ -279,7 +285,9 @@ async function handleRequest(
           // the body — that would turn an object into "[object Object]".
           requestMethod: String(p.requestMethod ?? 'get') as LedgerApiMethod,
           resource: String(p.resource ?? ''),
-          body: (p.body ?? undefined) as string | Record<string, unknown> | undefined,
+          ...(p.body !== undefined ? { body: p.body as string | Record<string, unknown> } : {}),
+          ...(p.query !== undefined ? { query: p.query as Record<string, unknown> } : {}),
+          ...(p.path !== undefined ? { path: p.path as Record<string, unknown> } : {}),
         });
         return result satisfies CIP0103LedgerApiResponse;
       }
@@ -305,6 +313,7 @@ function wireEvents(
   client: BridgeableClient,
   eventBus: CIP0103EventBus,
   pendingEmitted: Set<string>,
+  failedEmitted: Set<string>,
 ): void {
   // session:connected → statusChanged + accountsChanged
   client.on('session:connected', (event: unknown) => {
@@ -366,7 +375,7 @@ function wireEvents(
     if (!e) return;
     const raw = record(e.raw);
     const tx = record(raw?.tx) ?? raw;
-    const commandId = nonempty(tx?.commandId) ? tx.commandId : e.txId;
+    const commandId = nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : e.txId;
     if (!nonempty(commandId)) return;
     let txEvent: CIP0103TxChangedEvent | null;
     switch (e.status) {
@@ -381,7 +390,10 @@ function wireEvents(
       case 'failed': txEvent = { status: 'failed', commandId }; break;
       default: return;
     }
-    if (txEvent) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, txEvent);
+    if (txEvent) {
+      if (txEvent.status === 'failed' && pendingEmitted.has(commandId)) failedEmitted.add(commandId);
+      eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, txEvent);
+    }
   });
 }
 
@@ -402,7 +414,9 @@ function signedEvent(value: unknown, commandId: string): CIP0103TxChangedEvent |
 function executedEvent(value: unknown, commandId: string): CIP0103TxChangedEvent | null {
   const tx = record(value);
   const p = record(tx?.payload) ?? tx;
-  return nonempty(p?.updateId) && typeof p.completionOffset === 'number' &&
+  return nonempty(p?.updateId) && p.updateId !== commandId &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.updateId) &&
+    typeof p.completionOffset === 'number' &&
     Number.isSafeInteger(p.completionOffset) && p.completionOffset >= 0
     ? { status: 'executed', commandId, payload: { updateId: p.updateId, completionOffset: p.completionOffset } } : null;
 }

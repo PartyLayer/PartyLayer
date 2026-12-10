@@ -108,9 +108,11 @@ and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob
   filtered to the party and exact HoldingV1 interface with interface views.
 - `POST /v2/updates/update-by-id` with the current party's transaction event format.
   It does not use the deprecated `transaction-by-id` endpoint.
-- Native JSON responses and the existing compatibility `{ response: string }`
-  envelope are supported. Unsupported schemas, pagination envelopes, failed views,
-  unsafe numeric offsets, duplicates and incomplete reassignments fail closed.
+- The wallet transport accepts direct JSON and bounded nesting in `response`,
+  `body`, or `result` envelopes. It also reads safe decimal-string offsets and
+  common camel-case and snake-case wallet event fields. Conflicting or unsafe
+  offsets, pagination envelopes, failed views, duplicate contracts and incomplete
+  reassignments still cause the read to fail.
 - Amounts remain exact nonnegative Daml Decimal strings. Locks and instrument
   admin/id are retained. Unexpected owners are rejected rather than counted.
 - The default snapshot boundary is 1000 contracts; reaching it is an error, not a
@@ -125,3 +127,11 @@ and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob
 Wallet authorization policy, deployed JSON API version and token package support
 remain prerequisites. Automated fixtures prove parsing, isolation and lifecycle
 behavior; they do not certify every vendor deployment.
+
+For an application-managed completion lookup, pass the versioned resource
+`/v2/commands/completions` and its query parameters separately to
+`client.ledgerApi` or the CIP-0103 provider. For example, send
+`query: { limit: 100, stream_idle_timeout_ms: 500 }` alongside the body required by
+your ledger. Match the completion against the original command or submission ID
+and scope the read to the authorized party and network. Keep a missing result
+pending until it can be reconciled.

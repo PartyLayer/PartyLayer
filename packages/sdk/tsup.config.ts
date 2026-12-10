@@ -1,7 +1,13 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: { index: 'src/index.ts', native: 'src/native.ts', 'internal/hosted-wallet-profiles': 'src/hosted-wallet-profiles.ts' },
+  entry: {
+    index: 'src/index.ts',
+    native: 'src/native.ts',
+    'internal/hosted-cauri': 'src/hosted-cauri.ts',
+    'internal/hosted-vala': 'src/hosted-vala.ts',
+    'internal/hosted-wallet-profiles': 'src/hosted-wallet-profiles.ts',
+  },
   format: ['cjs', 'esm'],
   dts: {
     compilerOptions: {
@@ -14,7 +20,9 @@ export default defineConfig({
   splitting: false,
   treeshake: true,
   external: [
-    // Preserve the package-private dynamic boundary instead of inlining the profile.
+    // Keep hosted integrations behind package-private dynamic imports.
+    '#partylayer-hosted-cauri',
+    '#partylayer-hosted-vala',
     '#partylayer-hosted-wallet-profiles',
     '@partylayer/core',
     '@partylayer/registry-client',

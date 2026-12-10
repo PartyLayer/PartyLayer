@@ -8,6 +8,18 @@ const read = p => readFileSync(new URL(p, root), 'utf8');
 const registry = JSON.parse(read('registry/v1/beta/registry.json'));
 const sdk = JSON.parse(read('packages/sdk/package.json'));
 const loaders = read('packages/sdk/src/default-wallets.ts');
+const sdkBuild = read('packages/sdk/tsup.config.ts');
+
+function assertPrivateLoader(specifier, entry) {
+  assert.ok(loaders.includes(`import('${specifier}')`), `${entry} needs its reviewed private lazy loader`);
+  assert.ok(sdkBuild.includes(`'internal/${entry}': 'src/${entry}.ts'`), 'the SDK must compile the private entry');
+  assert.ok(sdkBuild.includes(`'${specifier}'`), 'the build must preserve the private lazy import');
+  assert.deepEqual(sdk.imports[specifier], {
+    types: `./dist/internal/${entry}.d.ts`,
+    import: `./dist/internal/${entry}.mjs`,
+    require: `./dist/internal/${entry}.js`,
+  });
+}
 
 for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'discovery-adapter')) {
   test(`public SDK includes the reviewed default loader for ${wallet.id}`, () => {
@@ -19,19 +31,21 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
       assert.equal(pkg, '@oneswap/wallet-cip0103-adapter');
       assert.equal(sdk.dependencies[pkg], undefined, 'the incompatible vendor runtime must stay out of production');
       assert.match(sdk.devDependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/, 'keep the interoperability oracle pinned');
-      const privateImport = '#partylayer-hosted-wallet-profiles';
-      assert.ok(loaders.includes(`import('${privateImport}')`), 'OneSwap needs its reviewed private lazy loader');
+      assertPrivateLoader('#partylayer-hosted-wallet-profiles', 'hosted-wallet-profiles');
       assert.ok(loaders.includes('createOneSwapHostedAdapter({'), 'the loader must construct the hosted transport');
       assert.ok(!loaders.includes(`import('${pkg}')`), 'the production loader cannot execute the incompatible vendor SDK');
-      assert.deepEqual(sdk.imports[privateImport], {
-        types: './dist/internal/hosted-wallet-profiles.d.ts',
-        import: './dist/internal/hosted-wallet-profiles.mjs',
-        require: './dist/internal/hosted-wallet-profiles.js',
-      });
     } else {
       assert.match(sdk.dependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/,
         `${pkg} must be reviewed and pinned in packages/sdk/package.json`);
-      assert.ok(loaders.includes(`import('${pkg}')`), `${pkg} needs an approved lazy loader`);
+      if (wallet.id === 'cauri' || wallet.id === 'vala') {
+        const entry = `hosted-${wallet.id}`;
+        assertPrivateLoader(`#partylayer-${entry}`, entry);
+        assert.ok(read(`packages/sdk/src/${entry}.ts`).includes(`from '${pkg}'`),
+          `the private integration must use ${pkg}`);
+        assert.ok(!loaders.includes(pkg), `${pkg} must remain behind the private entry`);
+      } else {
+        assert.ok(loaders.includes(`import('${pkg}')`), `${pkg} needs an approved lazy loader`);
+      }
     }
     assert.match(loaders, new RegExp(`\\b${wallet.id}:\\s*async`));
   });

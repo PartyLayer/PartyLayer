@@ -152,8 +152,8 @@ interface AnnounceStatus {
 
 /** Translate a CIP-0103 `txChanged` status to PartyLayer's adapter `txStatus` taxonomy. */
 function mapTxStatus(
-  status: CIP0103TxChangedEvent['status'],
-): 'pending' | 'submitted' | 'committed' | 'failed' {
+  status: unknown,
+): 'pending' | 'submitted' | 'committed' | 'failed' | undefined {
   switch (status) {
     case 'pending':
       return 'pending';
@@ -162,8 +162,10 @@ function mapTxStatus(
     case 'executed':
       return 'committed';
     case 'failed':
-    default:
+    case 'rejected':
       return 'failed';
+    default:
+      return undefined;
   }
 }
 
@@ -288,7 +290,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       // Wallet-reported network (truthful), per A1b — fall back to dApp config.
       let status: AnnounceStatus | undefined;
       try {
-        status = native?.status ?? await this.provider.request<AnnounceStatus>({ method: 'status' });
+      status = native ? native.status : await this.provider.request<AnnounceStatus>({ method: 'status' });
       } catch {
         // status is optional for some wallets — fall through to account/config.
       }
@@ -379,7 +381,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       const listener: CIP0103EventListener = (...args: unknown[]) => {
         const tx = args[0] as CIP0103TxChangedEvent | undefined;
         if (!tx) return;
-        handler({ status: mapTxStatus(tx.status), commandId: tx.commandId, raw: tx });
+        const status = mapTxStatus(tx.status);
+        if (!status) return;
+        handler({ status, commandId: tx.commandId, raw: tx });
       };
       try {
         this.provider.on('txChanged', listener);
@@ -446,7 +450,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
           params: {
             requestMethod: normalizeLedgerMethodLower(params.requestMethod),
             resource: params.resource,
-            body: ledgerApiBodyToObject(params.body),
+            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
+            ...(params.query !== undefined ? { query: params.query } : {}),
+            ...(params.path !== undefined ? { path: params.path } : {}),
           },
         });
         if (result && typeof result.response === 'string') return { response: result.response };

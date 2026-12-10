@@ -152,8 +152,10 @@ export function PartyLayerProvider({
   useEffect(() => {
     let mounted = true;
     let sessionRevision = 0;
+    let walletsRevision = 0;
 
     async function load() {
+      const walletRevision = ++walletsRevision;
       try {
         const revision = sessionRevision;
         // Registry list + active session in parallel. listWallets() is
@@ -168,10 +170,10 @@ export function PartyLayerProvider({
         if (!mounted) return;
 
         if (revision === sessionRevision) setSession(sessionData);
-        setWallets(registryWallets);
+        if (walletRevision === walletsRevision) setWallets(registryWallets);
         setIsLoading(false);
       } catch (err) {
-        if (mounted) {
+        if (mounted && walletRevision === walletsRevision) {
           setError(err instanceof Error ? err : new Error('Unknown error'));
           setWallets([]);
           setIsLoading(false);
@@ -216,10 +218,14 @@ export function PartyLayerProvider({
     // filtering, so we re-call it rather than trusting an event payload.
     const unsubscribeWalletsChanged = client.on('wallets:changed', () => {
       if (!mounted) return;
+      const revision = ++walletsRevision;
       client
         .listWallets()
         .then((next) => {
-          if (mounted) setWallets(next);
+          if (mounted && revision === walletsRevision) {
+            setWallets(next);
+            setIsLoading(false);
+          }
         })
         .catch(() => {
           /* transient discovery failure, keep the current list */

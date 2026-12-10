@@ -92,46 +92,46 @@ export function assertExecuteCorrelation(result: unknown, request: unknown): voi
   }
 }
 
-/**
- * Build a receipt from an executed-transaction response, or `null` when the
- * response does not carry a real update id.
- *
- * `transactionHash` is set to the update id, following the Send adapter, which
- * reaches the same response and does the same
- * (`@partylayer/adapter-send`, `src/send-adapter.ts:308`). A real ledger
- * identifier in that field is what the placeholder values were standing in for.
- */
-function receiptFromExecutedTx(result: unknown): TxReceipt | null {
-  const tx = (result as ExecutedTxResponse | null | undefined)?.tx;
-  const updateId = tx?.payload?.updateId;
-  if (typeof updateId !== 'string' || updateId.length === 0) return null;
-  return {
-    transactionHash: toTransactionHash(updateId),
-    submittedAt: Date.now(),
-    commandId: typeof tx?.commandId === 'string' ? tx.commandId : undefined,
-    updateId,
-    ...(validOffset(tx?.payload?.completionOffset) ? { completionOffset: tx.payload!.completionOffset as number } : {}),
-  };
+/** UUID command/submission acknowledgements are not Canton ledger update ids. */
+function ledgerIdentifier(value: unknown, commandId: string | undefined): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value !== commandId &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
 /** Acknowledgement is not confirmation: missing identifiers remain absent. */
 function normalizeReceipt(result: unknown, request: Record<string, unknown>): TxReceipt {
   assertExecuteCorrelation(result, request);
-  const executed = receiptFromExecutedTx(result);
-  if (executed) return executed;
-  const value = result && typeof result === 'object' ? result as Record<string, unknown> : {};
+  const value = record(result);
+  const tx = record(value.tx);
+  const payload = record(tx.payload);
+  const commandId = typeof value.commandId === 'string' && value.commandId ? value.commandId
+    : typeof tx.commandId === 'string' && tx.commandId ? tx.commandId
+    : typeof request.commandId === 'string' ? request.commandId : undefined;
+  // Only an explicit terminal wallet result establishes failure. A timeout,
+  // disconnect or empty acknowledgement must retain its unknown outcome.
+  const transactionStatus = [value.status, tx.status].find(status => status === 'failed' || status === 'rejected');
+  if (transactionStatus) {
+    throw new TransportError('Wallet reported transaction ' + transactionStatus, undefined, { transactionStatus, commandId });
+  }
   const timestamp = typeof value.submittedAt === 'number'
     ? value.submittedAt : typeof value.submittedAt === 'string' ? Date.parse(value.submittedAt) : NaN;
-  const tx = value.tx && typeof value.tx === 'object' ? value.tx as Record<string, unknown> : {};
-  const commandId = typeof value.commandId === 'string' ? value.commandId
-    : typeof tx.commandId === 'string' ? tx.commandId
-    : typeof request.commandId === 'string' ? request.commandId : undefined;
+  const transactionHash = ledgerIdentifier(value.transactionHash, commandId) ? value.transactionHash : undefined;
+  // A generic txId/hash alias is ambiguous. Promote it to updateId only when it
+  // has Canton's SHA-256 multihash encoding; explicit updateId remains opaque.
+  const alias = [transactionHash, value.txId].find((id): id is string =>
+    ledgerIdentifier(id, commandId) && /^1220[0-9a-f]{64}$/i.test(id));
+  const updateId = [payload.updateId, value.updateId, alias].find((id): id is string => ledgerIdentifier(id, commandId));
+  const receiptHash = transactionHash ?? (ledgerIdentifier(payload.updateId, commandId) ? payload.updateId : alias);
+  const completionOffset = validOffset(payload.completionOffset) ? payload.completionOffset : value.completionOffset;
   return {
     submittedAt: Number.isFinite(timestamp) ? timestamp : Date.now(),
-    ...(typeof value.transactionHash === 'string' && value.transactionHash.length > 0
-      ? { transactionHash: toTransactionHash(value.transactionHash) } : {}),
-    ...(typeof value.updateId === 'string' && value.updateId.length > 0 ? { updateId: value.updateId } : {}),
-    ...(validOffset(value.completionOffset) ? { completionOffset: value.completionOffset as number } : {}),
+    ...(updateId ? { updateId } : {}),
+    ...(receiptHash ? { transactionHash: toTransactionHash(receiptHash) } : {}),
+    ...(updateId && validOffset(completionOffset) ? { completionOffset } : {}),
     ...(commandId ? { commandId } : {}),
   };
 }

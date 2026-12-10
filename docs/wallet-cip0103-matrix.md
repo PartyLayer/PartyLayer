@@ -16,10 +16,10 @@ than interpreting registry metadata as a guarantee that a method is available.
 | --- | --- | --- | --- |
 | Console | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | Native account/network responses; declared base64 message encoding. The old SDK wrapper is an explicit compatibility path. |
 | Send | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | The user selects the dApp network in Send Connect. See the live acceptance record for verification by network. |
-| Cauri | Official `cauriAdapterFactory` through shared discovery | Devnet, Mainnet | Hosted approval. Native provider events can be forwarded; the generic adapter does not promise normalized transaction-status events. |
+| Cauri | Official Cauri SDK through shared discovery | Devnet, Mainnet | After popup approval, PartyLayer verifies live session status before accepting a negative acknowledgement from session creation. |
 | OneSwap V2 | Hosted CIP-0103 profile through shared discovery | Devnet, Mainnet | `prepareExecuteAndWait` is unsupported; negotiate once, then use `prepareExecute`. Fresh explicit connection is required after reload. |
 | Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | Hosted popup and its declared network host; official SDK requires the older compatible Canton SDK peer. |
-| Vala | Official `valaAdapterFactory` through shared discovery | Devnet, beta only | Deployment signing API must be enabled. Live transaction acceptance remains open. No transaction-status event guarantee. |
+| Vala | Official `ValaProvider` through shared discovery | Devnet, beta only | Closing the login window cancels the attempt. A stale acknowledgement is resolved only after authentication from the same popup and a positive live status. The deployment must enable dApp signing. |
 | Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
 | Grofty | CIP-0103 announce through shared discovery | Mainnet, beta only | Install Grofty Wallet 2.0.4 or newer. The provider supplies approval-based submission and a limited set of ledger reads. The kit exposes the standard provider without advertising general Ledger API access. |
 | Loop | Existing compatibility integration with official Loop SDK | Devnet, Testnet, Mainnet | Testnet requires the network-aware integration. Popup/QR transport. Message signing, ledger submission and intent-level transfer are separate operations. |
@@ -101,9 +101,10 @@ Automated default-catalog tests cover every registry wallet across all three
 network filters, optional credentials, capabilities and beta restrictions.
 Generic/native tests cover lifecycle, identity, origin, network and submission
 boundaries. Packed consumers exercise the real installed default factories.
-The Vala receipt contract test uses the published runtime with controlled HTTP and
-popup boundaries. None of these substitutes for wallet approvals and real ledger
-acceptance.
+The Vala and Cauri connection tests run the published providers with controlled
+HTTP and popup responses. They cover approval, disconnected status and, for
+Vala, popup dismissal, retry and session restoration. Real wallet approval and
+ledger acceptance require a separate live test.
 
 The current live results are in
 [release validation](./releasing.md#default-wallet-release-validation).

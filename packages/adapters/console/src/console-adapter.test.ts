@@ -493,6 +493,82 @@ describe('ConsoleAdapter', () => {
       },
     );
 
+    it('does not start a vendor request if cancelled during extension discovery', async () => {
+      let completeDiscovery!: (availability: { status: string }) => void;
+      mockConsoleWallet.checkExtensionAvailability.mockImplementationOnce(() =>
+        new Promise(resolve => { completeDiscovery = resolve; }));
+      const controller = new AbortController();
+      const adapter = new ConsoleAdapter();
+      const connection = adapter.connect(ctx, { signal: controller.signal });
+      const rejected = expect(connection).rejects.toMatchObject({ code: 'USER_REJECTED' });
+
+      await vi.waitFor(() => expect(mockConsoleWallet.checkExtensionAvailability).toHaveBeenCalled());
+      controller.abort();
+      completeDiscovery({ status: 'installed' });
+
+      await rejected;
+      expect(mockConsoleWallet.connect).not.toHaveBeenCalled();
+    });
+
+    it.each(['approved', 'rejected'])('ignores a cancelled extension reply after mobile succeeds (%s)', async reply => {
+      setupSuccessfulConnect();
+      mockConsoleWallet.checkExtensionAvailability.mockResolvedValue({ status: 'installed' });
+      mockConsoleWallet.signMessage.mockResolvedValue('signature');
+      let settleExtension!: () => void;
+      mockConsoleWallet.connect.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        settleExtension = () => {
+          if (reply === 'approved') resolve({ isConnected: true });
+          else reject(new Error('Extension rejected'));
+        };
+      }));
+      const controller = new AbortController();
+      const adapter = new ConsoleAdapter();
+      const old = adapter.connect(ctx, { signal: controller.signal });
+      const rejected = expect(old).rejects.toMatchObject({ code: 'USER_REJECTED' });
+      await vi.waitFor(() => expect(mockConsoleWallet.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ target: 'local' }),
+      ));
+
+      controller.abort();
+      const mobile = await adapter.connect(ctx, { preferInstalled: false });
+      settleExtension();
+      await rejected;
+      expect(mobile.session.metadata?.transport).toBe('remote');
+
+      const session = createPersistedSession({ ...mobile.session, partyId: mobile.partyId });
+      await adapter.signMessage(ctx, session, { message: 'Test message' });
+      expect(ctx.logger.debug).toHaveBeenCalledWith(
+        'Signing message with Console Wallet', expect.objectContaining({ transport: 'remote' }),
+      );
+      expect(mockConsoleWallet.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('preserves an active mobile transport when an extension attempt is cancelled', async () => {
+      setupSuccessfulConnect();
+      const adapter = new ConsoleAdapter();
+      const mobile = await adapter.connect(ctx, { preferInstalled: false });
+      mockConsoleWallet.checkExtensionAvailability.mockResolvedValue({ status: 'installed' });
+      mockConsoleWallet.signMessage.mockResolvedValue('signature');
+      let rejectExtension!: (reason: Error) => void;
+      mockConsoleWallet.connect.mockImplementationOnce(() =>
+        new Promise((_resolve, reject) => { rejectExtension = reject; }));
+      const controller = new AbortController();
+      const extension = adapter.connect(ctx, { signal: controller.signal });
+      const rejected = expect(extension).rejects.toMatchObject({ code: 'USER_REJECTED' });
+      await vi.waitFor(() => expect(mockConsoleWallet.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ target: 'local' }),
+      ));
+
+      controller.abort();
+      rejectExtension(new Error('Extension rejected'));
+      await rejected;
+      await adapter.signMessage(ctx, createPersistedSession(mobile.session), { message: 'Previous session' });
+      expect(ctx.logger.debug).toHaveBeenCalledWith(
+        'Signing message with Console Wallet', expect.objectContaining({ transport: 'remote' }),
+      );
+      expect(mockConsoleWallet.disconnect).not.toHaveBeenCalled();
+    });
+
     it(
       'should include appName and icon in connect request',
       async () => {
