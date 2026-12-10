@@ -1027,7 +1027,10 @@ export class PartyLayerClientBase {
         // Fallback: check if a native CIP-0103 adapter is registered
         const nativeAdapter = this.adapters.get(options.walletId);
         if (nativeAdapter) {
-          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId)).catch(() => null);
+          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId)).catch((error: unknown) => {
+            if (error instanceof WalletNotFoundError) return null;
+            throw error;
+          });
           if (fallbackEntry?.supportedNetworks?.length && !this.registryNetworkSupported(fallbackEntry, nativeAdapter)) {
             throw new WalletNotFoundError(`${String(options.walletId)} is unavailable on ${this.config.network}`);
           }

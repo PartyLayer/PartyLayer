@@ -27,6 +27,7 @@ import {
   toWalletId,
   toPartyId,
   WalletNotFoundError,
+  RegistryFetchFailedError,
   OriginNotAllowedError,
   type AdapterConnectResult,
   type AdapterContext,
@@ -188,6 +189,18 @@ describe('popup-safe connect fast-path', () => {
         originAllowlist: ['https://approved.example.com'],
       } as never);
       await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(OriginNotAllowedError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('does not treat a registry failure as an adapter without an origin policy', async () => {
+    const { client, official } = makeClient();
+    try {
+      vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(new RegistryFetchFailedError('https://registry.example'));
+      await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(RegistryFetchFailedError);
       expect(official.provider).not.toHaveBeenCalled();
     } finally {
       client.destroy();

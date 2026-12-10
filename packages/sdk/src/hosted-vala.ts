@@ -120,7 +120,12 @@ function createConnection(host: string) {
         if (args.method === 'status' && explicitlyDisconnected(result)) clearSession();
         return result;
       } catch (error) {
-        if (error instanceof ValaRpcError && (error.code === 401 || error.code === 4100)) clearSession();
+        if (error instanceof ValaRpcError &&
+            (error.code === 4900 ||
+             ((args.method === 'status' || args.method === 'getPrimaryAccount') &&
+              (error.code === 401 || error.code === 4100)))) {
+          clearSession();
+        }
         throw error;
       }
     },
