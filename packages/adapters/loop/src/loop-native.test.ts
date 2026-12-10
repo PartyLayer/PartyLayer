@@ -218,6 +218,51 @@ describe('Loop native provider boundary', () => {
     expect(request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { ...params, requestMethod: 'post', body: {} } });
     expect(await adapter.ledgerApi(ctx, saved(), { requestMethod: 'GET', resource: '/v2/state/ledger-end' })).toEqual({ response: '{"offset":77}' });
   });
+  it('uses actual vendor logout to close canceled UI once without revoking a later ticket', async () => {
+    const actual = await vi.importActual<typeof import('@fivenorth/loop-sdk')>('@fivenorth/loop-sdk');
+    let authorized = false;
+    let completeRevocation!: () => void;
+    const close = vi.fn();
+    const revoke = vi.fn(() => new Promise<void>(resolve => { completeRevocation = resolve; }));
+    const session = { ticketId: 'first-ticket' as string | undefined, authToken: 'first-token' as string | undefined,
+      ticketAuthToken: 'first-token', isAuthorized: () => authorized,
+      reset: () => { session.ticketId = undefined; session.authToken = undefined; authorized = false; },
+    };
+    const metadata = { primary: true, partyId: account.partyId, publicKey: account.publicKey,
+      hint: 'alice', namespace: 'namespace', status: 'allocated', networkId: account.networkId, signingProviderId: 'loop' };
+    const provider = { ...legacy, public_key: account.publicKey, rejectPendingRequests: vi.fn(),
+      getAccount: vi.fn().mockResolvedValue({ party_id: account.partyId, public_key: account.publicKey, cip103: metadata }),
+    };
+    const state = actual.loop as unknown as { connection: unknown; session: unknown; provider: unknown };
+    vendor.init.mockImplementation(options => {
+      actual.loop.init(options);
+      state.connection = { walletUrl: 'https://wallet.example', disconnect: revoke, closeWebSocket: close,
+        getProviderStatus: async () => ({ is_network_connected: true, network_id: account.networkId, signing_provider_id: 'loop' }) };
+      state.session = session;
+    });
+    vendor.getCip103Provider.mockImplementation(() => actual.loop.getCip103Provider());
+    vendor.logout.mockImplementation(() => actual.loop.logout());
+    const connect = vi.spyOn(actual.loop, 'connect').mockImplementationOnce(() => new Promise(() => {}))
+      .mockImplementationOnce(async () => {
+        authorized = true; session.ticketId = 'second-ticket'; session.authToken = 'second-token'; state.provider = provider;
+        vendor.init.mock.calls[0][0].onAccept(provider);
+      });
+    try {
+      const first = new Adapter(); const abort = new AbortController();
+      const pending = first.connect(context(), { signal: abort.signal }); const rejected = expect(pending).rejects.toThrow(/cancel/i);
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
+      abort.abort(); await rejected;
+      expect(close).toHaveBeenCalled(); expect(revoke).toHaveBeenCalledTimes(1);
+      const second = new Adapter();
+      await vi.waitFor(async () => { expect(await second.connect(context())).toMatchObject({ partyId: account.partyId }); });
+      const closesBeforeOldRevocation = close.mock.calls.length;
+      completeRevocation(); await Promise.resolve(); await Promise.resolve();
+      expect(revoke).toHaveBeenCalledTimes(1); expect(state.provider).toBe(provider);
+      expect(close).toHaveBeenCalledTimes(closesBeforeOldRevocation); expect(session.ticketId).toBe('second-ticket');
+    } finally {
+      completeRevocation?.(); connect.mockRestore();
+    }
+  });
   it('satisfies the actual vendor validator for bodyless GET and optional query fields', async () => {
     const { Cip103Provider } = await vi.importActual<typeof import('@fivenorth/loop-sdk')>('@fivenorth/loop-sdk');
     const ledger = vi.fn().mockResolvedValue({ offset: 91 });

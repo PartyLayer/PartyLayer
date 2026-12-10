@@ -242,9 +242,15 @@ export class LoopAdapter implements WalletAdapter {
     return account;
   }
 
-  private async release(runtime: LoopRuntime): Promise<void> {
+  private async release(runtime: LoopRuntime, clearPendingUi = false): Promise<void> {
     if (runtime.owner !== this) return;
     this.currentProvider = null;
+    if (clearPendingUi && !runtime.closing) {
+      // Native disconnect waits for remote ticket revocation before closing the
+      // local UI. Logout clears the UI synchronously and starts that revocation;
+      // native cleanup then sees no ticket, so it cannot revoke it twice.
+      try { runtime.logout(); } catch { /* Continue with native cleanup. */ }
+    }
     runtime.closing ??= (async () => {
       try { await runtime.native.request({ method: 'disconnect' }); }
       catch (error) {
@@ -434,7 +440,7 @@ export class LoopAdapter implements WalletAdapter {
       if (revision !== this.revision) return;
       ++this.revision;
       this.cancelPending?.();
-      if (this.runtime) void this.release(this.runtime).catch(() => {});
+      if (this.runtime) void this.release(this.runtime, true).catch(() => {});
     };
     opts?.signal?.addEventListener('abort', abort, { once: true });
     try {
@@ -462,7 +468,7 @@ export class LoopAdapter implements WalletAdapter {
       // Cancel the ticket on a failed attempt; never reopen or replay writes.
       if (runtime && revision === this.revision) {
         ++this.revision;
-        void this.release(runtime).catch(() => {});
+        void this.release(runtime, true).catch(() => {});
       }
       throw mapUnknownErrorToPartyLayerError(err, { walletId: this.walletId, phase: 'connect', transport: 'popup' });
     } finally {
@@ -520,7 +526,7 @@ export class LoopAdapter implements WalletAdapter {
     const runtime = this.runtime;
     if (runtime?.owner === this) {
       if (this.pending && this.connecting) {
-        void this.release(runtime).catch(() => {});
+        void this.release(runtime, true).catch(() => {});
       } else if (!runtime.closing) {
         runtime.owner = null;
       }
