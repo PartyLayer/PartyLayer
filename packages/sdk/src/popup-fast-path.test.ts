@@ -27,6 +27,7 @@ import {
   toWalletId,
   toPartyId,
   WalletNotFoundError,
+  OriginNotAllowedError,
   type AdapterConnectResult,
   type AdapterContext,
   type AdapterDetectResult,
@@ -166,5 +167,45 @@ describe('popup-safe connect fast-path', () => {
     // No listWallets() call → no warm plan.
     await client.connect({ walletId: WALLEY });
     expect(getWallets).toHaveBeenCalled(); // slow path resolved the plan inline
+  });
+
+  it('does not fall back to a registered wallet outside the requested allowlist', async () => {
+    const { client, official } = makeClient();
+    try {
+      await expect(client.connect({ walletId: WALLEY, allowWallets: [toWalletId('normal')] }))
+        .rejects.toBeInstanceOf(WalletNotFoundError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('applies registry origin policy when a registered adapter falls back to a synthesized entry', async () => {
+    const { client, official } = makeClient();
+    try {
+      vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.mocked(client.registryClient.getWalletEntry).mockResolvedValue({
+        originAllowlist: ['https://approved.example.com'],
+      } as never);
+      await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(OriginNotAllowedError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('checks execution-time restrictions on a prewarmed connection without opening the wallet', async () => {
+    const { client, official } = makeClient();
+    try {
+      const prepared = await client.prepareConnect({ walletId: WALLEY });
+      await expect(prepared.connect({ allowWallets: [toWalletId('normal')] })).rejects.toBeInstanceOf(WalletNotFoundError);
+      await expect(prepared.connect({ walletId: toWalletId('normal') })).rejects.toBeInstanceOf(WalletNotFoundError);
+      await expect(prepared.connect({ requiredCapabilities: ['signTransaction'] })).rejects.toMatchObject({
+        code: 'CAPABILITY_NOT_SUPPORTED',
+      });
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
   });
 });

@@ -156,7 +156,6 @@ interface ConnectPlan {
   selectedWallet: WalletInfo;
   adapter: WalletAdapter;
   ctx: AdapterContext;
-  isNativeWallet: boolean;
 }
 
 /**
@@ -994,6 +993,10 @@ export class PartyLayerClientBase {
     options?: ConnectOptions,
     prefetchedWallets?: WalletInfo[],
   ): Promise<ConnectPlan> {
+    if (options?.walletId && options.allowWallets &&
+        !options.allowWallets.includes(options.walletId)) {
+      throw new WalletNotFoundError(String(options.walletId));
+    }
     // Get available wallets
     const wallets =
       prefetchedWallets ??
@@ -1012,7 +1015,8 @@ export class PartyLayerClientBase {
 
     // Select wallet
     let selectedWallet: WalletInfo;
-    let isNativeWallet = false;
+    // A synthesized row can still refer to a real registry entry.
+    let fallbackEntry: RegistryWalletEntry | null | undefined;
     if (options?.walletId) {
       const found = availableWallets.find(
         (w) => w.walletId === options.walletId
@@ -1023,11 +1027,10 @@ export class PartyLayerClientBase {
         // Fallback: check if a native CIP-0103 adapter is registered
         const nativeAdapter = this.adapters.get(options.walletId);
         if (nativeAdapter) {
-          const entry = await this.registryClient.getWalletEntry(String(options.walletId)).catch(() => null);
-          if (entry?.supportedNetworks?.length && !this.registryNetworkSupported(entry, nativeAdapter)) {
+          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId)).catch(() => null);
+          if (fallbackEntry?.supportedNetworks?.length && !this.registryNetworkSupported(fallbackEntry, nativeAdapter)) {
             throw new WalletNotFoundError(`${String(options.walletId)} is unavailable on ${this.config.network}`);
           }
-          isNativeWallet = true;
           selectedWallet = {
             walletId: options.walletId,
             name: nativeAdapter.name,
@@ -1071,25 +1074,17 @@ export class PartyLayerClientBase {
       throw new WalletNotFoundError(walletId);
     }
 
-    // Check origin allowlist (skip for native CIP-0103 wallets and
-    // adapter-merged wallets that aren't in the registry)
-    if (!isNativeWallet) {
-      try {
-        const walletEntry = await this.registryClient.getWalletEntry(String(selectedWallet.walletId));
-        if (walletEntry.originAllowlist && walletEntry.originAllowlist.length > 0) {
-          if (!walletEntry.originAllowlist.includes(this.origin)) {
-            throw new OriginNotAllowedError(
-              this.origin,
-              walletEntry.originAllowlist
-            );
-          }
-        }
-      } catch (e) {
-        // Wallet not in registry (adapter-merged) — skip origin check
-        if (!(e instanceof WalletNotFoundError)) {
-          throw e;
-        }
+    try {
+      const walletEntry = fallbackEntry === undefined
+        ? await this.registryClient.getWalletEntry(String(selectedWallet.walletId))
+        : fallbackEntry;
+      const origins = walletEntry?.originAllowlist;
+      if (origins?.length && !origins.includes(this.origin)) {
+        throw new OriginNotAllowedError(this.origin, origins);
       }
+    } catch (error) {
+      // A custom adapter without registry metadata has no registry origin policy.
+      if (!(error instanceof WalletNotFoundError)) throw error;
     }
 
     // Check capabilities
@@ -1127,7 +1122,7 @@ export class PartyLayerClientBase {
       await adapter.prepareNativeConnection(ctx.network);
     }
 
-    return { selectedWallet, adapter, ctx, isNativeWallet };
+    return { selectedWallet, adapter, ctx };
   }
 
   /**
@@ -1303,7 +1298,18 @@ export class PartyLayerClientBase {
     const plan = await this.resolveConnectPlan(options);
     return {
       walletId: plan.selectedWallet.walletId,
-      connect: (o?: ConnectOptions) => this.completeConnect(plan, o ?? options),
+      connect: async (overrides?: ConnectOptions) => {
+        const walletId = plan.selectedWallet.walletId;
+        const next = { ...options, ...overrides };
+        if ((next.walletId && next.walletId !== walletId) ||
+            (next.allowWallets && !next.allowWallets.includes(walletId))) {
+          throw new WalletNotFoundError(String(walletId));
+        }
+        if (next.requiredCapabilities) {
+          capabilityGuard(plan.adapter, next.requiredCapabilities as CapabilityKey[]);
+        }
+        return this.completeConnect(plan, next);
+      },
     };
   }
 
