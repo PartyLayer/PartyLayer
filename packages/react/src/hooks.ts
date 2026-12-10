@@ -105,6 +105,18 @@ export function useConnect() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const connectIdRef = useRef(0);
+  const pendingRef = useRef<{
+    client: typeof client;
+    controller: AbortController;
+    dispose: () => void;
+  } | null>(null);
+  const abortPending = useCallback((expectedClient?: typeof client) => {
+    const pending = pendingRef.current;
+    if (!pending || (expectedClient && pending.client !== expectedClient)) return;
+    pendingRef.current = null;
+    pending.dispose();
+    pending.controller.abort();
+  }, []);
   const [stateClient, setStateClient] = useState(client);
   if (stateClient !== client) {
     connectIdRef.current++;
@@ -114,18 +126,37 @@ export function useConnect() {
   }
   // A completed SDK request may outlive this hook or its client. Its session
   // remains SDK-owned; only the current UI attempt may consume the result.
-  useEffect(() => () => { connectIdRef.current++; }, []);
+  useEffect(() => () => {
+    if (pendingRef.current?.client === client) {
+      connectIdRef.current++;
+      abortPending(client);
+    }
+  }, [client, abortPending]);
 
   const connect = useCallback(
     async (options?: ConnectOptions): Promise<Session | null> => {
       const id = ++connectIdRef.current;
+      abortPending();
+      const controller = new AbortController();
+      const connectOptions: ConnectOptions = { ...options };
+      const externalSignal = connectOptions.signal;
+      const abort = () => controller.abort();
+      if (externalSignal?.aborted) controller.abort();
+      else externalSignal?.addEventListener('abort', abort, { once: true });
+      const pending = {
+        client,
+        controller,
+        dispose: () => externalSignal?.removeEventListener('abort', abort),
+      };
+      pendingRef.current = pending;
+      connectOptions.signal = controller.signal;
       setIsConnecting(true);
       setError(null);
 
       try {
-        const session = await client.connect(options);
+        const session = await client.connect(connectOptions);
         // Only update state if this is still the active connect call
-        if (id === connectIdRef.current) {
+        if (id === connectIdRef.current && !controller.signal.aborted) {
           return session;
         }
         return null;
@@ -136,20 +167,25 @@ export function useConnect() {
         }
         return null;
       } finally {
+        if (pendingRef.current === pending) {
+          pending.dispose();
+          pendingRef.current = null;
+        }
         if (id === connectIdRef.current) {
           setIsConnecting(false);
         }
       }
     },
-    [client]
+    [client, abortPending]
   );
 
   /** Reset connecting state; identity also changes when the client is replaced. */
   const reset = useCallback(() => {
     connectIdRef.current++;
+    abortPending();
     setIsConnecting(false);
     setError(null);
-  }, [client]);
+  }, [client, abortPending]);
 
   return { connect, isConnecting, error, reset };
 }

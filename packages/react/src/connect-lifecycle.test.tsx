@@ -15,9 +15,11 @@ it('discards a previous client connection without clearing the replacement attem
   const hook = renderHook(() => useConnect());
   let previous!: Promise<Session | null>;
   act(() => { previous = hook.result.current.connect(); });
+  const previousSignal = context.client.connect.mock.calls[0][0].signal as AbortSignal;
 
   context.client = { connect: vi.fn(() => new Promise<Session>(resolve => { finishCurrent = resolve; })) };
   hook.rerender();
+  expect(previousSignal.aborted).toBe(true);
   expect(hook.result.current.isConnecting).toBe(false);
   let current!: Promise<Session | null>;
   act(() => { current = hook.result.current.connect(); });
@@ -35,7 +37,66 @@ it('returns no UI completion after unmount', async () => {
   const hook = renderHook(() => useConnect());
   let pending!: Promise<Session | null>;
   act(() => { pending = hook.result.current.connect(); });
+  const signal = context.client.connect.mock.calls[0][0].signal as AbortSignal;
   hook.unmount();
+  expect(signal.aborted).toBe(true);
   finish({ sessionId: 'late' } as Session);
   await expect(pending).resolves.toBeNull();
+});
+
+it('aborts a reset attempt and invokes the next connection synchronously in its click', async () => {
+  const session = { sessionId: 'next' } as Session;
+  context.client = { connect: vi.fn()
+    .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+    }))
+    .mockResolvedValueOnce(session) };
+  const hook = renderHook(() => useConnect());
+  let previous!: Promise<Session | null>;
+  act(() => { previous = hook.result.current.connect(); });
+  const firstSignal = context.client.connect.mock.calls[0][0].signal as AbortSignal;
+  act(() => { hook.result.current.reset(); });
+  expect(firstSignal.aborted).toBe(true);
+  let next!: Promise<Session | null>;
+  await act(async () => {
+    next = hook.result.current.connect();
+    expect(context.client.connect).toHaveBeenCalledTimes(2);
+    await next;
+    await previous;
+  });
+  await expect(previous).resolves.toBeNull();
+  await expect(next).resolves.toBe(session);
+  expect(hook.result.current.error).toBeNull();
+});
+
+it('forwards caller cancellation and removes its listener after settlement', async () => {
+  const external = new AbortController();
+  const add = vi.spyOn(external.signal, 'addEventListener');
+  const remove = vi.spyOn(external.signal, 'removeEventListener');
+  context.client = { connect: vi.fn(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+  })) };
+  const hook = renderHook(() => useConnect());
+  const options = { timeoutMs: 1000, signal: external.signal };
+  let pending!: Promise<Session | null>;
+  act(() => { pending = hook.result.current.connect(options); });
+  expect(add).toHaveBeenCalledWith('abort', expect.any(Function), { once: true });
+  await act(async () => { external.abort(); await pending; });
+  expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0][1]);
+  await expect(pending).resolves.toBeNull();
+});
+
+it('does not abort a successful session on a later reset or unmount', async () => {
+  const external = new AbortController();
+  const remove = vi.spyOn(external.signal, 'removeEventListener');
+  context.client = { connect: vi.fn().mockResolvedValue({ sessionId: 'connected' } as Session) };
+  const hook = renderHook(() => useConnect());
+  const options = { timeoutMs: 1000, signal: external.signal };
+  await act(async () => { await hook.result.current.connect(options); });
+  const signal = context.client.connect.mock.calls[0][0].signal as AbortSignal;
+  expect(remove).toHaveBeenCalledTimes(1);
+  act(() => { hook.result.current.reset(); });
+  hook.unmount();
+  external.abort();
+  expect(signal.aborted).toBe(false);
 });
