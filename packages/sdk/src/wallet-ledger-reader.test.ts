@@ -55,6 +55,41 @@ describe('authorized wallet Ledger API v2 reads', () => {
     expect((await createWalletLedgerReader(client, options).readHoldings()).holdings).toEqual([]);
   });
 
+  it('reads common wallet response shapes while preserving the modern ACS request', async () => {
+    session!.network = 'canton:devnet' as Session['network'];
+    const { interfaceViews, ...created } = row().contractEntry.JsActiveContract.createdEvent;
+    request.mockResolvedValueOnce({ response: JSON.stringify({ result: { ledgerEnd: { offset: '123' } } }) });
+    request.mockResolvedValueOnce({ body: { response: JSON.stringify([
+      { created_event: { ...created, interface_views: interfaceViews } },
+    ]) } });
+    const result = await createWalletLedgerReader(client, options).readHoldings();
+    expect(result.offset).toBe(123);
+    expect(result.holdings).toHaveLength(1);
+    expect(request.mock.calls[1][0].params.body).toMatchObject({
+      activeAtOffset: 123,
+      eventFormat: { verbose: false },
+    });
+    expect(request.mock.calls[1][0].params.body).not.toHaveProperty('filter');
+  });
+
+  it.each([
+    { Offset: '9007199254740993' },
+    { offset: 123, ledgerEnd: { offset: '124' } },
+  ])('rejects invalid or conflicting wallet offsets %j', async offset => {
+    request.mockResolvedValueOnce(offset);
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/offset/);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let an alternate created event hide an incomplete reassignment', async () => {
+    request.mockResolvedValueOnce({ Offset: '123' });
+    request.mockResolvedValueOnce([{
+      createdEvent: row().contractEntry.JsActiveContract.createdEvent,
+      contractEntry: { JsIncompleteAssigned: {} },
+    }]);
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/reassignment/);
+  });
+
   it.each(['disconnected', 'wrong-network', 'mismatch', 'no-capability'])('blocks %s before calling the wallet ledger', async kind => {
     if (kind === 'disconnected') session = null;
     else if (kind === 'wrong-network') session!.network = 'mainnet' as Session['network'];

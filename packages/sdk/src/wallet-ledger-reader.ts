@@ -1,4 +1,4 @@
-import { toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
+import { detectNetworkMismatch, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
 export interface WalletLedgerClient {
@@ -56,6 +56,46 @@ function text(value: unknown): string {
   }
   return value;
 }
+
+function unwrapWalletResponse(value: unknown): unknown {
+  for (let depth = 0; depth <= 3; depth += 1) {
+    if (typeof value === 'string') {
+      if (value.length > 8_000_000) throw new Error('Ledger response is too large');
+      value = JSON.parse(value);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const keys = Object.keys(value);
+    if (keys.length !== 1 || !['response', 'body', 'result'].includes(keys[0])) return value;
+    value = (value as Json)[keys[0]];
+  }
+  throw new Error('Ledger response is nested too deeply');
+}
+
+function ledgerOffset(end: Json, wallet: boolean): number {
+  const offsets = 'offset' in end ? [end.offset] : [];
+  if (wallet) {
+    if ('Offset' in end) offsets.push(end.Offset);
+    if ('ledgerEnd' in end) offsets.push(object(end.ledgerEnd).offset);
+  }
+  const values = offsets.map((value) => wallet && typeof value === 'string' && /^\d+$/.test(value)
+    ? Number(value) : value);
+  const [offset] = values;
+  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 ||
+      values.some((value) => value !== offset)) {
+    throw new Error('Unsafe or invalid ledger offset');
+  }
+  return offset;
+}
+
+function createdEvent(row: Json, wallet: boolean): Json {
+  if (wallet && !('contractEntry' in row) && ('createdEvent' in row || 'created_event' in row)) {
+    if ('createdEvent' in row && 'created_event' in row) throw new Error('Ambiguous created event');
+    return object(row.createdEvent ?? row.created_event);
+  }
+  const entry = object(row.contractEntry);
+  if (Object.keys(entry).length !== 1 || !entry.JsActiveContract) throw new Error('Snapshot contains an incomplete reassignment');
+  return object(object(entry.JsActiveContract).createdEvent);
+}
 const identity = (s: Session) => JSON.stringify([s.sessionId, s.walletId, s.partyId, toCAIP2Network(s.network).networkId]);
 
 /**
@@ -99,7 +139,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
     const run = async () => {
       const session = await client.getActiveSession();
       if (stopped) throw new Error('Ledger read cancelled');
-      if (!session || session.networkMismatch || toCAIP2Network(session.network).networkId !== networkId) {
+      if (!session || session.networkMismatch || detectNetworkMismatch(networkId, session.network)) {
         throw new Error('Connect a wallet on the expected network before reading the ledger');
       }
       if (!applicationRequest && !session.capabilitiesSnapshot.includes('ledgerApi')) throw new Error('This wallet does not expose ledgerApi');
@@ -114,8 +154,8 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
           requestMethod: body ? 'post' : 'get', resource, ...(body ? { body } : {}),
         } });
         await assertCurrent();
-        // The legacy PartyLayer bridge wraps JSON in {response: string}; native
-        // CIP-0103 returns the JSON value directly. Do not accept other envelopes.
+        if (!applicationRequest) return unwrapWalletResponse(result);
+        // The application transport keeps its documented response contract.
         if (result && typeof result === 'object' && !Array.isArray(result) &&
           Object.keys(result).length === 1 && typeof (result as Json).response === 'string') result = (result as Json).response;
         if (typeof result === 'string') {
@@ -138,10 +178,10 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
   ) {
     return read(signal, async (session, request) => {
       if (!requestedInterface) throw new Error('Configure the version-specific holding interface id before reading holdings');
-      const end = object(await request('/v2/state/ledger-end'));
-      if (!Number.isSafeInteger(end.offset) || (end.offset as number) < 0) throw new Error('Unsafe or invalid ledger offset');
+      const usingWallet = !applicationRequest;
+      const offset = ledgerOffset(object(await request('/v2/state/ledger-end')), usingWallet);
       const rows = await request('/v2/state/active-contracts', {
-        activeAtOffset: end.offset,
+        activeAtOffset: offset,
         eventFormat: { filtersByParty: { [String(session.partyId)]: { cumulative: [{
           identifierFilter: { InterfaceFilter: { value: { interfaceId: requestedInterface, includeInterfaceView: true } } },
         }] } }, verbose: false },
@@ -150,21 +190,20 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       const seen = new Set<string>();
       const holdings: { cid: string; holding: T }[] = [];
       for (const row of rows) {
-        const entry = object(object(row).contractEntry);
-        if (Object.keys(entry).length !== 1 || !entry.JsActiveContract) throw new Error('Snapshot contains an incomplete reassignment');
-        const created = object(object(entry.JsActiveContract).createdEvent);
+        const created = createdEvent(object(row), usingWallet);
         const cid = text(created.contractId);
         if (seen.has(cid)) throw new Error('Duplicate holding contract in snapshot');
         seen.add(cid);
-        if (!Array.isArray(created.interfaceViews)) throw new Error('Missing holding interface view');
-        const views = created.interfaceViews.filter(v => object(v).interfaceId === requestedInterface);
+        const interfaceViews = created.interfaceViews ?? (usingWallet ? created.interface_views : undefined);
+        if (!Array.isArray(interfaceViews)) throw new Error('Missing holding interface view');
+        const views = interfaceViews.filter(v => object(v).interfaceId === requestedInterface);
         if (views.length !== 1) throw new Error('Missing or ambiguous holding interface view');
         const view = object(views[0]);
         if (object(view.viewStatus).code !== 0) throw new Error('Holding interface view failed');
         const holding = parse(view.viewValue);
         if (include(holding, String(session.partyId))) holdings.push({ cid, holding });
       }
-      return { walletId: String(session.walletId), partyId: String(session.partyId), networkId, offset: end.offset as number, holdings };
+      return { walletId: String(session.walletId), partyId: String(session.partyId), networkId, offset, holdings };
     });
   }
 
@@ -191,7 +230,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       }
       text(updateId); text(transaction.commandId);
       return read(signal, async (session, request) => {
-        if (transaction.networkId !== networkId || transaction.partyId !== String(session.partyId) || transaction.walletId !== String(session.walletId)) {
+        if (detectNetworkMismatch(networkId, transaction.networkId) || transaction.partyId !== String(session.partyId) || transaction.walletId !== String(session.walletId)) {
           throw new Error('Transaction does not belong to the connected wallet account and network');
         }
         if (transaction.updateId && transaction.updateId !== updateId) throw new Error('Conflicting update ids');
