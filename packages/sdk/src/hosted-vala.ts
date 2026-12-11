@@ -1,5 +1,6 @@
 import { browserSessionStore, normalizeWalletHost, ValaProvider, ValaRpcError, type ValaSession } from '@vala-wallet/dapp-sdk';
 import type { OfficialProvider, OfficialProviderAdapter, OfficialAdapterFactory } from '@partylayer/core';
+import { SubmissionOutcomeUnknownError } from '@partylayer/core';
 import { explicitlyDisconnected, liveConnection } from './connection-result';
 import {
   AUTH_SUCCESS,
@@ -14,6 +15,11 @@ import {
 const WALLET_ID = 'vala';
 /** A freshly issued token can lag behind status briefly; retry before declaring it dead (about 1 s). */
 const STATUS_RETRY_DELAYS_MS = [0, 300, 700];
+/**
+ * After this attempt's own login, Vala's status can lag the new token by more
+ * than a second. Keep asking for about 3 s, through errors as well.
+ */
+const POST_LOGIN_STATUS_DELAYS_MS = [0, 200, 400, 600, 800, 1000];
 /** A stored token already probed is not probed again within this window. */
 const PROBE_REUSE_MS = 5 * 60_000;
 const SESSION_LOSS_CODES = [401, 4100];
@@ -30,10 +36,18 @@ interface Login {
 
 /** What the wallet's own JSON-RPC answers revealed about one transaction request. */
 interface Submission {
+  /** The command id the application sent, if any. */
+  requested?: string;
   /** Vala answered `prepareExecute` without an error: the command exists in the wallet. */
   created: boolean;
   createdCommandId?: string;
+  /** The latest txChanged event that names THIS submission's command. */
   last?: { status?: unknown; commandId?: unknown };
+}
+
+/** The command a submission is known by: the wallet's id, else the app's. */
+function commandOf(submission: Submission): string | undefined {
+  return submission.createdCommandId ?? submission.requested;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -60,6 +74,8 @@ function createConnection(host: string) {
   let session: ValaSession | null = storage.load();
   let login: Login | undefined;
   let live = false;
+  /** A restored session was handed to the session owner, which treats it as connected. */
+  let restored = false;
   const submissions = new Set<Submission>();
   const listeners = new Map<(event: MessageEvent) => void, (event: MessageEvent) => void>();
 
@@ -77,6 +93,7 @@ function createConnection(host: string) {
     }
     session = null;
     live = false;
+    restored = false;
   }
 
   /** Observe the wallet's answers without changing them, to learn when a command exists. */
@@ -95,7 +112,11 @@ function createConnection(host: string) {
               submission.created = true;
               if (typeof result?.commandId === 'string') submission.createdCommandId = result.commandId;
             } else if (method === 'txChanged' && submission.created && result && typeof result === 'object') {
-              submission.last = result;
+              // txChanged is session-wide. Only an event naming this
+              // submission's command may decide its outcome; an event for
+              // another command, or one with no command id, never does.
+              const known = commandOf(submission);
+              if (known && typeof result.commandId === 'string' && result.commandId === known) submission.last = result;
             }
           }
         }
@@ -151,28 +172,39 @@ function createConnection(host: string) {
   });
 
   /** Silent status, retried briefly. Never opens a window. */
-  async function probe(): Promise<{ state: Liveness; connection?: ReturnType<typeof liveConnection> }> {
+  async function probe(afterLogin = false): Promise<{ state: Liveness; connection?: ReturnType<typeof liveConnection> }> {
     let state: Liveness = 'unknown';
-    for (const delay of STATUS_RETRY_DELAYS_MS) {
+    for (const delay of afterLogin ? POST_LOGIN_STATUS_DELAYS_MS : STATUS_RETRY_DELAYS_MS) {
       if (delay) await sleep(delay);
       if (lifetime.signal.aborted) return { state: 'unknown' };
       try {
         const status = await provider.request({ method: 'status' });
         const connection = liveConnection(status);
         if (connection) return { state: 'live', connection };
-        if (!explicitlyDisconnected(status)) return { state: 'unknown' };
-        state = 'dead';
+        state = explicitlyDisconnected(status) ? 'dead' : 'unknown';
       } catch (error) {
-        if (!isSessionLoss(error)) return { state: 'unknown' };
-        state = 'dead';
+        state = isSessionLoss(error) ? 'dead' : 'unknown';
       }
+      // Outside a fresh login, only a refusal is worth asking again about.
+      if (!afterLogin && state === 'unknown') return { state };
     }
     return { state };
   }
 
+  /** After this attempt's login only: a non-empty primary account proves the new session. */
+  async function primaryAccount(): Promise<{ partyId: string } | undefined> {
+    if (lifetime.signal.aborted) return undefined;
+    try {
+      const account = await provider.request({ method: 'getPrimaryAccount' }) as { partyId?: unknown } | null;
+      return typeof account?.partyId === 'string' && account.partyId.trim() ? { partyId: account.partyId } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The wallet no longer accepts this session: forget it and tell the session owner. */
   function sessionEnded(reason: string) {
-    const wasLive = live;
+    const wasLive = live || restored;
     clearSession(true);
     if (wasLive) provider.emit('statusChanged', { connection: { isConnected: false, isNetworkConnected: false, reason } });
   }
@@ -200,23 +232,35 @@ function createConnection(host: string) {
     });
   }
 
-  /** The accepted connect result, or undefined when the wallet did not connect. */
-  async function settle(attempt: Login, result: unknown): Promise<unknown> {
+  /**
+   * The accepted connect result (`value`), or what is known about the token
+   * when the wallet did not connect. Only `dead` is evidence to forget it: a
+   * transient status failure after a fresh login must not wipe the new token.
+   */
+  async function settle(attempt: Login, result: unknown): Promise<{ value?: unknown; state: Liveness }> {
     if (!explicitlyDisconnected(result)) {
       live = true;
-      return result;
+      return { value: result, state: 'live' };
     }
     // Some Vala deployments answer with a stale connect acknowledgement after
     // login. Recover only for this attempt's authenticated popup and require
     // a positive live status. Discovery still validates the primary party.
     if (attempt.authenticated) {
-      const { connection } = await probe();
+      const { state, connection } = await probe(true);
       if (connection) {
         live = true;
-        return connection;
+        return { value: connection, state };
       }
+      // Status still lags this attempt's login. The wallet answering with the
+      // account for the new token is proof enough; discovery re-reads it.
+      if (await primaryAccount()) {
+        live = true;
+        return { value: { isConnected: true, isNetworkConnected: true }, state: 'live' };
+      }
+      return { state };
     }
-    return undefined;
+    // "Login required" without a login of this attempt: the token is refused.
+    return { state: 'dead' };
   }
 
   async function connect(): Promise<unknown> {
@@ -226,8 +270,8 @@ function createConnection(host: string) {
     login = attempt;
     try {
       let result = await round(attempt);
-      const accepted = await settle(attempt, result);
-      if (accepted !== undefined) return accepted;
+      let settled = await settle(attempt, result);
+      if (settled.value !== undefined) return settled.value;
       if (!attempt.popup && !attempt.authenticated) {
         // A stored token the wallet no longer accepts ("Login required"). The
         // vendor keeps it in memory and skips login while it has one. Forget it
@@ -238,10 +282,10 @@ function createConnection(host: string) {
         clearSession(true);
         if (lifetime.signal.aborted) throw new ValaRpcError(4001, 'Vala connection was cancelled');
         result = await round(attempt);
-        const retried = await settle(attempt, result);
-        if (retried !== undefined) return retried;
+        settled = await settle(attempt, result);
+        if (settled.value !== undefined) return settled.value;
       }
-      clearSession(true);
+      if (settled.state === 'dead') clearSession(true);
       return result;
     } catch (error) {
       if (attempt.blocked) throw popupBlocked(WALLET_ID, 'connect');
@@ -258,14 +302,26 @@ function createConnection(host: string) {
    * an error before the wallet accepted the command is a refusal.
    */
   async function submit(args: { method: string; params?: unknown }): Promise<unknown> {
-    const submission: Submission = { created: false };
+    const submission: Submission = { created: false, requested: commandIdOf(args.params) };
     submissions.add(submission);
     let blocked = false;
     try {
       const { value, opened } = captureWindowOpen(() => provider.request(args as ValaRequest));
       blocked = opened.blocked;
-      return await value;
+      const result = await value;
+      // The vendor latches onto the first command id its session-wide poll
+      // sees, so with two submissions in flight it can return the other
+      // command's success. A result for a different command proves nothing
+      // about this one.
+      const known = commandOf(submission);
+      const answered = (result as { tx?: { commandId?: unknown } } | null)?.tx?.commandId;
+      if (known && typeof answered === 'string' && answered !== known) {
+        throw outcomeUnknown(WALLET_ID, submission.requested ?? known,
+          new ValaRpcError(-32603, 'Vala reported a different command'), { reportedCommandId: answered });
+      }
+      return result;
     } catch (error) {
+      if (error instanceof SubmissionOutcomeUnknownError) throw error;
       if (blocked) throw popupBlocked(WALLET_ID, args.method);
       if (!submission.created) throw error;
       const status = submission.last?.status;
@@ -330,10 +386,16 @@ function createConnection(host: string) {
 
   return {
     provider: guarded,
-    restore: async () => (await provider.restore()) ? guarded : null,
+    restore: async () => {
+      if (!(await provider.restore())) return null;
+      // The owner now treats this session as connected, so a dead token found
+      // later must be announced, not dropped silently.
+      restored = true;
+      return guarded;
+    },
     token: () => session?.token,
     inFlight: () => !!login || submissions.size > 0,
-    isLive: () => live,
+    isLive: () => live || restored,
     probe,
     sessionEnded,
     /** Clear this session's stored token and revoke it best effort. */

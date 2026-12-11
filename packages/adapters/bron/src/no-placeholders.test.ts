@@ -95,3 +95,37 @@ describe('BronAdapter omits a transaction hash it does not have', () => {
     expect(signed.transactionHash).not.toBe('pending');
   });
 });
+
+describe('Bron ledgerApi forwards every request field', () => {
+  it('passes query and path to the proxy instead of dropping them', async () => {
+    const adapter = makeAdapter(() => ({}));
+    const proxyLedgerApi = vi.fn(async () => ({ response: '[]' }));
+    (adapter as unknown as { apiClient: { proxyLedgerApi: unknown } }).apiClient.proxyLedgerApi = proxyLedgerApi;
+
+    await adapter.ledgerApi(ctx(), session(), {
+      requestMethod: 'post',
+      resource: '/v2/commands/completions',
+      body: { parties: ['party::alice'], beginExclusive: 10 },
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+      path: { id: 'x' },
+    } as never);
+
+    expect(proxyLedgerApi).toHaveBeenCalledWith(expect.objectContaining({
+      requestMethod: 'POST',
+      resource: '/v2/commands/completions',
+      query: JSON.stringify({ limit: 100, stream_idle_timeout_ms: 500 }),
+      path: JSON.stringify({ id: 'x' }),
+      sessionId: 'bron-session-1',
+    }));
+  });
+
+  it('sends no query or path fields when the request has none', async () => {
+    const adapter = makeAdapter(() => ({}));
+    const proxyLedgerApi = vi.fn(async () => ({ response: '{}' }));
+    (adapter as unknown as { apiClient: { proxyLedgerApi: unknown } }).apiClient.proxyLedgerApi = proxyLedgerApi;
+    await adapter.ledgerApi(ctx(), session(), { requestMethod: 'get', resource: '/v2/state/ledger-end' } as never);
+    const sent = (proxyLedgerApi.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('query');
+    expect(sent).not.toHaveProperty('path');
+  });
+});

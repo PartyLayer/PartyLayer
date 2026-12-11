@@ -192,6 +192,10 @@ export class BronApiClient {
     requestMethod: string;
     resource: string;
     body?: string;
+    /** JSON-serialized query parameters, in the same string form as `body`. */
+    query?: string;
+    /** JSON-serialized path parameters, in the same string form as `body`. */
+    path?: string;
     sessionId: string;
   }): Promise<{ response: string }> {
     const headers = await this.getHeaders();

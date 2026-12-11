@@ -242,6 +242,15 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     await expect(other.connect(ctx)).rejects.toThrow('different'); // fell through, original preserved
   });
 
+  it('(f) mapError never remaps a submission whose outcome is unknown', async () => {
+    const mapError = vi.fn(() => new Error('MAPPED'));
+    const timeout = Object.assign(new Error('Request timed out'), { code: -32603 });
+    const { adapter } = make({ mapError }, { prepareExecuteAndWait: { __throw: timeout } });
+    await expect(adapter.submitTransaction(ctx, {} as never, { signedTx: { commandId: 'cmd-1', commands: [] } }))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-1' } });
+    expect(mapError).not.toHaveBeenCalled();
+  });
+
   it('(g) signMessage:false → capability omitted and the method absent (honest, not permissive)', () => {
     const { adapter } = make({ signMessage: false });
     expect(adapter.getCapabilities()).not.toContain('signMessage');
