@@ -184,6 +184,12 @@ function text(value: unknown): string | undefined {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A ledger update id: present, not the command id, not a UUID correlation id. */
+function ledgerUpdateId(value: unknown, commandId?: string): string | undefined {
+  const id = text(value);
+  return id !== undefined && id !== commandId && !UUID.test(id) ? id : undefined;
+}
+
 /**
  * Normalize an adapter `txStatus` payload. Adapters report either PartyLayer
  * statuses (Loop, Send, WalletConnect, announce wallets) or the wallet's
@@ -211,7 +217,7 @@ function normalizeAdapterTxStatus(payload: unknown): Omit<TxStatusEvent, 'type' 
   const commandId = text(event.commandId) ?? text(inner?.commandId) ?? text(inner?.command_id);
   const details = record(event.payload) ?? record(inner?.payload);
   const isUpdateId = (value: string | undefined): value is string =>
-    value !== undefined && value !== commandId && !UUID.test(value);
+    value !== undefined && ledgerUpdateId(value, commandId) !== undefined;
   const candidates = [
     text(event.updateId), text(details?.updateId), text(inner?.updateId), text(inner?.update_id),
     status === 'committed' ? text(event.txId) : undefined,
@@ -1763,14 +1769,20 @@ export class PartyLayerClientBase {
    * this is only needed before the first click. Safe to call repeatedly; never
    * throws (listing errors are reported by `listWallets()` itself).
    */
-  async prewarm(): Promise<void> {
-    if (this.destroyed) return;
-    try {
-      await this.listWallets();
-    } catch {
-      /* The picker's own listWallets() call reports registry failures. */
+  prewarm(): Promise<void> {
+    if (this.destroyed) return Promise.resolve();
+    // After the first listing, warming reuses that list and only prepares what
+    // is missing: no registry request, no discovery round, no events.
+    if (this.lastListedWallets) {
+      this.scheduleRewarm();
+      return this.rewarmTask ?? Promise.resolve();
     }
+    this.prewarmTask ??= this.listWallets().then(() => {}, () => {
+      /* The picker's own listWallets() call reports registry failures. */
+    }).finally(() => { this.prewarmTask = null; });
+    return this.prewarmTask;
   }
+  private prewarmTask: Promise<void> | null = null;
 
   /**
    * Re-prepare connect plans in the background. Coalesced: at most one run at a
@@ -1792,7 +1804,7 @@ export class PartyLayerClientBase {
         const wallets = this.lastListedWallets;
         if (this.rewarmRelist && wallets) {
           this.rewarmRelist = false;
-          await this.prewarm();
+          await this.listWallets().catch(() => { /* listing reports its own failures */ });
         } else if (wallets) {
           await this.warmDiscoveryPlans(wallets, this.registryRevision);
         }
@@ -2017,11 +2029,13 @@ export class PartyLayerClientBase {
       const result = await adapter.signTransaction(ctx, session, params);
 
       // Emit transaction status
+      const signedCommandId = text((result as { commandId?: unknown }).commandId);
       this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
         txId: result.transactionHash,
         status: 'pending',
+        ...(signedCommandId ? { commandId: signedCommandId } : {}),
         raw: result.signedTx,
       }, correlationId);
 
@@ -2065,13 +2079,15 @@ export class PartyLayerClientBase {
       const result = await adapter.submitTransaction(ctx, session, params);
 
       // Emit transaction status
+      const receiptCommandId = text(result.commandId);
+      const receiptUpdateId = ledgerUpdateId(result.updateId, receiptCommandId);
       this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
-        txId: result.transactionHash,
+        txId: (receiptUpdateId ?? result.transactionHash) as TxReceipt['transactionHash'],
         status: 'submitted',
-        ...(text(result.commandId) ? { commandId: result.commandId } : {}),
-        ...(text(result.updateId) ? { updateId: result.updateId } : {}),
+        ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
+        ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
         raw: requestCommandId ? { ...result, requestCommandId } : result,
       }, correlationId);
 
@@ -2215,11 +2231,15 @@ export class PartyLayerClientBase {
       const ctx = this.createAdapterContext();
       const result = await adapter.requestTransfer(ctx, session, safeIntent);
 
+      const transferCommandId = text(result.commandId);
+      const transferUpdateId = ledgerUpdateId(result.updateId, transferCommandId);
       this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
         txId: result.updateId as unknown as TxReceipt['transactionHash'],
         status: 'committed',
+        ...(transferCommandId ? { commandId: transferCommandId } : {}),
+        ...(transferUpdateId ? { updateId: transferUpdateId } : {}),
         raw: result,
       }, correlationId);
 

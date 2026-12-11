@@ -497,3 +497,36 @@ describe('registry unavailable', () => {
     expect(a.connect).not.toHaveBeenCalled();
   });
 });
+
+describe('prewarm and tx:status fields', () => {
+  it('prewarm is cheap after the first listing and re-prepares a released wallet', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    await client.disconnect();
+    const getRegistry = vi.mocked(client.registryClient.getRegistry);
+    const getWallets = vi.mocked(client.registryClient.getWallets);
+    getRegistry.mockClear();
+    getWallets.mockClear();
+    await Promise.all([client.prewarm(), client.prewarm()]);
+    expect(getWallets).not.toHaveBeenCalled();
+    const before = connectCalls(a.request);
+    const connection = client.connect({ walletId: toWalletId('alpha') });
+    expect(connectCalls(a.request)).toBe(before + 1);
+    await connection;
+  });
+
+  it('puts commandId, updateId and txId = updateId at the top level of a submission status', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: unknown[] = [];
+    client.on('tx:status', (e) => statuses.push(e));
+    a.submitTransaction.mockResolvedValueOnce({
+      submittedAt: 1, commandId: 'cmd-1', updateId: '1220ab', completionOffset: 9, transactionHash: '1220ab',
+    } as never);
+    await client.submitTransaction({ signedTx: {} });
+    expect(statuses[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-1', updateId: '1220ab', txId: '1220ab' });
+  });
+});
