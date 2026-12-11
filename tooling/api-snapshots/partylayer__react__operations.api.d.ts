@@ -24,7 +24,7 @@ interface TransferFormProps extends UseReviewedTransactionParameters<TransferInt
 interface TransferInboxAction { entry: TransferInboxEntry; action: TransferInboxActionKind; }
 interface TransferInboxProps extends Omit<UseReviewedTransactionParameters<TransferInboxAction>, 'prepare'> { snapshot?: TransferInboxSnapshot; loading?: boolean; error?: Error | null; prepareAction?: (input: TransferInboxAction, context: OperationPreparationContext) => Promise<PreparedOperation>; outcomes?: readonly OperationOutcome[]; }
 interface TransferInboxSnapshot { walletId: string; partyId: string; networkId: string; entries: readonly TransferInboxEntry[]; }
-interface UseReviewedTransactionParameters<Input> extends UseTransactionFlowParameters { networkId: string; prepare?: (input: Input, context: OperationPreparationContext) => Promise<PreparedOperation>; preparationTimeoutMs?: number; }
+interface UseReviewedTransactionParameters<Input> extends UseTransactionFlowParameters { networkId: string; prepare?: (input: Input, context: OperationPreparationContext) => Promise<PreparedOperation>; preparationTimeoutMs?: number; verifyBeforeSubmit?: (signal: AbortSignal) => Promise<void>; }
 type TransferInboxActionKind = 'accept' | 'reject' | 'withdraw';
 type TransferInboxEntry = { standard: 'v1'; reference: TokenTransferInstructionV1Ref; } | { standard: 'v2'; reference: TokenTransferInstructionV2Ref; };
 

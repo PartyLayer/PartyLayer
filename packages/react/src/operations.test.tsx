@@ -47,6 +47,32 @@ it('reviews a precise amount and issuer before one explicit wallet submission', 
   expect(screen.queryByText('Transfer completed')).toBeNull();
 });
 
+it('stops a reviewed transfer if the pre-approval check rejects', async () => {
+  const verifyBeforeSubmit = vi.fn(async () => { throw new Error('The selected wallet changed networks'); });
+  render(<TransferForm {...options} instrumentId={instrumentId} verifyBeforeSubmit={verifyBeforeSubmit} />);
+  fireEvent.change(screen.getByLabelText('Recipient'), { target: { value: 'bob' } });
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '0.01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  const approve = await screen.findByRole('button', { name: 'Approve in wallet' });
+  expect(verifyBeforeSubmit).not.toHaveBeenCalled();
+  fireEvent.click(approve);
+  expect((await screen.findByRole('alert')).textContent).toContain('The selected wallet changed networks');
+  expect(verifyBeforeSubmit).toHaveBeenCalledOnce();
+  expect(state.client.submitTransaction).not.toHaveBeenCalled();
+});
+
+it('requires a new review if its pre-approval check is removed', async () => {
+  const verifyBeforeSubmit = vi.fn(async () => {});
+  const view = render(<TransferForm {...options} instrumentId={instrumentId} verifyBeforeSubmit={verifyBeforeSubmit} />);
+  fireEvent.change(screen.getByLabelText('Recipient'), { target: { value: 'bob' } });
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '0.01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  await screen.findByRole('button', { name: 'Approve in wallet' });
+  view.rerender(<TransferForm {...options} instrumentId={instrumentId} />);
+  expect(screen.queryByRole('button', { name: 'Approve in wallet' })).toBeNull();
+  expect(state.client.submitTransaction).not.toHaveBeenCalled();
+});
+
 it.each(['0', '-1', '1e4', '0.12345678901'])('rejects invalid transfer amount %s before preparation', async amount => {
   render(<TransferForm {...options} instrumentId={instrumentId} />);
   fireEvent.change(screen.getByLabelText('Recipient'), { target: { value: 'bob' } });

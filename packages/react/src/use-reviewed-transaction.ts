@@ -31,6 +31,8 @@ export interface UseReviewedTransactionParameters<Input> extends UseTransactionF
   /** Read-only registry/context preparation. Must not submit, sign, or transfer assets. */
   prepare?: (input: Input, context: OperationPreparationContext) => Promise<PreparedOperation>;
   preparationTimeoutMs?: number;
+  /** Optional read-only check immediately before the wallet request. Throw to stop the approval. */
+  verifyBeforeSubmit?: (signal: AbortSignal) => Promise<void>;
 }
 
 interface Review<Input> {
@@ -41,6 +43,7 @@ interface Review<Input> {
   identity: string;
   client: object;
   preparer: NonNullable<UseReviewedTransactionParameters<Input>['prepare']>;
+  verifier: UseReviewedTransactionParameters<Input>['verifyBeforeSubmit'];
   networkId: string;
 }
 
@@ -86,6 +89,7 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
   const [review, setReview] = useState<Review<Input> | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [lastCommandId, setLastCommandId] = useState<string | null>(null);
   const current = useRef({ client, session, parameters });
   current.current = { client, session, parameters };
@@ -100,7 +104,8 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
     !detectNetworkMismatch(parameters.networkId, session.network) &&
     session.capabilitiesSnapshot.includes('submitTransaction') && parameters.prepare);
   const activeReview = supported && review?.identity === sessionIdentity && review.client === client &&
-    review.preparer === parameters.prepare && review.networkId === parameters.networkId ? review : null;
+    review.preparer === parameters.prepare && review.verifier === parameters.verifyBeforeSubmit &&
+    review.networkId === parameters.networkId ? review : null;
   useEffect(() => {
     preparation.current?.abort(); reviewRef.current = null;
     setReview(null); setError(null); setLastCommandId(null);
@@ -146,7 +151,9 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
       const live = await Promise.race([captured.client.getActiveSession(), stopped]);
       if (!mounted.current || controller.signal.aborted || !live || live.networkMismatch || identity(live) !== capturedIdentity ||
         current.current.client !== captured.client || !current.current.session || identity(current.current.session) !== capturedIdentity ||
-        current.current.parameters.prepare !== captured.parameters.prepare || current.current.parameters.networkId !== captured.parameters.networkId) {
+        current.current.parameters.prepare !== captured.parameters.prepare ||
+        current.current.parameters.verifyBeforeSubmit !== captured.parameters.verifyBeforeSubmit ||
+        current.current.parameters.networkId !== captured.parameters.networkId) {
         throw new Error('Wallet session or operation configuration changed during preparation');
       }
       const tx = normalized?.parameters?.signedTx;
@@ -156,7 +163,7 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
       }
       const next: Review<Input> = { input: snapshot, commandId, expiresAt: normalized.expiresAt,
         parameters: normalized.parameters, identity: capturedIdentity,
-        client: captured.client, preparer: captured.parameters.prepare, networkId: captured.parameters.networkId };
+        client: captured.client, preparer: captured.parameters.prepare, verifier: captured.parameters.verifyBeforeSubmit, networkId: captured.parameters.networkId };
       reviewRef.current = next;
       setReview(next);
       // Never expose the internal mutable command, client or route binding.
@@ -175,7 +182,8 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
     if (submitting.current || preparation.current || flow.isPending) throw new Error('An operation is already pending');
     const prepared = reviewRef.current;
     if (!supported || !prepared || prepared.client !== current.current.client ||
-      prepared.preparer !== current.current.parameters.prepare || prepared.networkId !== current.current.parameters.networkId ||
+      prepared.preparer !== current.current.parameters.prepare || prepared.verifier !== current.current.parameters.verifyBeforeSubmit ||
+      prepared.networkId !== current.current.parameters.networkId ||
       !current.current.session || current.current.session.networkMismatch || prepared.identity !== identity(current.current.session)) {
       throw new Error('Review this operation with the current wallet before submitting');
     }
@@ -187,13 +195,30 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
     // cause this reviewed command to be sent a second time by another click.
     reviewRef.current = null; setReview(null); setError(null);
     setLastCommandId(prepared.commandId);
-    try { return await flow.submitTransaction(prepared.parameters, { commandId: prepared.commandId }); }
-    catch (reason) { if (mounted.current) setError(errorOf(reason)); throw reason; }
-    finally { submitting.current = false; }
+    try {
+      const verify = prepared.verifier;
+      if (verify) {
+        setVerifying(true);
+        const timeout = AbortSignal.timeout(3_000);
+        const timedOut = new Promise<never>((_resolve, reject) => {
+          timeout.addEventListener('abort', () => reject(new Error('The pre-approval check timed out')), { once: true });
+        });
+        await Promise.race([verify(timeout), timedOut]);
+        const latest = current.current;
+        if (!mounted.current || prepared.client !== latest.client || !latest.session || latest.session.networkMismatch ||
+          prepared.identity !== identity(latest.session) || prepared.preparer !== latest.parameters.prepare ||
+          prepared.networkId !== latest.parameters.networkId || verify !== latest.parameters.verifyBeforeSubmit ||
+          prepared.expiresAt <= Date.now()) {
+          throw new Error('The operation changed during the pre-approval check. Review it again.');
+        }
+      }
+      return await flow.submitTransaction(prepared.parameters, { commandId: prepared.commandId });
+    } catch (reason) { if (mounted.current) setError(errorOf(reason)); throw reason; }
+    finally { submitting.current = false; if (mounted.current) setVerifying(false); }
   }
 
   return { transaction: flow.transactions.find(record => record.commandId === lastCommandId) ?? null,
-    transactions: flow.transactions, isPending: flow.isPending, reconcile: flow.reconcile,
+    transactions: flow.transactions, isPending: verifying || flow.isPending, reconcile: flow.reconcile,
     review: activeReview ? Object.freeze({ input: activeReview.input, expiresAt: activeReview.expiresAt }) as OperationReview<Input> : null,
     error, preparing, supported, prepare, submit, discard };
 }
