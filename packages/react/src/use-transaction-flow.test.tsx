@@ -233,6 +233,28 @@ describe('submission outcome classification', () => {
     expect(result.status).toBe('failed');
   });
 
+  it('records an error that proves nothing was submitted as failed, not unknown', async () => {
+    state.client.submitTransaction
+      .mockRejectedValueOnce(Object.assign(new Error('Wallet could not prepare the command'), { code: 'TRANSPORT_ERROR', details: { submitted: false } }))
+      .mockResolvedValueOnce(receipt);
+    const view = renderHook(() => useTransactionFlow({ blockWhileUnknown: true }));
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('failed');
+    expect(view.result.current.hasUnresolved).toBe(false);
+    // Not blocked: the user can send again because nothing reached the ledger.
+    await act(async () => { expect((await view.result.current.submitTransaction(input)).status).toBe('submitted'); });
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps SUBMISSION_OUTCOME_UNKNOWN unknown even when details say submitted is false', async () => {
+    state.client.submitTransaction.mockRejectedValue(new SubmissionOutcomeUnknownError('Lost response', { submitted: false }));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('unknown');
+  });
+
   it('keeps a submitted user-coded error without a verdict unknown', async () => {
     state.client.submitTransaction.mockRejectedValue(Object.assign(new Error('Closed after submit'), {
       code: 'USER_REJECTED', details: { submitted: true },

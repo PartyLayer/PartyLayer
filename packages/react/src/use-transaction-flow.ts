@@ -119,6 +119,8 @@ function failedSubmissionStatus(reason: unknown): TransactionFlowStatus {
   if (transactionStatus === 'failed' || transactionStatus === 'rejected') return 'failed';
   // The approval window never opened, so the wallet received nothing to sign.
   if (code === 'POPUP_BLOCKED') return 'failed';
+  // The wallet states nothing was submitted, so nothing can commit.
+  if (error?.details?.submitted === false) return 'failed';
   return 'unknown';
 }
 const validTimeout = (value: number | undefined, name: string) => {
