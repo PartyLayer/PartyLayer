@@ -141,7 +141,11 @@ export class NativeConnectionOwner {
   private readonly probes = new Set<AbortController>();
 
   constructor(
-    private readonly changed: (id: string, identity: NativeIdentity | null) => void = () => {}
+    private readonly changed: (
+      id: string,
+      identity: NativeIdentity | null,
+      reason?: 'switched'
+    ) => void = () => {}
   ) {}
 
   get busy(): boolean {
@@ -392,7 +396,7 @@ export class NativeConnectionOwner {
           this.projection = null;
           this.restored = null;
           this.retire(previous);
-          if (previousId) this.changed(previousId, null);
+          if (previousId) this.changed(previousId, null, 'switched');
         }
         this.projection = { id, identity: operation.identity };
         this.attach(id);
@@ -609,7 +613,7 @@ export class NativeConnectionOwner {
     this.projection = null;
     this.resetClient();
     if (active) this.retire(active);
-    if (id) this.changed(id, null);
+    if (id) this.changed(id, null, 'switched');
   }
 
   /**

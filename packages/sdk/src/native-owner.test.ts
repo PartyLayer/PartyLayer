@@ -495,7 +495,7 @@ describe('switching native wallets', () => {
     a.request.mockImplementation(async () => new Promise(() => {}));
     await owner.connect('native-other');
     expect(owner.getSession()?.id).toBe('native-other');
-    expect(a.changed).toHaveBeenCalledWith('native-fixture', null);
+    expect(a.changed).toHaveBeenCalledWith('native-fixture', null, 'switched');
     await vi.waitFor(() => expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' }));
   });
 });

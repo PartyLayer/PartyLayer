@@ -372,6 +372,42 @@ describe('the receipt rule for every adapter', () => {
   });
 });
 
+describe('a wallet switch ends the previous session with reason switched', () => {
+  it('for a proprietary previous wallet', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    await client.connect({ walletId: toWalletId('beta') });
+    expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
+  });
+
+  it.each(['native', 'proprietary'])('for a native previous wallet switching to a %s one', async (kind) => {
+    const a = popupWallet('alpha');
+    const b = kind === 'native' ? popupWallet('beta').official : new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    await client.connect({ walletId: toWalletId('beta') });
+    expect(disconnected).toHaveBeenCalledTimes(1);
+    expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
+  });
+
+  it('carries no reason for a plain disconnect', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    await client.disconnect();
+    expect(disconnected.mock.calls[0][0]).not.toHaveProperty('reason');
+  });
+});
+
 describe('releasing a native wallet the client no longer uses', () => {
   type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
   const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;

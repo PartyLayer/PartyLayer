@@ -356,7 +356,9 @@ export interface DefaultWalletFactory extends OfficialAdapterFactory {
 export interface ClientRuntime {
   getBuiltinAdapters?: () => WalletAdapter[];
   loadDefaultWallet?: (id: string, config: PartyLayerConfig, origin: string) => Promise<DefaultWalletFactory | WalletAdapter | undefined>;
-  createOwner?: (onIdentityChanged: (id: string, identity: NativeIdentity | null) => void) => NativeConnectionOwner;
+  createOwner?: (
+    onIdentityChanged: (id: string, identity: NativeIdentity | null, reason?: 'switched') => void,
+  ) => NativeConnectionOwner;
   browserDiscovery?: boolean;
   noWalletsMessage?: string;
 }
@@ -455,7 +457,7 @@ export class PartyLayerClientBase {
     // Browser-only lifecycle: importing or constructing during SSR neither
     // creates the official client nor reads its browser storage.
     if (typeof window !== 'undefined' && runtime.createOwner) {
-      this.nativeOwner = runtime.createOwner((id, identity) => this.onNativeIdentityChanged(id, identity));
+      this.nativeOwner = runtime.createOwner((id, identity, reason) => this.onNativeIdentityChanged(id, identity, reason));
     }
 
     // Initialize telemetry - supports both TelemetryAdapter and TelemetryConfig
@@ -669,7 +671,7 @@ export class PartyLayerClientBase {
       this.nativeOwner?.isPrepared(String(plan.selectedWallet.walletId)) === true;
   }
 
-  private onNativeIdentityChanged(id: string, identity: NativeIdentity | null): void {
+  private onNativeIdentityChanged(id: string, identity: NativeIdentity | null, reason?: 'switched'): void {
     const active = this.activeSession;
     if (this.destroyed || !active || String(active.walletId) !== id) return;
     ++this.sessionRevision;
@@ -677,7 +679,9 @@ export class PartyLayerClientBase {
       this.restorationBlocked = true;
       this.setActiveSession(null);
       void this.removeSession(active.sessionId);
-      this.emit('session:disconnected', { type: 'session:disconnected', sessionId: active.sessionId });
+      this.emit('session:disconnected', {
+        type: 'session:disconnected', sessionId: active.sessionId, ...(reason ? { reason } : {}),
+      });
       // The owner released its official client; prepare it again for the next click.
       this.scheduleRewarm();
       return;
@@ -1686,7 +1690,7 @@ export class PartyLayerClientBase {
     }
     ++this.sessionRevision;
     this.setActiveSession(null);
-    this.emit('session:disconnected', { type: 'session:disconnected', sessionId: previous.sessionId });
+    this.emit('session:disconnected', { type: 'session:disconnected', sessionId: previous.sessionId, reason: 'switched' });
     if (!previousAdapter || previousAdapter === next || nativeOwnerBindings.has(previousAdapter) ||
         this.disconnecting.has(previous)) return;
     this.disconnecting.add(previous);
