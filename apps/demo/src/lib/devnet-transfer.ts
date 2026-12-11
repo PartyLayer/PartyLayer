@@ -17,6 +17,9 @@ type Transfer = { sender: string; receiver: string; amount: string; instrumentId
 export interface ExpectedTransfer extends Transfer {
   commandId: string;
   factoryId: string;
+  requestedAt: string;
+  executeBefore: string;
+  inputHoldingCids: readonly string[];
 }
 
 function record(value: unknown): Json | undefined {
@@ -159,10 +162,11 @@ export async function prepareDevnetTransfer(
   const inputHoldingCids = selectHoldings(holdings, transfer, amount);
   const now = Date.now();
   const expiresAt = now + expiryMs;
+  const requestedAt = new Date(now).toISOString();
+  const executeBefore = new Date(expiresAt).toISOString();
   const choiceArguments = {
     expectedAdmin: instrument.admin,
-    transfer: { ...transfer, inputHoldingCids, lock: null, requestedAt: new Date(now).toISOString(),
-      executeBefore: new Date(expiresAt).toISOString(), meta: { values: {} } },
+    transfer: { ...transfer, inputHoldingCids, lock: null, requestedAt, executeBefore, meta: { values: {} } },
     extraArgs: { context: { values: {} }, meta: { values: {} } },
   };
   const response = await fetch(`${scan}/registry/transfer-instruction/v1/transfer-factory`, {
@@ -186,7 +190,7 @@ export async function prepareDevnetTransfer(
     return { templateId: item.templateId, contractId: item.contractId, createdEventBlob: item.createdEventBlob, synchronizerId: item.synchronizerId };
   });
   return {
-    expected: { ...transfer, commandId, factoryId },
+    expected: { ...transfer, commandId, factoryId, requestedAt, executeBefore, inputHoldingCids },
     prepared: { expiresAt, parameters: { signedTx: {
       commandId, actAs: [partyId], readAs: [], disclosedContracts,
       commands: [{ ExerciseCommand: {
@@ -218,11 +222,17 @@ export async function confirmDevnetTransfer(
     } },
   }));
   const tx = record(record(record(result?.update)?.Transaction)?.value);
-  if (tx?.updateId !== updateId || tx.commandId !== expected.commandId || !Array.isArray(tx.events)) {
+  if (!tx || !Array.isArray(tx.events)) throw new Error('The wallet did not return a ledger transaction with events.');
+  if (tx.updateId !== updateId) throw new Error('The ledger returned a different update ID.');
+  // The JSON Ledger API can omit commandId for a party other than the submitter.
+  const commandIdHidden = tx.commandId === undefined || tx.commandId === '';
+  if (!commandIdHidden && tx.commandId !== expected.commandId) {
     throw new Error('The ledger update does not match the original command.');
   }
-  const exercises = tx.events.map(event => record(record(record(event)?.ExercisedEvent)?.value)).filter(exercise =>
-    exercise?.contractId === expected.factoryId && exercise.choice === 'TransferFactory_Transfer');
+  const exercises = tx.events.map(event => {
+    const exercise = record(record(event)?.ExercisedEvent);
+    return typeof exercise?.choice === 'string' ? exercise : record(exercise?.value);
+  }).filter(exercise => exercise?.contractId === expected.factoryId && exercise.choice === 'TransferFactory_Transfer');
   const exercise = exercises[0];
   const choice = record(exercise?.choiceArgument);
   const transfer = record(choice?.transfer);
@@ -232,6 +242,9 @@ export async function confirmDevnetTransfer(
       units(transfer.amount) !== units(expected.amount) || instrument?.admin !== expected.instrumentId.admin || instrument.id !== expected.instrumentId.id) {
     throw new Error('The ledger transfer does not match the reviewed sender, recipient, instrument and amount.');
   }
+  if (commandIdHidden && !matchesReviewedInputs(transfer, expected)) {
+    throw new Error('The ledger did not expose the command ID or the exact reviewed transfer inputs.');
+  }
   const output = record(record(exercise?.exerciseResult)?.output);
   const status = output?.tag === 'TransferInstructionResult_Completed' ? 'completed'
     : output?.tag === 'TransferInstructionResult_Pending' ? 'pendingWorkflow'
@@ -239,4 +252,15 @@ export async function confirmDevnetTransfer(
   if (!status) throw new Error('The ledger did not expose the transfer outcome.');
   return { sourceId: 'devnet-wallet-ledger', walletId: transaction.walletId, partyId: transaction.partyId,
     networkId: DEVNET, commandId: expected.commandId, updateId, status };
+}
+
+function matchesReviewedInputs(transfer: Json, expected: ExpectedTransfer): boolean {
+  const sameTime = (actual: unknown, reviewed: string) => {
+    const normalize = (value: string) => value.replace(/(\.\d*?)0+Z$/, '$1Z').replace(/\.Z$/, 'Z');
+    return typeof actual === 'string' && normalize(actual) === normalize(reviewed);
+  };
+  const inputs = transfer.inputHoldingCids;
+  return sameTime(transfer.requestedAt, expected.requestedAt) && sameTime(transfer.executeBefore, expected.executeBefore) &&
+    Array.isArray(inputs) && inputs.length === expected.inputHoldingCids.length &&
+    expected.inputHoldingCids.every((cid, index) => cid === inputs[index]);
 }

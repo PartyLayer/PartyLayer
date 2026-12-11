@@ -64,10 +64,10 @@ for (const { id, name, rdns, label } of wallets) {
             }],
           } } } }];
           if (params.resource === '/v2/updates/update-by-id') result = { update: { Transaction: { value: {
-            updateId, commandId, events: [{ ExercisedEvent: { value: {
+            updateId, ...(name === 'Console Wallet' ? {} : { commandId }), events: [{ ExercisedEvent: {
               contractId: 'devnet-factory-fixture', choice: 'TransferFactory_Transfer', choiceArgument,
               exerciseResult: { output: { tag: 'TransferInstructionResult_Completed', value: { receiverHoldingCids: ['recipient-holding'] } } },
-            } } }],
+            } }],
           } } } };
         }
         window.postMessage({

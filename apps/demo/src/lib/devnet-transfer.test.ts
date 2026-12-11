@@ -14,7 +14,8 @@ const session = { sessionId: 'current-session', walletId: 'vala', partyId: sende
   capabilitiesSnapshot: ['submitTransaction', 'ledgerApi'] } as Session;
 const context = { walletId: 'vala', partyId: sender, networkId: 'canton:devnet', commandId, signal: new AbortController().signal };
 const input = { receiver, amount: '0.01', instrumentId };
-const expected: ExpectedTransfer = { ...input, sender, commandId, factoryId };
+const expected: ExpectedTransfer = { ...input, sender, commandId, factoryId,
+  requestedAt: '2026-12-11T10:00:00.100Z', executeBefore: '2026-12-11T10:04:00.100Z', inputHoldingCids: ['available'] };
 const submitted: TransactionFlowRecord = {
   id: 'local-record', status: 'submitted', walletId: 'vala', partyId: sender, networkId: 'canton:devnet',
   commandId, receipt: { updateId, commandId, submittedAt: 1 }, createdAt: 1, updatedAt: 1,
@@ -61,7 +62,8 @@ test('reads the issuer from Devnet Scan and prepares the exact reviewed transfer
   });
   const issuer = await readDevnetInstrument(context.signal);
   const { prepared, expected: intent } = await prepareDevnetTransfer({ ledgerApi, getActiveSession: async () => session }, issuer, input, context);
-  assert.deepEqual(intent, expected);
+  assert.deepEqual(intent, { ...expected, requestedAt: intent.requestedAt, executeBefore: intent.executeBefore });
+  assert.equal(Date.parse(intent.executeBefore) - Date.parse(intent.requestedAt), 240_000);
   const payload = prepared.parameters.signedTx as {
     commandId: string; actAs: string[]; commands: { ExerciseCommand: { choiceArgument: unknown; choice: string; contractId: string } }[];
     disclosedContracts: Record<string, unknown>[];
@@ -85,13 +87,15 @@ test('refuses a Mainnet wallet, self-transfer and an amount over the Devnet test
   assert.equal(ledgerApi.mock.callCount(), 0);
 });
 
-function ledgerUpdate(tag: string, resultReceiver = receiver, resultCommand = commandId) {
+function ledgerUpdate(tag: string, resultReceiver = receiver, resultCommand: string | null = commandId,
+  requestedAt = '2026-12-11T10:00:00.100000Z', inputHoldingCids = ['available']) {
   return { response: JSON.stringify({ update: { Transaction: { value: {
-    updateId, commandId: resultCommand, events: [{ ExercisedEvent: { value: {
+    updateId, ...(resultCommand === null ? {} : { commandId: resultCommand }), events: [{ ExercisedEvent: {
       contractId: factoryId, choice: 'TransferFactory_Transfer',
-      choiceArgument: { expectedAdmin: instrumentId.admin, transfer: { sender, receiver: resultReceiver, amount: '0.0100', instrumentId } },
+      choiceArgument: { expectedAdmin: instrumentId.admin, transfer: { sender, receiver: resultReceiver, amount: '0.0100', instrumentId,
+        requestedAt, executeBefore: expected.executeBefore, inputHoldingCids } },
       exerciseResult: { output: { tag, value: {} } },
-    } } }],
+    } }],
   } } } }) };
 }
 
@@ -126,4 +130,15 @@ test('does not confirm a command acknowledgement, an unrelated ledger command, o
   await assert.rejects(confirmDevnetTransfer(wallet, submitted, expected, context.signal), /does not match the reviewed sender/);
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate('TransferInstructionResult_Completed', receiver, 'unrelated-command'));
   await assert.rejects(confirmDevnetTransfer(wallet, submitted, expected, context.signal), /does not match the original command/);
+});
+
+test('verifies an update with a hidden command ID only when its reviewed timestamps and input contracts match', async t => {
+  const completed = 'TransferInstructionResult_Completed';
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, null));
+  const wallet = { ledgerApi, getActiveSession: async () => session };
+  assert.equal((await confirmDevnetTransfer(wallet, submitted, expected, context.signal)).status, 'completed');
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, '', expected.requestedAt, ['other-input']));
+  await assert.rejects(confirmDevnetTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, null, '2026-12-11T10:00:00.100001Z'));
+  await assert.rejects(confirmDevnetTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
 });
