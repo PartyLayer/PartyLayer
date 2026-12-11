@@ -55,7 +55,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     id: 'nightly',
     name: "Nightly",
     networks: ['devnet', 'testnet', 'mainnet'],
-    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: false, restore: true, events: true },
     optIn: false,
     adapter: "@partylayer/adapter-nightly",
   },

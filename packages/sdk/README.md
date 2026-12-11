@@ -87,7 +87,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
-| Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
