@@ -416,6 +416,8 @@ A URL a user saved works the same way: create one adapter per saved URL, each wi
 - **A closed window ends the attempt.** Closing the login window before approval ends the
   connect as `USER_REJECTED` after a 400 ms grace. An auth-success message from that same
   window keeps the attempt alive, because a wallet may close its own window once it is done.
+  When the session token is already known, the adapter checks `status` for up to 3 seconds
+  before it ends the attempt.
 - **A blocked window is `POPUP_BLOCKED`**, never a cancellation. Retry from a new click.
 - **The session token comes from either place a wallet puts it:** the `connect` result
   (`sessionToken`) or the login window's `SPLICE_WALLET_IDP_AUTH_SUCCESS` message (`token`).
@@ -424,13 +426,23 @@ A URL a user saved works the same way: create one adapter per saved URL, each wi
   session through `status`; there is no five-minute wait for a `statusChanged` event.
 - **Its session is its own.** The token is stored under a key scoped to the adapter's `id`
   and `url`, and the page reload restores it silently through `status`. The page-global
-  `splice_discovery_client_session` key is never read or cleared by the adapter.
+  `splice_discovery_client_session` key is never read or cleared by the adapter. A new login
+  revokes the adapter's earlier session, and a token whose connect fails the identity check
+  is revoked and not kept.
+- **Events arrive over a `fetch` stream.** The token goes in the protocol's `token` query
+  parameter and in an `Authorization` header, with no referrer and no cookies. A dropped
+  stream is reopened up to three times. If the wallet refuses the stream as unauthorized,
+  the session ends.
 - **Ledger API calls keep `query` and `path`**, so `/v2/commands/completions` reads work.
 - **Transactions use the shared receipt contract.** The adapter sends `prepareExecute`,
   opens the approval page, and waits for the wallet's `txChanged` outcome. Only a Canton
   update id (`1220…`) becomes `updateId`; a UUID never does. A wallet-reported failure is
-  terminal. Once the wallet has accepted the command, a closed window, a lost connection or
-  a timeout is `SUBMISSION_OUTCOME_UNKNOWN`: confirm on the ledger and do not resubmit.
+  terminal. A refusal before the wallet created the command carries
+  `details.submitted: false`: `SESSION_EXPIRED` when the wallet no longer accepts the
+  session, otherwise `WALLET_REFUSED`. Once the wallet has accepted the command, a closed
+  window, a lost connection or a timeout is `SUBMISSION_OUTCOME_UNKNOWN`: confirm on the
+  ledger and do not resubmit. After the wallet reports the command signed, a closed window
+  waits up to two more minutes for the outcome.
 - **The URL must be `https:`.** `http:` is accepted only for `localhost`, `127.0.0.1` and
   `[::1]`, for a local development gateway. A login or approval page that is not `https:`
   is never opened.

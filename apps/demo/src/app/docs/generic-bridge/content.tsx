@@ -541,7 +541,8 @@ const client = createPartyLayer({
           <Strong>A closed window ends the attempt.</Strong> Closing the login window before approval ends
           the connect as <Code>{'USER_REJECTED'}</Code> after a 400 ms grace. An auth-success message from
           that same window keeps the attempt alive, because a wallet may close its own window once it is
-          done.
+          done. When the session token is already known, the adapter checks <Code>{'status'}</Code> for up
+          to 3 seconds before it ends the attempt.
         </LI>
         <LI>
           <Strong>A blocked window is <Code>{'POPUP_BLOCKED'}</Code></Strong>, never a cancellation. Retry
@@ -562,7 +563,15 @@ const client = createPartyLayer({
           <Strong>Its session is its own.</Strong> The token is stored under a key scoped to the
           adapter&apos;s <Code>{'id'}</Code> and <Code>{'url'}</Code>, and the page reload restores it
           silently through <Code>{'status'}</Code>. The page-global{' '}
-          <Code>{'splice_discovery_client_session'}</Code> key is never read or cleared by the adapter.
+          <Code>{'splice_discovery_client_session'}</Code> key is never read or cleared by the adapter. A
+          new login revokes the adapter&apos;s earlier session, and a token whose connect fails the
+          identity check is revoked and not kept.
+        </LI>
+        <LI>
+          <Strong>Events arrive over a <Code>{'fetch'}</Code> stream.</Strong> The token goes in the
+          protocol&apos;s <Code>{'token'}</Code> query parameter and in an <Code>{'Authorization'}</Code>{' '}
+          header, with no referrer and no cookies. A dropped stream is reopened up to three times. If
+          the wallet refuses the stream as unauthorized, the session ends.
         </LI>
         <LI>
           <Strong>Ledger API calls keep <Code>{'query'}</Code> and <Code>{'path'}</Code></Strong>, so{' '}
@@ -572,9 +581,13 @@ const client = createPartyLayer({
           <Strong>Transactions use the shared receipt contract.</Strong> The adapter sends{' '}
           <Code>{'prepareExecute'}</Code>, opens the approval page, and waits for the wallet&apos;s{' '}
           <Code>{'txChanged'}</Code> outcome. Only a Canton update id (<Code>{'1220…'}</Code>) becomes{' '}
-          <Code>{'updateId'}</Code>; a UUID never does. A wallet-reported failure is terminal. Once the
-          wallet has accepted the command, a closed window, a lost connection or a timeout is{' '}
-          <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm on the ledger and do not resubmit.
+          <Code>{'updateId'}</Code>; a UUID never does. A wallet-reported failure is terminal. A refusal
+          before the wallet created the command carries <Code>{'details.submitted: false'}</Code>:{' '}
+          <Code>{'SESSION_EXPIRED'}</Code> when the wallet no longer accepts the session, otherwise{' '}
+          <Code>{'WALLET_REFUSED'}</Code>. Once the wallet has accepted the command, a closed window, a
+          lost connection or a timeout is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm on the
+          ledger and do not resubmit. After the wallet reports the command signed, a closed window
+          waits up to two more minutes for the outcome.
         </LI>
         <LI>
           <Strong>The URL must be <Code>{'https:'}</Code>.</Strong> <Code>{'http:'}</Code> is accepted only
