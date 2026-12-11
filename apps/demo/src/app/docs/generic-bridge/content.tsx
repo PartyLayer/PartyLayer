@@ -505,6 +505,91 @@ const pl = createPartyLayer({
         opener would accept it as the wallet&apos;s answer.
       </P>
 
+      <H3 id="wallet-gateways-and-saved-wallet-urls">Wallet gateways and saved wallet URLs</H3>
+      <P>
+        Some remote wallets ship no adapter package at all: a Splice Wallet Gateway, or any wallet
+        service that speaks the CIP-0103 remote dApp API (JSON-RPC over HTTP, events over SSE) at a URL.
+        For those, the dApp creates the adapter from the URL with{' '}
+        <Code>{'createRemoteWalletAdapter'}</Code> and passes it in <Code>{'additionalAdapters'}</Code>.
+        No second discovery client is needed next to PartyLayer.
+      </P>
+      <CodeBlock language="typescript">{`import { createPartyLayer, createRemoteWalletAdapter } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [
+    createRemoteWalletAdapter({
+      id: 'my-gateway',                               // PartyLayer wallet id
+      name: 'My Wallet Gateway',                      // picker label
+      url: 'https://gateway.example.com/api/v0/dapp', // remote dApp API endpoint
+      networks: ['devnet'],                           // optional: devnet, testnet, mainnet, local
+    }),
+  ],
+});`}</CodeBlock>
+      <P>
+        A URL a user saved works the same way: create one adapter per saved URL, each with its own{' '}
+        <Code>{'id'}</Code>. What the adapter guarantees:
+      </P>
+      <UL>
+        <LI>
+          <Strong>The login window opens inside the click.</Strong> It opens synchronously, before the{' '}
+          <Code>{'connect'}</Code> request is answered, and navigates to the login page the wallet names,
+          so browsers do not block it.
+        </LI>
+        <LI>
+          <Strong>A closed window ends the attempt.</Strong> Closing the login window before approval ends
+          the connect as <Code>{'USER_REJECTED'}</Code> after a 400 ms grace. An auth-success message from
+          that same window keeps the attempt alive, because a wallet may close its own window once it is
+          done.
+        </LI>
+        <LI>
+          <Strong>A blocked window is <Code>{'POPUP_BLOCKED'}</Code></Strong>, never a cancellation. Retry
+          from a new click.
+        </LI>
+        <LI>
+          <Strong>The session token comes from either place a wallet puts it:</Strong> the{' '}
+          <Code>{'connect'}</Code> result (<Code>{'sessionToken'}</Code>) or the login window&apos;s{' '}
+          <Code>{'SPLICE_WALLET_IDP_AUTH_SUCCESS'}</Code> message (<Code>{'token'}</Code>). Only messages
+          from the window the adapter opened, and from the wallet&apos;s origin, count.
+        </LI>
+        <LI>
+          <Strong>Every wait is bounded.</Strong> After approval, the wallet has 15 seconds to report a
+          live session through <Code>{'status'}</Code>; there is no five-minute wait for a{' '}
+          <Code>{'statusChanged'}</Code> event.
+        </LI>
+        <LI>
+          <Strong>Its session is its own.</Strong> The token is stored under a key scoped to the
+          adapter&apos;s <Code>{'id'}</Code> and <Code>{'url'}</Code>, and the page reload restores it
+          silently through <Code>{'status'}</Code>. The page-global{' '}
+          <Code>{'splice_discovery_client_session'}</Code> key is never read or cleared by the adapter.
+        </LI>
+        <LI>
+          <Strong>Ledger API calls keep <Code>{'query'}</Code> and <Code>{'path'}</Code></Strong>, so{' '}
+          <Code>{'/v2/commands/completions'}</Code> reads work.
+        </LI>
+        <LI>
+          <Strong>Transactions use the shared receipt contract.</Strong> The adapter sends{' '}
+          <Code>{'prepareExecute'}</Code>, opens the approval page, and waits for the wallet&apos;s{' '}
+          <Code>{'txChanged'}</Code> outcome. Only a Canton update id (<Code>{'1220…'}</Code>) becomes{' '}
+          <Code>{'updateId'}</Code>; a UUID never does. A wallet-reported failure is terminal. Once the
+          wallet has accepted the command, a closed window, a lost connection or a timeout is{' '}
+          <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm on the ledger and do not resubmit.
+        </LI>
+        <LI>
+          <Strong>The URL must be <Code>{'https:'}</Code>.</Strong> <Code>{'http:'}</Code> is accepted only
+          for <Code>{'localhost'}</Code>, <Code>{'127.0.0.1'}</Code> and <Code>{'[::1]'}</Code>, for a
+          local development gateway. A login or approval page that is not <Code>{'https:'}</Code> is never
+          opened.
+        </LI>
+      </UL>
+      <P>
+        With <Code>{'networks'}</Code>, connecting on another network fails with{' '}
+        <Code>{'WALLET_NOT_FOUND'}</Code> before any window opens, and a saved session from another network
+        is not restored; <Code>{'canton:devnet'}</Code> and <Code>{'devnet'}</Code> name the same network.
+        Message signing is not exposed for these wallets yet.
+      </P>
+
       <H2 id="verifying-your-wallet">Verifying your wallet</H2>
       <P>
         Before you ship, check your work against the published conformance runner,{' '}

@@ -37,6 +37,9 @@ export {
   getDiscoveryCapabilities,
   type GenericDiscoveryAdapterArgs,
 } from './discovery-adapter';
+// Remote CIP-0103 wallets reached by URL (a Splice Wallet Gateway, a saved wallet
+// URL), with no second discovery client beside PartyLayer.
+export { createRemoteWalletAdapter, type RemoteWalletAdapterOptions } from './remote-wallet';
 // Backward compatibility aliases
 export { createPartyLayer as createCantonConnect, PartyLayerClient as CantonConnectClient } from './client';
 // Internal API (for adapter registration - will be hidden in future)

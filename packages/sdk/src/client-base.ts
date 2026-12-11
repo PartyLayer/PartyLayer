@@ -766,6 +766,9 @@ export class PartyLayerClientBase {
     const registryIds = new Set(registryWallets.map((w) => String(w.walletId)));
     for (const [, adapter] of this.adapters) {
       if (registryIds.has(String(adapter.walletId)) || this.registryManagedIds.has(adapter.walletId)) continue;
+      // An app adapter scoped to other networks is not listed: its connect is
+      // refused on this network, so the picker would only defer that error.
+      if (adapter.supportsNetwork && !adapter.supportsNetwork(this.config.network)) continue;
 
       registryWallets.push({
         walletId: adapter.walletId,
