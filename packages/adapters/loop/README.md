@@ -122,8 +122,8 @@ missing. The receipt carries the ledger `updateId`, `completionOffset` and
 | anything else, such as a timeout or -32002 | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
 
 The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
-(signed), `committed` (with `updateId` and `completionOffset`) and `failed`, once
-per transaction. `sessionExpired` fires when the Loop session ends after connect
+(signed), `committed` (with `updateId` and `completionOffset`), `rejected` (refused
+before signing) and `failed` (ledger rejection), once per transaction. `sessionExpired` fires when the Loop session ends after connect
 (ticket revoked, authorization lost, or the account or network changed).
 
 Only a Canton update id (`1220` followed by 64 hex digits) is reported as

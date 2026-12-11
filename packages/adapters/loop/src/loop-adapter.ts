@@ -119,7 +119,8 @@ async function mapLoopStructuredError(
  *   `onTransactionUpdate` hook fixed at `loop.init()`. Both can report the same
  *   transaction, so each status is emitted once per command or update id.
  *   Payload: `{ status, commandId?, txId?, updateId?, completionOffset?, raw? }`
- *   where `status` is core's {@link TransactionStatus}. An unknown outcome emits
+ *   where `status` is core's {@link TransactionStatus}. A refusal before signing
+ *   is `rejected`, a ledger rejection `failed`. An unknown outcome emits
  *   nothing: it is reported only as `SUBMISSION_OUTCOME_UNKNOWN` on the call.
  * - `sessionExpired`: the established Loop session ended outside PartyLayer
  *   (ticket revoked, authorization lost, account or network changed), observed
@@ -513,6 +514,10 @@ export class LoopAdapter implements WalletAdapter {
         });
       }
       case 'failed':
+        // Loop sends the same `failed` event for a user refusal (4001) and a
+        // ledger rejection (-32003). For a command this page is submitting, the
+        // call's own result says which, and submitNative reports it.
+        if (this.runtime?.inflight.has(tx.commandId)) return;
         return this.emitTransaction({ status: 'failed', commandId: tx.commandId, raw: event });
       default:
     }
@@ -1111,10 +1116,12 @@ export class LoopAdapter implements WalletAdapter {
       result = await runtime.native.request({ method: 'prepareExecuteAndWait', params: payload as never });
     } catch (err) {
       const error = this.nativeSubmitError(err, base);
-      // Only a command Loop actually received can be reported as failed. A
+      // Only a command Loop actually received has a terminal status. A
       // preparation error must not mark (or suppress later events for) an id.
+      // A refusal before signing is `rejected`, matching the client's report.
       const code = (err as { code?: unknown } | null)?.code;
-      if (code === 4001 || code === -32003) this.emitTransaction({ status: 'failed', commandId, raw: { error: error.message } });
+      if (code === 4001) this.emitTransaction({ status: 'rejected', commandId, raw: { error: error.message } });
+      if (code === -32003) this.emitTransaction({ status: 'failed', commandId, raw: { error: error.message } });
       throw error;
     } finally {
       runtime.inflight.delete(commandId);
