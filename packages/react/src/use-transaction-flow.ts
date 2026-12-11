@@ -63,18 +63,21 @@ const recordKey = (record: { walletId: unknown; partyId: unknown; networkId: str
 };
 const asError = (reason: unknown) => reason instanceof Error ? reason : new Error(String(reason));
 /**
- * Status of a failed wallet submission. Only an explicit user rejection before
- * submission is `rejected`; a ledger verdict of failed/rejected is `failed`; an
- * outcome PartyLayer cannot know is `unknown` and must never be re-sent.
+ * Status of a failed wallet submission. A user rejection is checked first:
+ * wallets such as Loop report it with both `USER_REJECTED` and
+ * `details.transactionStatus: 'rejected'`, and it is still `rejected` unless
+ * the wallet says the command was already submitted. Any other explicit
+ * failed/rejected verdict is `failed`. An outcome PartyLayer cannot know is
+ * `unknown` and must never be re-sent.
  */
 function failedSubmissionStatus(reason: unknown): TransactionFlowStatus {
-  const error = reason as { code?: unknown; details?: { transactionStatus?: unknown } } | null;
+  const error = reason as { code?: unknown; details?: { transactionStatus?: unknown; submitted?: unknown } } | null;
   const code = error?.code;
   if (code === 'SUBMISSION_OUTCOME_UNKNOWN') return 'unknown';
+  if ((code === 4001 || code === 'USER_REJECTED') && error?.details?.submitted !== true) return 'rejected';
   const transactionStatus = typeof error?.details?.transactionStatus === 'string'
     ? error.details.transactionStatus.toLowerCase() : undefined;
   if (transactionStatus === 'failed' || transactionStatus === 'rejected') return 'failed';
-  if (code === 4001 || code === 'USER_REJECTED') return 'rejected';
   // The approval window never opened, so the wallet received nothing to sign.
   if (code === 'POPUP_BLOCKED') return 'failed';
   return 'unknown';

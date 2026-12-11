@@ -209,14 +209,35 @@ describe('submission outcome classification', () => {
     expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a ledger rejection carrying code 4001 as failed when the wallet reported the transaction status', async () => {
+  it.each([4001, 'USER_REJECTED'])('records a user rejection that also reports transactionStatus rejected (Loop) as rejected (%s)', async code => {
+    state.client.submitTransaction.mockRejectedValue(Object.assign(new Error('User rejected the transaction'), {
+      code, details: { transactionStatus: 'rejected' },
+    }));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('rejected');
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a user-coded rejection after the wallet already submitted as failed, not rejected', async () => {
     state.client.submitTransaction.mockRejectedValue(Object.assign(new Error('Rejected by ledger'), {
-      code: 4001, details: { transactionStatus: 'rejected' },
+      code: 'USER_REJECTED', details: { transactionStatus: 'rejected', submitted: true },
     }));
     const view = renderHook(() => useTransactionFlow());
     let result!: TransactionFlowRecord;
     await act(async () => { result = await view.result.current.submitTransaction(input); });
     expect(result.status).toBe('failed');
+  });
+
+  it('keeps a submitted user-coded error without a verdict unknown', async () => {
+    state.client.submitTransaction.mockRejectedValue(Object.assign(new Error('Closed after submit'), {
+      code: 'USER_REJECTED', details: { submitted: true },
+    }));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('unknown');
   });
 
   it('records SUBMISSION_OUTCOME_UNKNOWN as unknown and never resubmits', async () => {
