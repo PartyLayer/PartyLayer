@@ -295,6 +295,56 @@ describe('switching wallets', () => {
   });
 });
 
+describe('releasing a native wallet the client no longer uses', () => {
+  type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
+  const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;
+
+  it('releases native wallet A once the busy owner settles after a switch to a proprietary wallet', async () => {
+    const a = popupWallet('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    const owner = ownerOf(client);
+    const release = vi.spyOn(owner, 'release')
+      .mockImplementationOnce(() => { throw new Error('A native wallet operation is already in progress'); });
+    await client.connect({ walletId: toWalletId('beta') });
+    await flush();
+    await flush();
+
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(owner.getSession()).toBeNull();
+    expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' });
+    expect((await client.getActiveSession())?.walletId).toBe('beta');
+  });
+
+  it('keeps native wallet A when it is the active session again once the owner settles', async () => {
+    const a = popupWallet('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    const owner = ownerOf(client);
+    let settle!: () => void;
+    vi.spyOn(owner, 'idle').mockReturnValueOnce(new Promise<void>((resolve) => { settle = resolve; }));
+    const release = vi.spyOn(owner, 'release')
+      .mockImplementationOnce(() => { throw new Error('A native wallet operation is already in progress'); });
+    await client.connect({ walletId: toWalletId('beta') });
+    // The user switches back to A before the owner settled.
+    release.mockClear();
+    await client.prewarm();
+    const again = await client.connect({ walletId: toWalletId('alpha') });
+    release.mockClear();
+    settle();
+    await flush();
+    await flush();
+
+    expect(release).not.toHaveBeenCalled();
+    expect(owner.getSession()?.id).toBe('alpha');
+    expect((await client.getActiveSession())?.sessionId).toBe(again.sessionId);
+  });
+});
+
 describe('overlapping disconnect and connect', () => {
   it('does not leave a dead session active when an overlapping connect fails', async () => {
     const a = new PlainAdapter('alpha');

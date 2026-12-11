@@ -148,6 +148,18 @@ export class NativeConnectionOwner {
     return this.operation !== null || this.closing !== null;
   }
 
+  /**
+   * Resolves once no connect, restore or disconnect is running. Never rejects;
+   * an operation started meanwhile is waited for as well.
+   */
+  async idle(): Promise<void> {
+    while (this.busy && !this.disposed) {
+      const running = [this.pending, this.closing].filter((task) => task !== null);
+      if (running.length) await Promise.allSettled(running);
+      else await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
   assertAvailable(): void {
     if (this.disposed) throw disconnected();
     if (this.busy) throw new Error('A native wallet operation is already in progress');

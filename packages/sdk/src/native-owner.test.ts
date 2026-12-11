@@ -499,3 +499,25 @@ describe('switching native wallets', () => {
     await vi.waitFor(() => expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' }));
   });
 });
+
+describe('waiting for the owner to settle', () => {
+  it('idle() resolves only after a running connect settles, and release then succeeds', async () => {
+    const a = fixture();
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    const approval = deferred<unknown>();
+    a.request.mockImplementationOnce(async () => approval.promise);
+    const connecting = owner.connect('native-fixture');
+    expect(() => owner.release()).toThrow('already in progress');
+    let idle = false;
+    const waiting = owner.idle().then(() => { idle = true; });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    approval.resolve({ isConnected: true });
+    await connecting;
+    await waiting;
+    expect(owner.busy).toBe(false);
+    owner.release();
+    expect(owner.getSession()).toBeNull();
+  });
+});

@@ -377,6 +377,9 @@ export class PartyLayerClientBase {
   private sessionRevision = 0;
   private connectionAttempt = 0;
   private restoreTask: Promise<Session | null> | null = null;
+  /** Running release of a native connection the client no longer uses. */
+  private nativeReconcile: Promise<void> | null = null;
+  private nativeReconcileAgain = false;
   private restorationBlocked = false;
   private sessionStorageQueue: Promise<void> = Promise.resolve();
   /**
@@ -1458,6 +1461,8 @@ export class PartyLayerClientBase {
       if (remaining > 0) this.connectingAdapters.set(adapter, remaining);
       else this.connectingAdapters.delete(adapter);
       this.retireStaleRegistryAdapters();
+      // A superseded or abandoned native connect may still own a wallet.
+      this.releaseDetachedNative();
       // Success, refusal, cancellation or a switch: prepare the next click now.
       this.scheduleRewarm();
     }
@@ -1644,10 +1649,13 @@ export class PartyLayerClientBase {
           // Emits session:disconnected for the previous session through onNativeIdentityChanged.
           this.nativeOwner.release();
         } catch (error) {
-          this.log('warn', 'session:switch_release_failed', 'Previous wallet could not be released', {
+          // The owner is busy (restore, probe or another native connect).
+          // Release it once that settles, unless its wallet is active again.
+          this.log('warn', 'session:switch_release_failed', 'Previous wallet could not be released yet', {
             walletId: String(previous.walletId),
             error: error instanceof Error ? error.message : String(error),
           });
+          this.releaseDetachedNative();
         }
       }
       if (this.activeSession !== previous) return;
@@ -1669,6 +1677,51 @@ export class PartyLayerClientBase {
   }
 
   /**
+   * Release the native owner's wallet once the owner is idle, whenever that
+   * wallet is not the active session's. A connect or restore still running may
+   * be about to publish it, so the check waits for those too (each re-runs it
+   * when it ends). Coalesced: one run at a time.
+   */
+  private releaseDetachedNative(): void {
+    const owner = this.nativeOwner;
+    if (!owner || this.destroyed) return;
+    if (this.nativeReconcile) {
+      this.nativeReconcileAgain = true;
+      return;
+    }
+    const task = (async () => {
+      do {
+        this.nativeReconcileAgain = false;
+        await owner.idle();
+        if (this.destroyed || this.restoreTask) return;
+        for (const adapter of this.connectingAdapters.keys()) {
+          if (nativeOwnerBindings.has(adapter)) return;
+        }
+        if (owner.busy) {
+          this.nativeReconcileAgain = true;
+          continue;
+        }
+        const held = owner.getSession();
+        const active = this.activeSession;
+        const activeAdapter = active ? this.adapters.get(active.walletId) : undefined;
+        if (!held || (active && String(active.walletId) === held.id &&
+            activeAdapter !== undefined && nativeOwnerBindings.has(activeAdapter))) continue;
+        try {
+          owner.release();
+          this.log('debug', 'session:native_released', 'Released a native wallet that is not the active session', {
+            walletId: held.id,
+          });
+        } catch {
+          this.nativeReconcileAgain = true;
+        }
+      } while (this.nativeReconcileAgain && !this.destroyed);
+    })();
+    this.nativeReconcile = task;
+    const clear = () => { if (this.nativeReconcile === task) this.nativeReconcile = null; };
+    void task.then(clear, clear);
+  }
+
+  /**
    * A wallet approved a connection after PartyLayer gave up on it (timeout,
    * cancellation, disconnect or a newer attempt). Disconnect that orphaned
    * wallet-side session, unless the adapter is in use again. Native-owned
@@ -1680,8 +1733,12 @@ export class PartyLayerClientBase {
     result: AdapterConnectResult,
     ownAttempts = 0,
   ): void {
-    if (this.destroyed || nativeOwnerBindings.has(adapter) ||
-        (this.connectingAdapters.get(adapter) ?? 0) > ownAttempts ||
+    if (nativeOwnerBindings.has(adapter)) {
+      // The owner committed a wallet nobody will publish.
+      this.releaseDetachedNative();
+      return;
+    }
+    if (this.destroyed || (this.connectingAdapters.get(adapter) ?? 0) > ownAttempts ||
         this.activeSession?.walletId === walletId) return;
     const orphan = {
       sessionId: 'abandoned' as SessionId,
@@ -2501,7 +2558,12 @@ export class PartyLayerClientBase {
     if (this.restoreTask) return this.restoreTask;
     const task = this.restoreSessionOnce();
     this.restoreTask = task;
-    const clear = () => { if (this.restoreTask === task) this.restoreTask = null; };
+    const clear = () => {
+      if (this.restoreTask !== task) return;
+      this.restoreTask = null;
+      // A superseded restore may have left the owner holding its wallet.
+      this.releaseDetachedNative();
+    };
     void task.then(clear, clear);
     return task;
   }
