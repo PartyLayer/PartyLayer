@@ -1186,7 +1186,7 @@ describe('ConsoleAdapter', () => {
     });
   });
 
-  describe('ledgerApi normalization (CIP-0103: lower-case verb + OBJECT body)', () => {
+  describe('ledgerApi request dialects', () => {
     const session = {
       sessionId: toSessionId('s1'),
       walletId: toWalletId('console'),
@@ -1194,38 +1194,99 @@ describe('ConsoleAdapter', () => {
       network: 'devnet' as const,
       createdAt: 0,
       origin: 'https://test.com',
-      capabilitiesSnapshot: [] as string[],
-    } as unknown as Session;
+      capabilitiesSnapshot: ['ledgerApi'],
+    } as Session;
 
-    it('lower-cases the verb + parses a string body to an object on the wire', async () => {
+    it('serializes body and query using the pinned SDK proxy contract', async () => {
       mockConsoleWallet.ledgerApi.mockResolvedValue({ response: 'ok' });
       const adapter = new ConsoleAdapter({ target: 'local' });
       await adapter.ledgerApi(createMockContext(), session, {
-        requestMethod: 'POST',
-        resource: '/v2/state/active-contracts',
-        body: '{"filter":{"x":1}}',
-      });
-      expect(mockConsoleWallet.ledgerApi).toHaveBeenCalledWith({
         requestMethod: 'post',
         resource: '/v2/state/active-contracts',
-        body: { filter: { x: 1 } },
+        body: '{"activeAtOffset":42}',
+        query: { limit: 100, stream_idle_timeout_ms: 500 },
+      });
+      expect(mockConsoleWallet.ledgerApi).toHaveBeenCalledWith({
+        requestMethod: 'POST',
+        resource: '/v2/state/active-contracts',
+        network: 'CANTON_NETWORK_DEV',
+        body: '{"activeAtOffset":42}',
+        query: '{"limit":100,"stream_idle_timeout_ms":500}',
       });
     });
 
-    it('passes an object body through unchanged (lower-case verb)', async () => {
+    it.each([
+      ['canton:da-devnet', 'CANTON_NETWORK_DEV'],
+      ['canton:testnet', 'CANTON_NETWORK_TEST'],
+      ['mainnet', 'CANTON_NETWORK'],
+    ])('uses the connected network %s and serializes path arguments', async (network, wireNetwork) => {
       mockConsoleWallet.ledgerApi.mockResolvedValue({ response: 'ok' });
       const adapter = new ConsoleAdapter({ target: 'local' });
-      const body = { filter: { y: 2 } };
-      await adapter.ledgerApi(createMockContext(), session, {
-        requestMethod: 'get',
-        resource: '/v2/state/active-contracts',
-        body,
+      await adapter.ledgerApi(createMockContext(), { ...session, network }, {
+        requestMethod: 'GET',
+        resource: '/v2/packages/{packageId}',
+        path: { packageId: 'package-id' },
       });
       expect(mockConsoleWallet.ledgerApi).toHaveBeenCalledWith({
-        requestMethod: 'get',
-        resource: '/v2/state/active-contracts',
-        body,
+        requestMethod: 'GET',
+        resource: '/v2/packages/{packageId}',
+        network: wireNetwork,
+        path: '{"packageId":"package-id"}',
       });
+    });
+
+    it('passes structured fields through the generic CIP-0103 fallback', async () => {
+      const original = mockConsoleWallet.ledgerApi;
+      const wallet = mockConsoleWallet as Record<string, unknown>;
+      const request = vi.fn().mockResolvedValue({ response: 'ok' });
+      delete wallet.ledgerApi;
+      wallet.request = request;
+      try {
+        await new ConsoleAdapter().ledgerApi(createMockContext(), session, {
+          requestMethod: 'POST',
+          resource: '/v2/state/active-contracts',
+          body: { activeAtOffset: 42 },
+          query: { limit: 100 },
+        });
+        await new ConsoleAdapter().ledgerApi(createMockContext(), session, {
+          requestMethod: 'GET',
+          resource: '/v2/packages/{packageId}',
+          path: { packageId: 'package-id' },
+        });
+        expect(request).toHaveBeenNthCalledWith(1, {
+          method: 'ledgerApi',
+          params: {
+            requestMethod: 'post',
+            resource: '/v2/state/active-contracts',
+            body: { activeAtOffset: 42 },
+            query: { limit: 100 },
+          },
+        });
+        expect(request).toHaveBeenNthCalledWith(2, {
+          method: 'ledgerApi',
+          params: {
+            requestMethod: 'get',
+            resource: '/v2/packages/{packageId}',
+            path: { packageId: 'package-id' },
+          },
+        });
+      } finally {
+        mockConsoleWallet.ledgerApi = original;
+        delete wallet.request;
+      }
+    });
+
+    it('does not send an unsupported method or network to the legacy proxy', async () => {
+      const adapter = new ConsoleAdapter();
+      await expect(adapter.ledgerApi(createMockContext(), session, {
+        requestMethod: 'PATCH',
+        resource: '/v2/users/user-id',
+      })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+      await expect(adapter.ledgerApi(createMockContext(), { ...session, network: 'custom' }, {
+        requestMethod: 'GET',
+        resource: '/v2/state/ledger-end',
+      })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+      expect(mockConsoleWallet.ledgerApi).not.toHaveBeenCalled();
     });
   });
 });

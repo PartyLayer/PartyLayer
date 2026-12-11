@@ -128,7 +128,7 @@ export interface SendLedgerApiRequest {
   body?: Record<string, unknown>;
   headers?: Record<string, string>;
   query?: Record<string, unknown>;
-  path?: Record<string, string>;
+  path?: Record<string, unknown>;
 }
 
 export interface SendLedgerApiResult {

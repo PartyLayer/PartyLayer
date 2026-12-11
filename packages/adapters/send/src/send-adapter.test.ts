@@ -1205,6 +1205,34 @@ describe('SendAdapter: ledgerApi normalization (Send schema = lower-case verb + 
     });
   });
 
+  it('preserves query and path parameters on the official provider request', async () => {
+    const { adapter, spy } = spiedAdapter();
+    await adapter.ledgerApi(ctx, createMockSession(), {
+      requestMethod: 'POST',
+      resource: '/v2/state/active-contracts',
+      body: { activeAtOffset: 42 },
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+    });
+    await adapter.ledgerApi(ctx, createMockSession(), {
+      requestMethod: 'GET',
+      resource: '/v2/packages/{packageId}',
+      path: { packageId: 'package-id' },
+    });
+
+    expect(spy).toHaveBeenNthCalledWith(1, {
+      requestMethod: 'post',
+      resource: '/v2/state/active-contracts',
+      body: { activeAtOffset: 42 },
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+    });
+    expect(spy).toHaveBeenNthCalledWith(2, {
+      requestMethod: 'get',
+      resource: '/v2/packages/{packageId}',
+      body: undefined,
+      path: { packageId: 'package-id' },
+    });
+  });
+
   it('throws a TransportError for a non-JSON string body (never reaches the wallet)', async () => {
     const { adapter, spy } = spiedAdapter();
     const err = await adapter

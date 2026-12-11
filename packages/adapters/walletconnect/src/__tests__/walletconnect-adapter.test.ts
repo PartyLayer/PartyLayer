@@ -111,6 +111,7 @@ function makeMockOfficial(cfg: { onUri?: (u: string) => void }, opts: MockOffici
           };
         case 'status':
           return {
+            connection: { isConnected: true },
             network: { networkId: 'canton:da-mainnet', ledgerApi: { baseUrl: 'https://wc.example' } },
             session: { userId: 'wc-user', expiresAt: 9_999_999_999_999 },
           };
@@ -348,6 +349,9 @@ describe('WalletConnectAdapter — disconnect / restore / submit', () => {
     { account: { partyId: 'party::wc-1' }, status: { network: { networkId: 'canton:da-devnet' } } },
     { account: { partyId: '' }, status: {} },
     { account: { partyId: 'party::wc-1' }, status: { isConnected: false } },
+    { account: { partyId: 'party::wc-1' }, status: { connection: { isConnected: false } } },
+    { account: { partyId: 'party::wc-1', networkId: 'canton:da-devnet' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } } },
     { account: { partyId: 'party::wc-1' }, status: { session: { expiresAt: 1 } } },
   ])('does not restore a stale identity/network or inactive session: %j', async ({ account, status }) => {
     const official = makeMockOfficial({}, { restoreReturns: true });
@@ -451,6 +455,45 @@ describe('WalletConnectAdapter — disconnect / restore / submit', () => {
     });
     expect(typeof res.response).toBe('string');
     expect(res.response).toContain('canton_ledgerApi');
+  });
+
+  it('relays ledger query and path parameters through the official WalletConnect request', async () => {
+    const official = makeMockOfficial({});
+    const adapter = new WalletConnectAdapter(
+      { projectId: 'p' },
+      { createOfficialAdapter: () => official },
+    );
+    const context = createMockContext();
+    const session = createMockSession();
+    await adapter.ledgerApi(context, session, {
+      requestMethod: 'POST',
+      resource: '/v2/state/active-contracts',
+      body: { activeAtOffset: 42 },
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+    });
+    await adapter.ledgerApi(context, session, {
+      requestMethod: 'GET',
+      resource: '/v2/packages/{packageId}',
+      path: { packageId: 'package-id' },
+    });
+
+    expect(official.request).toHaveBeenNthCalledWith(1, {
+      method: 'ledgerApi',
+      params: {
+        requestMethod: 'post',
+        resource: '/v2/state/active-contracts',
+        body: { activeAtOffset: 42 },
+        query: { limit: 100, stream_idle_timeout_ms: 500 },
+      },
+    });
+    expect(official.request).toHaveBeenNthCalledWith(2, {
+      method: 'ledgerApi',
+      params: {
+        requestMethod: 'get',
+        resource: '/v2/packages/{packageId}',
+        path: { packageId: 'package-id' },
+      },
+    });
   });
 
   it('ledgerApi() normalizes to CIP-0103: lower-case verb + OBJECT body', async () => {

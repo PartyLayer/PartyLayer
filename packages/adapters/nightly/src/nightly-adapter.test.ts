@@ -56,7 +56,7 @@ function createMockSession(): Session {
   return {
     sessionId: toSessionId('test-session'),
     walletId: toWalletId('nightly'),
-    partyId: toPartyId('party::test'),
+    partyId: toPartyId('party::nightly-abc'),
     network: 'devnet',
     createdAt: Date.now(),
     origin: 'https://test.com',
@@ -156,11 +156,27 @@ describe('NightlyAdapter', () => {
           'restore',
           'signMessage',
           'submitTransaction',
-          'ledgerApi',
           'events',
           'injected',
         ]),
       );
+    });
+
+    it.each(['ledgerApi', 'request'] as const)('advertises Ledger API when the injected provider has %s', async method => {
+      const rpc = vi.fn();
+      expect(adapter.getCapabilities()).not.toContain('ledgerApi');
+      installNightly(createNightlyProvider({ [method]: rpc }));
+
+      expect(adapter.getCapabilities()).toContain('ledgerApi');
+      expect((await adapter.connect(ctx)).capabilities).toContain('ledgerApi');
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('does not advertise Ledger API for an older installed provider', async () => {
+      installNightly(createNightlyProvider());
+
+      expect(adapter.getCapabilities()).not.toContain('ledgerApi');
+      expect((await adapter.connect(ctx)).capabilities).not.toContain('ledgerApi');
     });
 
     it('does NOT advertise signTransaction (Nightly fuses sign+submit)', () => {
@@ -265,6 +281,14 @@ describe('NightlyAdapter', () => {
       ).rejects.toBeInstanceOf(TransportError);
     });
 
+    it('does not ask the new wallet account to sign a challenge for the original party', async () => {
+      const provider = await connectedAdapter();
+      provider.partyId = 'party::other';
+
+      await expect(adapter.signMessage(ctx, createMockSession(), { message: 'challenge' })).rejects.toThrow(/account changed/i);
+      expect(provider.signMessage).not.toHaveBeenCalled();
+    });
+
     it('rejects when called before connect (no wallet bound)', async () => {
       installNightly(createNightlyProvider());
       // note: no connect() call, so adapter.wallet is null
@@ -350,16 +374,53 @@ describe('NightlyAdapter', () => {
   describe('restore', () => {
     it('returns the session when the provider reports connected', async () => {
       installNightly(createNightlyProvider({ connected: true }));
-      const persisted = { ...createMockSession() };
+      const persisted = { ...createMockSession(), metadata: { publicKey: 'outdated-key' } };
       const restored = await adapter.restore(ctx, persisted);
       expect(restored).not.toBeNull();
       expect(restored?.walletId).toBe(toWalletId('nightly'));
+      expect(restored?.metadata?.publicKey).toBe('pubkey-nightly-xyz');
+    });
+
+    it('drops stale Ledger API availability when the restored provider has no read method', async () => {
+      installNightly(createNightlyProvider());
+      const persisted = createMockSession();
+      persisted.capabilitiesSnapshot.push('ledgerApi');
+
+      const restored = await adapter.restore(ctx, persisted);
+      expect(restored?.capabilitiesSnapshot).toEqual(['connect', 'signMessage']);
+      expect(persisted.capabilitiesSnapshot).toContain('ledgerApi');
+    });
+
+    it.each(['ledgerApi', 'request'] as const)('refreshes Ledger API availability through %s on restore', async method => {
+      const rpc = vi.fn();
+      installNightly(createNightlyProvider({ [method]: rpc }));
+
+      const restored = await adapter.restore(ctx, createMockSession());
+      expect(restored?.capabilitiesSnapshot).toEqual(['connect', 'signMessage', 'ledgerApi']);
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('requires a new connection when the active account differs from the saved account', async () => {
+      const provider = createNightlyProvider({ partyId: 'party::other' });
+      const saved = createMockSession();
+      installNightly(provider);
+
+      expect(await adapter.restore(ctx, saved)).toBeNull();
+      expect(provider.connect).not.toHaveBeenCalled();
+      await expect(adapter.signMessage(ctx, saved, { message: 'challenge' })).rejects.toThrow(/not connected/i);
+      expect(provider.signMessage).not.toHaveBeenCalled();
     });
 
     it('returns null when the provider reports NOT connected', async () => {
       installNightly(createNightlyProvider({ connected: false }));
       const restored = await adapter.restore(ctx, createMockSession());
       expect(restored).toBeNull();
+    });
+
+    it('does not restore an asynchronously reported disconnected account', async () => {
+      installNightly(createNightlyProvider({ isConnected: vi.fn(async () => false) }));
+
+      expect(await adapter.restore(ctx, createMockSession())).toBeNull();
     });
 
     it('returns null when the provider is absent', async () => {
@@ -432,6 +493,29 @@ describe('NightlyAdapter', () => {
       expect(result.response).toBe('via-request');
     });
 
+    it('forwards path and query settings and serializes a wrapped JSON result', async () => {
+      const response = { events: [] };
+      const provider = createNightlyProvider({ request: vi.fn(async () => ({ response })) });
+      installNightly(provider);
+      const result = await adapter.ledgerApi(ctx, createMockSession(), {
+        requestMethod: 'GET',
+        resource: '/v2/contracts/{contractId}',
+        path: { contractId: 'contract-id' },
+        query: { verbose: true },
+      });
+
+      expect(provider.request).toHaveBeenCalledWith({
+        method: 'ledgerApi',
+        params: {
+          requestMethod: 'get',
+          resource: '/v2/contracts/{contractId}',
+          path: { contractId: 'contract-id' },
+          query: { verbose: true },
+        },
+      });
+      expect(result.response).toBe(JSON.stringify(response));
+    });
+
     it('throws CapabilityNotSupportedError when neither ledgerApi nor request exists', async () => {
       installNightly(createNightlyProvider());
       await expect(
@@ -452,6 +536,19 @@ describe('NightlyAdapter', () => {
       expect(adapter.getCapabilities()).toContain('transfer');
     });
 
+    it('does not submit a typed transfer when the account changes while the wallet prepares it', async () => {
+      const provider = createNightlyProvider();
+      provider.createTransferCommand.mockImplementationOnce(async () => {
+        provider.partyId = 'party::other';
+        return { command: {}, disclosedContracts: [] };
+      });
+      installNightly(provider);
+      await adapter.connect(ctx);
+
+      await expect(adapter.requestTransfer(ctx, createMockSession(), INTENT)).rejects.toThrow(/account changed/i);
+      expect(provider.submitTransactionCommand).not.toHaveBeenCalled();
+    });
+
     it('returns the real update id the wallet reports on approval', async () => {
       const provider = createNightlyProvider({
         submitResponse: {
@@ -465,7 +562,7 @@ describe('NightlyAdapter', () => {
       const result = await adapter.requestTransfer(ctx, createMockSession(), INTENT);
 
       expect(result.updateId).toBe('update-real-42');
-      expect(String(result.partyId)).toBe('party::test');
+      expect(String(result.partyId)).toBe('party::nightly-abc');
     });
 
     it('hands the wallet the intent verbatim, including the instrument admin', async () => {

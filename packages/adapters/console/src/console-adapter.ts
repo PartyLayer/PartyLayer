@@ -40,6 +40,7 @@ import type {
   TransferResult,
 } from '@partylayer/core';
 import {
+  detectNetworkMismatch,
   normalizeLedgerMethodLower,
   ledgerApiBodyToObject,
   isRecognizedNetwork,
@@ -62,6 +63,13 @@ import {
 // The `typeof import(...)` below is a TYPE position only (erased at build) and
 // does not trigger the eager load.
 type ConsoleWalletApi = (typeof import('@console-wallet/dapp-sdk'))['consoleWallet'];
+
+const CONSOLE_LEDGER_NETWORKS = [
+  ['devnet', 'CANTON_NETWORK_DEV'],
+  ['testnet', 'CANTON_NETWORK_TEST'],
+  ['mainnet', 'CANTON_NETWORK'],
+] as const;
+
 /**
  * Our own timer won the race against `status()`.
  *
@@ -744,9 +752,8 @@ export class ConsoleAdapter implements WalletAdapter {
     const transport = resolveTransportLabel(this.target, this.activeTransport);
 
     try {
-      // Console is a CIP-0103 RPC wallet — canonical dApp API shape: lower-case
-      // verb + an OBJECT body. The SDK boundary accepts both cases + a string
-      // body, so normalize here.
+      // The generic CIP-0103 request uses a lowercase verb and structured
+      // arguments. The pinned SDK's direct method uses the wallet proxy DTO.
       const requestMethod = normalizeLedgerMethodLower(params.requestMethod);
       const body = ledgerApiBodyToObject(params.body);
 
@@ -761,9 +768,12 @@ export class ConsoleAdapter implements WalletAdapter {
       // request() method (CIP-0103 standard).
       const wallet = (await getConsoleWallet()) as unknown as {
         ledgerApi?: (p: {
-          requestMethod: string;
+          requestMethod: 'GET' | 'POST';
           resource: string;
-          body?: string | Record<string, unknown>;
+          network: typeof CONSOLE_LEDGER_NETWORKS[number][1];
+          body?: string;
+          query?: string;
+          path?: string;
         }) => Promise<unknown>;
         request?: (args: {
           method: string;
@@ -771,11 +781,16 @@ export class ConsoleAdapter implements WalletAdapter {
         }) => Promise<unknown>;
       };
 
-      if (typeof wallet.ledgerApi === 'function') {
+      if (typeof wallet.ledgerApi === 'function' && (requestMethod === 'get' || requestMethod === 'post')) {
+        const network = CONSOLE_LEDGER_NETWORKS.find(([id]) => !detectNetworkMismatch(id, session.network))?.[1];
+        if (!network) throw new CapabilityNotSupportedError(this.walletId, 'ledgerApi on this network');
         const result = await wallet.ledgerApi({
-          requestMethod,
+          requestMethod: requestMethod === 'get' ? 'GET' : 'POST',
           resource: params.resource,
-          body,
+          network,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(params.query === undefined ? {} : { query: JSON.stringify(params.query) }),
+          ...(params.path === undefined ? {} : { path: JSON.stringify(params.path) }),
         });
         const response = result as { response?: string } | string;
         return {
@@ -792,7 +807,9 @@ export class ConsoleAdapter implements WalletAdapter {
           params: {
             requestMethod,
             resource: params.resource,
-            body,
+            ...(body === undefined ? {} : { body }),
+            ...(params.query === undefined ? {} : { query: params.query }),
+            ...(params.path === undefined ? {} : { path: params.path }),
           },
         });
         const response = result as { response?: string } | string;
@@ -804,6 +821,9 @@ export class ConsoleAdapter implements WalletAdapter {
         };
       }
 
+      if (typeof wallet.ledgerApi === 'function') {
+        throw new CapabilityNotSupportedError(this.walletId, `ledgerApi HTTP method ${params.requestMethod}`);
+      }
       throw new CapabilityNotSupportedError(
         this.walletId,
         'ledgerApi — update Console Wallet extension to a version that supports CIP-0103 ledgerApi',

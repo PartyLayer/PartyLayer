@@ -386,13 +386,17 @@ export class WalletConnectAdapter implements WalletAdapter {
       const account = await wc.request<{ partyId?: string; networkId?: string }>({ method: 'getPrimaryAccount' });
       assertPrimaryAccount(account);
       if (account.partyId !== persisted.partyId) return null;
-      let status: { isConnected?: boolean; network?: { networkId?: string }; session?: { expiresAt?: number } } = {};
+      let status: {
+        isConnected?: boolean;
+        connection?: { isConnected?: boolean };
+        network?: { networkId?: string };
+        session?: { expiresAt?: number };
+      } = {};
       try { status = await wc.request({ method: 'status' }); } catch { /* Some paired wallets do not implement status. */ }
-      if (status?.isConnected === false) return null;
-      const reported = status?.network?.networkId;
-      const network = typeof reported === 'string' && isRecognizedNetwork(reported) ? reported
-        : typeof account.networkId === 'string' && isRecognizedNetwork(account.networkId) ? account.networkId : undefined;
-      if (network && detectNetworkMismatch(persisted.network, network)) return null;
+      if (status?.connection?.isConnected === false || status?.isConnected === false) return null;
+      const reportedNetworks = [status?.network?.networkId, account.networkId];
+      if (reportedNetworks.some(network => typeof network === 'string' && isRecognizedNetwork(network) &&
+          detectNetworkMismatch(persisted.network, network))) return null;
       const expiresAt = status?.session?.expiresAt;
       if (typeof expiresAt === 'number' && Date.now() >= expiresAt) return null;
       ctx.logger.debug('Restored WalletConnect session', { partyId: persisted.partyId });
@@ -510,6 +514,8 @@ export class WalletConnectAdapter implements WalletAdapter {
           requestMethod: normalizeLedgerMethodLower(params.requestMethod),
           resource: params.resource,
           ...(body !== undefined ? { body } : {}),
+          ...(params.query === undefined ? {} : { query: params.query }),
+          ...(params.path === undefined ? {} : { path: params.path }),
         },
       });
       const maybeResponse = (result as { response?: unknown } | null)?.response;

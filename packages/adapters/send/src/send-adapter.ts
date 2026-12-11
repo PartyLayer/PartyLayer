@@ -374,6 +374,8 @@ export class SendAdapter implements WalletAdapter {
         requestMethod: normalizeLedgerMethodLower(params.requestMethod),
         resource: params.resource,
         body: ledgerApiBodyToObject(params.body),
+        ...(params.query === undefined ? {} : { query: params.query }),
+        ...(params.path === undefined ? {} : { path: params.path }),
       });
 
       // Send's contract is `{ response: string }` — preserve raw to match
