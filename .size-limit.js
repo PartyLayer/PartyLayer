@@ -506,13 +506,21 @@ module.exports = [
     // facade add ~3.5 kB. Discovery runtime stays a separately loaded chunk.
     // Shared request/receipt command correlation adds ~0.12 kB; measured 52.85 kB.
     // Re-verifying persisted registry bytes and bounding storage startup add ~0.38 kB.
-    // Partner wallet exceptions add ~1.4 kB, all on the connect/submit path, so none of
+    // Wallet integration hardening adds ~1.4 kB, all on the connect/submit path, so none of
     // it can be code-split: connect plans kept and re-warmed after disconnect, failure
     // and switch (the popup must open inside the click), `prewarm()`, retiring the old
     // wallet only after the new one connects, aborting in-flight connects on
     // disconnect/destroy, re-emitting adapter txStatus/sessionExpired, session-bound
     // calls, and the shared receipt contract (UUIDs never become update ids, unknown
     // outcomes are never reported as failures). Measured 54.9 kB; ~0.35 kB headroom.
-    limit: '55.25 kB',
+    // Review fixes add ~1.85 kB more (measured by input: client +3.0 kB min, Loop
+    // +1.3 kB, Vala +1.15 kB, provider +0.3 kB, registry-client +0.2 kB): only
+    // Canton update ids become receipts for every adapter, post-dispatch errors are
+    // unknown outcomes instead of failures, one terminal tx:status per command, Loop
+    // never fails an unsent command id or revokes a saved authorization on abort,
+    // and Vala bridges a lagging status after a proven login. This entry also counts
+    // the lazily loaded hosted wallet and Loop chunks, which load only on use.
+    // Measured 56.77 kB; ~0.33 kB headroom.
+    limit: '57.1 kB',
   },
 ];
