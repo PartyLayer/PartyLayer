@@ -460,6 +460,59 @@ describe('background re-warm', () => {
   });
 });
 
+describe('tx:status across retries and without a ledger id', () => {
+  it('reports the outcome of a resubmission that reuses a rejected command id', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    const signedTx = { commandId: 'cmd-retry' };
+    a.submitTransaction.mockRejectedValueOnce(
+      Object.assign(new Error('User rejected'), { code: 4001, details: { commandId: 'cmd-retry' } }));
+    await expect(client.submitTransaction({ signedTx }, { requestCommandId: 'cmd-retry' })).rejects.toBeTruthy();
+    a.submitTransaction.mockResolvedValueOnce({
+      submittedAt: 1, commandId: 'cmd-retry', updateId: UPDATE_4, completionOffset: 2, transactionHash: UPDATE_4,
+    } as never);
+    await client.submitTransaction({ signedTx }, { requestCommandId: 'cmd-retry' });
+    expect(statuses.map((e) => e.status)).toEqual(['rejected', 'committed']);
+  });
+
+  it('reports a transfer without a Canton update id as submitted', async () => {
+    const a = new PlainAdapter('alpha') as PlainAdapter & { requestTransfer: ReturnType<typeof vi.fn> };
+    a.requestTransfer = vi.fn(async () => ({ commandId: 'cmd-t', updateId: '3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f' }));
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    await client.requestTransfer({
+      receiver: 'party::bob', amount: '1.0', instrumentId: { admin: 'party::admin', id: 'Amulet' },
+    } as never);
+    a.requestTransfer.mockResolvedValueOnce({ commandId: 'cmd-u', updateId: UPDATE_3 });
+    await client.requestTransfer({
+      receiver: 'party::bob', amount: '1.0', instrumentId: { admin: 'party::admin', id: 'Amulet' },
+    } as never);
+    expect(statuses).toEqual([
+      expect.objectContaining({ status: 'submitted', commandId: 'cmd-t' }),
+      expect.objectContaining({ status: 'committed', commandId: 'cmd-u', updateId: UPDATE_3, txId: UPDATE_3 }),
+    ]);
+    expect(statuses[0]).not.toHaveProperty('txId');
+  });
+
+  it.each([
+    ['a UUID', { status: 'executed', commandId: 'cmd-e1', payload: { updateId: '3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f', completionOffset: 1 } }],
+    ['no id', { status: 'executed', commandId: 'cmd-e2' }],
+  ])('reports a wallet executed event with %s as submitted', async (_label, event) => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.fire('txStatus', event);
+    expect(statuses.map((e) => e.status)).toEqual(['submitted']);
+  });
+});
+
 describe('releasing a native wallet the client no longer uses', () => {
   type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
   const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;
@@ -481,6 +534,23 @@ describe('releasing a native wallet the client no longer uses', () => {
     expect(owner.getSession()).toBeNull();
     expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' });
     expect((await client.getActiveSession())?.walletId).toBe('beta');
+  });
+
+  it('stops retrying when release fails while the owner is not busy', async () => {
+    const a = popupWallet('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    const owner = ownerOf(client);
+    const release = vi.spyOn(owner, 'release').mockImplementation(() => { throw new Error('broken'); });
+    await client.connect({ walletId: toWalletId('beta') });
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    // One attempt per trigger (the switch and each release check), then it stops.
+    const attempts = release.mock.calls.length;
+    expect(attempts).toBeLessThanOrEqual(3);
+    for (let i = 0; i < 200; i++) await Promise.resolve();
+    expect(release).toHaveBeenCalledTimes(attempts);
   });
 
   it('keeps native wallet A when it is the active session again once the owner settles', async () => {

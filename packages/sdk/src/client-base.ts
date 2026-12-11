@@ -256,6 +256,8 @@ function normalizeAdapterTxStatus(payload: unknown): Omit<TxStatusEvent, 'type' 
   const offset = [event.completionOffset, details?.completionOffset, inner?.completionOffset]
     .find((value): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
   const txId = updateId ?? [text(event.txId)].find(isUpdateId);
+  // Executed without a Canton update id is not proof of a commit.
+  if (status === 'committed' && !updateId) status = 'submitted';
   return {
     status,
     source: 'wallet',
@@ -1773,8 +1775,17 @@ export class PartyLayerClientBase {
           this.log('debug', 'session:native_released', 'Released a native wallet that is not the active session', {
             walletId: held.id,
           });
-        } catch {
-          this.nativeReconcileAgain = true;
+        } catch (error) {
+          // Retry only while the owner is busy; any other failure would repeat.
+          if (owner.busy) {
+            this.nativeReconcileAgain = true;
+          } else {
+            this.log('warn', 'session:native_release_failed', 'Unused native wallet could not be released', {
+              walletId: held.id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            return;
+          }
         }
       } while (this.nativeReconcileAgain && !this.destroyed);
     })();
@@ -2106,6 +2117,7 @@ export class PartyLayerClientBase {
    * Sign a transaction
    */
   async signTransaction(params: SignTransactionParams): Promise<SignedTransaction> {
+    this.forgetTx(text(record(params?.tx)?.commandId));
     const session = await this.getActiveSession();
     if (!session) {
       throw new Error('No active session');
@@ -2152,6 +2164,7 @@ export class PartyLayerClientBase {
    * Submit a transaction
    */
   async submitTransaction(params: SubmitTransactionParams, options?: SessionCallOptions): Promise<TxReceipt> {
+    this.forgetTx(text(record(params?.signedTx)?.commandId), text(options?.requestCommandId));
     const session = await this.getActiveSession();
     if (!session) {
       throw new Error('No active session');
@@ -2305,6 +2318,13 @@ export class PartyLayerClientBase {
    * listener never moves from a terminal status back to `submitted`.
    */
   private readonly terminalTxReports = new Set<string>();
+  /**
+   * A new request for a command id starts afresh: a resubmission with the same
+   * command id (for example after a rejection) reports its own outcome.
+   */
+  private forgetTx(...commandIds: (string | undefined)[]): void {
+    for (const commandId of commandIds) if (commandId) this.terminalTxReports.delete(commandId);
+  }
   private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
     if (!commandId) return true;
     if (this.terminalTxReports.has(commandId)) return false;
@@ -2357,11 +2377,13 @@ export class PartyLayerClientBase {
 
       const transferCommandId = text(result.commandId);
       const transferUpdateId = ledgerUpdateId(result.updateId, transferCommandId);
-      if (this.shouldReportTx(transferCommandId, 'committed')) this.emit('tx:status', {
+      // Committed only with a Canton update id to prove it.
+      const transferStatus = transferUpdateId ? 'committed' : 'submitted';
+      if (this.shouldReportTx(transferCommandId, transferStatus)) this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
         ...(transferUpdateId ? { txId: transferUpdateId as TxReceipt['transactionHash'] } : {}),
-        status: 'committed',
+        status: transferStatus,
         ...(transferCommandId ? { commandId: transferCommandId } : {}),
         ...(transferUpdateId ? { updateId: transferUpdateId } : {}),
         raw: result,
