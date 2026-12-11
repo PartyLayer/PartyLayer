@@ -21,6 +21,7 @@ import type {
   SignedTransaction,
   TxReceipt,
   WalletAdapter,
+  OfficialAdapterFactory,
   AdapterContext,
   NetworkId,
 } from '@partylayer/core';
@@ -220,10 +221,14 @@ function matchDiscoveredWallet(id: string, wallets: WalletInfo[]): WalletInfo | 
 
 export const DEFAULT_CONNECT_TIMEOUT_MS = 120_000;
 
+export interface DefaultWalletFactory extends OfficialAdapterFactory {
+  defaultCapabilities?: Partial<Record<CapabilityKey, boolean>>;
+}
+
 /** Platform-specific integrations are supplied by the browser/native entrypoint. */
 export interface ClientRuntime {
   getBuiltinAdapters?: () => WalletAdapter[];
-  loadDefaultWallet?: (id: string, config: PartyLayerConfig, origin: string) => Promise<import('@partylayer/core').OfficialAdapterFactory | WalletAdapter | undefined>;
+  loadDefaultWallet?: (id: string, config: PartyLayerConfig, origin: string) => Promise<DefaultWalletFactory | WalletAdapter | undefined>;
   createOwner?: (onIdentityChanged: (id: string, identity: NativeIdentity | null) => void) => NativeConnectionOwner;
   browserDiscovery?: boolean;
   noWalletsMessage?: string;
@@ -560,10 +565,11 @@ export class PartyLayerClientBase {
               ? new GenericDiscoveryAdapter({
                 factory: entryAdapter, name: entry.name, networkHosts: entry.adapter?.networkHosts,
                 capabilities: {
-                  ...entry.capabilities,
+                  ...entryAdapter.defaultCapabilities,
                   // Older SDKs ignore discovery transport options. Keep wire-format
                   // support scoped to clients that implement the reviewed adapter.
                   ...(entry.adapter?.config?.ledgerApi === true ? { ledgerApi: true } : {}),
+                  ...entry.capabilities,
                 },
               }) : entryAdapter;
             if (!this.registryNetworkSupported(entry, adapter)) return;

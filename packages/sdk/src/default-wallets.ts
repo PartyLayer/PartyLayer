@@ -1,14 +1,17 @@
 /** Reviewed official SDKs and hosted profiles. Registry metadata never becomes executable imports. */
-import type { NetworkId, OfficialAdapterFactory, WalletAdapter } from '@partylayer/core';
+import type { NetworkId, WalletAdapter } from '@partylayer/core';
+import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { toCAIP2Network } from '@partylayer/core';
 
 // Keep these imports dynamic: official SDKs may be ESM-only or browser-only.
 // Loading completes during discovery, before the user's popup-opening click.
-const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => Promise<OfficialAdapterFactory>> = {
+const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => Promise<DefaultWalletFactory>> = {
   walley: async () => {
     const { walleyHostedAdapterFactory } = await import('#partylayer-hosted-walley');
-    return walleyHostedAdapterFactory;
+    // The shipped provider supports ledger reads even if a saved registry
+    // entry predates the capability. An explicit registry value still wins.
+    return { ...walleyHostedAdapterFactory, defaultCapabilities: { ledgerApi: true } };
   },
   cauri: async () => {
     const { cauriHostedAdapterFactory } = await import('#partylayer-hosted-cauri');
@@ -38,7 +41,7 @@ export async function loadDefaultWallet(
   id: string,
   config: PartyLayerConfig,
   origin: string,
-): Promise<OfficialAdapterFactory | WalletAdapter | undefined> {
+): Promise<DefaultWalletFactory | WalletAdapter | undefined> {
   if (id === 'walletconnect' && config.walletConnect?.projectId.trim()) {
     const { WalletConnectAdapter } = await import('@partylayer/adapter-walletconnect');
     return new WalletConnectAdapter({

@@ -14,3 +14,5 @@ transaction failures, submission acknowledgements, and ledger update IDs.
 Discard stale React wallet discovery, approval and Console transport results.
 Expose Console’s native Ledger API and pass ledger request bodies, paths and
 queries through the official Walley provider.
+Keep Walley's reviewed ledger capability available when restoring a wallet
+session from an earlier cached catalog.

@@ -162,7 +162,7 @@ describe('public default wallet catalog', () => {
     expect(mocks.request).toHaveBeenCalledWith({ method: 'disconnect' });
   });
 
-  it('reloads an official default through its live provider without app registration', async () => {
+  it.each(['vala', 'walley'])('reloads %s through its live provider without app registration', async wallet => {
     const values = new Map<string, string>();
     const storage = {
       get: async (key: string) => values.get(key) ?? null,
@@ -171,10 +171,18 @@ describe('public default wallet catalog', () => {
       clear: async () => { values.clear(); },
     };
     const crypto = { encrypt: async (s: string) => s, decrypt: async (s: string) => s, generateKey: async () => 'test-key' };
-    const { c } = client({ storage, crypto });
-    await c.connect({ walletId: toWalletId('vala') });
-    const { c: reloaded } = client({ storage, crypto });
+    const { c, r } = client({ storage, crypto });
+    if (wallet === 'walley') {
+      // Model a session persisted before the SDK exposed Walley's ledger API.
+      r.wallets.find(entry => entry.id === wallet)!.capabilities.ledgerApi = false;
+    }
+    const previous = await c.connect({ walletId: toWalletId(wallet) });
+    if (wallet === 'walley') expect(previous.capabilitiesSnapshot).not.toContain('ledgerApi');
+    c.destroy();
+    const { c: reloaded, r: reused } = client({ storage, crypto });
+    if (wallet === 'walley') delete reused.wallets.find(entry => entry.id === wallet)?.adapter.config?.ledgerApi;
     await vi.waitFor(async () => expect((await reloaded.getActiveSession())?.partyId).toBe('party::catalog'));
+    if (wallet === 'walley') expect((await reloaded.getActiveSession())?.capabilitiesSnapshot).toContain('ledgerApi');
     expect((await reloaded.signMessage({ message: 'after reload' })).signature).toBe('signed');
   });
 
@@ -192,8 +200,9 @@ describe('public default wallet catalog', () => {
     expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
   });
 
-  it('offers Walley ledger access through the default adapter and session', async () => {
-    const { c } = client();
+  it('offers Walley ledger access through the default adapter and session even with an older registry', async () => {
+    const { c, r } = client();
+    delete r.wallets.find(w => w.id === 'walley')?.adapter.config?.ledgerApi;
     const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
     expect(wallets.map(wallet => String(wallet.walletId))).toContain('walley');
     expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('oneswap');
@@ -205,6 +214,16 @@ describe('public default wallet catalog', () => {
     };
     await c.ledgerApi(params);
     expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
+  });
+
+  it('respects an explicit registry opt-out for Walley ledger access', async () => {
+    const { c, r } = client();
+    const entry = r.wallets.find(w => w.id === 'walley')!;
+    entry.capabilities.ledgerApi = false;
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('walley');
+    const session = await c.connect({ walletId: toWalletId('walley') });
+    expect(session.capabilitiesSnapshot).not.toContain('ledgerApi');
   });
 
   it('does not import or synthesize Vala on stable/mainnet, including capability queries', async () => {
