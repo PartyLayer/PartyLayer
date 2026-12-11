@@ -735,12 +735,12 @@ describe('LoopAdapter', () => {
         mockProvider.submitTransaction.mockResolvedValue({
           command_id: 'cmd-42',
           submission_id: 'sub-42',
-          update_id: 'update-42',
+          update_id: '1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         });
         const receipt = await adapter.submitTransaction(ctx, createMockSession(), {
           signedTx: { commands: [{}] },
         });
-        expect(receipt.updateId).toBe('update-42');
+        expect(receipt.updateId).toBe('1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
         expect(receipt.updateId).not.toBe('sub-42');
       });
 
@@ -874,19 +874,19 @@ describe('LoopAdapter.requestTransfer', () => {
     provider.transfer.mockResolvedValue({
       command_id: 'cmd-7',
       submission_id: 'sub-should-be-ignored',
-      update_id: 'update-real-9',
+      update_id: '1220bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       status: 'succeeded',
     });
 
     const result = await adapter.requestTransfer(ctx, session, INTENT);
 
-    expect(result.updateId).toBe('update-real-9');
+    expect(result.updateId).toBe('1220bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
     expect(result.updateId).not.toBe('sub-should-be-ignored');
     expect(result.commandId).toBe('cmd-7');
   });
 
   it('passes the intent to the SDK transfer, in wait mode, with the instrument admin', async () => {
-    provider.transfer.mockResolvedValue({ command_id: 'c', update_id: 'u', status: 'succeeded' });
+    provider.transfer.mockResolvedValue({ command_id: 'c', update_id: '1220cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', status: 'succeeded' });
 
     await adapter.requestTransfer(ctx, session, {
       ...INTENT,
@@ -908,7 +908,7 @@ describe('LoopAdapter.requestTransfer', () => {
   });
 
   it('does not forward a caller-supplied option to the wallet', async () => {
-    provider.transfer.mockResolvedValue({ command_id: 'c', update_id: 'u', status: 'succeeded' });
+    provider.transfer.mockResolvedValue({ command_id: 'c', update_id: '1220cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', status: 'succeeded' });
 
     await adapter.requestTransfer(ctx, session, {
       ...INTENT,
@@ -1008,14 +1008,14 @@ describe('LoopAdapter events', () => {
     fire(adapter, {
       command_id: 'cmd-1',
       submission_id: 'sub-1',
-      update_id: 'upd-1',
+      update_id: '1220dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
       update_data: { events: ['tree'] },
     });
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       status: 'committed',
-      txId: 'upd-1',
+      txId: '1220dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
       commandId: 'cmd-1',
       raw: { events: ['tree'] },
     });
@@ -1035,6 +1035,16 @@ describe('LoopAdapter events', () => {
 
     expect(seen[0]?.status).toBe('failed');
     expect(seen[0]?.error).toBe('insufficient funds');
+  });
+
+  it('does not claim committed for an update id that is not a Canton update id', () => {
+    const adapter = new LoopAdapter();
+    const seen: Array<Record<string, unknown>> = [];
+    adapter.on('txStatus', (p) => seen.push(p as Record<string, unknown>));
+    fire(adapter, { command_id: 'cmd-9', update_id: '5c8b6fab-44aa-4ad2-b473-32d0b3fced42' });
+    expect(seen[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-9' });
+    expect(seen[0]).not.toHaveProperty('txId');
+    expect(seen[0]).not.toHaveProperty('updateId');
   });
 
   it('unsubscribes, and a throwing handler cannot break the wallet callback', () => {

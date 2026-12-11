@@ -46,7 +46,7 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, isRecognizedNetwork, detectNetworkMismatch } from '@partylayer/core';
+import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, isRecognizedNetwork, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
@@ -471,6 +471,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     try {
       return await op();
     } catch (err) {
+      // An unknown submission outcome is never remapped: a wallet-specific
+      // mapper could otherwise turn "may have committed" into a failure.
+      if (err instanceof SubmissionOutcomeUnknownError) throw err;
       const mapped = this.mapError(err);
       throw mapped ?? err;
     }

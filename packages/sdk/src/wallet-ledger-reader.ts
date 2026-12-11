@@ -46,6 +46,13 @@ export interface WalletTransactionReference {
   commandId?: string;
   receipt?: TxReceipt;
   updateId?: string;
+  /**
+   * The ledger end read with `readLedgerEnd()` BEFORE submitting. The confirmed
+   * transaction's offset must be greater than it, so an update id from an
+   * earlier transaction cannot confirm this one. Required when the
+   * confirmation relies on `verifyEvents`; checked whenever it is given.
+   */
+  beginExclusive?: number;
 }
 
 export type WalletTransactionConfirmation =
@@ -97,8 +104,23 @@ export interface ResolveCommandOptions {
 
 export type CommandResolution =
   | { status: 'committed'; updateId: string; offset?: number }
+  /** Every completion for the command was a rejection that proves it did not commit. */
   | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
+
+/**
+ * gRPC codes whose completion proves the submission did not commit and was not
+ * a duplicate of another submission. Anything else — notably ALREADY_EXISTS (6,
+ * a retry deduplicated against an accepted submission) and ABORTED (10, e.g. a
+ * retry refused while the original is in flight) — says nothing about the
+ * original command and leaves the outcome unknown.
+ */
+const PROVEN_FAILURE_CODES = new Set([
+  3, // INVALID_ARGUMENT
+  5, // NOT_FOUND (e.g. an input contract does not exist)
+  7, // PERMISSION_DENIED
+  9, // FAILED_PRECONDITION (e.g. contract consumed, insufficient funds)
+]);
 
 type Json = Record<string, unknown>;
 function object(value: unknown): Json {
@@ -348,6 +370,8 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         return { status: 'unknown', reason: 'Wallet receipt conflicts with the original command id' };
       }
       text(updateId); text(transaction.commandId);
+      const floor = transaction.beginExclusive;
+      if (floor !== undefined && (!Number.isSafeInteger(floor) || floor < 0)) throw new Error('Invalid beginExclusive offset');
       return read(signal, async (session, request) => {
         if (detectNetworkMismatch(networkId, transaction.networkId) || transaction.partyId !== String(session.partyId) || transaction.walletId !== String(session.walletId)) {
           throw new Error('Transaction does not belong to the connected wallet account and network');
@@ -367,12 +391,22 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         if (transactionIdentifierFilter && tx.events.length === 0) {
           return { status: 'unknown', reason: 'Ledger transaction has no events for the configured filter' };
         }
+        const raw = typeof tx.offset === 'string' && /^\d+$/.test(tx.offset) ? Number(tx.offset) : tx.offset;
+        const offset = typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
+        const afterSubmit = floor !== undefined && offset !== undefined && offset > floor;
+        if (floor !== undefined && !afterSubmit) {
+          return { status: 'unknown', reason: 'Ledger transaction is not newer than the offset read before submitting' };
+        }
         if (tx.commandId === transaction.commandId) return { status: 'confirmed', updateId };
         // The wallet committed under its own command id (or the reading party
         // cannot see it). Only the app's check of the reviewed inputs can tie
-        // this update to the review.
+        // this update to the review, and only for a transaction committed after
+        // the submission: an earlier identical transfer would match the events.
         if (!verifyEvents || tx.events.length === 0) {
           return { status: 'unknown', reason: 'Ledger transaction cannot be correlated with the original command' };
+        }
+        if (!afterSubmit) {
+          return { status: 'unknown', reason: 'Event correlation needs transaction.beginExclusive, the ledger end read before submitting' };
         }
         const view: LedgerTransactionView = {
           updateId,
@@ -387,7 +421,12 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       });
     },
 
-    /** The current ledger end, to pass as `beginExclusive` to {@link resolveCommand} before submitting. */
+    /**
+     * The current ledger end. Read it BEFORE submitting and keep it: pass it as
+     * `beginExclusive` to {@link resolveCommand} and on the transaction reference
+     * given to `confirmTransaction`, so nothing committed earlier is mistaken for
+     * this submission.
+     */
     readLedgerEnd(signal?: AbortSignal): Promise<number> {
       return read(signal, async (_session, request) => ledgerOffset(object(await request('/v2/state/ledger-end')), !applicationRequest));
     },
@@ -414,6 +453,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       return read(signal, async (session, request) => {
         let offset = begin;
         let failure: { reason: string; code?: number } | undefined;
+        let inconclusive: { reason: string; code?: number } | undefined;
         for (let page = 0; page < maxPages; page += 1) {
           const rows = await request('/v2/commands/completions', {
             ...(userId ? { userId } : {}), parties: [String(session.partyId)], beginExclusive: offset,
@@ -437,10 +477,16 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
               return { status: 'committed', updateId, ...(entry.offset !== undefined ? { offset: entry.offset } : {}) };
             }
             const message = object(completion.status ?? {}).message;
-            failure = { reason: typeof message === 'string' && message ? message : 'The ledger rejected the command', ...(code !== undefined ? { code } : {}) };
+            const rejection = { reason: typeof message === 'string' && message ? message : 'The ledger rejected the command', ...(code !== undefined ? { code } : {}) };
+            // Keep reading: an accepted submission of the same command may follow.
+            if (code !== undefined && PROVEN_FAILURE_CODES.has(code)) failure = rejection;
+            else inconclusive = rejection;
           }
           // A short page means the stream caught up with the ledger end.
           if (rows.length < limit || next === offset) {
+            if (inconclusive) {
+              return { status: 'unknown', reason: `A rejection that does not prove the command failed (code ${inconclusive.code ?? 'none'}): ${inconclusive.reason}` };
+            }
             return failure ? { status: 'failed', ...failure } : { status: 'unknown', reason: 'No completion for this command yet' };
           }
           offset = next;
