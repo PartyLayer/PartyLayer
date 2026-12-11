@@ -33,8 +33,9 @@ import { normalizeLedgerMethodLower, ledgerApiBodyToObject, toTransferIntent } f
 import {
   toWalletId,
   toPartyId,
-  toTransactionHash,
   toSignature,
+  normalizeWalletReceipt,
+  SubmissionOutcomeUnknownError,
   WalletNotInstalledError,
   CapabilityNotSupportedError,
   mapUnknownErrorToPartyLayerError,
@@ -113,8 +114,13 @@ function getNightlyProvider(): NightlyCantonProvider | undefined {
   return typeof window === 'undefined' ? undefined : window.nightly?.canton;
 }
 
+/**
+ * Advertise Ledger API only for a provider that names the method. A generic
+ * `request` may reject 'ledgerApi', so its presence alone proves nothing;
+ * `ledgerApi()` still tries it when called directly.
+ */
 function hasLedgerTransport(provider: NightlyCantonProvider | undefined): boolean {
-  return typeof provider?.ledgerApi === 'function' || typeof provider?.request === 'function';
+  return typeof provider?.ledgerApi === 'function';
 }
 
 function assertNightlyAccount(partyId: PartyId, wallet: NightlyCantonWallet): void {
@@ -427,16 +433,14 @@ export class NightlyAdapter implements WalletAdapter {
         },
       );
 
-      // Approval and a signature are not ledger identifiers. Keep a real
-      // updateId when reported; otherwise return an unconfirmed acknowledgement.
-      const updateId =
-        typeof result?.updateId === 'string' && result.updateId.length > 0
-          ? result.updateId
-          : undefined;
-      return {
-        submittedAt: Date.now(),
-        ...(updateId ? { transactionHash: toTransactionHash(updateId), updateId } : {}),
-      };
+      // Approval and a signature are not ledger identifiers. The shared receipt
+      // contract keeps a real update id, the app's command id, and otherwise
+      // returns an unconfirmed acknowledgement.
+      const requested = (params.signedTx as { commandId?: unknown } | null | undefined)?.commandId;
+      return normalizeWalletReceipt(result, {
+        commandId: typeof requested === 'string' ? requested : undefined,
+        walletId: this.walletId,
+      });
     } catch (err) {
       throw mapUnknownErrorToPartyLayerError(err, {
         walletId: this.walletId,
@@ -512,15 +516,19 @@ export class NightlyAdapter implements WalletAdapter {
         },
       );
 
-      assertNightlyAccount(session.partyId, wallet);
-      if (!approved.updateId) {
-        throw new Error(
-          'Nightly Wallet approved the transfer but supplied no update id, so the transfer cannot be reported as committed.',
+      // The wallet has approved and submitted. No account check here: one that
+      // throws now would discard the update id and report a committed transfer
+      // as failed, inviting a duplicate. The pre-submit checks above guard what
+      // the user approves.
+      const receipt = normalizeWalletReceipt(approved, { walletId: this.walletId });
+      if (!receipt.updateId) {
+        throw new SubmissionOutcomeUnknownError(
+          'Nightly Wallet approved the transfer but supplied no ledger update id; its outcome is unknown. Reconcile before retrying.',
+          { walletId: this.walletId, ...(receipt.reportedUpdateId ? { reportedUpdateId: receipt.reportedUpdateId } : {}) },
         );
       }
-
       return {
-        updateId: approved.updateId,
+        updateId: receipt.updateId,
         partyId: session.partyId,
       };
     } catch (err) {
