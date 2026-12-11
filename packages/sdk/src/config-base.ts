@@ -211,6 +211,27 @@ export interface ConnectOptions {
 }
 
 /**
+ * Binds a wallet call to the session the caller observed.
+ *
+ * With `expectedSessionId`, the call is refused with `SESSION_EXPIRED` when the
+ * active session is a different one before the wallet is asked. Reads
+ * (`ledgerApi`, `ledgerApiJson`, `signMessage`) are also refused when the
+ * session changed while the wallet was answering, so a result can never be
+ * attributed to the next wallet. A submission is never refused after the
+ * wallet accepted it: its receipt is returned.
+ */
+export interface SessionCallOptions {
+  /** The `sessionId` the caller read before starting the call. */
+  expectedSessionId?: string;
+  /**
+   * The caller's own command id for a submission. It is repeated as
+   * `requestCommandId` on the `tx:status` events of this call, so a caller can
+   * correlate them even when the wallet reports a different command id.
+   */
+  requestCommandId?: string;
+}
+
+/**
  * Wallet filter options
  */
 export interface WalletFilter {

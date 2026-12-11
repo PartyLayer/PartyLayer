@@ -1,0 +1,469 @@
+// @vitest-environment jsdom
+/**
+ * Session lifecycle shared by every wallet: the user gesture survives every
+ * reconnect, a wallet switch keeps the previous wallet until the new one is
+ * connected, overlapping calls cannot leave a dead session, and the active
+ * adapter's own events reach the application.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@console-wallet/dapp-sdk', () => ({
+  consoleWallet: {
+    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
+    isConnected: async () => ({ isConnected: false }),
+  },
+}));
+
+import {
+  toPartyId,
+  toWalletId,
+  TransportError,
+  WalletNotFoundError,
+  type AdapterConnectResult,
+  type AdapterContext,
+  type CapabilityKey,
+  type CIP0103Provider,
+  type OfficialProviderAdapter,
+  type Session,
+  type WalletAdapter,
+} from '@partylayer/core';
+import type { WalletRegistryV1 } from '@partylayer/registry-client';
+import { createPartyLayer } from './client';
+import { GenericDiscoveryAdapter } from './discovery-adapter';
+
+const clients: { destroy(): void }[] = [];
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  clients.splice(0).forEach((client) => client.destroy());
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function popupWallet(id: string, party = `party::${id}`) {
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+  const request = vi.fn(async ({ method }: { method: string }): Promise<unknown> => {
+    if (method === 'connect') return { isConnected: true };
+    if (method === 'getPrimaryAccount') return { partyId: party, networkId: 'canton:da-devnet' };
+    if (method === 'status') return { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } };
+    return null;
+  });
+  const provider: CIP0103Provider = {
+    request: request as CIP0103Provider['request'],
+    on: (event, listener) => {
+      const set = listeners.get(event) ?? new Set();
+      set.add(listener as (payload: unknown) => void);
+      listeners.set(event, set);
+      return provider;
+    },
+    emit: () => false,
+    removeListener: (event, listener) => {
+      listeners.get(event)?.delete(listener as (payload: unknown) => void);
+      return provider;
+    },
+  };
+  const official = {
+    providerId: id,
+    name: id,
+    type: 'browser',
+    detect: vi.fn(async () => true),
+    provider: vi.fn(() => provider),
+    teardown: vi.fn(),
+  } as OfficialProviderAdapter & { provider: ReturnType<typeof vi.fn>; teardown: ReturnType<typeof vi.fn> };
+  return { official, request };
+}
+
+const connectCalls = (request: ReturnType<typeof vi.fn>) =>
+  request.mock.calls.filter(([args]) => (args as { method: string }).method === 'connect').length;
+
+const registry = (wallets: unknown[], sequence = 1): WalletRegistryV1 => ({
+  metadata: { registryVersion: '1.0.0', schemaVersion: '1.0.0', publishedAt: '2026-01-01T00:00:00.000Z', channel: 'stable', sequence },
+  wallets,
+} as unknown as WalletRegistryV1);
+
+function makeClient(adapters: unknown[]) {
+  const client = createPartyLayer({
+    network: 'devnet',
+    app: { name: 'lifecycle', origin: 'https://dapp.example' },
+    adapters: adapters as never,
+    discovery: { announce: false },
+  });
+  clients.push(client);
+  vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue(registry([]));
+  vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
+  vi.spyOn(client.registryClient, 'getWalletEntry').mockRejectedValue(new WalletNotFoundError('none'));
+  return client;
+}
+
+class PlainAdapter implements WalletAdapter {
+  readonly walletId;
+  readonly name;
+  readonly listeners = new Map<string, Set<(payload: unknown) => void>>();
+  dispose = vi.fn();
+  disconnect = vi.fn(async () => {});
+  connect = vi.fn(async (_ctx: AdapterContext, _options?: { signal?: AbortSignal }): Promise<AdapterConnectResult> => ({
+    partyId: toPartyId(`party::${String(this.walletId)}`),
+    session: { walletId: this.walletId },
+    capabilities: this.getCapabilities(),
+  }));
+  submitTransaction = vi.fn(async (): Promise<never> => { throw new Error('not configured'); });
+  ledgerApi = vi.fn(async (): Promise<{ response: string }> => ({ response: '{}' }));
+  constructor(id: string) {
+    this.walletId = toWalletId(id);
+    this.name = id;
+  }
+  getCapabilities(): CapabilityKey[] { return ['connect', 'disconnect', 'submitTransaction', 'ledgerApi', 'events']; }
+  async detectInstalled() { return { installed: true }; }
+  on(event: string, handler: (payload: unknown) => void): () => void {
+    const set = this.listeners.get(event) ?? new Set();
+    set.add(handler);
+    this.listeners.set(event, set);
+    return () => set.delete(handler);
+  }
+  fire(event: string, payload: unknown): void {
+    this.listeners.get(event)?.forEach((handler) => handler(payload));
+  }
+}
+
+describe('popup wallets keep the user gesture on every click', () => {
+  it('opens the wallet synchronously after a disconnect', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    await client.disconnect();
+    await flush();
+
+    const before = connectCalls(a.request);
+    const connection = client.connect({ walletId: toWalletId('alpha') });
+    expect(connectCalls(a.request)).toBe(before + 1);
+    await connection;
+  });
+
+  it('opens the wallet synchronously after a refused connect', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    a.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(client.connect({ walletId: toWalletId('alpha') })).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    await flush();
+
+    const before = connectCalls(a.request);
+    const connection = client.connect({ walletId: toWalletId('alpha') });
+    expect(connectCalls(a.request)).toBe(before + 1);
+    await expect(connection).resolves.toMatchObject({ walletId: 'alpha' });
+  });
+
+  it('opens wallet B synchronously after wallet A was refused', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    a.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(client.connect({ walletId: toWalletId('alpha') })).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    await flush();
+
+    const connection = client.connect({ walletId: toWalletId('beta') });
+    expect(connectCalls(b.request)).toBe(1);
+    await connection;
+  });
+
+  it('opens wallet B synchronously while wallet A is connected', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    await flush();
+
+    const connection = client.connect({ walletId: toWalletId('beta') });
+    expect(connectCalls(b.request)).toBe(1);
+    await connection;
+  });
+
+  it('keeps the prepared connection when a registry refresh changes only an icon', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    const entry = { id: 'alpha', name: 'Alpha', icon: 'https://cdn.example/a.png', supportedNetworks: ['devnet'], capabilities: {}, adapter: { type: 'x' } };
+    await client.prewarm();
+    const getRegistry = vi.mocked(client.registryClient.getRegistry);
+    getRegistry.mockClear();
+    const update = (client as unknown as { onRegistryUpdate(p: WalletRegistryV1, c: WalletRegistryV1): void });
+    update.onRegistryUpdate(registry([entry], 1), registry([{ ...entry, icon: 'https://cdn.example/a2.png' }], 2));
+
+    const connection = client.connect({ walletId: toWalletId('alpha') });
+    expect(connectCalls(a.request)).toBe(1);
+    expect(getRegistry).not.toHaveBeenCalled();
+    await connection;
+  });
+
+  it('falls back to the normal path, then re-prepares, after a connection-relevant registry change', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    const entry = { id: 'alpha', name: 'Alpha', supportedNetworks: ['devnet'], capabilities: {}, adapter: { type: 'x' } };
+    await client.prewarm();
+    const update = (client as unknown as { onRegistryUpdate(p: WalletRegistryV1, c: WalletRegistryV1): void });
+    update.onRegistryUpdate(registry([entry], 1), registry([{ ...entry, originAllowlist: ['https://dapp.example'] }], 2));
+    await vi.waitFor(async () => {
+      await flush();
+      const connection = client.connect({ walletId: toWalletId('alpha') });
+      const opened = connectCalls(a.request) === 1;
+      await connection;
+      await client.disconnect();
+      a.request.mockClear();
+      expect(opened).toBe(true);
+    });
+  });
+
+  it('does not fail the click when a prepared adapter was replaced', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    client.registerAdapter(new GenericDiscoveryAdapter({ official: popupWallet('alpha').official }));
+    await expect(client.connect({ walletId: toWalletId('alpha') })).resolves.toMatchObject({ walletId: 'alpha' });
+  });
+
+  it('rejects a refused connect at once even when re-preparing the wallet stalls', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    vi.spyOn(GenericDiscoveryAdapter.prototype, 'prepareNativeConnection').mockReturnValue(new Promise(() => {}));
+    a.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    const outcome = await Promise.race([
+      client.connect({ walletId: toWalletId('alpha') }).then(() => 'connected', () => 'rejected'),
+      new Promise((resolve) => setTimeout(() => resolve('held'), 200)),
+    ]);
+    expect(outcome).toBe('rejected');
+  });
+});
+
+describe('switching wallets', () => {
+  it('keeps native wallet A connected when the switch to B is refused', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    b.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(client.connect({ walletId: toWalletId('beta') })).rejects.toMatchObject({ code: 'USER_REJECTED' });
+
+    expect(disconnected).not.toHaveBeenCalled();
+    expect((await client.getActiveSession())?.sessionId).toBe(sessionA.sessionId);
+    expect(a.official.teardown).not.toHaveBeenCalled();
+    await expect(client.ledgerApi({ requestMethod: 'GET', resource: '/v2/version' }).catch((e) => e.code))
+      .resolves.not.toBe('SESSION_EXPIRED');
+  });
+
+  it('ends native wallet A once B connects, without waiting for it', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const events: string[] = [];
+    client.on('session:disconnected', (e) => events.push(`disconnected:${String(e.sessionId)}`));
+    client.on('session:connected', (e) => events.push(`connected:${String(e.session.walletId)}`));
+    a.request.mockImplementation(async ({ method }) => (method === 'disconnect' ? new Promise(() => {}) : null));
+    const sessionB = await client.connect({ walletId: toWalletId('beta') });
+
+    expect(events).toEqual([`disconnected:${String(sessionA.sessionId)}`, 'connected:beta']);
+    expect(sessionB.walletId).toBe('beta');
+    expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' });
+  });
+
+  it('disconnects proprietary wallet A only after B connects, and keeps it when B is cancelled', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    b.connect.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(client.connect({ walletId: toWalletId('beta') })).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(a.disconnect).not.toHaveBeenCalled();
+    expect((await client.getActiveSession())?.sessionId).toBe(sessionA.sessionId);
+
+    const events: string[] = [];
+    client.on('session:disconnected', (e) => events.push(`disconnected:${String(e.sessionId)}`));
+    client.on('session:connected', (e) => events.push(`connected:${String(e.session.walletId)}`));
+    a.disconnect.mockReturnValue(new Promise(() => {}));
+    await client.connect({ walletId: toWalletId('beta') });
+    expect(events).toEqual([`disconnected:${String(sessionA.sessionId)}`, 'connected:beta']);
+    expect(a.disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('overlapping disconnect and connect', () => {
+  it('does not leave a dead session active when an overlapping connect fails', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    let finish!: () => void;
+    a.disconnect.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    const disconnecting = client.disconnect();
+    b.connect.mockRejectedValueOnce(new Error('wallet unavailable'));
+    await expect(client.connect({ walletId: toWalletId('beta') })).rejects.toThrow();
+    finish();
+    await disconnecting;
+    expect(await client.getActiveSession()).toBeNull();
+    expect(disconnected).toHaveBeenCalledTimes(1);
+  });
+
+  it('disconnect() aborts an in-flight connect for any adapter', async () => {
+    const a = new PlainAdapter('alpha');
+    let signal: AbortSignal | undefined;
+    a.connect.mockImplementationOnce((_ctx, options) => {
+      signal = options?.signal;
+      return new Promise(() => {});
+    });
+    const client = makeClient([a]);
+    const connection = client.connect({ walletId: toWalletId('alpha') });
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    await client.disconnect();
+    expect(signal!.aborted).toBe(true);
+    await expect(connection).rejects.toThrow(/superseded/);
+  });
+
+  it('destroy() aborts an in-flight connect and disposes only the adapters the client built', async () => {
+    const shared = new PlainAdapter('shared');
+    const built: PlainAdapter[] = [];
+    class Built extends PlainAdapter {
+      constructor() { super('built'); built.push(this); }
+    }
+    let signal: AbortSignal | undefined;
+    shared.connect.mockImplementationOnce((_ctx, options) => {
+      signal = options?.signal;
+      return new Promise(() => {});
+    });
+    const client = makeClient([shared, Built]);
+    void client.connect({ walletId: toWalletId('shared') }).catch(() => {});
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    client.destroy();
+    expect(signal!.aborted).toBe(true);
+    expect(built[0].dispose).toHaveBeenCalledTimes(1);
+    expect(shared.dispose).not.toHaveBeenCalled();
+  });
+});
+
+describe('active adapter events', () => {
+  it('re-emits wallet transaction updates as tx:status, only for the active session', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    const statuses: unknown[] = [];
+    client.on('tx:status', (e) => statuses.push(e));
+    const session = await client.connect({ walletId: toWalletId('alpha') });
+    // Loop's shape.
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-1', txId: 'upd-1220ab', updateId: 'upd-1220ab', completionOffset: 42 });
+    // A CIP-0103 txChanged event as Console reports it.
+    a.fire('txStatus', { status: 'executed', commandId: 'cmd-2', payload: { updateId: 'upd-1220cd', completionOffset: 43 } });
+    // A command id is never reported as an update id.
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: 'cmd-3' });
+    expect(statuses).toEqual([
+      expect.objectContaining({ sessionId: session.sessionId, status: 'committed', txId: 'upd-1220ab', updateId: 'upd-1220ab', commandId: 'cmd-1', source: 'wallet',
+        raw: expect.objectContaining({ tx: { commandId: 'cmd-1', status: 'committed', payload: { updateId: 'upd-1220ab', completionOffset: 42 } } }) }),
+      expect.objectContaining({ status: 'committed', updateId: 'upd-1220cd', commandId: 'cmd-2' }),
+      expect.not.objectContaining({ updateId: expect.anything() }),
+    ]);
+
+    await client.connect({ walletId: toWalletId('beta') });
+    a.fire('txStatus', { status: 'committed', commandId: 'late', updateId: 'upd-late' });
+    expect(statuses).toHaveLength(3);
+    b.fire('txStatus', { status: 'pending', commandId: 'cmd-b' });
+    expect(statuses).toHaveLength(4);
+    await client.disconnect();
+    b.fire('txStatus', { status: 'pending', commandId: 'cmd-c' });
+    expect(statuses).toHaveLength(4);
+    expect(a.listeners.get('txStatus')?.size ?? 0).toBe(0);
+    expect(b.listeners.get('txStatus')?.size ?? 0).toBe(0);
+  });
+
+  it('reports one failed status per command when the wallet event and the error both report it', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const failed: unknown[] = [];
+    client.on('tx:status', (e) => { if (e.status === 'failed') failed.push(e); });
+    a.submitTransaction.mockImplementationOnce(async () => {
+      a.fire('txStatus', { status: 'failed', commandId: 'cmd-x' });
+      throw new TransportError('Command failed', undefined, { transactionStatus: 'failed', commandId: 'cmd-x' });
+    });
+    await expect(client.submitTransaction({ signedTx: {} })).rejects.toThrow('Command failed');
+    expect(failed).toHaveLength(1);
+  });
+
+  it('ends the session when the active adapter reports it expired', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    const session = await client.connect({ walletId: toWalletId('alpha') });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    a.fire('sessionExpired', { walletId: 'alpha', partyId: session.partyId, reason: 'ticket expired' });
+    expect(expired).toHaveBeenCalledWith(expect.objectContaining({ sessionId: session.sessionId }));
+    expect(await client.getActiveSession()).toBeNull();
+  });
+});
+
+describe('session-bound calls', () => {
+  it('rejects a ledger read bound to another session, or answered after a switch', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    const session: Session = await client.connect({ walletId: toWalletId('alpha') });
+    await expect(client.ledgerApi({ requestMethod: 'GET', resource: '/v2/version' }, { expectedSessionId: 'other' }))
+      .rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(a.ledgerApi).not.toHaveBeenCalled();
+    await expect(client.submitTransaction({ signedTx: {} }, { expectedSessionId: 'other' }))
+      .rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(a.submitTransaction).not.toHaveBeenCalled();
+
+    let answer!: (value: { response: string }) => void;
+    a.ledgerApi.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const read = client.ledgerApi({ requestMethod: 'GET', resource: '/v2/version' }, { expectedSessionId: session.sessionId });
+    await client.connect({ walletId: toWalletId('beta') });
+    answer({ response: '{"party":"alpha"}' });
+    await expect(read).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+  });
+
+  it('ledgerApiJson returns the parsed JSON for every wallet response shape', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    for (const shape of [
+      { response: '{"offset":7}' },
+      { response: '{"offset":7}', status: 200 },
+      { response: JSON.stringify({ response: '{"offset":7}' }) },
+      { result: { offset: 7 } },
+      { offset: 7 },
+    ]) {
+      a.ledgerApi.mockResolvedValueOnce(shape as never);
+      await expect(client.ledgerApiJson({ requestMethod: 'GET', resource: '/v2/state/ledger-end' })).resolves.toEqual({ offset: 7 });
+    }
+    a.ledgerApi.mockResolvedValueOnce({ response: 'not json' });
+    await expect(client.ledgerApiJson({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))
+      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR' });
+  });
+});
+
+describe('restore after reload', () => {
+  it('restores a native wallet after another DiscoveryClient rewrote the shared hint', async () => {
+    const a = popupWallet('alpha');
+    a.official.restore = vi.fn(async () => a.official.provider());
+    const first = makeClient([a.official]);
+    await first.prewarm();
+    const session = await first.connect({ walletId: toWalletId('alpha') });
+    await flush();
+    first.destroy();
+    const foreign = JSON.stringify({ providerId: 'https://gateway.example/api' });
+    localStorage.setItem('splice_discovery_client_session', foreign);
+
+    const second = makeClient([a.official]);
+    const restored = await second.getActiveSession();
+    expect(restored?.sessionId).toBe(session.sessionId);
+    expect(localStorage.getItem('splice_discovery_client_session')).toBe(foreign);
+  });
+});
