@@ -42,6 +42,7 @@ import {
   UserRejectedError,
   mapUnknownErrorToPartyLayerError,
   toTransactionHash,
+  isCantonUpdateId,
   ledgerApiBodyToString,
   ledgerApiBodyToObject,
   normalizeLedgerMethodLower,
@@ -503,7 +504,8 @@ export class LoopAdapter implements WalletAdapter {
       case 'signed':
         return this.emitTransaction({ status: 'submitted', commandId: tx.commandId, raw: event });
       case 'executed': {
-        if (!nonempty(payload?.updateId)) return;
+        // Only a Canton update id (1220 multihash) proves a commit.
+        if (!isCantonUpdateId(payload?.updateId)) return;
         return this.emitTransaction({
           status: 'committed', commandId: tx.commandId, txId: payload.updateId, updateId: payload.updateId,
           ...(validOffset(payload.completionOffset) ? { completionOffset: payload.completionOffset } : {}),
@@ -587,16 +589,19 @@ export class LoopAdapter implements WalletAdapter {
       | undefined;
 
     const failed = p?.status === 'failed' || !!p?.error;
+    // Only a Canton update id (1220 multihash) proves a commit; any other
+    // value (a UUID, a submission id) is reported as no update id at all.
+    const updateId = isCantonUpdateId(p?.update_id) ? p.update_id : undefined;
     const status: TransactionStatus = failed
       ? 'failed'
-      : p?.update_id
+      : updateId
         ? 'committed'
         : 'submitted';
 
     return {
       status,
-      txId: p?.update_id,
-      ...(status === 'committed' ? { updateId: p?.update_id } : {}),
+      ...(updateId ? { txId: updateId } : {}),
+      ...(status === 'committed' ? { updateId } : {}),
       commandId: p?.command_id,
       submissionId: p?.submission_id,
       error: p?.error?.error_message,
@@ -1056,10 +1061,19 @@ export class LoopAdapter implements WalletAdapter {
       // under `commandId`, where it belongs. Reading a command id from a field
       // named `transactionHash` is the same class of error as reading a
       // fabricated one — the name is what a caller trusts.
+      // An update id that is not a Canton update id (1220 multihash) does not
+      // prove a commit; the command may still be in flight.
+      if (nonempty(r.update_id) && !isCantonUpdateId(r.update_id)) {
+        throw new SubmissionOutcomeUnknownError(
+          `Loop returned ${safePreview(r.update_id)} as the update id of command ${r.command_id}, which is not a Canton update id. `
+          + 'It may still commit; confirm it on the ledger and do not resubmit.',
+          { walletId: this.walletId, sessionId: session.sessionId, commandId: r.command_id },
+        );
+      }
       return {
         submittedAt: Date.now(),
         commandId: r.command_id,
-        ...(r.update_id ? { updateId: r.update_id } : {}),
+        ...(isCantonUpdateId(r.update_id) ? { updateId: r.update_id } : {}),
       };
     } catch (err) {
       throw mapUnknownErrorToPartyLayerError(err, {
@@ -1109,7 +1123,7 @@ export class LoopAdapter implements WalletAdapter {
     const executed = record(tx?.payload);
     const updateId = executed?.updateId;
     const completionOffset = executed?.completionOffset;
-    if (tx?.status !== 'executed' || !nonempty(updateId) || updateId === commandId || !validOffset(completionOffset)) {
+    if (tx?.status !== 'executed' || !isCantonUpdateId(updateId) || !validOffset(completionOffset)) {
       throw new SubmissionOutcomeUnknownError(
         `Loop returned no ledger update for command ${commandId}. It may still commit; confirm it on the ledger and do not resubmit.`,
         base,
@@ -1272,10 +1286,13 @@ export class LoopAdapter implements WalletAdapter {
           `Loop Wallet reported the transfer failed: ${r.error?.error_message ?? 'no reason given'}`,
         );
       }
-      if (!r.update_id) {
+      if (!isCantonUpdateId(r.update_id)) {
         // Never substitute submission_id or command_id: neither is an update id.
-        throw new Error(
-          'Loop Wallet did not return an update_id for the transfer, so it cannot be reported as committed.',
+        // The wallet already submitted, so the outcome is unknown, not failed.
+        throw new SubmissionOutcomeUnknownError(
+          'Loop Wallet did not return an update_id for the transfer, so it cannot be reported as committed. '
+          + 'It may still commit; confirm it on the ledger and do not resubmit.',
+          { walletId: this.walletId, sessionId: session.sessionId, ...(r.command_id ? { commandId: r.command_id } : {}) },
         );
       }
 

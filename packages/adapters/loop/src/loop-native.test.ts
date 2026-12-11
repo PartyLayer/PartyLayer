@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdapterContext, PersistedSession, Session } from '@partylayer/core';
 
+/** A Canton update id: a SHA-256 multihash, `1220` plus 64 hex digits. */
+const UPDATE_ID = '1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+
 const vendor = vi.hoisted(() => ({
   init: vi.fn(), connect: vi.fn(), autoConnect: vi.fn(), logout: vi.fn(),
   getCip103Provider: vi.fn(),
@@ -169,8 +172,8 @@ describe('Loop native provider boundary', () => {
     const first = new Adapter(); const oldEvents = vi.fn(); first.on('txStatus', oldEvents);
     await first.connect(context()); await first.disconnect(context(), saved());
     const second = new Adapter(); const events = vi.fn(); second.on('txStatus', events); await second.connect(context());
-    vendor.init.mock.calls[0][0].onTransactionUpdate({ update_id: 'update', command_id: 'command' });
-    expect(oldEvents).not.toHaveBeenCalled(); expect(events).toHaveBeenCalledWith(expect.objectContaining({ txId: 'update', status: 'committed' }));
+    vendor.init.mock.calls[0][0].onTransactionUpdate({ update_id: UPDATE_ID, command_id: 'command' });
+    expect(oldEvents).not.toHaveBeenCalled(); expect(events).toHaveBeenCalledWith(expect.objectContaining({ txId: UPDATE_ID, status: 'committed' }));
   });
   it('preserves an explicit rejection without automatically reopening connect', async () => {
     request.mockRejectedValueOnce(Object.assign(new Error('User rejected connection'), { code: 4001 }));
@@ -199,7 +202,7 @@ describe('Loop native provider boundary', () => {
     });
     const second = new Adapter(); expect(await second.restore(context(), saved())).toMatchObject({ partyId: account.partyId });
     const events = vi.fn(); second.on('txStatus', events);
-    vendor.init.mock.calls[0][0].onTransactionUpdate({ update_id: 'restored-update' });
+    vendor.init.mock.calls[0][0].onTransactionUpdate({ update_id: UPDATE_ID });
     expect(events).toHaveBeenCalledTimes(1); expect(oldEvents).not.toHaveBeenCalled();
     expect(vendor.init).toHaveBeenCalledTimes(1);
     expect(request).not.toHaveBeenCalledWith({ method: 'connect' });
@@ -483,7 +486,7 @@ describe('Loop native provider boundary', () => {
   // ── Submission through native prepareExecuteAndWait ──
 
   const command = { CreateCommand: { templateId: '#pkg:Module:Template', createArguments: {} } };
-  const executed = (commandId: string) => ({ tx: { status: 'executed', commandId, payload: { updateId: '1220ab', completionOffset: 42 } } });
+  const executed = (commandId: string) => ({ tx: { status: 'executed', commandId, payload: { updateId: UPDATE_ID, completionOffset: 42 } } });
   const submitCalls = () => request.mock.calls.filter(([payload]) => payload.method === 'prepareExecuteAndWait');
 
   it('submits once through prepareExecuteAndWait with only Loop-accepted fields and returns the ledger update id', async () => {
@@ -503,8 +506,8 @@ describe('Loop native provider boundary', () => {
     expect(wait).toHaveBeenCalledTimes(1);
     expect(wait).toHaveBeenCalledWith({ commands: [command], commandId: 'cmd-1', actAs: [account.partyId] });
     expect(ctx.logger.warn).toHaveBeenCalledWith(expect.any(String), { dropped: ['workflowId', 'userId'] });
-    expect(receipt).toMatchObject({ commandId: 'cmd-1', updateId: '1220ab', completionOffset: 42, transactionHash: '1220ab' });
-    expect(events).toHaveBeenCalledWith(expect.objectContaining({ status: 'committed', commandId: 'cmd-1', updateId: '1220ab', txId: '1220ab', completionOffset: 42 }));
+    expect(receipt).toMatchObject({ commandId: 'cmd-1', updateId: UPDATE_ID, completionOffset: 42, transactionHash: UPDATE_ID });
+    expect(events).toHaveBeenCalledWith(expect.objectContaining({ status: 'committed', commandId: 'cmd-1', updateId: UPDATE_ID, txId: UPDATE_ID, completionOffset: 42 }));
   });
   it('emits each transaction status once across the native stream, the legacy hook and the receipt', async () => {
     const adapter = new Adapter(); await adapter.connect(context());
@@ -512,8 +515,8 @@ describe('Loop native provider boundary', () => {
     request.mockImplementationOnce(async ({ params }: { params: { commandId: string } }) => {
       emit('txChanged', { status: 'pending', commandId: params.commandId });
       emit('txChanged', { status: 'signed', commandId: params.commandId, payload: {} });
-      vendor.init.mock.calls[0][0].onTransactionUpdate({ command_id: params.commandId, update_id: '1220ab' });
-      emit('txChanged', { status: 'executed', commandId: params.commandId, payload: { updateId: '1220ab', completionOffset: 42 } });
+      vendor.init.mock.calls[0][0].onTransactionUpdate({ command_id: params.commandId, update_id: UPDATE_ID });
+      emit('txChanged', { status: 'executed', commandId: params.commandId, payload: { updateId: UPDATE_ID, completionOffset: 42 } });
       return executed(params.commandId);
     });
     await adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId: 'cmd-2' } });
@@ -554,7 +557,7 @@ describe('Loop native provider boundary', () => {
   it.each([
     ['no update id', { tx: { status: 'executed', commandId: 'cmd-4', payload: {} } }],
     ['a null acknowledgement', null],
-    ['a different command', { tx: { status: 'executed', commandId: 'other', payload: { updateId: '1220ab', completionOffset: 1 } } }],
+    ['a different command', { tx: { status: 'executed', commandId: 'other', payload: { updateId: UPDATE_ID, completionOffset: 1 } } }],
   ])('treats an executed result with %s as an unknown outcome', async (_name, result) => {
     const adapter = new Adapter(); await adapter.connect(context());
     request.mockResolvedValueOnce(result);
@@ -604,7 +607,7 @@ describe('Loop native provider boundary', () => {
       .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'twice' } });
     expect(submitCalls()).toHaveLength(1);
     finish();
-    await expect(first).resolves.toMatchObject({ commandId: 'twice', updateId: '1220ab' });
+    await expect(first).resolves.toMatchObject({ commandId: 'twice', updateId: UPDATE_ID });
     expect(events.mock.calls.map(([event]) => event.status)).toEqual(['committed']);
   });
 
@@ -662,5 +665,44 @@ describe('Loop native provider boundary', () => {
     abort.abort();
     await expect(connecting).rejects.toThrow(/cancel/i);
     expect(request.mock.calls.filter(([payload]) => payload.method === 'connect')).toHaveLength(1);
+  });
+  // ── Round 3: only a Canton update id proves a commit ──
+
+  it.each([
+    ['a UUID', '5c8b6fab-44aa-4ad2-b473-32d0b3fced42'],
+    ['a submission id', 'sub-42'],
+    ['a short hex value', '1220ab'],
+  ])('treats an executed result whose update id is %s as an unknown outcome', async (_name, updateId) => {
+    const adapter = new Adapter(); await adapter.connect(context());
+    const events = vi.fn(); adapter.on('txStatus', events);
+    request.mockImplementationOnce(async ({ params }: { params: { commandId: string } }) => {
+      emit('txChanged', { status: 'executed', commandId: params.commandId, payload: { updateId, completionOffset: 7 } });
+      vendor.init.mock.calls[0][0].onTransactionUpdate({ command_id: params.commandId, update_id: updateId });
+      return { tx: { status: 'executed', commandId: params.commandId, payload: { updateId, completionOffset: 7 } } };
+    });
+    await expect(adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId: 'cmd-uuid' } }))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-uuid' } });
+    expect(submitCalls()).toHaveLength(1);
+    expect(events.mock.calls.map(([event]) => event.status)).not.toContain('committed');
+    expect(events.mock.calls.some(([event]) => event.txId === updateId || event.updateId === updateId)).toBe(false);
+  });
+  it('legacy submit refuses a non-Canton update id as an unknown outcome', async () => {
+    const adapter = new Adapter();
+    const submitTransaction = vi.fn().mockResolvedValue({ command_id: 'cmd-legacy', submission_id: 'sub', update_id: '5c8b6fab-44aa-4ad2-b473-32d0b3fced42' });
+    (adapter as unknown as { currentProvider: unknown }).currentProvider = { submitTransaction };
+    await expect(adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command] } }))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-legacy' } });
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    submitTransaction.mockResolvedValueOnce({ command_id: 'cmd-ok', update_id: UPDATE_ID });
+    await expect(adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command] } }))
+      .resolves.toMatchObject({ commandId: 'cmd-ok', updateId: UPDATE_ID });
+  });
+  it('legacy transfer without a Canton update id is an unknown outcome, not a failure', async () => {
+    const adapter = new Adapter();
+    const transfer = vi.fn().mockResolvedValue({ command_id: 'cmd-transfer', update_id: 'not-an-update', status: 'succeeded' });
+    (adapter as unknown as { currentProvider: unknown }).currentProvider = { transfer };
+    await expect(adapter.requestTransfer(context(), saved(), {
+      receiver: 'bob::namespace', amount: '1', instrumentId: { id: 'Amulet', admin: 'dso::namespace' },
+    } as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-transfer' } });
   });
 });

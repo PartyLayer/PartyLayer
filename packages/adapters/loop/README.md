@@ -113,7 +113,8 @@ missing. The receipt carries the ledger `updateId`, `completionOffset` and
 
 | Loop result | PartyLayer result |
 |---|---|
-| executed with an update id | receipt with `updateId` and `completionOffset` |
+| executed with a Canton update id (`1220` multihash) | receipt with `updateId` and `completionOffset` |
+| executed with any other id (a UUID, a submission id) | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
 | failed before reaching the wallet | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'`, and no `commandId` (that id was not sent) |
 | command id already sent on this page, or still in flight | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
 | 4001 (rejected before signing) | `USER_REJECTED`, `details.transactionStatus: 'rejected'` |
@@ -125,8 +126,11 @@ The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
 per transaction. `sessionExpired` fires when the Loop session ends after connect
 (ticket revoked, authorization lost, or the account or network changed).
 
-Message signing and `requestTransfer` keep their documented behavior. A command
-or submission ID is never substituted for an update ID. The adapter does not
+Only a Canton update id (`1220` followed by 64 hex digits) is reported as
+`updateId` or in a `committed` event, on every path including the legacy submit
+and `requestTransfer`; a submit or transfer that returns any other value is
+`SUBMISSION_OUTCOME_UNKNOWN`. A command or submission ID is never substituted
+for an update ID. The adapter does not
 retry writes.
 
 ## Links
