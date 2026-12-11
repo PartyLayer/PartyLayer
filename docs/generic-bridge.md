@@ -382,6 +382,63 @@ not cosmetic: any window that can post to the opener, including an unrelated pag
 malicious frame, could otherwise supply a forged result and the opener would accept it as
 the wallet's answer.
 
+### Wallet gateways and saved wallet URLs
+
+Some remote wallets ship no adapter package at all: a Splice Wallet Gateway, or any
+wallet service that speaks the CIP-0103 remote dApp API (JSON-RPC over HTTP, events over
+SSE) at a URL. For those, the dApp creates the adapter from the URL with
+`createRemoteWalletAdapter` and passes it in `additionalAdapters`. No second discovery
+client is needed next to PartyLayer.
+
+```ts
+import { createPartyLayer, createRemoteWalletAdapter } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [
+    createRemoteWalletAdapter({
+      id: 'my-gateway',                               // PartyLayer wallet id
+      name: 'My Wallet Gateway',                      // picker label
+      url: 'https://gateway.example.com/api/v0/dapp', // remote dApp API endpoint
+      networks: ['devnet'],                           // optional: devnet, testnet, mainnet, local
+    }),
+  ],
+});
+```
+
+A URL a user saved works the same way: create one adapter per saved URL, each with its own
+`id`. What the adapter guarantees:
+
+- **The login window opens inside the click.** It opens synchronously, before the
+  `connect` request is answered, and navigates to the login page the wallet names, so
+  browsers do not block it.
+- **A closed window ends the attempt.** Closing the login window before approval ends the
+  connect as `USER_REJECTED` after a 400 ms grace. An auth-success message from that same
+  window keeps the attempt alive, because a wallet may close its own window once it is done.
+- **A blocked window is `POPUP_BLOCKED`**, never a cancellation. Retry from a new click.
+- **The session token comes from either place a wallet puts it:** the `connect` result
+  (`sessionToken`) or the login window's `SPLICE_WALLET_IDP_AUTH_SUCCESS` message (`token`).
+  Only messages from the window the adapter opened, and from the wallet's origin, count.
+- **Every wait is bounded.** After approval, the wallet has 15 seconds to report a live
+  session through `status`; there is no five-minute wait for a `statusChanged` event.
+- **Its session is its own.** The token is stored under a key scoped to the adapter's `id`
+  and `url`, and the page reload restores it silently through `status`. The page-global
+  `splice_discovery_client_session` key is never read or cleared by the adapter.
+- **Ledger API calls keep `query` and `path`**, so `/v2/commands/completions` reads work.
+- **Transactions use the shared receipt contract.** The adapter sends `prepareExecute`,
+  opens the approval page, and waits for the wallet's `txChanged` outcome. Only a Canton
+  update id (`1220…`) becomes `updateId`; a UUID never does. A wallet-reported failure is
+  terminal. Once the wallet has accepted the command, a closed window, a lost connection or
+  a timeout is `SUBMISSION_OUTCOME_UNKNOWN`: confirm on the ledger and do not resubmit.
+- **The URL must be `https:`.** `http:` is accepted only for `localhost`, `127.0.0.1` and
+  `[::1]`, for a local development gateway. A login or approval page that is not `https:`
+  is never opened.
+
+With `networks`, connecting on another network fails with `WALLET_NOT_FOUND` before any
+window opens, and a saved session from another network is not restored; `canton:devnet` and `devnet` name the same network. Message signing is not exposed
+for these wallets yet.
+
 ---
 
 ## Verifying your wallet

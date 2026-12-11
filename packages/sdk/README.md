@@ -97,6 +97,8 @@ Generated from the stable registry and active SDK integrations. This is capabili
 
 Vala is an additional Devnet **beta** entry, enabled with `channel: 'beta'`. The [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md) records integration paths, reviewed versions and restrictions.
 
+A Splice Wallet Gateway or another remote CIP-0103 wallet reached by URL needs no second discovery client: pass `createRemoteWalletAdapter({ id, name, url, networks })` in `additionalAdapters`. See [wallet gateways and saved wallet URLs](https://partylayer.xyz/docs/generic-bridge#wallet-gateways-and-saved-wallet-urls).
+
 ## Message signing and authentication
 
 Call `signMessage` only when the connected session supports it:
