@@ -1,4 +1,4 @@
-import { parseTokenHoldingV1, toCAIP2Network, type Session, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
+import { detectNetworkMismatch, parseTokenHoldingV1, type Session, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import type { OperationOutcome, OperationPreparationContext, PreparedOperation } from '@partylayer/react/operations';
 import type { TransactionFlowRecord } from '@partylayer/react';
 import type { PartyLayerClient } from '@partylayer/sdk';
@@ -38,7 +38,7 @@ function units(value: unknown): bigint | undefined {
 }
 
 export function supportsDevnetTransfer(session: Session | null): boolean {
-  return Boolean(session && !session.networkMismatch && toCAIP2Network(session.network).networkId === DEVNET &&
+  return Boolean(session && !session.networkMismatch && !detectNetworkMismatch(DEVNET, session.network) &&
     session.capabilitiesSnapshot.includes('submitTransaction') && session.capabilitiesSnapshot.includes('ledgerApi'));
 }
 
@@ -129,7 +129,7 @@ export async function prepareDevnetTransfer(
   wallet: Wallet, instrument: TokenInstrumentId, input: TransferIntent, context: OperationPreparationContext,
 ): Promise<{ prepared: PreparedOperation; expected: ExpectedTransfer }> {
   const amount = units(input.amount);
-  if (context.networkId !== DEVNET || instrument.id !== 'Amulet' || !isParty(instrument.admin) ||
+  if (detectNetworkMismatch(DEVNET, context.networkId) || instrument.id !== 'Amulet' || !isParty(instrument.admin) ||
       input.instrumentId.admin !== instrument.admin || input.instrumentId.id !== instrument.id) {
     throw new Error('This test only prepares Devnet Canton Coin transfers.');
   }
@@ -202,7 +202,7 @@ export async function confirmDevnetTransfer(
 ): Promise<OperationOutcome> {
   const updateId = transaction.receipt?.updateId;
   if (!updateId || !/^1220[\da-f]{64}$/i.test(updateId)) throw new Error('The wallet has not supplied a Canton ledger update ID. Check the wallet activity before sending again.');
-  if (transaction.networkId !== DEVNET || transaction.partyId !== expected.sender || transaction.commandId !== expected.commandId ||
+  if (detectNetworkMismatch(DEVNET, transaction.networkId) || transaction.partyId !== expected.sender || transaction.commandId !== expected.commandId ||
       (transaction.receipt?.commandId && transaction.receipt.commandId !== expected.commandId)) {
     throw new Error('The wallet receipt does not match the reviewed transfer.');
   }
@@ -212,7 +212,7 @@ export async function confirmDevnetTransfer(
     updateId,
     updateFormat: { includeTransactions: {
       eventFormat: { filtersByParty: { [session.partyId]: { cumulative: [
-        { identifierFilter: { WildcardFilter: { value: { includeCreatedEventBlob: false } } } },
+        { identifierFilter: { InterfaceFilter: { value: { interfaceId: factoryInterface, includeInterfaceView: false } } } },
       ] } }, verbose: false },
       transactionShape: 'TRANSACTION_SHAPE_LEDGER_EFFECTS',
     } },

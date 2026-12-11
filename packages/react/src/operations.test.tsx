@@ -25,7 +25,7 @@ const v1 = (): TransferInboxEntry => ({ standard: 'v1', reference: { cid: 'offer
   status: { kind: 'pendingReceiverAcceptance' },
 } } });
 beforeEach(() => {
-  state.session = { sessionId: 's1', walletId: 'vala', partyId: 'alice', network: 'devnet', capabilitiesSnapshot: ['submitTransaction'] } as Session;
+  state.session = { sessionId: 's1', walletId: 'vala', partyId: 'alice', network: 'canton:devnet', capabilitiesSnapshot: ['submitTransaction'] } as Session;
   state.client.getActiveSession.mockReset().mockImplementation(async () => state.session);
   state.client.submitTransaction.mockReset().mockResolvedValue({ submittedAt: 1, updateId: 'actual-update' });
   prepare.mockClear();
@@ -117,7 +117,7 @@ it('requires correlated business evidence for completion and preserves pending a
   }
   view.rerender(<OperationStatus transaction={transaction} outcome={{ ...outcome, status: 'pendingReceiverAcceptance' }} />);
   expect(screen.getByText('Waiting for recipient acceptance')).not.toBeNull();
-  view.rerender(<OperationStatus transaction={transaction} outcome={outcome} />);
+  view.rerender(<OperationStatus transaction={transaction} outcome={{ ...outcome, networkId: 'canton:devnet' }} />);
   expect(screen.getByText('Transfer completed')).not.toBeNull();
 });
 

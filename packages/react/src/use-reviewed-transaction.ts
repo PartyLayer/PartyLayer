@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { toCAIP2Network, type Session, type SubmitTransactionParams } from '@partylayer/core';
+import { detectNetworkMismatch, toCAIP2Network, type Session, type SubmitTransactionParams } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 import { useTransactionFlow, type UseTransactionFlowParameters } from './use-transaction-flow';
 
@@ -97,7 +97,7 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
 
   const sessionIdentity = session ? identity(session) : '';
   const supported = Boolean(client && session && !session.networkMismatch &&
-    toCAIP2Network(session.network).networkId === parameters.networkId &&
+    !detectNetworkMismatch(parameters.networkId, session.network) &&
     session.capabilitiesSnapshot.includes('submitTransaction') && parameters.prepare);
   const activeReview = supported && review?.identity === sessionIdentity && review.client === client &&
     review.preparer === parameters.prepare && review.networkId === parameters.networkId ? review : null;

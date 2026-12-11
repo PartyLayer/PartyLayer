@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import { confirmDevnetTransfer, DEVNET, prepareDevnetTransfer, readDevnetInstrument, type ExpectedTransfer } from './devnet-transfer';
+import { confirmDevnetTransfer, prepareDevnetTransfer, readDevnetInstrument, type ExpectedTransfer } from './devnet-transfer';
 
 const sender = `alice::1220${'1'.repeat(64)}`;
 const receiver = `bob::1220${'2'.repeat(64)}`;
@@ -10,13 +10,13 @@ const instrumentId = { admin: `DSO::1220${'3'.repeat(64)}`, id: 'Amulet' };
 const updateId = `1220${'4'.repeat(64)}`;
 const commandId = 'original-devnet-command';
 const factoryId = 'devnet-factory-cid';
-const session = { sessionId: 'current-session', walletId: 'vala', partyId: sender, network: 'devnet',
+const session = { sessionId: 'current-session', walletId: 'vala', partyId: sender, network: 'canton:devnet',
   capabilitiesSnapshot: ['submitTransaction', 'ledgerApi'] } as Session;
-const context = { walletId: 'vala', partyId: sender, networkId: DEVNET, commandId, signal: new AbortController().signal };
+const context = { walletId: 'vala', partyId: sender, networkId: 'canton:devnet', commandId, signal: new AbortController().signal };
 const input = { receiver, amount: '0.01', instrumentId };
 const expected: ExpectedTransfer = { ...input, sender, commandId, factoryId };
 const submitted: TransactionFlowRecord = {
-  id: 'local-record', status: 'submitted', walletId: 'vala', partyId: sender, networkId: DEVNET,
+  id: 'local-record', status: 'submitted', walletId: 'vala', partyId: sender, networkId: 'canton:devnet',
   commandId, receipt: { updateId, commandId, submittedAt: 1 }, createdAt: 1, updatedAt: 1,
 };
 
@@ -99,7 +99,17 @@ test('verifies the exact ledger transfer and distinguishes settlement from pendi
   for (const [tag, status] of [['Completed', 'completed'], ['Pending', 'pendingWorkflow'], ['Failed', 'failed']] as const) {
     const wallet = { getActiveSession: async () => session, ledgerApi: async ({ resource, body }: { resource: string; body?: unknown }) => {
       assert.equal(resource, '/v2/updates/update-by-id');
-      assert.match(JSON.stringify(body), /TRANSACTION_SHAPE_LEDGER_EFFECTS/);
+      assert.deepEqual(body, {
+        updateId, updateFormat: { includeTransactions: {
+          eventFormat: { filtersByParty: { [sender]: { cumulative: [{ identifierFilter: {
+            InterfaceFilter: { value: {
+              interfaceId: '#splice-api-token-transfer-instruction-v1:Splice.Api.Token.TransferInstructionV1:TransferFactory',
+              includeInterfaceView: false,
+            } },
+          } }] } }, verbose: false },
+          transactionShape: 'TRANSACTION_SHAPE_LEDGER_EFFECTS',
+        } },
+      });
       return ledgerUpdate(`TransferInstructionResult_${tag}`);
     } };
     const confirmed = await confirmDevnetTransfer(wallet, submitted, expected, context.signal);

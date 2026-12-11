@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectButton, PartyLayerKit, useClientSession, usePartyLayer, useRecentTransactions, type UseTransactionFlowParameters } from '@partylayer/react';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
-import { toCAIP2Network, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
+import { detectNetworkMismatch, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import {
   confirmDevnetTransfer, DEVNET, prepareDevnetTransfer, readDevnetInstrument, supportsDevnetTransfer, type ExpectedTransfer,
 } from '../../lib/devnet-transfer';
@@ -70,7 +70,7 @@ function TransferPanel() {
   if (!session) return <section className={styles.result}><h2>Connect a Devnet wallet</h2>
     <p>Use a funded wallet with transaction and ledger access.</p></section>;
   if (!supported) return <section className={styles.result}><h2>Devnet transaction access needed</h2>
-    <p role="status">{session.networkMismatch || toCAIP2Network(session.network).networkId !== DEVNET
+    <p role="status">{session.networkMismatch || detectNetworkMismatch(DEVNET, session.network)
       ? 'Switch the wallet to Devnet and reconnect.'
       : !session.capabilitiesSnapshot.includes('submitTransaction')
         ? 'The connected wallet session does not submit transactions.'
