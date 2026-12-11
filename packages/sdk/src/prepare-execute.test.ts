@@ -13,6 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { CIP0103Provider, LoggerAdapter } from '@partylayer/core';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
+import { TimeoutError, TransportError, UserRejectedError } from '@partylayer/core';
 
 /** A wallet that rejects a method it does not implement, the way a real one does. */
 function unsupported(code = 4200): Error {
@@ -325,5 +326,39 @@ describe('execution receipt evidence', () => {
     const { provider } = makeProvider(() => ({ tx: { payload: { updateId, completionOffset: 4 } } }));
     await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
       .resolves.toMatchObject({ commandId, updateId, completionOffset: 4 });
+  });
+});
+
+describe('a failure after the request reached the wallet', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  const rpc = (code: number, data?: unknown) => Object.assign(new Error('wallet error'), { code, ...(data ? { data } : {}) });
+
+  it.each([
+    ['a timeout', () => new TimeoutError('submitTransaction', 30_000)],
+    ['a transport failure', () => new TransportError('socket closed')],
+    ['a JSON-RPC internal error', () => rpc(-32603)],
+    ['a JSON-RPC server error', () => rpc(-32001)],
+    ['a disconnect after delivery', () => rpc(4900, { delivered: true })],
+    ['an abort', () => Object.assign(new Error('aborted'), { name: 'AbortError' })],
+  ])('turns %s into an unknown outcome carrying the command id, never resubmitting', async (_name, make) => {
+    for (const verb of [undefined, 'plain'] as const) {
+      const { provider, calls } = makeProvider(() => { throw make(); });
+      await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts(verb ? { verb } : {})))
+        .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { walletId: 'testwallet', commandId } });
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    ['a user rejection', () => rpc(4001), 4001],
+    ['an unauthorized session', () => rpc(4100), 4100],
+    ['a disconnect before sending', () => rpc(4900), 4900],
+    ['invalid params', () => rpc(-32602), -32602],
+    ['a typed rejection', () => new UserRejectedError('submitTransaction'), 'USER_REJECTED'],
+    ['a session owner refusing an inactive session', () => new Error('Native wallet connection is no longer active'), undefined],
+  ])('keeps %s definite', async (_name, make, code) => {
+    const { provider } = makeProvider(() => { throw make(); });
+    const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()).catch((e: unknown) => e);
+    expect((error as { code?: unknown }).code).toBe(code);
   });
 });

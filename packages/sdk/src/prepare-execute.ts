@@ -36,7 +36,12 @@ import type {
   SubmitTransactionParams,
   TxReceipt,
 } from '@partylayer/core';
-import { assertReceiptCorrelation, normalizeWalletReceipt, TransportError } from '@partylayer/core';
+import {
+  assertReceiptCorrelation,
+  normalizeWalletReceipt,
+  SubmissionOutcomeUnknownError,
+  TransportError,
+} from '@partylayer/core';
 
 /**
  * The two codes that mean "this wallet does not have that method": CIP-0103's
@@ -52,6 +57,32 @@ import { assertReceiptCorrelation, normalizeWalletReceipt, TransportError } from
  */
 const UNSUPPORTED_METHOD = 4200;
 const METHOD_NOT_FOUND = -32601;
+
+/**
+ * Whether a failure of the submit request leaves the outcome unknown.
+ *
+ * Dispatch happens inside `provider.request`: the payload is validated before
+ * it, and a session owner refuses an inactive session synchronously (no code,
+ * nothing sent). Once the wallet has the request, a timeout, a transport
+ * failure, an internal or server JSON-RPC error, an abort, or an error marked
+ * `delivered` says nothing about the ledger. Definite answers stay definite:
+ * user rejection (4001), unauthorized (4100), method not found (4200/-32601),
+ * invalid request/params (-32600/-32602), disconnected before sending
+ * (4900/4901 without `delivered`), and typed refusals.
+ */
+function outcomeUnknownAfterDispatch(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const value = err as { code?: unknown; name?: unknown; data?: unknown; details?: unknown };
+  const delivered = (value.data as { delivered?: unknown } | undefined)?.delivered === true ||
+    (value.details as { delivered?: unknown } | undefined)?.delivered === true;
+  if (delivered) return true;
+  if (value.code === 'TIMEOUT' || value.code === 'TRANSPORT_ERROR') return true;
+  if (value.name === 'TimeoutError' || value.name === 'AbortError') return true;
+  if (typeof value.code === 'number') {
+    return value.code === -32603 || (value.code <= -32000 && value.code >= -32099);
+  }
+  return false;
+}
 
 function isUnsupportedMethod(err: unknown): boolean {
   const code = (err as { code?: unknown } | null | undefined)?.code;
@@ -122,13 +153,30 @@ export async function submitViaPrepareExecute(
   const { walletId, state, logger } = opts;
 
   if (state.verb !== 'plain') {
+    let result: unknown;
+    let answered = false;
     try {
-      const result = await provider.request<unknown>({
+      result = await provider.request<unknown>({
         method: 'prepareExecuteAndWait',
         params: rpcParams,
       });
+      answered = true;
+    } catch (err) {
+      if (!isUnsupportedMethod(err)) throw unknownIfDispatched(err, rpcParams, walletId);
+      // The wallet rejected the METHOD, so nothing was submitted and falling
+      // through to the other verb cannot double-submit.
+      state.verb = 'plain';
+      reportOnce(
+        state,
+        walletId,
+        'has no prepareExecuteAndWait; using prepareExecute, which the CIP-0103 types return as null.',
+        logger,
+      );
+    }
+    if (answered) {
       state.verb = 'awaited';
-
+      // Outside the request's try: an explicit failed/rejected receipt is the
+      // wallet's definite answer, never an unknown dispatch outcome.
       const receipt = normalizeReceipt(result, rpcParams, walletId);
       if (receipt.updateId) return receipt;
 
@@ -142,22 +190,31 @@ export async function submitViaPrepareExecute(
         logger,
       );
       return receipt;
-    } catch (err) {
-      if (!isUnsupportedMethod(err)) throw err;
-      // The wallet rejected the METHOD, so nothing was submitted and falling
-      // through to the other verb cannot double-submit.
-      state.verb = 'plain';
-      reportOnce(
-        state,
-        walletId,
-        'has no prepareExecuteAndWait; using prepareExecute, which the CIP-0103 types return as null.',
-        logger,
-      );
     }
   }
 
   // A wallet without the awaited verb still gets one submission, followed by
   // a truthful receipt; an acknowledgement never invents a ledger identifier.
-  const result = await provider.request<unknown>({ method: 'prepareExecute', params: rpcParams });
+  let result: unknown;
+  try {
+    result = await provider.request<unknown>({ method: 'prepareExecute', params: rpcParams });
+  } catch (err) {
+    throw unknownIfDispatched(err, rpcParams, walletId);
+  }
   return normalizeReceipt(result, rpcParams, walletId);
+}
+
+function unknownIfDispatched(err: unknown, request: Record<string, unknown>, walletId: string): unknown {
+  if (err instanceof SubmissionOutcomeUnknownError || !outcomeUnknownAfterDispatch(err)) return err;
+  const commandId = typeof request.commandId === 'string' && request.commandId ? request.commandId : undefined;
+  return new SubmissionOutcomeUnknownError(
+    'The wallet received this transaction but its outcome is unknown. Confirm it on the ledger; do not submit it again.',
+    {
+      walletId,
+      ...(commandId ? { commandId } : {}),
+      ...(typeof (err as { code?: unknown }).code !== 'undefined' ? { originalCode: (err as { code?: unknown }).code } : {}),
+      originalMessage: err instanceof Error ? err.message : String(err),
+    },
+    err instanceof Error ? err : undefined,
+  );
 }
