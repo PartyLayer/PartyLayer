@@ -17,6 +17,7 @@ vi.mock('@console-wallet/dapp-sdk', () => ({
 import {
   toPartyId,
   toWalletId,
+  RegistryVerificationFailedError,
   TransportError,
   WalletNotFoundError,
   type AdapterConnectResult,
@@ -392,8 +393,13 @@ describe('active adapter events', () => {
       a.fire('txStatus', { status: 'failed', commandId: 'cmd-x' });
       throw new TransportError('Command failed', undefined, { transactionStatus: 'failed', commandId: 'cmd-x' });
     });
-    await expect(client.submitTransaction({ signedTx: {} })).rejects.toThrow('Command failed');
+    await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'dapp-cmd' })).rejects.toThrow('Command failed');
     expect(failed).toHaveLength(1);
+    a.submitTransaction.mockImplementationOnce(async () => {
+      throw new TransportError('Command failed', undefined, { transactionStatus: 'failed', commandId: 'cmd-y' });
+    });
+    await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'dapp-cmd-2' })).rejects.toThrow('Command failed');
+    expect(failed[1]).toMatchObject({ commandId: 'cmd-y', raw: { commandId: 'cmd-y', requestCommandId: 'dapp-cmd-2' } });
   });
 
   it('ends the session when the active adapter reports it expired', async () => {
@@ -465,5 +471,29 @@ describe('restore after reload', () => {
     const restored = await second.getActiveSession();
     expect(restored?.sessionId).toBe(session.sessionId);
     expect(localStorage.getItem('splice_discovery_client_session')).toBe(foreign);
+  });
+});
+
+describe('registry unavailable', () => {
+  it('lists and connects an application adapter when the registry was never reachable', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    const offline = new TypeError('Failed to fetch');
+    vi.mocked(client.registryClient.getRegistry).mockRejectedValue(offline);
+    vi.mocked(client.registryClient.getWallets).mockRejectedValue(offline);
+    vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(offline);
+    expect((await client.listWallets()).map((w) => w.walletId)).toEqual(['alpha']);
+    await expect(client.connect({ walletId: toWalletId('alpha') })).resolves.toMatchObject({ walletId: 'alpha' });
+  });
+
+  it('lists nothing when the catalog failed its signature check, as connect would refuse', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    const tampered = new RegistryVerificationFailedError('signature mismatch');
+    vi.mocked(client.registryClient.getWallets).mockRejectedValue(tampered);
+    vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(tampered);
+    await expect(client.listWallets()).rejects.toBeInstanceOf(RegistryVerificationFailedError);
+    await expect(client.connect({ walletId: toWalletId('alpha') })).rejects.toBeInstanceOf(RegistryVerificationFailedError);
+    expect(a.connect).not.toHaveBeenCalled();
   });
 });
