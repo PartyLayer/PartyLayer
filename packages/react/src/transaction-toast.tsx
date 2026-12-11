@@ -56,7 +56,7 @@ export interface TransactionToastProps {
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 export function TransactionToast({
-  status = 'idle',
+  status: requestedStatus = 'idle',
   error = null,
   message,
   receipt = null,
@@ -65,6 +65,12 @@ export function TransactionToast({
 }: TransactionToastProps) {
   const theme = useTheme();
   const { t, locale, direction } = useLocale();
+
+  // A submission whose outcome is unknown may still commit. Never present it
+  // as a failure that invites a retry, whatever status the caller derived.
+  const outcomeUnknown = (error as { code?: unknown } | null)?.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+  const status: TransactionToastStatus = outcomeUnknown && (requestedStatus === 'error' || requestedStatus === 'failed')
+    ? 'unknown' : requestedStatus;
 
   // Render nothing when idle (mirrors CostPreview's empty state).
   if (status === 'idle') {
