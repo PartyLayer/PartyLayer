@@ -159,8 +159,22 @@ themes. These are controlled UI tests, not physical-device or vendor certificati
 
 During development open `/operation-preview`. It is explicitly labeled as a
 fixture preview and returns 404 in production. It never contacts a real wallet or
-participant. Funded wallet/transfer/swap acceptance remains separately recorded
-in [wallet acceptance](wallet-acceptance.md), as requested by the maintainer.
+participant.
+
+To exercise Canton Coin with a connected wallet in development, open
+`/devnet-transfer`, `/wallet-transfer/testnet`, or `/wallet-transfer/mainnet`.
+Each route uses its network's Scan registry and requires a funded wallet with
+transaction submission and Ledger API access. The recipient should be a second
+wallet you control. Explicit Mainnet approval moves real Canton Coin and may
+incur fees. Review the network, recipient and amount before approving. The
+Mainnet route checks the native wallet network during preparation and again just
+before approval. All three routes return 404 in production.
+
+Verified ledger inclusion, recipient acceptance and settlement are displayed
+according to the recorded transfer result. If the result is unknown, use the
+read-only status check for the same update ID. Unresolved activity stays visible
+after reload on the same wallet account and network. Funded wallet, transfer and swap
+acceptance are recorded in [wallet acceptance](wallet-acceptance.md).
 
 ## Standard references
 

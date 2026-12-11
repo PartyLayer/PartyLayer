@@ -3,18 +3,25 @@ import type { OperationOutcome, OperationPreparationContext, PreparedOperation }
 import type { TransactionFlowRecord } from '@partylayer/react';
 import type { PartyLayerClient } from '@partylayer/sdk';
 
-export const DEVNET = 'canton:da-devnet';
-const scan = 'https://scan.sv-1.dev.global.canton.network.sync.global';
+export const cantonCoinNetworks = {
+  devnet: { label: 'Devnet', networkId: 'canton:da-devnet', scan: 'https://scan.sv-1.dev.global.canton.network.sync.global' },
+  testnet: { label: 'Testnet', networkId: 'canton:da-testnet', scan: 'https://scan.sv-1.test.global.canton.network.sync.global' },
+  mainnet: { label: 'Mainnet', networkId: 'canton:da-mainnet', scan: 'https://scan.sv-1.global.canton.network.sync.global' },
+} as const;
+
+export type CantonCoinNetwork = keyof typeof cantonCoinNetworks;
+export type CantonCoinDeployment = typeof cantonCoinNetworks[CantonCoinNetwork];
 const holdingInterface = '#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding';
 const factoryInterface = '#splice-api-token-transfer-instruction-v1:Splice.Api.Token.TransferInstructionV1:TransferFactory';
 const expiryMs = 4 * 60_000;
 const unitsPerCoin = 10_000_000_000n;
 
-type Wallet = Pick<PartyLayerClient, 'getActiveSession' | 'ledgerApi'>;
+type Wallet = Pick<PartyLayerClient, 'asProvider' | 'getActiveSession' | 'ledgerApi'>;
 type Json = Record<string, unknown>;
 type Transfer = { sender: string; receiver: string; amount: string; instrumentId: TokenInstrumentId };
 
 export interface ExpectedTransfer extends Transfer {
+  network: CantonCoinNetwork;
   commandId: string;
   factoryId: string;
   requestedAt: string;
@@ -40,30 +47,32 @@ function units(value: unknown): bigint | undefined {
   return BigInt(whole) * unitsPerCoin + BigInt(fraction.padEnd(10, '0'));
 }
 
-export function supportsDevnetTransfer(session: Session | null): boolean {
-  return Boolean(session && !session.networkMismatch && !detectNetworkMismatch(DEVNET, session.network) &&
+export function supportsCantonCoinTransfer(session: Session | null, deployment: CantonCoinDeployment): boolean {
+  return Boolean(session && !session.networkMismatch && !detectNetworkMismatch(deployment.networkId, session.network) &&
     session.capabilitiesSnapshot.includes('submitTransaction') && session.capabilitiesSnapshot.includes('ledgerApi'));
 }
 
-async function activeWallet(wallet: Wallet, partyId: string, walletId: string, signal: AbortSignal) {
+async function activeWallet(wallet: Wallet, deployment: CantonCoinDeployment, partyId: string, walletId: string, signal: AbortSignal) {
   signal.throwIfAborted();
   const session = await wallet.getActiveSession();
   signal.throwIfAborted();
-  if (!session || !supportsDevnetTransfer(session) || session.partyId !== partyId || session.walletId !== walletId) {
-    throw new Error('Connect the same Devnet wallet with transaction and ledger access.');
+  if (!session || !supportsCantonCoinTransfer(session, deployment) || session.partyId !== partyId || session.walletId !== walletId) {
+    throw new Error(`Connect the same ${deployment.label} wallet with transaction and ledger access.`);
   }
   return session;
 }
 
-function ledgerReader(wallet: Wallet, session: Session, signal: AbortSignal) {
+function ledgerReader(wallet: Wallet, deployment: CantonCoinDeployment, session: Session, signal: AbortSignal) {
   return async (resource: string, body?: Json) => {
     const checkSession = async () => {
-      const current = await activeWallet(wallet, session.partyId, session.walletId, signal);
+      const current = await activeWallet(wallet, deployment, session.partyId, session.walletId, signal);
       if (current.sessionId !== session.sessionId) throw new Error('Wallet session changed during the ledger read.');
     };
     await checkSession();
     const { response } = await wallet.ledgerApi({
       resource, requestMethod: body ? 'POST' : 'GET', ...(body ? { body } : {}),
+      // Supanova's gateway otherwise caps snapshots below the lab's truncation check.
+      ...(session.walletId === 'supanova' && resource === '/v2/state/active-contracts' ? { query: { limit: 1000 } } : {}),
     });
     await checkSession();
     let value: unknown = response;
@@ -78,13 +87,38 @@ function ledgerReader(wallet: Wallet, session: Session, signal: AbortSignal) {
   };
 }
 
-export async function readDevnetInstrument(signal: AbortSignal): Promise<TokenInstrumentId> {
+export async function verifyMainnetTransferWallet(wallet: Wallet, partyId: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const provider = wallet.asProvider();
+  const [statusResult, networkResult, account] = await Promise.all([
+    provider.request({ method: 'status' }),
+    provider.request({ method: 'getActiveNetwork' }),
+    provider.request({ method: 'getPrimaryAccount' }),
+  ]);
+  const status = record(statusResult);
+  const observed = record(networkResult)?.networkId;
+  const reported = record(status?.network)?.networkId;
+  const providerId = record(status?.provider)?.id;
+  const expected = cantonCoinNetworks.mainnet.networkId;
+  if (record(status?.connection)?.isConnected !== true || !identifier(providerId) || providerId === 'partylayer' ||
+      typeof reported !== 'string' || typeof observed !== 'string' ||
+      detectNetworkMismatch(expected, reported) || detectNetworkMismatch(expected, observed)) {
+    throw new Error('The connected wallet must report Mainnet to approve this transfer.');
+  }
+  if (record(account)?.partyId !== partyId) {
+    throw new Error('The Mainnet wallet account changed. Reconnect and review the transfer again.');
+  }
+  signal.throwIfAborted();
+}
+
+export async function readCantonCoinInstrument(network: CantonCoinNetwork, signal: AbortSignal): Promise<TokenInstrumentId> {
+  const { label, scan } = cantonCoinNetworks[network];
   const response = await fetch(`${scan}/registry/metadata/v1/info`, {
     signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
   });
-  if (!response.ok) throw new Error(`Devnet Scan could not load the Canton Coin issuer (HTTP ${response.status}).`);
+  if (!response.ok) throw new Error(`${label} Scan could not load the Canton Coin issuer (HTTP ${response.status}).`);
   const admin = record(await response.json())?.adminId;
-  if (!isParty(admin)) throw new Error('Devnet Scan returned an invalid Canton Coin issuer.');
+  if (!isParty(admin)) throw new Error(`${label} Scan returned an invalid Canton Coin issuer.`);
   return { admin, id: 'Amulet' };
 }
 
@@ -125,29 +159,33 @@ function selectHoldings(value: unknown, intent: Transfer, amount: bigint) {
     available += balance;
     if (available >= amount) return inputs;
   }
-  throw new Error('Insufficient unlocked Devnet Canton Coin. Fund this test wallet and try again.');
+  throw new Error('Insufficient unlocked Canton Coin for the requested transfer.');
 }
 
-export async function prepareDevnetTransfer(
-  wallet: Wallet, instrument: TokenInstrumentId, input: TransferIntent, context: OperationPreparationContext,
+export async function prepareCantonCoinTransfer(
+  wallet: Wallet, network: CantonCoinNetwork, input: TransferIntent, context: OperationPreparationContext,
 ): Promise<{ prepared: PreparedOperation; expected: ExpectedTransfer }> {
+  const deployment = cantonCoinNetworks[network];
+  const { label, scan } = deployment;
   const amount = units(input.amount);
-  if (detectNetworkMismatch(DEVNET, context.networkId) || instrument.id !== 'Amulet' || !isParty(instrument.admin) ||
-      input.instrumentId.admin !== instrument.admin || input.instrumentId.id !== instrument.id) {
-    throw new Error('This test only prepares Devnet Canton Coin transfers.');
+  if (detectNetworkMismatch(deployment.networkId, context.networkId) || input.instrumentId.id !== 'Amulet' || !isParty(input.instrumentId.admin)) {
+    throw new Error(`This page only prepares Canton Coin transfers on ${label}.`);
   }
   if (!isParty(input.receiver) || !isParty(context.partyId) || input.receiver === context.partyId) {
-    throw new Error('Enter the full party ID of a second Devnet wallet you control.');
+    throw new Error(`Enter the full party ID of a second ${label} wallet you control.`);
   }
-  if (!amount || amount > unitsPerCoin) throw new Error('Enter a test amount greater than zero and at most 1 CC.');
+  if (!amount || amount > unitsPerCoin) throw new Error('Enter an amount greater than zero and at most 1 CC.');
 
   const { signal, partyId, walletId, commandId } = context;
-  const session = await activeWallet(wallet, partyId, walletId, signal);
-  const read = ledgerReader(wallet, session, signal);
+  const session = await activeWallet(wallet, deployment, partyId, walletId, signal);
+  if (network === 'mainnet') await verifyMainnetTransferWallet(wallet, partyId, signal);
+  const instrument = await readCantonCoinInstrument(network, signal);
+  if (input.instrumentId.admin !== instrument.admin) throw new Error(`The Canton Coin issuer changed on ${label}. Refresh the page before reviewing.`);
+  const read = ledgerReader(wallet, deployment, session, signal);
   const rawOffset = record(await read('/v2/state/ledger-end'))?.offset;
   const offset = typeof rawOffset === 'string' && /^\d+$/.test(rawOffset) ? Number(rawOffset) : rawOffset;
   if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
-    throw new Error('Devnet ledger returned an unsupported offset.');
+    throw new Error('The wallet ledger returned an unsupported offset.');
   }
   const transfer = { sender: partyId, receiver: input.receiver, amount: input.amount, instrumentId: instrument };
   const holdings = await read('/v2/state/active-contracts', {
@@ -174,23 +212,23 @@ export async function prepareDevnetTransfer(
     body: JSON.stringify({ choiceArguments, excludeDebugFields: true }),
     signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
   });
-  if (!response.ok) throw new Error(`Devnet Scan could not prepare the transfer (HTTP ${response.status}). Check the recipient and available balance.`);
+  if (!response.ok) throw new Error(`${label} Scan could not prepare the transfer (HTTP ${response.status}). Check the recipient and available balance.`);
   const factory = record(await response.json());
   const factoryId = factory?.factoryId;
   const choiceContext = record(factory?.choiceContext);
   const contextData = record(choiceContext?.choiceContextData);
   const disclosures = choiceContext?.disclosedContracts;
-  if (!identifier(factoryId) || !contextData || !Array.isArray(disclosures)) throw new Error('Devnet Scan returned an incomplete transfer context.');
+  if (!identifier(factoryId) || !contextData || !Array.isArray(disclosures)) throw new Error(`${label} Scan returned an incomplete transfer context.`);
   const disclosedContracts = disclosures.map(raw => {
     const item = record(raw);
     if (!identifier(item?.templateId) || !identifier(item?.contractId) ||
         typeof item?.createdEventBlob !== 'string' || !item.createdEventBlob || !identifier(item?.synchronizerId)) {
-      throw new Error('Devnet Scan returned an invalid disclosed contract.');
+      throw new Error(`${label} Scan returned an invalid disclosed contract.`);
     }
     return { templateId: item.templateId, contractId: item.contractId, createdEventBlob: item.createdEventBlob, synchronizerId: item.synchronizerId };
   });
   return {
-    expected: { ...transfer, commandId, factoryId, requestedAt, executeBefore, inputHoldingCids },
+    expected: { ...transfer, network, commandId, factoryId, requestedAt, executeBefore, inputHoldingCids },
     prepared: { expiresAt, parameters: { signedTx: {
       commandId, actAs: [partyId], readAs: [], disclosedContracts,
       commands: [{ ExerciseCommand: {
@@ -201,17 +239,18 @@ export async function prepareDevnetTransfer(
   };
 }
 
-export async function confirmDevnetTransfer(
+export async function confirmCantonCoinTransfer(
   wallet: Wallet, transaction: TransactionFlowRecord, expected: ExpectedTransfer, signal: AbortSignal,
 ): Promise<OperationOutcome> {
+  const deployment = cantonCoinNetworks[expected.network];
   const updateId = transaction.receipt?.updateId;
   if (!updateId || !/^1220[\da-f]{64}$/i.test(updateId)) throw new Error('The wallet has not supplied a Canton ledger update ID. Check the wallet activity before sending again.');
-  if (detectNetworkMismatch(DEVNET, transaction.networkId) || transaction.partyId !== expected.sender || transaction.commandId !== expected.commandId ||
+  if (detectNetworkMismatch(deployment.networkId, transaction.networkId) || transaction.partyId !== expected.sender || transaction.commandId !== expected.commandId ||
       (transaction.receipt?.commandId && transaction.receipt.commandId !== expected.commandId)) {
     throw new Error('The wallet receipt does not match the reviewed transfer.');
   }
-  const session = await activeWallet(wallet, transaction.partyId, transaction.walletId, signal);
-  const read = ledgerReader(wallet, session, signal);
+  const session = await activeWallet(wallet, deployment, transaction.partyId, transaction.walletId, signal);
+  const read = ledgerReader(wallet, deployment, session, signal);
   const result = record(await read('/v2/updates/update-by-id', {
     updateId,
     updateFormat: { includeTransactions: {
@@ -246,12 +285,15 @@ export async function confirmDevnetTransfer(
     throw new Error('The ledger did not expose the command ID or the exact reviewed transfer inputs.');
   }
   const output = record(record(exercise?.exerciseResult)?.output);
-  const status = output?.tag === 'TransferInstructionResult_Completed' ? 'completed'
-    : output?.tag === 'TransferInstructionResult_Pending' ? 'pendingWorkflow'
+  const value = record(output?.value);
+  const holdings = value?.receiverHoldingCids;
+  const status = output?.tag === 'TransferInstructionResult_Completed' &&
+      Array.isArray(holdings) && holdings.length > 0 && holdings.every(identifier) ? 'completed'
+    : output?.tag === 'TransferInstructionResult_Pending' && identifier(value?.transferInstructionCid) ? 'pendingWorkflow'
     : output?.tag === 'TransferInstructionResult_Failed' ? 'failed' : undefined;
   if (!status) throw new Error('The ledger did not expose the transfer outcome.');
-  return { sourceId: 'devnet-wallet-ledger', walletId: transaction.walletId, partyId: transaction.partyId,
-    networkId: DEVNET, commandId: expected.commandId, updateId, status };
+  return { sourceId: 'wallet-ledger', walletId: transaction.walletId, partyId: transaction.partyId,
+    networkId: deployment.networkId, commandId: expected.commandId, updateId, status };
 }
 
 function matchesReviewedInputs(transfer: Json, expected: ExpectedTransfer): boolean {

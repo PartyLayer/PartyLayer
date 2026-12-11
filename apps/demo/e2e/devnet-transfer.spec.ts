@@ -6,14 +6,29 @@ const admin = `DSO::1220${'3'.repeat(64)}`;
 const updateId = `1220${'4'.repeat(64)}`;
 const factoryId = 'devnet-factory-fixture';
 
-const wallets = [
-  { id: 'ldmohiccoioolenadmogclhoklmanpgi', name: 'Send Connect', rdns: 'it.send.connect', label: /^Send CIP-0103/i },
-  { id: 'lpnfhpbpmlobjlgkdmnjieeihjmihhjd', name: 'Console Wallet', rdns: 'io.consolewallet', label: /^Console Wallet CIP-0103/i },
-];
+const testNetworks = {
+  devnet: { label: 'Devnet', scan: 'https://scan.sv-1.dev.global.canton.network.sync.global', path: '/devnet-transfer' },
+  testnet: { label: 'Testnet', scan: 'https://scan.sv-1.test.global.canton.network.sync.global', path: '/wallet-transfer/testnet' },
+  mainnet: { label: 'Mainnet', scan: 'https://scan.sv-1.global.canton.network.sync.global', path: '/wallet-transfer/mainnet' },
+} as const;
+const send = { id: 'ldmohiccoioolenadmogclhoklmanpgi', name: 'Send Connect', rdns: 'it.send.connect', label: /^Send CIP-0103/i };
 
-for (const { id, name, rdns, label } of wallets) {
-  test(`${name} reviews a single submission and verifies the exact transfer from the ledger`, async ({ page }) => {
-    await page.route('https://scan.sv-1.dev.global.canton.network.sync.global/registry/**', async route => {
+const wallets = [
+  { ...send, network: 'devnet' },
+  { ...send, network: 'testnet' },
+  { ...send, network: 'mainnet' },
+  { ...send, network: 'mainnet', changeBeforeApproval: 'network' },
+  { ...send, network: 'mainnet', changeBeforeApproval: 'account' },
+  { id: 'lpnfhpbpmlobjlgkdmnjieeihjmihhjd', name: 'Console Wallet', rdns: 'io.consolewallet', label: /^Console Wallet CIP-0103/i, network: 'devnet' },
+] as const;
+
+for (const wallet of wallets) {
+  const { id, name, rdns, label, network } = wallet;
+  const change = 'changeBeforeApproval' in wallet ? wallet.changeBeforeApproval : undefined;
+  const { scan, label: networkLabel, path } = testNetworks[network];
+  const scenario = change ? `blocks approval after an unannounced ${change} switch` : 'reviews one submission and verifies the ledger result';
+  test(`${name} on ${networkLabel} ${scenario}`, async ({ page }) => {
+    await page.route(`${scan}/registry/**`, async route => {
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       if (route.request().url().endsWith('/metadata/v1/info')) return route.fulfill({ headers, json: { adminId: admin } });
@@ -23,13 +38,18 @@ for (const { id, name, rdns, label } of wallets) {
       expect(choiceArguments.transfer.inputHoldingCids).toEqual(['funded-holding']);
       await route.fulfill({ headers, json: { factoryId, choiceContext: { choiceContextData: { values: {} }, disclosedContracts: [] } } });
     });
-    await page.addInitScript(({ id, name, rdns, sender, admin, updateId }) => {
-      const network = { networkId: 'canton:da-devnet' };
+    await page.addInitScript(({ id, name, rdns, sender, admin, updateId, environment }) => {
+      const network = { networkId: `canton:${environment}` };
       let connected = false;
+      let partyId = sender;
       let commandId: string;
       let choiceArgument: unknown;
       const writes: unknown[] = [];
       Object.defineProperty(window, 'testWalletWrites', { value: writes });
+      Object.defineProperty(window, 'testWalletChange', { value: (scope: string) => {
+        if (scope === 'network') network.networkId = 'canton:devnet';
+        if (scope === 'account') partyId = 'another-party';
+      } });
       window.addEventListener('canton:requestProvider', () => window.dispatchEvent(new CustomEvent('canton:announceProvider', {
         detail: { id, target: id, name, rdns },
       })));
@@ -46,7 +66,7 @@ for (const { id, name, rdns, label } of wallets) {
           connect: { isConnected: true, isNetworkConnected: true },
           status: { connection: { isConnected: connected }, provider: { id }, network },
           getActiveNetwork: network,
-          getPrimaryAccount: { partyId: sender, primary: true, ...network },
+          getPrimaryAccount: { partyId, primary: true, ...network },
         } as Record<string, unknown>)[request.method] ?? null;
         if (request.method === 'prepareExecuteAndWait') {
           writes.push(request.params);
@@ -74,10 +94,11 @@ for (const { id, name, rdns, label } of wallets) {
           type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id: request.id, result },
         }, location.origin);
       });
-    }, { id, name, rdns, sender, admin, updateId });
+    }, { id, name, rdns, sender, admin, updateId, environment: network });
 
-    await page.goto('/devnet-transfer');
-    await expect(page.getByRole('heading', { name: 'Devnet transfer test' })).toBeVisible();
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: `${networkLabel} transfer test` })).toBeVisible();
+    if (network === 'mainnet') await expect(page.getByText(/Approved transfers move real Canton Coin/)).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
     await page.getByRole('button', { name: 'Connect Wallet', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: label }).click();
@@ -87,7 +108,15 @@ for (const { id, name, rdns, label } of wallets) {
     await expect(page.getByText(receiver, { exact: true })).toBeVisible();
     const writeCount = () => page.evaluate(() => (window as unknown as { testWalletWrites: unknown[] }).testWalletWrites.length);
     expect(await writeCount()).toBe(0);
+    if (change) {
+      await page.evaluate(scope => (window as unknown as { testWalletChange: (scope: string) => void }).testWalletChange(scope), change);
+    }
     await page.getByRole('button', { name: /Approve in wallet/i }).click();
+    if (change) {
+      await expect(page.getByRole('alert').filter({ hasText: change === 'network' ? /must report Mainnet/ : /account changed/ })).toBeVisible();
+      expect(await writeCount()).toBe(0);
+      return;
+    }
     await expect(page.getByText('Transaction confirmed on the ledger')).toBeVisible();
     await expect(page.getByText(updateId, { exact: true })).toBeVisible();
     expect(await writeCount()).toBe(1);

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { DevnetTransfer } from './devnet-transfer';
+import { TransferLab } from './devnet-transfer';
 
 export const metadata: Metadata = {
   title: 'Devnet transfer test',
@@ -9,5 +9,5 @@ export const metadata: Metadata = {
 
 export default function Page() {
   if (process.env.NODE_ENV !== 'development') notFound();
-  return <DevnetTransfer />;
+  return <TransferLab network="devnet" />;
 }
