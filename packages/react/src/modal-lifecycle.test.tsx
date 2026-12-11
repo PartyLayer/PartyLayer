@@ -43,7 +43,7 @@ it('notifies onConnect even when the host closes the modal during the success an
   state.connect.mockResolvedValue({ sessionId: 'current' } as Session);
   const view = render(<WalletModal isOpen onClose={onClose} onConnect={onConnect} />);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Test Wallet/ })); });
-  // Like ConnectButton and partner apps: the host closes on the SDK session
+  // Like ConnectButton and host apps: the host closes on the SDK session
   // event, inside the 800 ms success animation.
   view.rerender(<WalletModal isOpen={false} onClose={onClose} onConnect={onConnect} />);
   act(() => { vi.advanceTimersByTime(1000); });
