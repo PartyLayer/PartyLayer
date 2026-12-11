@@ -13,6 +13,8 @@ export type CantonCoinNetwork = keyof typeof cantonCoinNetworks;
 export type CantonCoinDeployment = typeof cantonCoinNetworks[CantonCoinNetwork];
 const holdingInterface = '#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding';
 const factoryInterface = '#splice-api-token-transfer-instruction-v1:Splice.Api.Token.TransferInstructionV1:TransferFactory';
+const transferReference = 'partylayer.xyz/transfer-reference';
+const holdingLimit = 1000;
 const expiryMs = 4 * 60_000;
 const unitsPerCoin = 10_000_000_000n;
 
@@ -49,7 +51,7 @@ function units(value: unknown): bigint | undefined {
 
 export function supportsCantonCoinTransfer(session: Session | null, deployment: CantonCoinDeployment): boolean {
   return Boolean(session && !session.networkMismatch && !detectNetworkMismatch(deployment.networkId, session.network) &&
-    session.capabilitiesSnapshot.includes('submitTransaction') && session.capabilitiesSnapshot.includes('ledgerApi'));
+    session.capabilitiesSnapshot.includes('submitTransaction'));
 }
 
 async function activeWallet(wallet: Wallet, deployment: CantonCoinDeployment, partyId: string, walletId: string, signal: AbortSignal) {
@@ -62,28 +64,61 @@ async function activeWallet(wallet: Wallet, deployment: CantonCoinDeployment, pa
   return session;
 }
 
+async function nativeLedgerProvider(wallet: Wallet, networkId: string, partyId: string) {
+  const provider = wallet.asProvider();
+  const status = record(await provider.request({ method: 'status' }));
+  const providerId = record(status?.provider)?.id;
+  const reported = record(status?.network)?.networkId;
+  if (!identifier(providerId) || providerId === 'partylayer' || record(status?.connection)?.isConnected !== true) {
+    throw new Error('The wallet did not expose an authorized ledger connection.');
+  }
+  if (status?.network != null && (typeof reported !== 'string' || detectNetworkMismatch(networkId, reported))) {
+    throw new Error('The wallet reports a different network for the ledger read.');
+  }
+  const account = record(await provider.request({ method: 'getPrimaryAccount' }));
+  if (account?.partyId !== partyId) throw new Error('The wallet reports a different account for the ledger read.');
+  return provider;
+}
+
 function ledgerReader(wallet: Wallet, deployment: CantonCoinDeployment, session: Session, signal: AbortSignal) {
-  return async (resource: string, body?: Json) => {
+  return async (resource: string, body?: Json, limit = holdingLimit) => {
     const checkSession = async () => {
       const current = await activeWallet(wallet, deployment, session.partyId, session.walletId, signal);
       if (current.sessionId !== session.sessionId) throw new Error('Wallet session changed during the ledger read.');
     };
-    await checkSession();
-    const { response } = await wallet.ledgerApi({
-      resource, requestMethod: body ? 'POST' : 'GET', ...(body ? { body } : {}),
-      // Supanova's gateway otherwise caps snapshots below the lab's truncation check.
-      ...(session.walletId === 'supanova' && resource === '/v2/state/active-contracts' ? { query: { limit: 1000 } } : {}),
+    signal.throwIfAborted();
+    const request = async (): Promise<unknown> => {
+      await checkSession();
+      const query = resource === '/v2/state/active-contracts' ? { limit } : undefined;
+      // Catalog flags describe integration knowledge. An announced wallet can
+      // expose the standard read method even when it has no catalog entry.
+      let value = session.capabilitiesSnapshot.includes('ledgerApi')
+        ? await wallet.ledgerApi({ resource, requestMethod: body ? 'POST' : 'GET',
+          ...(body ? { body } : {}), ...(query ? { query } : {}) })
+        : await (await nativeLedgerProvider(wallet, deployment.networkId, session.partyId)).request({ method: 'ledgerApi', params: {
+          resource, requestMethod: body ? 'post' : 'get',
+          ...(body ? { body } : {}), ...(query ? { query } : {}),
+        } });
+      await checkSession();
+      for (let depth = 0; depth < 4; depth++) {
+        if (typeof value === 'string') {
+          if (value.length > 8_000_000) throw new Error('The wallet ledger response is too large.');
+          value = JSON.parse(value);
+        }
+        const wrapped = record(value);
+        const keys = wrapped ? Object.keys(wrapped) : [];
+        if (keys.length !== 1 || !['body', 'result', 'response'].includes(keys[0])) return value;
+        value = wrapped?.[keys[0]];
+      }
+      throw new Error('Unsupported ledger response.');
+    };
+    let stop: (() => void) | undefined;
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      stop = () => reject(signal.reason);
+      signal.addEventListener('abort', stop, { once: true });
     });
-    await checkSession();
-    let value: unknown = response;
-    for (let depth = 0; depth < 4; depth++) {
-      if (typeof value === 'string') value = JSON.parse(value);
-      const wrapped = record(value);
-      const keys = wrapped ? Object.keys(wrapped) : [];
-      if (keys.length !== 1 || !['body', 'result', 'response'].includes(keys[0])) return value;
-      value = wrapped?.[keys[0]];
-    }
-    throw new Error('Unsupported ledger response.');
+    try { return await Promise.race([request(), cancelled]); }
+    finally { if (stop) signal.removeEventListener('abort', stop); }
   };
 }
 
@@ -122,29 +157,70 @@ export async function readCantonCoinInstrument(network: CantonCoinNetwork, signa
   return { admin, id: 'Amulet' };
 }
 
+async function readLedgerOffset(read: ReturnType<typeof ledgerReader>): Promise<number> {
+  const raw = record(await read('/v2/state/ledger-end'))?.offset;
+  const offset = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
+    throw new Error('The wallet ledger returned an unsupported offset.');
+  }
+  return offset;
+}
+
+export async function verifyTransferWalletAccess(
+  wallet: Wallet, network: CantonCoinNetwork, walletId: string, partyId: string, signal: AbortSignal,
+): Promise<void> {
+  const deployment = cantonCoinNetworks[network];
+  const session = await activeWallet(wallet, deployment, partyId, walletId, signal);
+  const read = ledgerReader(wallet, deployment, session, signal);
+  const offset = await readLedgerOffset(read);
+  const snapshot = await read('/v2/state/active-contracts', holdingReadBody(partyId, offset), 1);
+  const rows = Array.isArray(snapshot) ? snapshot : record(snapshot)?.activeContracts;
+  if (!Array.isArray(rows)) throw new Error('The wallet did not return an active holdings response.');
+  if (rows.length > 0) readHolding(rows[0], partyId);
+}
+
+function holdingReadBody(partyId: string, offset: number): Json {
+  return {
+    activeAtOffset: offset,
+    eventFormat: {
+      filtersByParty: { [partyId]: { cumulative: [{ identifierFilter: {
+        InterfaceFilter: { value: { interfaceId: holdingInterface, includeInterfaceView: true } },
+      } }] } },
+      verbose: false,
+    },
+  };
+}
+
+function readHolding(row: unknown, partyId: string) {
+  const entry = record(record(row)?.contractEntry);
+  const created = record(record(entry?.JsActiveContract)?.createdEvent);
+  const cid = created?.contractId;
+  const views = created?.interfaceViews ?? created?.interface_views;
+  if (!identifier(cid) || !Array.isArray(views)) throw new Error('Invalid holding contract in the wallet snapshot.');
+  const matched = views.map(record).filter(view =>
+    typeof view?.interfaceId === 'string' && view.interfaceId.endsWith(':Splice.Api.Token.HoldingV1:Holding'));
+  if (matched.length !== 1 || record(matched[0]?.viewStatus)?.code !== 0) {
+    throw new Error('The wallet did not return a valid Canton Coin holding view.');
+  }
+  const holding = parseTokenHoldingV1(matched[0]?.viewValue);
+  if (holding.owner !== partyId) throw new Error('The wallet returned a holding for another party.');
+  return { cid, holding };
+}
+
 function selectHoldings(value: unknown, intent: Transfer, amount: bigint) {
   const wrapped = record(value);
   const rows = Array.isArray(value) ? value : wrapped?.activeContracts;
-  if (!Array.isArray(rows) || rows.length >= 1000 || wrapped?.nextPageToken) {
+  if (!Array.isArray(rows) || rows.length >= holdingLimit || wrapped?.nextPageToken ||
+      wrapped?.truncated === true || wrapped?.hasMore === true || wrapped?.complete === false) {
     throw new Error('The wallet did not return a complete holdings snapshot.');
   }
 
   const seen = new Set<string>();
   const spendable: { cid: string; balance: bigint }[] = [];
   for (const row of rows) {
-    const entry = record(record(row)?.contractEntry);
-    const created = record(record(entry?.JsActiveContract)?.createdEvent);
-    const cid = created?.contractId;
-    const views = created?.interfaceViews ?? created?.interface_views;
-    if (!identifier(cid) || seen.has(cid) || !Array.isArray(views)) throw new Error('Invalid holding contract in the wallet snapshot.');
+    const { cid, holding } = readHolding(row, intent.sender);
+    if (seen.has(cid)) throw new Error('The wallet returned a duplicate holding.');
     seen.add(cid);
-    const matched = views.map(record).filter(view =>
-      typeof view?.interfaceId === 'string' && view.interfaceId.endsWith(':Splice.Api.Token.HoldingV1:Holding'));
-    if (matched.length !== 1 || record(matched[0]?.viewStatus)?.code !== 0) {
-      throw new Error('The wallet did not return a valid Canton Coin holding view.');
-    }
-    const holding = parseTokenHoldingV1(matched[0]?.viewValue);
-    if (holding.owner !== intent.sender) throw new Error('The wallet returned a holding for another party.');
     if (!holding.lock && holding.instrumentId.admin === intent.instrumentId.admin && holding.instrumentId.id === intent.instrumentId.id) {
       const balance = units(holding.amount);
       if (balance && balance > 0n) spendable.push({ cid, balance });
@@ -182,21 +258,9 @@ export async function prepareCantonCoinTransfer(
   const instrument = await readCantonCoinInstrument(network, signal);
   if (input.instrumentId.admin !== instrument.admin) throw new Error(`The Canton Coin issuer changed on ${label}. Refresh the page before reviewing.`);
   const read = ledgerReader(wallet, deployment, session, signal);
-  const rawOffset = record(await read('/v2/state/ledger-end'))?.offset;
-  const offset = typeof rawOffset === 'string' && /^\d+$/.test(rawOffset) ? Number(rawOffset) : rawOffset;
-  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
-    throw new Error('The wallet ledger returned an unsupported offset.');
-  }
+  const offset = await readLedgerOffset(read);
   const transfer = { sender: partyId, receiver: input.receiver, amount: input.amount, instrumentId: instrument };
-  const holdings = await read('/v2/state/active-contracts', {
-    activeAtOffset: offset,
-    eventFormat: {
-      filtersByParty: { [partyId]: { cumulative: [{ identifierFilter: {
-        InterfaceFilter: { value: { interfaceId: holdingInterface, includeInterfaceView: true } },
-      } }] } },
-      verbose: false,
-    },
-  });
+  const holdings = await read('/v2/state/active-contracts', holdingReadBody(partyId, offset));
   const inputHoldingCids = selectHoldings(holdings, transfer, amount);
   const now = Date.now();
   const expiresAt = now + expiryMs;
@@ -205,7 +269,9 @@ export async function prepareCantonCoinTransfer(
   const choiceArguments = {
     expectedAdmin: instrument.admin,
     transfer: { ...transfer, inputHoldingCids, lock: null, requestedAt, executeBefore, meta: { values: {} } },
-    extraArgs: { context: { values: {} }, meta: { values: {} } },
+    // Bind the review ID into the exercised CIP-0056 choice, independently of
+    // the submitting wallet or participant's command ID.
+    extraArgs: { context: { values: {} }, meta: { values: { [transferReference]: commandId } } },
   };
   const response = await fetch(`${scan}/registry/transfer-instruction/v1/transfer-factory`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -245,6 +311,9 @@ export async function confirmCantonCoinTransfer(
   const deployment = cantonCoinNetworks[expected.network];
   const updateId = transaction.receipt?.updateId;
   if (!updateId || !/^1220[\da-f]{64}$/i.test(updateId)) throw new Error('The wallet has not supplied a Canton ledger update ID. Check the wallet activity before sending again.');
+  if (transaction.updateId !== undefined && transaction.updateId !== updateId) {
+    throw new Error('The transaction contains conflicting ledger update IDs.');
+  }
   if (detectNetworkMismatch(deployment.networkId, transaction.networkId) || transaction.partyId !== expected.sender || transaction.commandId !== expected.commandId ||
       (transaction.receipt?.commandId && transaction.receipt.commandId !== expected.commandId)) {
     throw new Error('The wallet receipt does not match the reviewed transfer.');
@@ -263,14 +332,6 @@ export async function confirmCantonCoinTransfer(
   const tx = record(record(record(result?.update)?.Transaction)?.value);
   if (!tx || !Array.isArray(tx.events)) throw new Error('The wallet did not return a ledger transaction with events.');
   if (tx.updateId !== updateId) throw new Error('The ledger returned a different update ID.');
-  // The ledger can omit the command ID. Walley can also commit the same reviewed
-  // operation under its own command ID while reporting the original dApp receipt.
-  const commandIdMatches = tx.commandId === expected.commandId;
-  const commandIdHidden = tx.commandId === undefined || tx.commandId === '';
-  const walleyLedgerId = transaction.walletId === 'walley' && identifier(tx.commandId);
-  if (!commandIdMatches && !commandIdHidden && !walleyLedgerId) {
-    throw new Error('The ledger update does not match the original command.');
-  }
   const exercises = tx.events.map(event => {
     const exercise = record(record(event)?.ExercisedEvent);
     return typeof exercise?.choice === 'string' ? exercise : record(exercise?.value);
@@ -284,8 +345,9 @@ export async function confirmCantonCoinTransfer(
       units(transfer.amount) !== units(expected.amount) || instrument?.admin !== expected.instrumentId.admin || instrument.id !== expected.instrumentId.id) {
     throw new Error('The ledger transfer does not match the reviewed sender, recipient, instrument and amount.');
   }
-  if (!commandIdMatches && !matchesReviewedInputs(transfer, expected)) {
-    throw new Error('The ledger did not return the original command ID or the exact reviewed transfer inputs.');
+  const metadata = record(record(record(choice?.extraArgs)?.meta)?.values);
+  if (metadata?.[transferReference] !== expected.commandId || !matchesReviewedInputs(transfer, expected)) {
+    throw new Error('The ledger did not return the exact reviewed transfer inputs and reference.');
   }
   const output = record(record(exercise?.exerciseResult)?.output);
   const value = record(output?.value);
@@ -305,7 +367,7 @@ function matchesReviewedInputs(transfer: Json, expected: ExpectedTransfer): bool
     return typeof actual === 'string' && normalize(actual) === normalize(reviewed);
   };
   const inputs = transfer.inputHoldingCids;
-  return sameTime(transfer.requestedAt, expected.requestedAt) && sameTime(transfer.executeBefore, expected.executeBefore) &&
+  return (transfer.lock === undefined || transfer.lock === null) && sameTime(transfer.requestedAt, expected.requestedAt) && sameTime(transfer.executeBefore, expected.executeBefore) &&
     Array.isArray(inputs) && inputs.length === expected.inputHoldingCids.length &&
     expected.inputHoldingCids.every((cid, index) => cid === inputs[index]);
 }

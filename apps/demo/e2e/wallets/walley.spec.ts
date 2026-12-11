@@ -71,6 +71,7 @@ test('Walley confirms a transfer with a different ledger command ID after restor
       factoryId: 'transfer-factory', choiceContext: { choiceContextData: { values: {} }, disclosedContracts: [] },
     } });
   });
+  const holdingLimits: string[] = [];
   await context.route('https://api.dev.walley.cc/v1/proxy/**', async route => {
     const call = route.request();
     if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -87,7 +88,11 @@ test('Walley confirms a transfer with a different ledger command ID after restor
         } }],
       } } } } });
     }
-    expect(call.url()).toMatch(/\/v2\/state\/active-contracts$/);
+    const url = new URL(call.url());
+    expect(url.pathname).toMatch(/\/v2\/state\/active-contracts$/);
+    const limit = url.searchParams.get('limit') ?? '';
+    expect(['1', '1000']).toContain(limit);
+    holdingLimits.push(limit);
     expect(call.postDataJSON()).toMatchObject({ activeAtOffset: 42 });
     return route.fulfill({ headers: cors, json: [{ contractEntry: { JsActiveContract: { createdEvent: {
       contractId: 'funded-holding', interfaceViews: [{
@@ -120,6 +125,7 @@ test('Walley confirms a transfer with a different ledger command ID after restor
     await expect(page.getByText(updateId, { exact: true })).toBeVisible();
     await expect(page.getByText('Transfer completed', { exact: true })).toBeVisible();
     expect(submitted).toHaveLength(1);
+    expect(holdingLimits).toEqual(expect.arrayContaining(['1', '1000']));
   } finally {
     completeRefresh();
   }

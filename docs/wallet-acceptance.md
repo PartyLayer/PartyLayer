@@ -175,6 +175,13 @@ inputs, including the factory, input holdings and transfer timestamps. The
 Walley browser fixture reproduces the two command IDs and checks that one
 wallet submission produces a verified completion.
 
+The transfer lab checks scoped ledger read access before showing the form.
+It includes the review reference in the CIP-0056 choice metadata. Confirmation
+requires the same update ID, reference, sender, recipient, issuer, amount,
+input holding contracts and transfer timestamps. A confirmed transfer also
+requires a recipient holding in the ledger result. This rule applies to every
+wallet connection path.
+
 The local Devnet, Testnet and Mainnet paths use separate Scan registries and
 bind the wallet session to the selected network. Chromium exercises the full
 review, simulated approval and ledger confirmation sequence on all three

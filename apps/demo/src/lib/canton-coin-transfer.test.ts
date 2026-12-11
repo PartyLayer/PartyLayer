@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CIP0103Provider, Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument,
+import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, verifyTransferWalletAccess,
   type ExpectedTransfer } from './canton-coin-transfer';
 
 const sender = `alice::1220${'1'.repeat(64)}`;
@@ -43,6 +43,7 @@ test('reads the issuer from Devnet Scan and prepares the exact reviewed transfer
     assert.equal(body.choiceArguments.transfer.sender, sender);
     assert.equal(body.choiceArguments.transfer.receiver, receiver);
     assert.equal(body.choiceArguments.transfer.amount, '0.01');
+    assert.equal(body.choiceArguments.extraArgs.meta.values['partylayer.xyz/transfer-reference'], commandId);
     assert.deepEqual(body.choiceArguments.transfer.inputHoldingCids, ['available']);
     return Response.json({ factoryId, choiceContext: {
       choiceContextData: { values: { rounds: 'context' } },
@@ -50,10 +51,11 @@ test('reads the issuer from Devnet Scan and prepares the exact reviewed transfer
         synchronizerId: 'devnet-synchronizer', debugPayload: { omit: true } }],
     } });
   });
-  const ledgerApi = t.mock.fn(async ({ resource, body }) => {
+  const ledgerApi = t.mock.fn(async ({ resource, body, query }) => {
     if (resource === '/v2/state/ledger-end') return { response: '{"offset":"42"}' };
     assert.equal(resource, '/v2/state/active-contracts');
     assert.equal(body.activeAtOffset, 42);
+    assert.deepEqual(query, { limit: 1000 });
     assert.deepEqual(Object.keys(body.eventFormat.filtersByParty), [sender]);
     return { response: JSON.stringify({ activeContracts: [
       holding('locked', '100', instrumentId, { holders: [sender] }),
@@ -92,12 +94,14 @@ test('refuses a Mainnet wallet, self-transfer and an amount over the Devnet test
 
 function ledgerUpdate(tag: string, resultReceiver = receiver, resultCommand: string | null = commandId,
   requestedAt = '2026-12-11T10:00:00.100000Z', inputHoldingCids = ['available'],
-  value: unknown = { receiverHoldingCids: ['recipient-holding'], transferInstructionCid: 'pending-instruction' }) {
+  value: unknown = { receiverHoldingCids: ['recipient-holding'], transferInstructionCid: 'pending-instruction' },
+  reference = commandId) {
   return { response: JSON.stringify({ update: { Transaction: { value: {
     updateId, ...(resultCommand === null ? {} : { commandId: resultCommand }), events: [{ ExercisedEvent: {
       contractId: factoryId, choice: 'TransferFactory_Transfer',
       choiceArgument: { expectedAdmin: instrumentId.admin, transfer: { sender, receiver: resultReceiver, amount: '0.0100', instrumentId,
-        requestedAt, executeBefore: expected.executeBefore, inputHoldingCids } },
+        requestedAt, executeBefore: expected.executeBefore, inputHoldingCids },
+        extraArgs: { meta: { values: { 'partylayer.xyz/transfer-reference': reference } } } },
       exerciseResult: { output: { tag, value } },
     } }],
   } } } }) };
@@ -132,8 +136,9 @@ test('does not confirm a command acknowledgement, an unrelated ledger command, o
   await assert.rejects(confirmCantonCoinTransfer(wallet, { ...submitted, receipt: { submittedAt: 1, updateId: commandId } }, expected, context.signal), /not supplied/);
   assert.equal(ledgerApi.mock.callCount(), 0);
   await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /does not match the reviewed sender/);
-  ledgerApi.mock.mockImplementation(async () => ledgerUpdate('TransferInstructionResult_Completed', receiver, 'unrelated-command'));
-  await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /does not match the original command/);
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate('TransferInstructionResult_Completed', receiver, 'unrelated-command',
+    expected.requestedAt, ['available'], { receiverHoldingCids: ['holding'] }, 'unrelated-review'));
+  await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs and reference/);
 });
 
 test('verifies an update with a hidden command ID only when its reviewed timestamps and input contracts match', async t => {
@@ -219,22 +224,73 @@ test('does not treat a completed or pending tag without its on-ledger contract a
   }
 });
 
-test('reconciles a different Walley ledger command ID using the exact original transfer and receipt', async t => {
-  const walleySession = { ...session, walletId: 'walley' } as Session;
-  const walleyReceipt = { ...submitted, walletId: 'walley' };
+test('reconciles a different ledger command ID for any wallet when the review reference and inputs match', async t => {
+  const walletSession = { ...session, walletId: 'console' } as Session;
+  const walletReceipt = { ...submitted, walletId: 'console' };
   const completed = 'TransferInstructionResult_Completed';
   const ledgerCommandId = 'ledger-generated-command';
   const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, ledgerCommandId));
-  const wallet = { asProvider, getActiveSession: async () => walleySession, ledgerApi };
-  const result = await confirmCantonCoinTransfer(wallet, walleyReceipt, expected, context.signal);
+  const wallet = { asProvider, getActiveSession: async () => walletSession, ledgerApi };
+  const result = await confirmCantonCoinTransfer(wallet, walletReceipt, expected, context.signal);
   assert.equal(result.status, 'completed');
   assert.equal(result.commandId, commandId);
 
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, ledgerCommandId, expected.requestedAt, ['other-input']));
-  await assert.rejects(confirmCantonCoinTransfer(wallet, walleyReceipt, expected, context.signal), /exact reviewed transfer inputs/);
+  await assert.rejects(confirmCantonCoinTransfer(wallet, walletReceipt, expected, context.signal), /exact reviewed transfer inputs/);
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, ledgerCommandId, '2026-12-11T10:00:01Z'));
-  await assert.rejects(confirmCantonCoinTransfer(wallet, walleyReceipt, expected, context.signal), /exact reviewed transfer inputs/);
+  await assert.rejects(confirmCantonCoinTransfer(wallet, walletReceipt, expected, context.signal), /exact reviewed transfer inputs/);
   await assert.rejects(confirmCantonCoinTransfer(wallet, {
-    ...walleyReceipt, receipt: { submittedAt: 1, updateId, commandId: ledgerCommandId },
+    ...walletReceipt, receipt: { submittedAt: 1, updateId, commandId: ledgerCommandId },
   }, expected, context.signal), /wallet receipt does not match/);
+});
+
+test('requires matching review evidence even when the ledger command ID matches', async t => {
+  const completed = 'TransferInstructionResult_Completed';
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, commandId, expected.requestedAt, ['other-input']));
+  const wallet = { ledgerApi, asProvider, getActiveSession: async () => session };
+  await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, commandId, expected.requestedAt,
+    ['available'], { receiverHoldingCids: ['received'] }, 'a-different-review'));
+  await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
+  await assert.rejects(confirmCantonCoinTransfer(wallet, {
+    ...submitted, updateId: `1220${'5'.repeat(64)}`,
+  }, expected, context.signal), /conflicting ledger update IDs/);
+  assert.equal(ledgerApi.mock.callCount(), 2);
+});
+
+test('checks advertised and unlisted CIP-0103 read paths before opening a transfer form', async t => {
+  const ledgerApi = t.mock.fn(async () => { throw new Error('Declared proxy was not expected'); });
+  type Request = { method: string; params?: { resource: string; query?: { limit: number } } };
+  const status = { provider: { id: 'new-cip0103-wallet' }, connection: { isConnected: true } };
+  const request = t.mock.fn(async ({ method, params }: Request): Promise<unknown> => {
+    if (method === 'status') return status;
+    if (method === 'getPrimaryAccount') return { partyId: sender };
+    return params?.resource.endsWith('ledger-end') ? { offset: '32' } : [holding('available', '2')];
+  });
+  const unlisted = { ...session, walletId: 'unknown-cip0103-wallet', capabilitiesSnapshot: ['submitTransaction'] } as Session;
+  const wallet = { ledgerApi, asProvider: () => ({ request } as unknown as CIP0103Provider), getActiveSession: async () => unlisted };
+  await verifyTransferWalletAccess(wallet, 'devnet', unlisted.walletId, sender, context.signal);
+  assert.deepEqual(request.mock.calls[2]?.arguments, [{ method: 'ledgerApi', params: { resource: '/v2/state/ledger-end', requestMethod: 'get' } }]);
+  assert.deepEqual(request.mock.calls[5]?.arguments[0]?.params?.query, { limit: 1 });
+  assert.equal(ledgerApi.mock.callCount(), 0);
+  await assert.rejects(verifyTransferWalletAccess(wallet, 'mainnet', unlisted.walletId, sender, context.signal), /same Mainnet wallet/);
+  assert.equal(request.mock.callCount(), 6);
+  request.mock.mockImplementationOnce(async () => ({ ...status, network: { networkId: 'canton:mainnet' } }));
+  await assert.rejects(verifyTransferWalletAccess(wallet, 'devnet', unlisted.walletId, sender, context.signal), /different network/);
+  assert.equal(request.mock.callCount(), 7);
+  request.mock.mockImplementation(async ({ method, params }) => {
+    if (method === 'status') return status;
+    if (method === 'getPrimaryAccount') return { partyId: sender };
+    return params?.resource.endsWith('ledger-end') ? { offset: '32' } : [{ createdEvent: { contractId: 'limited-route' } }];
+  });
+  await assert.rejects(verifyTransferWalletAccess(wallet, 'devnet', unlisted.walletId, sender, context.signal), /Invalid holding/);
+
+  const stop = new AbortController();
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  request.mock.mockImplementation(() => { entered(); return new Promise(() => {}); });
+  const read = verifyTransferWalletAccess(wallet, 'devnet', unlisted.walletId, sender, stop.signal);
+  await started;
+  stop.abort(new Error('Wallet access check timed out'));
+  await assert.rejects(read, /timed out/);
 });

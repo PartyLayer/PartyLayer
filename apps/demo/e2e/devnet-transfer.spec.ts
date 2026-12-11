@@ -15,6 +15,9 @@ const send = { id: 'ldmohiccoioolenadmogclhoklmanpgi', name: 'Send Connect', rdn
 
 const wallets = [
   { ...send, network: 'devnet' },
+  { ...send, network: 'devnet', rejectReads: true },
+  { id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', name: 'Unlisted Canton Wallet', rdns: 'test.partylayer.unlisted',
+    label: /^Unlisted Canton Wallet/i, network: 'devnet' },
   { ...send, network: 'testnet' },
   { ...send, network: 'mainnet' },
   { ...send, network: 'mainnet', changeBeforeApproval: 'network' },
@@ -25,8 +28,10 @@ const wallets = [
 for (const wallet of wallets) {
   const { id, name, rdns, label, network } = wallet;
   const change = 'changeBeforeApproval' in wallet ? wallet.changeBeforeApproval : undefined;
+  const rejectReads = 'rejectReads' in wallet;
   const { scan, label: networkLabel, path } = testNetworks[network];
-  const scenario = change ? `blocks approval after an unannounced ${change} switch` : 'reviews one submission and verifies the ledger result';
+  const scenario = rejectReads ? 'keeps the form closed when the wallet denies ledger reads'
+    : change ? `blocks approval after an unannounced ${change} switch` : 'reviews one submission and verifies the ledger result';
   test(`${name} on ${networkLabel} ${scenario}`, async ({ page }) => {
     await page.route(`${scan}/registry/**`, async route => {
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
@@ -38,7 +43,7 @@ for (const wallet of wallets) {
       expect(choiceArguments.transfer.inputHoldingCids).toEqual(['funded-holding']);
       await route.fulfill({ headers, json: { factoryId, choiceContext: { choiceContextData: { values: {} }, disclosedContracts: [] } } });
     });
-    await page.addInitScript(({ id, name, rdns, sender, admin, updateId, environment }) => {
+    await page.addInitScript(({ id, name, rdns, sender, admin, updateId, environment, rejectReads }) => {
       const network = { networkId: `canton:${environment}` };
       let connected = false;
       let partyId = sender;
@@ -76,6 +81,12 @@ for (const wallet of wallets) {
         }
         if (request.method === 'ledgerApi') {
           const params = request.params;
+          if (rejectReads) {
+            window.postMessage({ type: 'SPLICE_WALLET_RESPONSE', response: {
+              jsonrpc: '2.0', id: request.id, error: { code: 4200, message: 'Unsupported wallet method' },
+            } }, location.origin);
+            return;
+          }
           if (params.resource === '/v2/state/ledger-end') result = { offset: 42 };
           if (params.resource === '/v2/state/active-contracts') result = [{ contractEntry: { JsActiveContract: { createdEvent: {
             contractId: 'funded-holding', interfaceViews: [{
@@ -84,7 +95,8 @@ for (const wallet of wallets) {
             }],
           } } } }];
           if (params.resource === '/v2/updates/update-by-id') result = { update: { Transaction: { value: {
-            updateId, ...(name === 'Console Wallet' ? {} : { commandId }), events: [{ ExercisedEvent: {
+            updateId, ...(name === 'Console Wallet' ? {} :
+              { commandId: environment === 'testnet' ? 'different-ledger-command' : commandId }), events: [{ ExercisedEvent: {
               contractId: 'devnet-factory-fixture', choice: 'TransferFactory_Transfer', choiceArgument,
               exerciseResult: { output: { tag: 'TransferInstructionResult_Completed', value: { receiverHoldingCids: ['recipient-holding'] } } },
             } }],
@@ -94,7 +106,7 @@ for (const wallet of wallets) {
           type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id: request.id, result },
         }, location.origin);
       });
-    }, { id, name, rdns, sender, admin, updateId, environment: network });
+    }, { id, name, rdns, sender, admin, updateId, environment: network, rejectReads });
 
     await page.goto(path);
     await expect(page.getByRole('heading', { name: `${networkLabel} transfer test` })).toBeVisible();
@@ -102,11 +114,19 @@ for (const wallet of wallets) {
     expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
     await page.getByRole('button', { name: 'Connect Wallet', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: label }).click();
-    await page.getByRole('textbox', { name: 'Recipient' }).fill(receiver);
+    const writeCount = () => page.evaluate(() => (window as unknown as { testWalletWrites: unknown[] }).testWalletWrites.length);
+    if (rejectReads) {
+      await expect(page.getByRole('alert').filter({ hasText: /Could not check transaction access/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Review transfer/i })).toHaveCount(0);
+      expect(await writeCount()).toBe(0);
+      return;
+    }
+    const recipientField = page.getByRole('textbox', { name: 'Recipient' });
+    await expect(recipientField).toBeEnabled({ timeout: 12000 });
+    await recipientField.fill(receiver);
     await page.getByRole('textbox', { name: 'Amount' }).fill('0.01');
     await page.getByRole('button', { name: 'Review transfer' }).click();
     await expect(page.getByText(receiver, { exact: true })).toBeVisible();
-    const writeCount = () => page.evaluate(() => (window as unknown as { testWalletWrites: unknown[] }).testWalletWrites.length);
     expect(await writeCount()).toBe(0);
     if (change) {
       await page.evaluate(scope => (window as unknown as { testWalletChange: (scope: string) => void }).testWalletChange(scope), change);

@@ -8,7 +8,7 @@ import { createTransactionJournal } from '@partylayer/react/journal';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
 import { detectNetworkMismatch, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import {
-  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, supportsCantonCoinTransfer, verifyMainnetTransferWallet,
+  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, supportsCantonCoinTransfer, verifyMainnetTransferWallet, verifyTransferWalletAccess,
   type CantonCoinNetwork, type ExpectedTransfer,
 } from '../../lib/canton-coin-transfer';
 import { DEMO_WALLET_ICONS } from '../../lib/demo-registry';
@@ -66,35 +66,42 @@ function TransferPanel({ network }: { network: CantonCoinNetwork }) {
   const deployment = cantonCoinNetworks[network];
   const { label, networkId } = deployment;
   const session = useClientSession();
-  const [instrument, setInstrument] = useState<TokenInstrumentId>();
+  const client = usePartyLayer();
+  const [ready, setReady] = useState<{ sessionId: string; instrument: TokenInstrumentId }>();
   const [error, setError] = useState<string>();
   const [retry, setRetry] = useState(0);
   const supported = supportsCantonCoinTransfer(session, deployment);
 
+  const sessionId = session?.sessionId;
+  const walletId = session?.walletId;
+  const partyId = session?.partyId;
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !sessionId || !walletId || !partyId) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
     setError(undefined);
-    void readCantonCoinInstrument(network, signal).then(
-      result => { if (!signal.aborted) setInstrument(result); },
-      reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : `Could not reach ${label} Scan.`); },
-    );
+    setReady(undefined);
+    const check = async () => {
+      await verifyTransferWalletAccess(client, network, walletId, partyId, signal);
+      const instrument = await readCantonCoinInstrument(network, signal);
+      if (!signal.aborted) setReady({ sessionId, instrument });
+    };
+    void check().catch(() => {
+      if (!controller.signal.aborted) setError(`Could not check transaction access on ${label}. Check the wallet or try again.`);
+    });
     return () => controller.abort();
-  }, [supported, retry, network, label]);
+  }, [client, supported, sessionId, walletId, partyId, retry, network, label]);
 
   if (!session) return <section className={styles.result}><h2>Connect a {label} wallet</h2>
     <p>Use a funded wallet with transaction and ledger access.</p></section>;
   if (!supported) return <section className={styles.result}><h2>{label} transaction access needed</h2>
     <p role="status">{session.networkMismatch || detectNetworkMismatch(networkId, session.network)
       ? `Switch the wallet to ${label} and reconnect.`
-      : !session.capabilitiesSnapshot.includes('submitTransaction')
-        ? 'The connected wallet session does not submit transactions.'
-        : 'This wallet session needs Ledger API access to read the sender’s holdings and verify the transfer.'}</p></section>;
-  if (error) return <section className={styles.result}><h2>{label} registry unavailable</h2>
+      : 'This wallet session does not submit transactions.'}</p></section>;
+  if (error) return <section className={styles.result}><h2>{label} transaction access unavailable</h2>
     <p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Try again</button></section>;
-  if (!instrument) return <section className={styles.result}><p role="status">Loading the {label} Canton Coin issuer…</p></section>;
-  return <Transfer key={session.sessionId} instrument={instrument} network={network} />;
+  if (!ready || ready.sessionId !== session.sessionId) return <section className={styles.result}><p role="status">Checking {label} ledger access…</p></section>;
+  return <Transfer key={session.sessionId} instrument={ready.instrument} network={network} />;
 }
 
 export function TransferLab({ network }: { network: CantonCoinNetwork }) {
