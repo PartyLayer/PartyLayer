@@ -885,6 +885,9 @@ export default function KitDemoPage() {
                 <ConnectButton key={network} accountStatus={accountStatus} />
               </div>
             </nav>
+            {process.env.NODE_ENV === 'development' && <p style={{ marginTop: 16 }}>
+              <a href="/devnet-transfer" style={{ color: c.fg, textUnderlineOffset: 3 }}>Devnet transfer test</a>
+            </p>}
 
             {/* Theming showcase: pick an accent, then open Connect to see the button,
                 modal, and connecting glow all retint live (RainbowKit-style theming). */}

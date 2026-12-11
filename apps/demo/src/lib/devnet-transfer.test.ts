@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Session } from '@partylayer/core';
+import type { TransactionFlowRecord } from '@partylayer/react';
+import { confirmDevnetTransfer, DEVNET, prepareDevnetTransfer, readDevnetInstrument, type ExpectedTransfer } from './devnet-transfer';
+
+const sender = `alice::1220${'1'.repeat(64)}`;
+const receiver = `bob::1220${'2'.repeat(64)}`;
+const instrumentId = { admin: `DSO::1220${'3'.repeat(64)}`, id: 'Amulet' };
+const updateId = `1220${'4'.repeat(64)}`;
+const commandId = 'original-devnet-command';
+const factoryId = 'devnet-factory-cid';
+const session = { sessionId: 'current-session', walletId: 'vala', partyId: sender, network: 'devnet',
+  capabilitiesSnapshot: ['submitTransaction', 'ledgerApi'] } as Session;
+const context = { walletId: 'vala', partyId: sender, networkId: DEVNET, commandId, signal: new AbortController().signal };
+const input = { receiver, amount: '0.01', instrumentId };
+const expected: ExpectedTransfer = { ...input, sender, commandId, factoryId };
+const submitted: TransactionFlowRecord = {
+  id: 'local-record', status: 'submitted', walletId: 'vala', partyId: sender, networkId: DEVNET,
+  commandId, receipt: { updateId, commandId, submittedAt: 1 }, createdAt: 1, updatedAt: 1,
+};
+
+function holding(contractId: string, amount: string, instrument = instrumentId, lock: unknown = null) {
+  return { contractEntry: { JsActiveContract: { createdEvent: {
+    contractId,
+    interfaceViews: [{ interfaceId: 'package-id:Splice.Api.Token.HoldingV1:Holding', viewStatus: { code: 0 },
+      viewValue: { owner: sender, instrumentId: instrument, amount, lock } }],
+  } } } };
+}
+
+test('reads the issuer from Devnet Scan and prepares the exact reviewed transfer without submitting', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    assert.match(url, /^https:\/\/scan\.sv-1\.dev\.global\.canton\.network\.sync\.global\//);
+    assert.equal(init?.credentials, 'omit');
+    if (url.endsWith('/metadata/v1/info')) return Response.json({ adminId: instrumentId.admin });
+    assert.match(url, /\/transfer-factory$/);
+    assert.equal(init?.method, 'POST');
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.excludeDebugFields, true);
+    assert.equal(body.choiceArguments.transfer.sender, sender);
+    assert.equal(body.choiceArguments.transfer.receiver, receiver);
+    assert.equal(body.choiceArguments.transfer.amount, '0.01');
+    assert.deepEqual(body.choiceArguments.transfer.inputHoldingCids, ['available']);
+    return Response.json({ factoryId, choiceContext: {
+      choiceContextData: { values: { rounds: 'context' } },
+      disclosedContracts: [{ contractId: factoryId, templateId: 'factory:template:name', createdEventBlob: 'base64',
+        synchronizerId: 'devnet-synchronizer', debugPayload: { omit: true } }],
+    } });
+  });
+  const ledgerApi = t.mock.fn(async ({ resource, body }) => {
+    if (resource === '/v2/state/ledger-end') return { response: '{"offset":"42"}' };
+    assert.equal(resource, '/v2/state/active-contracts');
+    assert.equal(body.activeAtOffset, 42);
+    assert.deepEqual(Object.keys(body.eventFormat.filtersByParty), [sender]);
+    return { response: JSON.stringify({ activeContracts: [
+      holding('locked', '100', instrumentId, { holders: [sender] }),
+      holding('other-issuer', '200', { ...instrumentId, admin: receiver }),
+      holding('dust', '0.0000000001'),
+      holding('available', '2'),
+    ] }) };
+  });
+  const issuer = await readDevnetInstrument(context.signal);
+  const { prepared, expected: intent } = await prepareDevnetTransfer({ ledgerApi, getActiveSession: async () => session }, issuer, input, context);
+  assert.deepEqual(intent, expected);
+  const payload = prepared.parameters.signedTx as {
+    commandId: string; actAs: string[]; commands: { ExerciseCommand: { choiceArgument: unknown; choice: string; contractId: string } }[];
+    disclosedContracts: Record<string, unknown>[];
+  };
+  assert.equal(payload.commandId, commandId);
+  assert.deepEqual(payload.actAs, [sender]);
+  assert.equal(payload.commands[0].ExerciseCommand.choice, 'TransferFactory_Transfer');
+  assert.equal(payload.commands[0].ExerciseCommand.contractId, factoryId);
+  assert.match(JSON.stringify(payload.commands[0].ExerciseCommand.choiceArgument), /"rounds":"context"/);
+  assert.equal(payload.disclosedContracts[0].debugPayload, undefined);
+  assert.equal(request.mock.callCount(), 2);
+  assert.equal(ledgerApi.mock.callCount(), 2);
+});
+
+test('refuses a Mainnet wallet, self-transfer and an amount over the Devnet test limit before any ledger read', async t => {
+  const ledgerApi = t.mock.fn(async () => { throw new Error('unexpected ledger request'); });
+  const wallet = { ledgerApi, getActiveSession: async () => ({ ...session, network: 'mainnet' as const }) };
+  await assert.rejects(prepareDevnetTransfer(wallet, instrumentId, input, context), /same Devnet wallet/);
+  await assert.rejects(prepareDevnetTransfer(wallet, instrumentId, { ...input, receiver: sender }, context), /second Devnet wallet/);
+  await assert.rejects(prepareDevnetTransfer(wallet, instrumentId, { ...input, amount: '1.0000000001' }, context), /at most 1 CC/);
+  assert.equal(ledgerApi.mock.callCount(), 0);
+});
+
+function ledgerUpdate(tag: string, resultReceiver = receiver, resultCommand = commandId) {
+  return { response: JSON.stringify({ update: { Transaction: { value: {
+    updateId, commandId: resultCommand, events: [{ ExercisedEvent: { value: {
+      contractId: factoryId, choice: 'TransferFactory_Transfer',
+      choiceArgument: { expectedAdmin: instrumentId.admin, transfer: { sender, receiver: resultReceiver, amount: '0.0100', instrumentId } },
+      exerciseResult: { output: { tag, value: {} } },
+    } } }],
+  } } } }) };
+}
+
+test('verifies the exact ledger transfer and distinguishes settlement from pending and failure', async () => {
+  for (const [tag, status] of [['Completed', 'completed'], ['Pending', 'pendingWorkflow'], ['Failed', 'failed']] as const) {
+    const wallet = { getActiveSession: async () => session, ledgerApi: async ({ resource, body }: { resource: string; body?: unknown }) => {
+      assert.equal(resource, '/v2/updates/update-by-id');
+      assert.match(JSON.stringify(body), /TRANSACTION_SHAPE_LEDGER_EFFECTS/);
+      return ledgerUpdate(`TransferInstructionResult_${tag}`);
+    } };
+    const confirmed = await confirmDevnetTransfer(wallet, submitted, expected, context.signal);
+    assert.equal(confirmed.updateId, updateId);
+    assert.equal(confirmed.status, status);
+  }
+});
+
+test('does not confirm a command acknowledgement, an unrelated ledger command, or a different recipient', async t => {
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate('TransferInstructionResult_Completed', sender));
+  const wallet = { ledgerApi, getActiveSession: async () => session };
+  await assert.rejects(confirmDevnetTransfer(wallet, { ...submitted, receipt: { submittedAt: 1, updateId: commandId } }, expected, context.signal), /not supplied/);
+  assert.equal(ledgerApi.mock.callCount(), 0);
+  await assert.rejects(confirmDevnetTransfer(wallet, submitted, expected, context.signal), /does not match the reviewed sender/);
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate('TransferInstructionResult_Completed', receiver, 'unrelated-command'));
+  await assert.rejects(confirmDevnetTransfer(wallet, submitted, expected, context.signal), /does not match the original command/);
+});
