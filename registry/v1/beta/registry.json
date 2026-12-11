@@ -155,7 +155,6 @@
       "icon": "https://registry.partylayer.xyz/wallets/cauri.svg",
       "supportedNetworks": ["devnet", "mainnet"],
       "capabilities": {
-        "ledgerApi": true,
         "signMessage": true,
         "signTransaction": true,
         "submitTransaction": true,
@@ -331,7 +330,6 @@
       "icon": "https://registry.partylayer.xyz/wallets/vala-logo.png",
       "supportedNetworks": ["devnet"],
       "capabilities": {
-        "ledgerApi": true,
         "signMessage": true,
         "signTransaction": false,
         "submitTransaction": true,
@@ -414,8 +412,7 @@
         "submitTransaction": true,
         "transactionStatus": true,
         "switchNetwork": false,
-        "multiParty": false,
-        "ledgerApi": true
+        "multiParty": false
       },
       "adapter": {
         "type": "@edel-finance/supanova-connect",

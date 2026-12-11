@@ -284,6 +284,23 @@ describe('public default wallet catalog', () => {
     expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
   });
 
+  it('keeps ledger reads for hosted wallets out of the registry flags that published 0.22.x SDKs honour', () => {
+    // sdk <= 0.22.x turns on capabilities.ledgerApi but strips `query`, so the
+    // flag lives in this SDK's loaders; a CDN deploy cannot enable a broken proxy.
+    for (const channel of ['stable', 'beta'] as const) {
+      for (const entry of registry(channel).wallets as Array<{ id: string; capabilities: Record<string, unknown> }>) {
+        if (['vala', 'cauri', 'supanova'].includes(entry.id)) expect(entry.capabilities.ledgerApi).toBeUndefined();
+      }
+    }
+  });
+
+  it('respects an explicit registry opt-out for Cauri ledger access', async () => {
+    const { c, r } = client();
+    r.wallets.find(w => w.id === 'cauri')!.capabilities.ledgerApi = false;
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('cauri');
+  });
+
   it('respects an explicit registry opt-out for Walley ledger access', async () => {
     const { c, r } = client();
     const entry = r.wallets.find(w => w.id === 'walley')!;
