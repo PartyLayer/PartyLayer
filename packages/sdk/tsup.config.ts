@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     native: 'src/native.ts',
     'internal/hosted-cauri': 'src/hosted-cauri.ts',
+    'internal/hosted-supanova': 'src/hosted-supanova.ts',
     'internal/hosted-vala': 'src/hosted-vala.ts',
     'internal/hosted-walley': 'src/hosted-walley.ts',
     'internal/hosted-wallet-profiles': 'src/hosted-wallet-profiles.ts',
@@ -20,9 +21,13 @@ export default defineConfig({
   sourcemap: true,
   splitting: false,
   treeshake: true,
+  // Link only the private Supanova browser entry. Its optional React 19 peer
+  // belongs to the vendor's React entry and must not affect PartyLayer consumers.
+  noExternal: [/^@edel-finance\/supanova-/],
   external: [
     // Keep hosted integrations behind package-private dynamic imports.
     '#partylayer-hosted-cauri',
+    '#partylayer-hosted-supanova',
     '#partylayer-hosted-vala',
     '#partylayer-hosted-walley',
     '#partylayer-hosted-wallet-profiles',

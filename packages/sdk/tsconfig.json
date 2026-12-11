@@ -5,6 +5,7 @@
     "rootDir": "./src",
     "baseUrl": ".",
     "paths": {
+      "#partylayer-hosted-supanova": ["src/hosted-supanova.ts"],
       "#partylayer-hosted-walley": ["src/hosted-walley.ts"],
       "#partylayer-hosted-wallet-profiles": [
         "src/hosted-wallet-profiles.ts"

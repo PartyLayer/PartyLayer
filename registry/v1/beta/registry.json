@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-11T08:06:48Z",
+    "publishedAt": "2026-12-11T08:19:46Z",
     "channel": "beta",
-    "sequence": 21,
+    "sequence": 22,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -398,6 +398,43 @@
       "cip0103": {
         "native": true,
         "evidence": "https://chromewebstore.google.com/detail/ekiden-wallet/dafiiombcijhkeajodhdclhmaajnjajb"
+      }
+    },
+    {
+      "id": "supanova",
+      "name": "Supanova Wallet",
+      "beta": true,
+      "description": "Hosted Canton wallet with CIP-0103 account, signing, transaction and scoped ledger access.",
+      "homepage": "https://www.supanova.app/wallet",
+      "icon": "https://registry.partylayer.xyz/wallets/supanova.png",
+      "supportedNetworks": ["devnet", "mainnet"],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": true,
+        "switchNetwork": false,
+        "multiParty": false,
+        "ledgerApi": true
+      },
+      "adapter": {
+        "type": "@edel-finance/supanova-connect",
+        "transport": "discovery-adapter",
+        "networkHosts": {
+          "devnet": "https://connect-devnet.supanova.app",
+          "mainnet": "https://connect.supanova.app"
+        }
+      },
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          { "field": "provider.id", "match": "exact", "values": ["supanova"] },
+          { "field": "kernel.id", "match": "exact", "values": ["supanova"] }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://docs.supanova.app/connect/guides/discovery"
       }
     },
     {

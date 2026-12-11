@@ -12,6 +12,11 @@
     }
   },
   "imports": {
+    "#partylayer-hosted-supanova": {
+      "types": "./dist/internal/hosted-supanova.d.ts",
+      "import": "./dist/internal/hosted-supanova.mjs",
+      "require": "./dist/internal/hosted-supanova.js"
+    },
     "#partylayer-hosted-cauri": {
       "types": "./dist/internal/hosted-cauri.d.ts",
       "import": "./dist/internal/hosted-cauri.mjs",

@@ -5,7 +5,7 @@ published wallet runtimes. This is an integration inventory, not a certification
 that every deployed wallet can sign or settle every transaction.
 
 The stable registry contains ten entries, including WalletConnect. Beta adds
-Vala on Devnet, Ekiden on Testnet and Mainnet, and Grofty on Mainnet. The runtime
+Vala on Devnet, Ekiden on Testnet and Mainnet, Grofty on Mainnet and Supanova on Devnet and Mainnet. The runtime
 catalog filters by network, credentials and actual implemented capabilities.
 Use `client.listWallets()` and the connected session capability snapshot rather
 than interpreting registry metadata as a guarantee that a method is available.
@@ -22,6 +22,7 @@ than interpreting registry metadata as a guarantee that a method is available.
 | Vala | Official `ValaProvider` through shared discovery | Devnet, beta only | Closing the login window cancels the attempt. A stale acknowledgement is resolved only after authentication from the same popup and a positive live status. The deployment must enable dApp signing. |
 | Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
 | Grofty | CIP-0103 announce through shared discovery | Mainnet, beta only | Install Grofty Wallet 2.0.4 or newer. The provider supplies approval-based submission and a limited set of ledger reads. The kit exposes the standard provider without advertising general Ledger API access. |
+| Supanova | Official Supanova Connect provider through shared CIP-0103 discovery | Devnet, Mainnet, beta only | Held sessions are scoped to the wallet gateway and project. Ledger reads require exact party and template or interface filters. An optional public project ID enables verified dApp identity after the domain is registered. |
 | Loop | Existing compatibility integration with official Loop SDK | Devnet, Testnet, Mainnet | Testnet requires the network-aware integration. Popup/QR transport. Message signing, ledger submission and intent-level transfer are separate operations. |
 | Cantor8 | Existing compatibility integration with official C8 SDK | Devnet, Mainnet | Hosted popup. The kit uses the wallet's message signing method and checks the active party around approval. Submission acknowledgement contains the command ID. |
 | Nightly | Existing compatibility integration with injected Canton API | Devnet, Testnet, Mainnet | Callback API, not a generic CIP provider. Wallet network must be checked in the wallet where it cannot be read independently. |
@@ -45,6 +46,7 @@ passed PartyLayer's compatibility and live acceptance checks.
 | `@fivenorth/loop-sdk` | 0.18.0 | 0.18.0 | The existing integration uses the vendor's three-network SDK. Testnet is available when the installed SDK and Loop adapter support it. |
 | `@console-wallet/dapp-sdk` | 2.2.8 | 3.0.0 | The legacy wrapper pins 2.2.8 for callback-first subscriptions. Published versions 2.4.0 and 3.0.0 require subscription options and return unsubscribe handlers. The default kit connects through native announce. |
 | `@cantor8/wallet-connect-sdk` | 0.9.0 | 0.9.0 | The kit uses the published message signing and combined transaction submission methods. |
+| `@edel-finance/supanova-connect` | 0.9.0 | 0.9.0 | The private bundle uses Titan Labs Limited's published browser provider. The vendor React entry is excluded. |
 | `@k2flabs/walley-dapp-sdk` | 1.2.0 | 1.2.0 | Current; preserve its `@canton-network/dapp-sdk ^0.24.0` peer. |
 | `@lithiumdigital/cauri-dapp-sdk` | 0.2.0 | 0.2.0 | Current. |
 | `@oneswap/wallet-cip0103-adapter` | 0.2.0 (test only) | 0.2.0 | Its `@partylayer/core ^0.12.1` peer excludes core 0.16. It is a development-only protocol oracle; the runtime uses an independent hosted profile. |
@@ -66,6 +68,15 @@ transaction event. Live login and funded acceptance remain separate checks.
 Daily dependency PRs and release gates review upgrades. Do not automatically ship
 an unreviewed upstream runtime, or rewrite the version table without checking the
 lockfile and current upstream metadata. See [release maintenance](./releasing.md).
+
+### Supanova application identity
+
+Supanova's beta entry uses the generic CIP-0103 gateway on Devnet and Mainnet.
+Applications can pass `supanova: { projectId }` to `createPartyLayer` or the
+`supanova={{ projectId }}` prop to `PartyLayerKit`. A project ID is public.
+Register and verify the app's domain in the
+[Supanova developer portal](https://developers.supanova.app/) to show its
+verified identity in the approval popup.
 
 ## Submission and signature guarantees
 
@@ -126,3 +137,5 @@ intent-level API separately from generic command submission.
 - [Nightly Canton commands](https://docs.nightly.app/docs/canton/canton/transaction_commands/)
 - [Vala SDK](https://www.npmjs.com/package/@vala-wallet/dapp-sdk), published 0.1.0 provider source/types
 - [Grofty dApp SDK](https://github.com/groftywallet/grofty-dapp-sdk), browser extension requirements and supported request methods
+- [Supanova Connect](https://docs.supanova.app/connect/guides/discovery), the official CIP-0103 discovery and hosted wallet guide
+- [Supanova transaction and ledger guide](https://docs.supanova.app/connect/guides/transactions#reading-the-ledger), reviewed submission and scoped ledger queries

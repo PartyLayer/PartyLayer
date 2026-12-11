@@ -5,7 +5,7 @@ import { toCAIP2Network } from '@partylayer/core';
 
 // Keep these imports dynamic: official SDKs may be ESM-only or browser-only.
 // Loading completes during discovery, before the user's popup-opening click.
-const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFactory>> = {
+const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => Promise<OfficialAdapterFactory>> = {
   walley: async () => {
     const { walleyHostedAdapterFactory } = await import('#partylayer-hosted-walley');
     return walleyHostedAdapterFactory;
@@ -28,6 +28,10 @@ const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFac
     const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
     return valaHostedAdapterFactory;
   },
+  supanova: async (network, config) => {
+    const { createSupanovaHostedAdapter } = await import('#partylayer-hosted-supanova');
+    return createSupanovaHostedAdapter(network, config.supanova?.projectId);
+  },
 };
 
 export async function loadDefaultWallet(
@@ -49,5 +53,5 @@ export async function loadDefaultWallet(
     const { BronAdapter } = await import('@partylayer/adapter-bron');
     return new BronAdapter(config.bron);
   }
-  return Object.prototype.hasOwnProperty.call(loaders, id) ? loaders[id](config.network) : undefined;
+  return Object.prototype.hasOwnProperty.call(loaders, id) ? loaders[id](config.network, config) : undefined;
 }

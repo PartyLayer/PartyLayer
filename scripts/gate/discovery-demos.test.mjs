@@ -35,12 +35,18 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
       assert.ok(loaders.includes('createOneSwapHostedAdapter({'), 'the loader must construct the hosted transport');
       assert.ok(!loaders.includes(`import('${pkg}')`), 'the production loader cannot execute the incompatible vendor SDK');
     } else {
-      assert.match(sdk.dependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/,
+      const pin = wallet.id === 'supanova' ? sdk.devDependencies[pkg] : sdk.dependencies[pkg];
+      assert.match(pin ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/,
         `${pkg} must be reviewed and pinned in packages/sdk/package.json`);
-      if (['cauri', 'vala', 'walley'].includes(wallet.id)) {
+      if (wallet.id === 'supanova') {
+        assert.equal(sdk.dependencies[pkg], undefined, 'vendor React 19 peer must stay out of consumer installs');
+        assert.ok(sdkBuild.includes('noExternal: [/^@edel-finance\\/supanova-/]'), 'bundle the private runtime');
+      }
+      if (['cauri', 'supanova', 'vala', 'walley'].includes(wallet.id)) {
         const entry = `hosted-${wallet.id}`;
         assertPrivateLoader(`#partylayer-${entry}`, entry);
-        assert.ok(read(`packages/sdk/src/${entry}.ts`).includes(`from '${pkg}'`),
+        const source = read(`packages/sdk/src/${entry}.ts`);
+        assert.ok(source.includes(`from '${pkg}'`) || source.includes(`import('${pkg}')`),
           `the private integration must use ${pkg}`);
         assert.ok(!loaders.includes(pkg), `${pkg} must remain behind the private entry`);
       } else {

@@ -117,6 +117,8 @@ export interface PartyLayerKitProps {
   walletConnect?: PartyLayerConfig['walletConnect'];
   /** Bron OAuth/API configuration; omitted means Bron is hidden. */
   bron?: PartyLayerConfig['bron'];
+  /** Optional public Supanova project ID for the dApp identity shown during approval. */
+  supanova?: PartyLayerConfig['supanova'];
   /**
    * Theme: a preset ('light' | 'dark' | 'auto'), a custom `PartyLayerTheme` object,
    * a callable theme result (`darkTheme({ accentColor, borderRadius, ... })`), or a
@@ -163,6 +165,7 @@ export function PartyLayerKit({
   additionalAdapters,
   walletConnect,
   bron,
+  supanova,
   theme = 'light',
   locale,
   direction,
@@ -176,6 +179,7 @@ export function PartyLayerKit({
   // Stable reference for adapters array to avoid re-creating client on every render
   const adaptersRef = useRef(adapters);
   adaptersRef.current = adapters;
+  const supanovaProjectId = supanova?.projectId;
 
   const client = useMemo((): PartyLayerClient => {
     return createPartyLayer({
@@ -190,9 +194,10 @@ export function PartyLayerKit({
       channel,
       adapters: adaptersRef.current,
       additionalAdapters, walletConnect, bron,
+      supanova: supanovaProjectId === undefined ? undefined : { projectId: supanovaProjectId },
     });
   // Keep configuration objects stable; changing them rebuilds the client.
-  }, [network, appName, registryUrl, registryPublicKeys, channel, additionalAdapters, walletConnect, bron]);
+  }, [network, appName, registryUrl, registryPublicKeys, channel, additionalAdapters, walletConnect, bron, supanovaProjectId]);
 
   // StrictMode replays effects with the same client in development. Defer
   // disposal by one microtask so that replay does not destroy the live client
