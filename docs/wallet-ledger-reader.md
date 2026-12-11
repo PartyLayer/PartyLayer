@@ -45,6 +45,14 @@ reuse another account's result. Previous-account placeholder data and custom
 query functions are not exposed in this hook. Existing `useTokenHoldings({read,
 key})` remains available unchanged for application-owned transports.
 
+Some wallet gateways accept a query by package name. Set
+`holdingQueryInterfaceId` to a selector such as
+`#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding` while keeping
+`holdingInterfaceId` pinned to the deployed package ID. The query selector and
+response pin must have the same module and entity. V2 has the parallel
+`holdingV2QueryInterfaceId` option. Applications that read through their own
+backend keep the server's authorized package-ID filter.
+
 ## TypeScript and independent transaction confirmation
 
 ```ts
@@ -67,6 +75,15 @@ ledger transaction for the current party, and compares both ids. A null wallet
 acknowledgement or missing/private command id stays `unknown`; it is never
 replaced by a local UI id. An app-owned status service can additionally reconcile
 its authenticated, server-stored business intent when the wallet loses its reply.
+
+Wallet gateways that require concrete filters can use
+`transactionFilter: { interfaceId }` or `transactionFilter: { templateId }`.
+The reader then requests ledger effects for that identifier and the current
+party. It requires a matching original command ID and a matching update ID.
+An application that verifies the exact reviewed operation through an
+authorized ledger can also correlate a missing or rewritten ledger command ID
+with its own operation reference. A contradictory wallet execution receipt
+always stays uncertain.
 
 `confirmed` here means correlated **ledger transaction inclusion**. A transfer
 instruction can still await acceptance, and a swap deposit can still await output
@@ -101,7 +118,7 @@ the application, independently of these client-side guards.
 ## Wire contract and limits
 
 The reader implements JSON Ledger API v2 `eventFormat` and the tagged JSON update
-format documented by [Digital Asset](https://docs.digitalasset.com/build/3.5/reference/json-api/openapi.html)
+format documented by [Canton Ledger API](https://docs.canton.network/reference/json-api-reference/post-v2updatesupdate-by-id)
 and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob/37b1b011fc52e3dc369f4bd72e334a011e31c079/community/ledger/ledger-json-api/src/test/resources/json-api-docs/openapi.yaml):
 
 - `GET /v2/state/ledger-end`, then `POST /v2/state/active-contracts` at that offset,
@@ -111,7 +128,7 @@ and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob
 - The wallet transport accepts direct JSON and bounded nesting in `response`,
   `body`, or `result` envelopes. It also reads safe decimal-string offsets and
   common camel-case and snake-case wallet event fields. Conflicting or unsafe
-  offsets, pagination envelopes, failed views, duplicate contracts and incomplete
+  offsets, incomplete pages, failed views, duplicate contracts and incomplete
   reassignments still cause the read to fail.
 - Amounts remain exact nonnegative Daml Decimal strings. Locks and instrument
   admin/id are retained. Unexpected owners are rejected rather than counted.

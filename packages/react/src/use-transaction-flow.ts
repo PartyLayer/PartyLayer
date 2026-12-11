@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { toCAIP2Network, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
+import { CANTON_NETWORKS, detectNetworkMismatch, toCAIP2Network, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 import { useTransactionHistoryStore } from './transaction-history';
 
@@ -49,8 +49,11 @@ export interface UseTransactionFlowReturn {
   reconcile(id: string): Promise<TransactionFlowRecord>;
 }
 
-const recordKey = (record: { walletId: unknown; partyId: unknown; networkId: string }) =>
-  JSON.stringify([String(record.walletId), String(record.partyId), record.networkId]);
+const standardNetworks = Object.values(CANTON_NETWORKS);
+const recordKey = (record: { walletId: unknown; partyId: unknown; networkId: string }) => {
+  const network = standardNetworks.find(id => !detectNetworkMismatch(id, record.networkId)) ?? record.networkId;
+  return JSON.stringify([String(record.walletId), String(record.partyId), network]);
+};
 const asError = (reason: unknown) => reason instanceof Error ? reason : new Error(String(reason));
 const EMPTY: readonly TransactionFlowRecord[] = [];
 const noop = () => () => {};

@@ -274,6 +274,38 @@ describe('execution receipt evidence', () => {
     await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
       .resolves.toMatchObject({ commandId, updateId, transactionHash: updateId });
   });
+  it.each(['awaited', 'plain'] as const)('rejects contradictory explicit update IDs from the %s verb without retrying', async verb => {
+    const { provider, calls } = makeProvider(() => ({
+      updateId: 'different-ledger-update',
+      tx: { commandId, payload: { updateId, completionOffset: 4 } },
+    }));
+    // A valid ledger update ID is still opaque even when no command was supplied.
+    const params = verb === 'plain' ? { signedTx: { commandId } } : PARAMS;
+    await expect(submitViaPrepareExecute(provider, params, opts({ verb }))).rejects.toMatchObject({
+      code: 'TRANSPORT_ERROR', message: expect.stringMatching(/conflicting update IDs.*outcome is unknown/i),
+    });
+    expect(calls).toEqual([verb === 'plain' ? 'prepareExecute' : 'prepareExecuteAndWait']);
+  });
+
+  it('preserves equal explicit update IDs and their completion offset', async () => {
+    const { provider } = makeProvider(() => ({
+      commandId, updateId, transactionHash: 'legacy-transaction-hash',
+      tx: { commandId, payload: { updateId, completionOffset: 4 } },
+    }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).resolves.toMatchObject({
+      commandId, updateId, completionOffset: 4, transactionHash: 'legacy-transaction-hash',
+    });
+  });
+
+  it('keeps the real update when another field contains only a command acknowledgement', async () => {
+    const { provider } = makeProvider(() => ({
+      updateId: commandId, tx: { commandId, payload: { updateId, completionOffset: 4 } },
+    }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).resolves.toMatchObject({
+      commandId, updateId, completionOffset: 4, transactionHash: updateId,
+    });
+  });
+
   it('preserves request correlation when a nested receipt omits commandId', async () => {
     const { provider } = makeProvider(() => ({ tx: { payload: { updateId, completionOffset: 4 } } }));
     await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))

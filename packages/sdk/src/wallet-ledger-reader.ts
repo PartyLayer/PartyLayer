@@ -11,8 +11,14 @@ export interface WalletLedgerReaderOptions {
   networkId: string;
   /** Exact package-id-qualified HoldingV1 interface id from the asset deployment. */
   holdingInterfaceId?: string;
+  /** Wallet-only #package name selector. Responses must still match holdingInterfaceId. */
+  holdingQueryInterfaceId?: string;
   /** Exact package-id-qualified HoldingV2 interface id; never inferred from V1. */
   holdingV2InterfaceId?: string;
+  /** Wallet-only #package name selector. Responses must still match holdingV2InterfaceId. */
+  holdingV2QueryInterfaceId?: string;
+  /** Optional named ledger-effects filter for confirmation. Use a package ID or a #package name. */
+  transactionFilter?: { interfaceId: string; templateId?: never } | { templateId: string; interfaceId?: never };
   /** Default 30s; applies to the complete read, including session checks. */
   timeoutMs?: number;
   /** Reject snapshots at this boundary rather than display potentially incomplete balances. Default 1000. */
@@ -112,14 +118,36 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
   applicationRequest?: (session: Session, resource: string, body: Json | undefined, signal: AbortSignal) => Promise<unknown>) {
   const networkId = text(options.networkId);
   if (!/^canton:[a-zA-Z0-9_-]+$/.test(networkId)) throw new Error('Expected a Canton CAIP-2 network id');
-  function configuredInterface(value: string | undefined) {
-    if (value === undefined) return undefined;
-    const id = text(value);
-    if (!/^[^:#\s]+:[^:\s]+:[^:\s]+$/.test(id)) throw new Error('Use an exact package-id-qualified holding interface id');
-    return id;
+  function configuredHoldingInterface(pin: string | undefined, query: string | undefined) {
+    if (query !== undefined && applicationRequest) throw new Error('Holding query interface selectors are only supported for wallet reads');
+    if (pin === undefined) {
+      if (query !== undefined) throw new Error('Configure an exact version-specific holding interface ID before using a query selector');
+      return undefined;
+    }
+    const exactId = text(pin);
+    if (!/^[^:#\s]+:[^:\s]+:[^:\s]+$/.test(exactId)) throw new Error('Use an exact package-id-qualified holding interface id');
+    const queryId = query === undefined ? exactId : text(query);
+    if (query !== undefined && (!/^#[\w.-]+:[\w.$]+:[\w.$]+$/.test(queryId) ||
+        queryId.slice(queryId.indexOf(':')) !== exactId.slice(exactId.indexOf(':')))) {
+      throw new Error('Use a #package-name holding query selector with the same module and entity as its exact interface ID');
+    }
+    return { exactId, queryId };
   }
-  const interfaceId = configuredInterface(options.holdingInterfaceId);
-  const v2InterfaceId = configuredInterface(options.holdingV2InterfaceId);
+  const holdingInterface = configuredHoldingInterface(options.holdingInterfaceId, options.holdingQueryInterfaceId);
+  const holdingV2Interface = configuredHoldingInterface(options.holdingV2InterfaceId, options.holdingV2QueryInterfaceId);
+  const transactionFilter = options.transactionFilter;
+  let transactionIdentifierFilter: Json | undefined;
+  if (transactionFilter !== undefined) {
+    const keys = transactionFilter && typeof transactionFilter === 'object' ? Object.keys(transactionFilter) : [];
+    if (keys.length !== 1 || (keys[0] !== 'interfaceId' && keys[0] !== 'templateId')) {
+      throw new Error('Configure exactly one named transaction interface or template filter');
+    }
+    const id = text(transactionFilter[keys[0]]);
+    if (!/^#?[\w.-]+:[\w.$]+:[\w.$]+$/.test(id)) throw new Error('Use a package-qualified transaction filter ID');
+    transactionIdentifierFilter = keys[0] === 'interfaceId'
+      ? { InterfaceFilter: { value: { interfaceId: id, includeInterfaceView: false } } }
+      : { TemplateFilter: { value: { templateId: id, includeCreatedEventBlob: false } } };
+  }
   const timeoutMs = options.timeoutMs ?? 30_000;
   const maxContracts = options.maxContracts ?? 1000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new Error('Invalid ledger read timeout');
@@ -142,16 +170,36 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       if (!session || session.networkMismatch || detectNetworkMismatch(networkId, session.network)) {
         throw new Error('Connect a wallet on the expected network before reading the ledger');
       }
-      if (!applicationRequest && !session.capabilitiesSnapshot.includes('ledgerApi')) throw new Error('This wallet does not expose ledgerApi');
       const captured = identity(session);
       const assertCurrent = async () => {
         const current = await client.getActiveSession();
         if (stopped || !current || current.networkMismatch || identity(current) !== captured) throw new Error('Wallet session changed during ledger read');
       };
+      if (!applicationRequest && !session.capabilitiesSnapshot.includes('ledgerApi')) {
+        await assertCurrent();
+        const provider = client.asProvider();
+        const status = object(await provider.request({ method: 'status' }));
+        await assertCurrent();
+        const providerId = object(status.provider).id;
+        if (typeof providerId !== 'string' || !providerId || providerId === 'partylayer' ||
+            object(status.connection).isConnected !== true) {
+          throw new Error('This wallet does not expose ledgerApi');
+        }
+        if (status.network != null) {
+          const reportedNetwork = object(status.network).networkId;
+          if (typeof reportedNetwork !== 'string' || detectNetworkMismatch(networkId, reportedNetwork)) {
+            throw new Error('The wallet reports a different network for the ledger read');
+          }
+        }
+        const account = object(await provider.request({ method: 'getPrimaryAccount' }));
+        await assertCurrent();
+        if (account.partyId !== String(session.partyId)) throw new Error('The wallet reports a different account for the ledger read');
+      }
       const request = async (resource: string, body?: Json) => {
         await assertCurrent();
         let result: unknown = applicationRequest ? await applicationRequest(session, resource, body, controller.signal) : await client.asProvider().request({ method: 'ledgerApi', params: {
           requestMethod: body ? 'post' : 'get', resource, ...(body ? { body } : {}),
+          ...(resource === '/v2/state/active-contracts' ? { query: { limit: maxContracts } } : {}),
         } });
         await assertCurrent();
         if (!applicationRequest) return unwrapWalletResponse(result);
@@ -173,20 +221,27 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
   }
 
   function readHoldings<T extends TokenHolding | TokenHoldingV2>(
-    requestedInterface: string | undefined, parse: (value: unknown) => T,
+    requestedInterface: ReturnType<typeof configuredHoldingInterface>, parse: (value: unknown) => T,
     include: (holding: T, owner: string) => boolean, signal?: AbortSignal,
   ) {
     return read(signal, async (session, request) => {
       if (!requestedInterface) throw new Error('Configure the version-specific holding interface id before reading holdings');
+      const { exactId, queryId } = requestedInterface;
       const usingWallet = !applicationRequest;
       const offset = ledgerOffset(object(await request('/v2/state/ledger-end')), usingWallet);
-      const rows = await request('/v2/state/active-contracts', {
+      const snapshot = await request('/v2/state/active-contracts', {
         activeAtOffset: offset,
         eventFormat: { filtersByParty: { [String(session.partyId)]: { cumulative: [{
-          identifierFilter: { InterfaceFilter: { value: { interfaceId: requestedInterface, includeInterfaceView: true } } },
+          identifierFilter: { InterfaceFilter: { value: { interfaceId: queryId, includeInterfaceView: true } } },
         }] } }, verbose: false },
       });
-      if (!Array.isArray(rows) || rows.length >= maxContracts) throw new Error('Incomplete or oversized holdings snapshot');
+      const envelope = usingWallet && !Array.isArray(snapshot) ? object(snapshot) : undefined;
+      const rows = envelope ? envelope.activeContracts : snapshot;
+      const nextPageToken = envelope?.nextPageToken;
+      if (!Array.isArray(rows) || rows.length >= maxContracts || envelope?.complete === false ||
+          envelope?.truncated === true || envelope?.hasMore === true || (nextPageToken != null && nextPageToken !== '')) {
+        throw new Error('Incomplete or oversized holdings snapshot');
+      }
       const seen = new Set<string>();
       const holdings: { cid: string; holding: T }[] = [];
       for (const row of rows) {
@@ -196,7 +251,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         seen.add(cid);
         const interfaceViews = created.interfaceViews ?? (usingWallet ? created.interface_views : undefined);
         if (!Array.isArray(interfaceViews)) throw new Error('Missing holding interface view');
-        const views = interfaceViews.filter(v => object(v).interfaceId === requestedInterface);
+        const views = interfaceViews.filter(v => object(v).interfaceId === exactId);
         if (views.length !== 1) throw new Error('Missing or ambiguous holding interface view');
         const view = object(views[0]);
         if (object(view.viewStatus).code !== 0) throw new Error('Holding interface view failed');
@@ -210,7 +265,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
   return {
     /** A bounded, complete ACS snapshot of the connected party's configured HoldingV1 interface. */
     readHoldings(signal?: AbortSignal): Promise<WalletHoldingsSnapshot> {
-      return readHoldings(interfaceId, parseTokenHoldingV1, (holding, owner) => {
+      return readHoldings(holdingInterface, parseTokenHoldingV1, (holding, owner) => {
         if (holding.owner !== owner) throw new Error('Holding belongs to another party');
         return true;
       }, signal);
@@ -218,7 +273,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
 
     /** Owned V2 accounts only. Provider visibility and ownerless admin accounts do not confer ownership. */
     readHoldingsV2(signal?: AbortSignal): Promise<WalletHoldingsV2Snapshot> {
-      return readHoldings(v2InterfaceId, parseTokenHoldingV2, (holding, owner) => holding.account.owner === owner, signal);
+      return readHoldings(holdingV2Interface, parseTokenHoldingV2, (holding, owner) => holding.account.owner === owner, signal);
     },
 
     /** One read, never polling or resubmission. Unknown remains unknown if ids cannot be correlated. */
@@ -234,15 +289,19 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
           throw new Error('Transaction does not belong to the connected wallet account and network');
         }
         if (transaction.updateId && transaction.updateId !== updateId) throw new Error('Conflicting update ids');
+        const eventFilter = transactionIdentifierFilter ? { cumulative: [{ identifierFilter: transactionIdentifierFilter }] } : {};
         const result = object(await request('/v2/updates/update-by-id', { updateId,
-          updateFormat: { includeTransactions: { eventFormat: { filtersByParty: { [String(session.partyId)]: {} }, verbose: false },
-            transactionShape: 'TRANSACTION_SHAPE_ACS_DELTA' } },
+          updateFormat: { includeTransactions: { eventFormat: { filtersByParty: { [String(session.partyId)]: eventFilter }, verbose: false },
+            transactionShape: transactionIdentifierFilter ? 'TRANSACTION_SHAPE_LEDGER_EFFECTS' : 'TRANSACTION_SHAPE_ACS_DELTA' } },
         }));
         const update = object(result.update);
         if (Object.keys(update).length !== 1 || !update.Transaction) throw new Error('Requested update is not a transaction');
         const tx = object(object(update.Transaction).value);
         if (tx.updateId !== updateId || tx.commandId !== transaction.commandId || !Array.isArray(tx.events)) {
           return { status: 'unknown', reason: 'Ledger transaction cannot be correlated with the original command' };
+        }
+        if (transactionIdentifierFilter && tx.events.length === 0) {
+          return { status: 'unknown', reason: 'Ledger transaction has no events for the configured filter' };
         }
         return { status: 'confirmed', updateId };
       });

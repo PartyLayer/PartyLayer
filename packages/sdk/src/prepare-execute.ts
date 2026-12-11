@@ -77,18 +77,32 @@ export interface ExecuteVerbState {
  * executed event without manufacturing an offset or using a command as an update id.
  */
 interface ExecutedTxResponse {
+  commandId?: unknown;
+  updateId?: unknown;
   tx?: { commandId?: unknown; payload?: { updateId?: unknown; completionOffset?: unknown } };
 }
 
 /** Reject contradictory wallet receipts; never retry an already accepted write. */
 export function assertExecuteCorrelation(result: unknown, request: unknown): void {
   const expected = (request as { commandId?: unknown } | null)?.commandId;
-  if (typeof expected !== 'string' || !expected) return;
-  const value = result as (ExecutedTxResponse & { commandId?: unknown }) | null;
-  for (const actual of [value?.commandId, value?.tx?.commandId]) {
-    if (typeof actual === 'string' && actual && actual !== expected) {
-      throw new TransportError('Wallet returned a different commandId; transaction outcome is unknown. Reconcile before retrying.');
+  const value = result as ExecutedTxResponse | null;
+  const reportedCommands = [value?.commandId, value?.tx?.commandId];
+  if (typeof expected === 'string' && expected) {
+    for (const actual of reportedCommands) {
+      if (typeof actual === 'string' && actual && actual !== expected) {
+        throw new TransportError('Wallet returned a different commandId; transaction outcome is unknown. Reconcile before retrying.');
+      }
     }
+  }
+
+  const commandId = typeof expected === 'string' && expected ? expected
+    : reportedCommands.find((id): id is string => typeof id === 'string' && id.length > 0);
+  const nestedUpdateId = value?.tx?.payload?.updateId;
+  const topLevelUpdateId = value?.updateId;
+  // Only explicit ledger identifiers can contradict each other. Legacy hash
+  // aliases and submission acknowledgements do not assert a second update.
+  if (ledgerIdentifier(nestedUpdateId, commandId) && ledgerIdentifier(topLevelUpdateId, commandId) && nestedUpdateId !== topLevelUpdateId) {
+    throw new TransportError('Wallet returned conflicting update IDs; transaction outcome is unknown. Reconcile before retrying.');
   }
 }
 

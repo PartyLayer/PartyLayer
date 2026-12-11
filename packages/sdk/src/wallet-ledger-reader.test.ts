@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@partylayer/core';
-import { createWalletLedgerReader, type WalletLedgerClient } from './wallet-ledger-reader';
+import { createApplicationLedgerReader } from './application-ledger-reader';
+import { createWalletLedgerReader, type WalletLedgerClient, type WalletLedgerReaderOptions } from './wallet-ledger-reader';
 
 const interfaceId = 'abc123:Splice.Api.Token.HoldingV1:Holding';
 const options = { networkId: 'canton:da-devnet', holdingInterfaceId: interfaceId };
@@ -24,6 +25,7 @@ beforeEach(() => {
 describe('authorized wallet Ledger API v2 reads', () => {
   it('reads explicitly configured V2 owned accounts and excludes provider-only/admin visibility', async () => {
     const v2Id = 'v2pkg:Splice.Api.Token.HoldingV2:Holding';
+    const v2Query = '#splice-token-v2:Splice.Api.Token.HoldingV2:Holding';
     const accounts = [{ owner: 'alice', provider: 'custodian', id: 'managed-1' },
       { owner: 'bob', provider: 'alice', id: 'provider-only' }, { owner: null, provider: 'alice', id: 'mint' }];
     request.mockImplementation(async ({ params }) => params.resource.endsWith('ledger-end') ? { offset: 123 } : accounts.map((account, i) => {
@@ -31,10 +33,13 @@ describe('authorized wallet Ledger API v2 reads', () => {
       return { contractEntry: { JsActiveContract: { createdEvent: { ...created, contractId: `v2-${i}`,
         interfaceViews: [{ interfaceId: v2Id, viewStatus: { code: 0 }, viewValue: { ...created.interfaceViews[0].viewValue, owner: undefined, account } }] } } } };
     }));
-    const result = await createWalletLedgerReader(client, { ...options, holdingV2InterfaceId: v2Id }).readHoldingsV2();
+    const result = await createWalletLedgerReader(client, {
+      ...options, holdingV2InterfaceId: v2Id, holdingV2QueryInterfaceId: v2Query,
+    }).readHoldingsV2();
     expect(result.holdings).toHaveLength(1);
     expect(result.holdings[0].holding.account).toEqual(accounts[0]);
-    expect(JSON.stringify(request.mock.calls[1][0])).toContain(v2Id);
+    expect(request.mock.calls[1][0].params.body.eventFormat.filtersByParty.alice.cumulative[0].identifierFilter)
+      .toEqual({ InterfaceFilter: { value: { interfaceId: v2Query, includeInterfaceView: true } } });
   });
   it('never falls back from a missing V2 interface to the configured V1 interface', async () => {
     await expect(createWalletLedgerReader(client, options).readHoldingsV2()).rejects.toThrow(/version-specific/);
@@ -44,10 +49,45 @@ describe('authorized wallet Ledger API v2 reads', () => {
     const result = await createWalletLedgerReader(client, options).readHoldings();
     expect(result).toMatchObject({ partyId: 'alice', networkId: options.networkId, offset: 123 });
     expect(result.holdings[0].holding).toMatchObject({ amount: '999999999999999999.1234567890', lock: { holders: ['escrow'] }, meta: { name: 'Dollar' } });
-    expect(request.mock.calls[1][0]).toEqual({ method: 'ledgerApi', params: { requestMethod: 'post', resource: '/v2/state/active-contracts', body: {
+    expect(request.mock.calls[1][0]).toEqual({ method: 'ledgerApi', params: { requestMethod: 'post', resource: '/v2/state/active-contracts', query: { limit: 1000 }, body: {
       activeAtOffset: 123, eventFormat: { filtersByParty: { alice: { cumulative: [{ identifierFilter: { InterfaceFilter: { value: { interfaceId, includeInterfaceView: true } } } }] } }, verbose: false },
     } } });
     expect(request.mock.calls.every(([args]) => !/commands|prepare|execute/.test(args.params.resource))).toBe(true);
+    expect(request.mock.calls[0][0].params.query).toBeUndefined();
+  });
+
+  it('queries a V1 #package selector and validates only the exact holding interface response', async () => {
+    const queryId = '#splice-token-v1:Splice.Api.Token.HoldingV1:Holding';
+    const reader = createWalletLedgerReader(client, { ...options, holdingQueryInterfaceId: queryId });
+    expect((await reader.readHoldings()).holdings).toHaveLength(1);
+    expect(request.mock.calls[1][0].params.body.eventFormat.filtersByParty.alice.cumulative[0].identifierFilter)
+      .toEqual({ InterfaceFilter: { value: { interfaceId: queryId, includeInterfaceView: true } } });
+
+    const unpinned = row();
+    unpinned.contractEntry.JsActiveContract.createdEvent.interfaceViews[0].interfaceId = queryId;
+    request.mockResolvedValueOnce({ offset: 123 }).mockResolvedValueOnce([unpinned]);
+    await expect(reader.readHoldings()).rejects.toThrow(/missing or ambiguous holding interface view/i);
+    unpinned.contractEntry.JsActiveContract.createdEvent.interfaceViews[0].interfaceId =
+      'unapproved-package:Splice.Api.Token.HoldingV1:Holding';
+    request.mockResolvedValueOnce({ offset: 123 }).mockResolvedValueOnce([unpinned]);
+    await expect(reader.readHoldings()).rejects.toThrow(/missing or ambiguous holding interface view/i);
+  });
+
+  it.each([
+    { holdingQueryInterfaceId: '#splice-token:Splice.Api.Token.HoldingV1:Holding', holdingInterfaceId: undefined },
+    { holdingQueryInterfaceId: 'abc123:Splice.Api.Token.HoldingV1:Holding' },
+    { holdingQueryInterfaceId: '#splice-token:Splice.Api.Token.HoldingV2:Holding' },
+    { holdingV2QueryInterfaceId: '#splice-token:Splice.Api.Token.HoldingV2:Holding' },
+  ])('rejects a holding query selector without its exact version-specific pin %j', overrides => {
+    expect(() => createWalletLedgerReader(client, { ...options, ...overrides })).toThrow(/selector/i);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('does not change the exact interface request contract for application ledger reads', () => {
+    expect(() => createApplicationLedgerReader(client, {
+      ...options, endpoint: '/api/ledger', sourceId: 'app-ledger',
+      holdingQueryInterfaceId: '#splice-token:Splice.Api.Token.HoldingV1:Holding',
+    })).toThrow(/only supported for wallet reads/i);
   });
 
   it('supports the existing compatibility response envelope', async () => {
@@ -72,6 +112,23 @@ describe('authorized wallet Ledger API v2 reads', () => {
     expect(request.mock.calls[1][0].params.body).not.toHaveProperty('filter');
   });
 
+  it('accepts ordinary ACS stream cursor tokens and a complete wallet envelope', async () => {
+    request.mockResolvedValueOnce({ offset: 123 });
+    request.mockResolvedValueOnce({ activeContracts: [{ ...row(), streamContinuationToken: 'cursor-position' }], nextPageToken: '' });
+    const result = await createWalletLedgerReader(client, { ...options, maxContracts: 5 }).readHoldings();
+    expect(result.holdings.map(holding => holding.cid)).toEqual(['holding-1']);
+    expect(request.mock.calls[1][0].params.query).toEqual({ limit: 5 });
+  });
+
+  it.each([{ nextPageToken: 'next-page' }, { complete: false }, { truncated: true }, { hasMore: true }])(
+    'rejects an explicitly incomplete wallet holding snapshot %j', async marker => {
+      request.mockResolvedValueOnce({ offset: 123 });
+      request.mockResolvedValueOnce({ activeContracts: [row()], ...marker });
+      await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/incomplete/i);
+      expect(request).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it.each([
     { Offset: '9007199254740993' },
     { offset: 123, ledgerEnd: { offset: '124' } },
@@ -90,13 +147,45 @@ describe('authorized wallet Ledger API v2 reads', () => {
     await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/reassignment/);
   });
 
-  it.each(['disconnected', 'wrong-network', 'mismatch', 'no-capability'])('blocks %s before calling the wallet ledger', async kind => {
+  it.each(['disconnected', 'wrong-network', 'mismatch'])('blocks %s before calling the wallet ledger', async kind => {
     if (kind === 'disconnected') session = null;
     else if (kind === 'wrong-network') session!.network = 'mainnet' as Session['network'];
-    else if (kind === 'mismatch') session!.networkMismatch = true;
-    else session!.capabilitiesSnapshot = [];
+    else session!.networkMismatch = true;
     await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('uses the observed native provider for an unlisted wallet without inventing a ledger capability', async () => {
+    session!.capabilitiesSnapshot = [];
+    request.mockResolvedValueOnce({ provider: { id: 'new-cip0103-wallet' }, connection: { isConnected: true } });
+    request.mockResolvedValueOnce({ partyId: 'alice' });
+    expect((await createWalletLedgerReader(client, options).readHoldings()).holdings).toHaveLength(1);
+    expect(request.mock.calls[0][0]).toEqual({ method: 'status' });
+    expect(session!.capabilitiesSnapshot).toEqual([]);
+  });
+
+  it('rejects an unlisted native provider reporting a different network before querying its ledger', async () => {
+    session!.capabilitiesSnapshot = [];
+    request.mockResolvedValueOnce({
+      provider: { id: 'new-cip0103-wallet' }, connection: { isConnected: true }, network: { networkId: 'canton:mainnet' },
+    });
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/different network/);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status']);
+  });
+
+  it('rejects a changed primary account before reading through an unlisted provider', async () => {
+    session!.capabilitiesSnapshot = [];
+    request.mockResolvedValueOnce({ provider: { id: 'new-cip0103-wallet' }, connection: { isConnected: true } });
+    request.mockResolvedValueOnce({ partyId: 'bob' });
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/different account/);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status', 'getPrimaryAccount']);
+  });
+
+  it('does not probe ledger endpoints through the compatibility status projection', async () => {
+    session!.capabilitiesSnapshot = [];
+    request.mockResolvedValueOnce({ provider: { id: 'partylayer' }, connection: { isConnected: true } });
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/does not expose ledgerApi/);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status']);
   });
 
   it.each(['owner', 'interface', 'status', 'amount', 'duplicate', 'reassignment', 'limit'])('rejects an unsafe %s snapshot instead of returning zero', async kind => {
@@ -135,9 +224,58 @@ describe('authorized wallet Ledger API v2 reads', () => {
     request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', commandId: 'original-command', events: [] } } } });
     const result = await createWalletLedgerReader(client, options).confirmTransaction({ transaction: transaction() });
     expect(result).toEqual({ status: 'confirmed', updateId: 'update-1' });
-    expect(request.mock.calls[0][0].params).toMatchObject({ resource: '/v2/updates/update-by-id', body: { updateId: 'update-1' } });
+    expect(request.mock.calls[0][0].params).toMatchObject({
+      resource: '/v2/updates/update-by-id', body: { updateId: 'update-1', updateFormat: { includeTransactions: {
+        eventFormat: { filtersByParty: { alice: {} }, verbose: false }, transactionShape: 'TRANSACTION_SHAPE_ACS_DELTA',
+      } } },
+    });
     expect(request).toHaveBeenCalledTimes(1);
   });
+  it.each([
+    [{ interfaceId: '#asset-package:Token.V1:TransferFactory' }, {
+      InterfaceFilter: { value: { interfaceId: '#asset-package:Token.V1:TransferFactory', includeInterfaceView: false } },
+    }],
+    [{ templateId: 'abc123:Token.V1:Transfer' }, {
+      TemplateFilter: { value: { templateId: 'abc123:Token.V1:Transfer', includeCreatedEventBlob: false } },
+    }],
+  ] as const)('requests scoped ledger effects for the named filter %j', async (transactionFilter, identifierFilter) => {
+    request.mockResolvedValue({ update: { Transaction: { value: {
+      updateId: 'update-1', commandId: 'original-command', events: [{ ExercisedEvent: { contractId: 'transfer' } }],
+    } } } });
+    const reader = createWalletLedgerReader(client, { ...options, transactionFilter });
+    await expect(reader.confirmTransaction({ transaction: transaction() })).resolves.toEqual({ status: 'confirmed', updateId: 'update-1' });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'post',
+      resource: '/v2/updates/update-by-id', body: { updateId: 'update-1', updateFormat: { includeTransactions: {
+        eventFormat: { filtersByParty: { alice: { cumulative: [{ identifierFilter }] } }, verbose: false },
+        transactionShape: 'TRANSACTION_SHAPE_LEDGER_EFFECTS',
+      } } },
+    } });
+  });
+
+  it.each([
+    { commandId: 'original-command', events: [] },
+    { commandId: 'rewritten-command', events: [{ ExercisedEvent: { contractId: 'transfer' } }] },
+    { events: [{ ExercisedEvent: { contractId: 'transfer' } }] },
+  ])('does not treat scoped effects as proof without events and matching command %j', async result => {
+    request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', ...result } } } });
+    const reader = createWalletLedgerReader(client, { ...options, transactionFilter: { templateId: 'abc123:Token.V1:Transfer' } });
+    expect((await reader.confirmTransaction({ transaction: transaction() })).status).toBe('unknown');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {},
+    { templateId: 'abc123:Foo:Bar', interfaceId: 'abc123:Foo:Bar' },
+    { interfaceId: 'Foo:Bar' },
+    { templateId: '#demo:Foo:*' },
+  ])('rejects an invalid or ambiguous named filter %j before reading', transactionFilter => {
+    expect(() => createWalletLedgerReader(client, {
+      ...options, transactionFilter: transactionFilter as WalletLedgerReaderOptions['transactionFilter'],
+    })).toThrow(/filter/i);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it.each(['different-command', 'missing-command', 'different-update'])('does not confirm %s', async kind => {
     request.mockResolvedValue({ update: { Transaction: { value: { updateId: kind === 'different-update' ? 'other-update' : 'update-1', commandId: kind === 'missing-command' ? '' : 'unrelated', events: [] } } } });
     expect((await createWalletLedgerReader(client, options).confirmTransaction({ transaction: transaction() })).status).toBe('unknown');
