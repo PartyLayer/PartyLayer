@@ -8,7 +8,8 @@ import { createTransactionJournal } from '@partylayer/react/journal';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
 import { detectNetworkMismatch, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import {
-  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, supportsCantonCoinTransfer, verifyMainnetTransferWallet, verifyTransferWalletAccess,
+  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, supportsCantonCoinTransfer, transferUpdateId,
+  updateIdFromTxStatus, verifyMainnetTransferWallet, verifyTransferWalletAccess,
   type CantonCoinNetwork, type ExpectedTransfer,
 } from '../../lib/canton-coin-transfer';
 import { DEMO_WALLET_ICONS } from '../../lib/demo-registry';
@@ -22,7 +23,15 @@ function Transfer({ instrument, network }: { instrument: TokenInstrumentId; netw
   const client = usePartyLayer();
   const transactions = useRecentTransactions();
   const expected = useRef<ExpectedTransfer | null>(null);
+  // Update ids that wallets push after acknowledging a submission (for
+  // example Loop's transaction update), keyed by the reviewed command id.
+  const reportedUpdates = useRef(new Map<string, string>());
   const [outcome, setOutcome] = useState<OperationOutcome | null>(null);
+  useEffect(() => client.on('tx:status', event => {
+    const commandId = expected.current?.commandId;
+    const updateId = commandId ? updateIdFromTxStatus(event, commandId) : undefined;
+    if (commandId && updateId) reportedUpdates.current.set(commandId, updateId);
+  }), [client]);
   const prepare = useCallback(async (input: TransferIntent, context: OperationPreparationContext) => {
     const result = await prepareCantonCoinTransfer(client, network, input, context);
     context.signal.throwIfAborted();
@@ -35,7 +44,13 @@ function Transfer({ instrument, network }: { instrument: TokenInstrumentId; netw
     if (!intent || intent.commandId !== transaction.commandId) {
       return { status: 'unknown', reason: 'The reviewed transfer is no longer available in this session.' };
     }
-    const verified = await confirmCantonCoinTransfer(client, transaction, intent, signal);
+    const reported = reportedUpdates.current.get(intent.commandId);
+    if (!transferUpdateId(transaction, reported)) {
+      // An acknowledgement without a ledger update id is not a failure: the
+      // transfer may still commit. Report unknown and never send it again.
+      return { status: 'unknown', reason: 'The wallet accepted the transfer but has not reported its ledger update ID yet. Check the wallet activity, then check the status here. Do not send it again.' };
+    }
+    const verified = await confirmCantonCoinTransfer(client, transaction, intent, signal, reported);
     signal.throwIfAborted();
     setOutcome(verified);
     return { status: 'confirmed', updateId: verified.updateId };
@@ -122,10 +137,12 @@ export function TransferLab({ network }: { network: CantonCoinNetwork }) {
           <Link href="/kit-demo" className={styles.brand}>
             <Image src="/favicon-new.svg" width={28} height={28} alt="" unoptimized /> PartyLayer Kit
           </Link>
+          {/* Full page loads, not client-side navigation: some wallet SDKs
+              (Loop) bind to one Canton network per page. */}
           <div aria-label="Transfer network" role="group" className={styles.networkLinks}>
-            <Link href="/devnet-transfer" prefetch={false} aria-current={network === 'devnet' ? 'page' : undefined}>Devnet</Link>
-            <Link href="/wallet-transfer/testnet" prefetch={false} aria-current={network === 'testnet' ? 'page' : undefined}>Testnet</Link>
-            <Link href="/wallet-transfer/mainnet" prefetch={false} aria-current={network === 'mainnet' ? 'page' : undefined}>Mainnet</Link>
+            <a href="/devnet-transfer" aria-current={network === 'devnet' ? 'page' : undefined}>Devnet</a>
+            <a href="/wallet-transfer/testnet" aria-current={network === 'testnet' ? 'page' : undefined}>Testnet</a>
+            <a href="/wallet-transfer/mainnet" aria-current={network === 'mainnet' ? 'page' : undefined}>Mainnet</a>
           </div>
           <ConnectButton />
         </nav>
