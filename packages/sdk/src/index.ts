@@ -20,6 +20,7 @@ export type { ApplicationLedgerReaderOptions } from './application-ledger-reader
 export type {
   WalletLedgerClient, WalletLedgerReader, WalletLedgerReaderOptions, WalletHoldingsSnapshot, WalletHoldingsV2Snapshot,
   WalletTransactionReference, WalletTransactionConfirmation,
+  ConfirmTransactionOptions, LedgerTransactionView, ResolveCommandOptions, CommandResolution,
 } from './wallet-ledger-reader';
 // A2 — announce discovery: dynamic adapter for announce-only wallets without a
 // first-party adapter (canonical providerId `browser:ext:<id>`, provider.md).
