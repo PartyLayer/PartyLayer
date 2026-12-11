@@ -330,6 +330,79 @@ describe('Vala through the official provider and Canton DiscoveryClient', () => 
     }
   }, 10_000);
 
+  describe('a login proven by its own auth-success and primary account while status keeps lagging', () => {
+    const disconnected = () => ({ result: { connection: { isConnected: false, reason: 'Session not ready' }, network: { networkId: 'canton:da-devnet' } } });
+
+    it('connects through the native owner and keeps the token', async () => {
+      const { owner, prepare, sendLogin, overrides } = fixture();
+      try {
+        overrides.status = disconnected;
+        await prepare();
+        const connecting = owner.connect('vala');
+        sendLogin();
+        await expect(connecting).resolves.toMatchObject({ account: { partyId: 'party::test' } });
+        expect(owner.getSession()).not.toBeNull();
+        expect(sessionStore.load()).toMatchObject({ token: login.token });
+        await expect(owner.getProvider('vala').request({ method: 'status' }))
+          .resolves.toMatchObject({ connection: { isConnected: true } });
+        expect(sessionStore.load()).toMatchObject({ token: login.token });
+      } finally {
+        owner.destroy();
+      }
+    }, 10_000);
+
+    it('reports the real status once the window has passed', async () => {
+      const { owner, prepare, sendLogin, overrides } = fixture();
+      try {
+        overrides.status = disconnected;
+        await prepare();
+        const connecting = owner.connect('vala');
+        sendLogin();
+        await connecting;
+        const now = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(now + 10_001);
+        await expect(owner.getProvider('vala').request({ method: 'status' }))
+          .resolves.toMatchObject({ connection: { isConnected: false } });
+        expect(sessionStore.load()).toBeNull();
+      } finally {
+        owner.destroy();
+      }
+    }, 10_000);
+
+    it('stops answering live after a 4100 refusal', async () => {
+      const { owner, prepare, sendLogin, overrides } = fixture();
+      try {
+        overrides.status = disconnected;
+        await prepare();
+        const connecting = owner.connect('vala');
+        sendLogin();
+        await connecting;
+        const provider = owner.getProvider('vala');
+        overrides.ledgerApi = () => ({ error: { code: 4100, message: 'Unauthorized' } });
+        await provider.request({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } }).catch(() => {});
+        await vi.waitFor(() => expect(sessionStore.load()).toBeNull());
+      } finally {
+        owner.destroy();
+      }
+    }, 10_000);
+
+    it('never answers live for a connect without this attempt\'s auth-success', async () => {
+      const { owner, prepare, overrides, open } = fixture();
+      try {
+        // A stored token the vendor reuses without login: no auth-success.
+        sessionStore.save({ token: 'stored-token', sessionId: 'stored-session' });
+        overrides.connect = () => ({ result: { isConnected: true, isNetworkConnected: true } });
+        overrides.status = disconnected;
+        await prepare();
+        await expect(owner.connect('vala')).rejects.toThrow();
+        expect(open).not.toHaveBeenCalled();
+        expect(owner.getSession()).toBeNull();
+      } finally {
+        owner.destroy();
+      }
+    });
+  });
+
   it('never takes the primary account as proof without this attempt\'s login', async () => {
     const { owner, prepare, overrides, methods, open } = fixture();
     try {

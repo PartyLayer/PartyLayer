@@ -20,6 +20,12 @@ const STATUS_RETRY_DELAYS_MS = [0, 300, 700];
  * than a second. Keep asking for about 3 s, through errors as well.
  */
 const POST_LOGIN_STATUS_DELAYS_MS = [0, 200, 400, 600, 800, 1000];
+/**
+ * How long `status` may answer live for a login proven by this attempt's own
+ * auth-success message and a non-empty primary account, while Vala's status
+ * still lags. Ends early once the real status turns live.
+ */
+const PROVEN_LOGIN_STATUS_GRACE_MS = 10_000;
 /** A stored token already probed is not probed again within this window. */
 const PROBE_REUSE_MS = 5 * 60_000;
 const SESSION_LOSS_CODES = [401, 4100];
@@ -76,6 +82,8 @@ function createConnection(host: string) {
   let live = false;
   /** A restored session was handed to the session owner, which treats it as connected. */
   let restored = false;
+  /** Set only by a connect proven by its own login and primary account. */
+  let grace: { token: string; until: number } | undefined;
   const submissions = new Set<Submission>();
   const listeners = new Map<(event: MessageEvent) => void, (event: MessageEvent) => void>();
 
@@ -94,6 +102,13 @@ function createConnection(host: string) {
     session = null;
     live = false;
     restored = false;
+    grace = undefined;
+  }
+
+  /** The proven-login window, if it still applies to the current token. */
+  function inGrace(): boolean {
+    if (grace && (restored || !session || session.token !== grace.token || Date.now() >= grace.until)) grace = undefined;
+    return !!grace;
   }
 
   /** Observe the wallet's answers without changing them, to learn when a command exists. */
@@ -255,6 +270,9 @@ function createConnection(host: string) {
       // account for the new token is proof enough; discovery re-reads it.
       if (await primaryAccount()) {
         live = true;
+        // The session owner reads status right after connect; let it see the
+        // proven login for a bounded window instead of the lagging answer.
+        if (session) grace = { token: session.token, until: Date.now() + PROVEN_LOGIN_STATUS_GRACE_MS };
         return { value: { isConnected: true, isNetworkConnected: true }, state: 'live' };
       }
       return { state };
@@ -358,11 +376,22 @@ function createConnection(host: string) {
         const result = args.method === 'prepareExecute' || args.method === 'prepareExecuteAndWait'
           ? await submit(args) : await forward(args);
         if (args.method === 'status') {
-          if (liveConnection(result)) live = true;
-          else if (explicitlyDisconnected(result)) clearSession();
+          if (liveConnection(result)) {
+            live = true;
+            grace = undefined;
+          } else if (explicitlyDisconnected(result) && inGrace()) {
+            // A login proven moments ago by this attempt: the wallet's status
+            // lags it. Keep the token and answer the live connection.
+            const network = (result as { network?: unknown } | null)?.network;
+            return { connection: { isConnected: true, isNetworkConnected: true }, ...(network ? { network } : {}) };
+          } else if (explicitlyDisconnected(result)) {
+            clearSession();
+          }
         }
         return result;
       } catch (error) {
+        // A refusal ends the proven-login window; nothing is synthesized after it.
+        if (isSessionLoss(error) || (error instanceof ValaRpcError && error.code === 4900)) grace = undefined;
         if (error instanceof ValaRpcError && error.code === 4900) {
           clearSession();
         } else if (isSessionLoss(error)) {
@@ -391,10 +420,12 @@ function createConnection(host: string) {
       // The owner now treats this session as connected, so a dead token found
       // later must be announced, not dropped silently.
       restored = true;
+      grace = undefined;
       return guarded;
     },
     token: () => session?.token,
-    inFlight: () => !!login || submissions.size > 0,
+    /** Busy, or inside a proven login's status window: picker probes must not judge the token now. */
+    inFlight: () => !!login || submissions.size > 0 || inGrace(),
     isLive: () => live || restored,
     probe,
     sessionEnded,
