@@ -27,7 +27,9 @@ describe('provider transaction truth and combined-wallet routing', () => {
     await provider.request({ method: 'prepareExecute', params });
     expect(client.signTransaction).not.toHaveBeenCalled();
     expect(client.submitTransaction).toHaveBeenCalledTimes(1);
-    expect(client.submitTransaction).toHaveBeenCalledWith({ signedTx: params });
+    // The bridge also binds the submission to the session it checked and names its own command id.
+    expect(client.submitTransaction).toHaveBeenCalledWith({ signedTx: params },
+      { expectedSessionId: session.sessionId, requestCommandId: params.commandId });
     expect(events).toEqual([{ status: 'pending', commandId: params.commandId }]);
   });
 

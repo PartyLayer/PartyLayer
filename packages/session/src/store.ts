@@ -353,6 +353,10 @@ export function createSessionStore(
     const evt = args[0] as CIP0103StatusEvent | undefined;
     const connected = evt?.connection?.isConnected === true;
     if (connected) {
+      // A wallet switch reports the old session's end and the new session's
+      // start back to back. The provider is connected again, so a reconnect
+      // scheduled for the drop has nothing left to do.
+      if (reconnectTimer != null) cancelReconnect();
       const previousNetwork = state.networkId;
       const nextNetwork = evt?.network?.networkId ?? state.networkId;
       setState({ status: 'connected', networkId: nextNetwork, lastError: null });

@@ -91,6 +91,16 @@ export interface TxStatusEvent {
    */
   txId?: TransactionHash;
   status: TransactionStatus;
+  /** Command id the wallet reported for this transaction, when it reported one. */
+  commandId?: string;
+  /** Canton ledger update id, present only when the wallet reported a real one. */
+  updateId?: string;
+  /**
+   * `'wallet'` when the wallet pushed this update through its own event stream
+   * (for example Loop's transaction hook or a CIP-0103 `txChanged`); absent for
+   * the statuses the client derives from its own calls.
+   */
+  source?: 'wallet';
   raw?: unknown;
 }
 

@@ -28,6 +28,7 @@ import {
   toPartyId,
   WalletNotFoundError,
   RegistryFetchFailedError,
+  RegistryVerificationFailedError,
   OriginNotAllowedError,
   type AdapterConnectResult,
   type AdapterContext,
@@ -201,10 +202,39 @@ describe('popup-safe connect fast-path', () => {
     }
   });
 
-  it('does not treat a registry failure as an adapter without an origin policy', async () => {
+  // Changed: this test used to require that an unreachable registry blocks an
+  // application-supplied adapter, while listWallets() lists that same adapter
+  // when the registry is unreachable. Listing and connect now agree.
+  it('connects an application adapter when the registry was never reachable', async () => {
     const { client, official } = makeClient();
     try {
       vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(new RegistryFetchFailedError('https://registry.example'));
+      await expect(client.connect({ walletId: WALLEY })).resolves.toMatchObject({ walletId: WALLEY });
+      expect(official.provider).toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('still blocks on a registry that failed its signature check', async () => {
+    const { client, official } = makeClient();
+    try {
+      vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(
+        new RegistryVerificationFailedError('https://registry.example/v1/stable/registry.json'));
+      await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(RegistryVerificationFailedError);
+      expect(official.provider).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('keeps registry policy once a registry has loaded', async () => {
+    const { client, official } = makeClient();
+    try {
+      vi.spyOn(client, 'listWallets').mockResolvedValue([]);
+      vi.spyOn(client.registryClient, 'getStatus').mockReturnValue({ source: 'cache' } as never);
       vi.mocked(client.registryClient.getWalletEntry).mockRejectedValue(new RegistryFetchFailedError('https://registry.example'));
       await expect(client.connect({ walletId: WALLEY })).rejects.toBeInstanceOf(RegistryFetchFailedError);
       expect(official.provider).not.toHaveBeenCalled();
