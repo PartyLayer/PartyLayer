@@ -156,6 +156,7 @@ export type {
 
 // Telemetry and metrics (0.3.0+)
 export type { TelemetryConfig } from './config';
+export type { SessionCallOptions } from './config';
 export {
   MetricsTelemetryAdapter,
   createTelemetryAdapter,

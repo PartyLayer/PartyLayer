@@ -36,6 +36,7 @@ import {
   UserRejectedError,
   SessionExpiredError,
   TransportError,
+  PartyLayerError,
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
   detectNetworkMismatch,
@@ -61,6 +62,7 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider } from './session-provider';
+import { parseLedgerApiResponse } from './ledger-response';
 import {
   DEFAULT_REGISTRY_URL,
   type PartyLayerBaseConfig as PartyLayerConfig,
@@ -241,37 +243,6 @@ function normalizeAdapterTxStatus(payload: unknown): Omit<TxStatusEvent, 'type' 
       event: payload,
     },
   };
-}
-
-/** Transport metadata a wallet may put next to its wrapped Ledger API body. */
-const LEDGER_ENVELOPE_METADATA = new Set(['status', 'statusCode', 'statusText', 'headers', 'ok']);
-
-/**
- * Minimal Ledger API response parser for `ledgerApiJson`: unwraps
- * `{ response | body | result }` envelopes (alone or with transport metadata)
- * and JSON strings, up to a few levels. The shared parser in
- * `ledger-response.ts` supersedes this once both land.
- */
-function parseLedgerApiJson(value: unknown): unknown {
-  let current = value;
-  for (let depth = 0; depth < 4; depth++) {
-    if (typeof current === 'string') {
-      try {
-        current = JSON.parse(current);
-      } catch (cause) {
-        throw new TransportError('The wallet returned a Ledger API response that is not JSON', cause);
-      }
-      continue;
-    }
-    const envelope = record(current);
-    if (!envelope) return current;
-    const keys = Object.keys(envelope);
-    const wrapper = ['response', 'body', 'result'].find((key) =>
-      key in envelope && keys.every((other) => other === key || LEDGER_ENVELOPE_METADATA.has(other)));
-    if (!wrapper) return current;
-    current = envelope[wrapper];
-  }
-  return current;
 }
 
 /**
@@ -2162,9 +2133,13 @@ export class PartyLayerClientBase {
   async ledgerApiJson<T = unknown>(params: LedgerApiParams, options?: SessionCallOptions): Promise<T> {
     const result = await this.ledgerApi(params, options);
     try {
-      return parseLedgerApiJson(result) as T;
+      return parseLedgerApiResponse<T>(result);
     } catch (err) {
-      const error = mapUnknownErrorToPartyLayerError(err, { phase: 'ledgerApi' });
+      const error = err instanceof PartyLayerError ? err : new TransportError(
+        `The wallet returned a Ledger API response PartyLayer cannot read: ${err instanceof Error ? err.message : String(err)}`,
+        err,
+        { phase: 'ledgerApi' },
+      );
       this.emit('error', { type: 'error', error });
       throw error;
     }
@@ -2312,6 +2287,7 @@ export class PartyLayerClientBase {
           return this.nativeOwner.getProvider(String(session!.walletId));
         },
         ensureSession: () => this.getActiveSession(),
+        walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
         guardNetwork: () => { if (this.activeSession) this.assertNetworkOk(this.activeSession); },
         subscribe: (changed) => {
           const connected = this.on('session:connected', changed);

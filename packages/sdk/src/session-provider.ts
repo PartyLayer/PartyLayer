@@ -8,6 +8,8 @@ interface SessionProviderOptions {
   ensureSession: () => Promise<unknown>;
   guardNetwork: () => void;
   subscribe: (changed: () => void) => () => void;
+  /** Active wallet id, for error details only. */
+  walletId?: () => string | undefined;
 }
 
 /** Stable public facade: native account/ledger responses retain their real shape. */
@@ -57,7 +59,7 @@ export function createSessionProvider(options: SessionProviderOptions): {
           options.guardNetwork();
         const result = await native.request<T>(args);
         if (args.method === 'prepareExecute' || args.method === 'prepareExecuteAndWait')
-          assertExecuteCorrelation(result, args.params);
+          assertExecuteCorrelation(result, args.params, options.walletId?.());
         return result;
       } catch (error) {
         throw toProviderRpcError(error);
