@@ -291,6 +291,63 @@ describe('Vala through the official provider and Canton DiscoveryClient', () => 
     }
   });
 
+  it('keeps a fresh login token when the confirming status fails transiently', async () => {
+    const { owner, prepare, sendLogin, overrides } = fixture();
+    try {
+      // A stale connect acknowledgement after login, and a status endpoint that
+      // is briefly unavailable: nothing proves the new token dead.
+      overrides.status = () => ({ error: { code: -32603, message: 'Temporarily unavailable' } });
+      await prepare();
+      const connecting = owner.connect('vala');
+      sendLogin();
+      await connecting.catch(() => {});
+      expect(sessionStore.load()).toMatchObject({ token: login.token });
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('announces a dead token on a restored session so the client expires it', async () => {
+    const first = fixture();
+    const resumed = new NativeConnectionOwner();
+    try {
+      await first.prepare();
+      const connection = first.owner.connect('vala');
+      first.sendLogin();
+      await connection;
+      first.owner.destroy();
+
+      const source = valaHostedAdapterFactory.create(host);
+      await resumed.prepare('vala', source, 'devnet');
+      await resumed.restore({ id: 'vala', partyId: 'party::test', network: 'devnet' });
+      expect(resumed.getSession()).not.toBeNull();
+      first.overrides.status = () => ({ result: { connection: { isConnected: false, reason: 'No session' } } });
+      first.overrides.ledgerApi = () => ({ error: { code: 4100, message: 'Unauthorized' } });
+      await expect(resumed.getProvider('vala').request({
+        method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' },
+      })).rejects.toMatchObject({ code: 4100 });
+      await vi.waitFor(() => expect(resumed.getSession()).toBeNull());
+      expect(sessionStore.load()).toBeNull();
+    } finally {
+      first.owner.destroy();
+      resumed.destroy();
+    }
+  });
+
+  it('announces a dead token found by the picker on a provider that was restored', async () => {
+    const { source, overrides } = fixture();
+    sessionStore.save({ token: 'restored-token', sessionId: 'restored-session' });
+    const restored = await (source as unknown as { restore(): Promise<{ on(e: string, l: (v: unknown) => void): void } | null> }).restore();
+    expect(restored).not.toBeNull();
+    const events: unknown[] = [];
+    restored!.on('statusChanged', (value) => events.push(value));
+    overrides.status = () => ({ result: { connection: { isConnected: false, reason: 'No session' } } });
+    await (source as unknown as { prepareSession(): Promise<void> }).prepareSession();
+    expect(sessionStore.load()).toBeNull();
+    expect(events).toEqual([expect.objectContaining({ connection: expect.objectContaining({ isConnected: false }) })]);
+    source.teardown?.();
+  });
+
   it('opens a fresh popup in the next click through the public client after dismissal', async () => {
     const { owner, source, popup, open, sendLogin } = fixture();
     const client = createPartyLayer({
@@ -382,6 +439,40 @@ describe('Vala transactions', () => {
       const before = methods().length;
       await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({ code: 'POPUP_BLOCKED' });
       expect(methods().length).toBe(before);
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('never lets another command\'s txChanged event decide this submission', async () => {
+    const { owner, overrides, txPopup, provider, params, methods } = await connected();
+    try {
+      overrides.prepareExecute = () => ({ result: { userUrl: `${host}/approve/4` } });
+      // Session-wide events: one for another command, one naming no command.
+      let turn = 0;
+      overrides.txChanged = () => ({ result: turn++ % 2
+        ? { status: 'failed' }
+        : { status: 'failed', commandId: 'cmd-other' } });
+      const submitted = provider.request({ method: 'prepareExecuteAndWait', params });
+      // The vendor's own poll may give up on the command-less "failed" event
+      // before the window closes; either way the outcome must stay unknown.
+      const outcome = expect(submitted).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-app' } });
+      await vi.waitFor(() => expect(methods().filter((m) => m === 'txChanged').length).toBeGreaterThan(0));
+      txPopup.close();
+      await outcome;
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('does not credit this submission with another command\'s success', async () => {
+    const { owner, overrides, provider, params } = await connected();
+    try {
+      overrides.prepareExecute = () => ({ result: { userUrl: `${host}/approve/5` } });
+      overrides.txChanged = () => ({ result: { status: 'executed', commandId: 'cmd-other', payload: { updateId: '1220cd' } } });
+      await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({
+        code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-app', reportedCommandId: 'cmd-other' },
+      });
     } finally {
       owner.destroy();
     }
