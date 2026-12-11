@@ -885,9 +885,6 @@ export default function KitDemoPage() {
                 <ConnectButton key={network} accountStatus={accountStatus} />
               </div>
             </nav>
-            {process.env.NODE_ENV === 'development' && <p style={{ marginTop: 16 }}>
-              <a href="/devnet-transfer" style={{ color: c.fg, textUnderlineOffset: 3 }}>Devnet transfer test</a>
-            </p>}
 
             {/* Theming showcase: pick an accent, then open Connect to see the button,
                 modal, and connecting glow all retint live (RainbowKit-style theming). */}
@@ -953,6 +950,12 @@ export default function KitDemoPage() {
                   : `theme={darkTheme({ ...accentPresets.${accent} })}`}
               </span>
             </div>
+
+            {/* Development-only link. It sits after the settings row so it never
+                lands between the account menu and the network picker in Tab order. */}
+            {process.env.NODE_ENV === 'development' && <p style={{ marginTop: 10 }}>
+              <a href="/devnet-transfer" style={{ color: c.fg, textUnderlineOffset: 3 }}>Devnet transfer test</a>
+            </p>}
 
             {/* Theme gallery: pick one of the professional theme families and it
                 retints the ConnectButton, modal, connecting glow, and dropdown live.
