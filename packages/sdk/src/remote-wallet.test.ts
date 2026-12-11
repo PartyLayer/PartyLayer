@@ -42,27 +42,57 @@ function post(source: FakeWindow, origin: string, data: unknown) {
   window.dispatchEvent(new MessageEvent('message', { source: source as unknown as Window, origin, data }));
 }
 
-class FakeEventSource {
-  static instances: FakeEventSource[] = [];
-  readonly listeners = new Map<string, ((event: { data: string }) => void)[]>();
-  closed = false;
-  constructor(readonly url: string) { FakeEventSource.instances.push(this); }
-  addEventListener(name: string, listener: (event: { data: string }) => void) {
-    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
-  }
-  close() { this.closed = true; }
-  fire(name: string, data: unknown) {
-    for (const listener of this.listeners.get(name) ?? []) listener({ data: JSON.stringify(data) });
-  }
-  static live() { return FakeEventSource.instances.filter((source) => !source.closed).at(-1); }
-}
-
 interface Call { method: string; params?: unknown; auth: string | null }
 
-/** A remote dApp API: sessions are bearer tokens the test authorizes. */
-function gateway(handlers: Record<string, (params: unknown, auth: string | null) => unknown> = {}) {
+/** One server-sent event stream the adapter opened. */
+interface EventStream {
+  url: string;
+  init: RequestInit;
+  auth: string | null;
+  closed: boolean;
+  push(name: string, data: unknown): void;
+  /** The server ends the stream. */
+  end(): void;
+}
+
+type Handler = (params: unknown, auth: string | null) => unknown;
+
+/**
+ * A remote dApp API: sessions are bearer tokens the test authorizes. RPC goes to
+ * the endpoint, events to `<endpoint>/events`; `events` may answer a stream
+ * request with its own Response (a refusal, for instance).
+ */
+function gateway(handlers: Record<string, Handler> & { events?: (auth: string | null) => Response | undefined } = {}) {
   const calls: Call[] = [];
+  const streams: EventStream[] = [];
   const live = new Set<string>();
+  const encoder = new TextEncoder();
+  const openEvents = (url: string, init: RequestInit): Response => {
+    const auth = new Headers(init.headers).get('Authorization');
+    const refused = handlers.events?.(auth);
+    if (refused) return refused;
+    if (!authorized(auth)) return new Response('', { status: 401 });
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+    const stream: EventStream = {
+      url, init, auth, closed: false,
+      push(name, data) {
+        if (!stream.closed) controller.enqueue(encoder.encode(`event: ${name}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`));
+      },
+      end() {
+        if (stream.closed) return;
+        stream.closed = true;
+        controller.close();
+      },
+    };
+    init.signal?.addEventListener('abort', () => {
+      if (stream.closed) return;
+      stream.closed = true;
+      controller.error(new DOMException('The operation was aborted', 'AbortError'));
+    });
+    streams.push(stream);
+    return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+  };
   const authorized = (auth: string | null) => !!auth && live.has(auth.replace(/^Bearer /, ''));
   const defaults: Record<string, (params: unknown, auth: string | null) => unknown> = {
     connect: () => ({ isConnected: false, isNetworkConnected: false, userUrl: LOGIN_URL }),
@@ -77,19 +107,30 @@ function gateway(handlers: Record<string, (params: unknown, auth: string | null)
     disconnect: () => null,
   };
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.startsWith(`${RPC_URL}/events?`)) return openEvents(url, init);
     expect(url).toBe(RPC_URL);
     const { method, params } = JSON.parse(String(init.body)) as { method: string; params?: unknown };
     const auth = new Headers(init.headers).get('Authorization');
     calls.push({ method, params, auth });
     const handler = handlers[method] ?? defaults[method];
     const result = handler ? await handler(params, auth) : { error: { code: -32601, message: 'Method not found' } };
+    if (result instanceof Response) return result;
     if (result && typeof result === 'object' && 'error' in result) return Response.json({ jsonrpc: '2.0', id: 1, ...result });
     return Response.json({ jsonrpc: '2.0', id: 1, result: result ?? null });
   });
   vi.stubGlobal('fetch', fetch);
+  const liveStream = () => streams.filter((stream) => !stream.closed).at(-1);
   return {
     calls,
     fetch,
+    streams,
+    liveStream,
+    /** Push an event on the open stream. */
+    fire: (name: string, data: unknown) => {
+      const stream = liveStream();
+      if (!stream) throw new Error('no open event stream');
+      stream.push(name, data);
+    },
     authorize: (token: string) => live.add(token),
     revoke: (token: string) => live.delete(token),
     methods: () => calls.map((call) => call.method),
@@ -121,10 +162,8 @@ let popup: FakeWindow;
 let open: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   localStorage.clear();
-  FakeEventSource.instances = [];
   popup = fakeWindow();
   open = vi.spyOn(window, 'open').mockImplementation(() => popup as unknown as Window);
-  vi.stubGlobal('EventSource', FakeEventSource);
 });
 afterEach(() => {
   clients.splice(0).forEach((client) => client.destroy());
@@ -169,7 +208,11 @@ describe('createRemoteWalletAdapter: connect', () => {
     expect(gw.calls.some((call) => call.auth === 'Bearer forged')).toBe(false);
     expect(popup.closed).toBe(true);
     expect(JSON.parse(localStorage.getItem(SCOPED_KEY)!)).toEqual({ token: 'tok-login' });
-    expect(FakeEventSource.live()?.url).toBe('https://gateway.example/api/v0/dapp/events?token=tok-login');
+    // Events: the protocol's query token, plus the header; no referrer, no cookies.
+    const stream = gw.liveStream()!;
+    expect(stream.url).toBe('https://gateway.example/api/v0/dapp/events?token=tok-login');
+    expect(stream.auth).toBe('Bearer tok-login');
+    expect(stream.init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
   });
 
   it('ends the attempt promptly as a cancellation when the user closes the login window', async () => {
@@ -234,7 +277,7 @@ describe('createRemoteWalletAdapter: connect', () => {
     expect(JSON.parse(localStorage.getItem(SCOPED_KEY)!)).toEqual({ token: 'tok-result' });
   });
 
-  it('accepts a Cauri-style auth message that carries no token when connect returned one', async () => {
+  it('accepts an auth message that carries no token when connect returned one', async () => {
     const gw = gateway({
       connect: () => ({ isConnected: false, isNetworkConnected: false, userUrl: LOGIN_URL, sessionToken: 'tok-result' }),
     });
@@ -305,6 +348,75 @@ describe('createRemoteWalletAdapter: connect', () => {
     await expect(client.connect({ walletId })).rejects.toMatchObject({ code: 'TRANSPORT_ERROR' });
     expect(popup.location.replace).not.toHaveBeenCalled();
     expect(popup.closed).toBe(true);
+  });
+
+  it('connects when the wallet closes its own login window before its status turns live', async () => {
+    const gw = gateway({
+      connect: () => ({ isConnected: false, isNetworkConnected: false, userUrl: LOGIN_URL, sessionToken: 'tok-result' }),
+    });
+    const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await client.prewarm();
+    const connection = client.connect({ walletId });
+    await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(LOGIN_URL));
+    // The wallet finished and closed its window; its status lags by about a second.
+    popup.close();
+    setTimeout(() => gw.authorize('tok-result'), 1_000);
+    await expect(connection).resolves.toMatchObject({ partyId: PARTY });
+    expect(JSON.parse(localStorage.getItem(SCOPED_KEY)!)).toEqual({ token: 'tok-result' });
+  });
+
+  it('gives each client its own connection when one adapter instance is passed to two clients', async () => {
+    const gw = gateway();
+    const adapter = createRemoteWalletAdapter(OPTIONS);
+    const first = makeClient([adapter]);
+    await connectWithLogin(first, gw, 'tok-first');
+    popup = fakeWindow();
+    const second = makeClient([adapter]);
+    await connectWithLogin(second, gw, 'tok-second');
+    gw.calls.length = 0;
+
+    await first.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' });
+    await second.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' });
+    expect(gw.of('ledgerApi').map((call) => call.auth)).toEqual(['Bearer tok-first', 'Bearer tok-second']);
+    expect(await first.getActiveSession()).toMatchObject({ partyId: PARTY });
+  });
+
+  it('revokes and drops a token whose connect then fails the identity check', async () => {
+    const gw = gateway({ getPrimaryAccount: () => ({ networkId: 'canton:devnet', primary: true }) });
+    const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await expect(connectWithLogin(client, gw)).rejects.toBeDefined();
+    await vi.waitFor(() => expect(gw.of('disconnect').map((call) => call.auth)).toContain('Bearer tok-login'));
+    expect(localStorage.getItem(SCOPED_KEY)).toBeNull();
+  });
+
+  it('revokes its own earlier session when the user logs in again', async () => {
+    const gw = gateway();
+    const adapter = createRemoteWalletAdapter(OPTIONS);
+    const client = makeClient([adapter]);
+    await connectWithLogin(client, gw, 'tok-1');
+    const provider = (adapter as unknown as { official: { provider(): { request(args: { method: string }): Promise<unknown> } } })
+      .official.provider();
+    popup = fakeWindow();
+    gw.calls.length = 0;
+    const again = provider.request({ method: 'connect' });
+    await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(LOGIN_URL));
+    expect(gw.of('disconnect').map((call) => call.auth)).toEqual(['Bearer tok-1']);
+    expect(localStorage.getItem(SCOPED_KEY)).toBeNull();
+    gw.authorize('tok-2');
+    post(popup, WALLET_ORIGIN, { type: 'SPLICE_WALLET_IDP_AUTH_SUCCESS', token: 'tok-2', sessionId: 's2' });
+    await again;
+    expect(JSON.parse(localStorage.getItem(SCOPED_KEY)!)).toEqual({ token: 'tok-2' });
+  });
+
+  it('release() revokes the session and drops its stored token', async () => {
+    const gw = gateway();
+    const adapter = createRemoteWalletAdapter(OPTIONS);
+    const client = makeClient([adapter]);
+    await connectWithLogin(client, gw);
+    gw.calls.length = 0;
+    (adapter as unknown as { official: { release(): void } }).official.release();
+    expect(localStorage.getItem(SCOPED_KEY)).toBeNull();
+    await vi.waitFor(() => expect(gw.of('disconnect').map((call) => call.auth)).toEqual(['Bearer tok-login']));
   });
 });
 
@@ -404,8 +516,8 @@ describe('createRemoteWalletAdapter: transactions', () => {
     const first = client.submitTransaction({ signedTx });
     await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(APPROVE_URL));
     expect(gw.of('prepareExecute')[0]).toMatchObject({ auth: 'Bearer tok-login', params: { commandId: 'cmd-1' } });
-    FakeEventSource.live()!.fire('txChanged', { status: 'executed', commandId: 'other-command', payload: { updateId: UPDATE_ID } });
-    FakeEventSource.live()!.fire('txChanged', { status: 'executed', commandId: 'cmd-1', payload: { updateId: UUID } });
+    gw.fire('txChanged', { status: 'executed', commandId: 'other-command', payload: { updateId: UPDATE_ID } });
+    gw.fire('txChanged', { status: 'executed', commandId: 'cmd-1', payload: { updateId: UUID } });
     const receipt = await first;
     expect(receipt.updateId).toBeUndefined();
     expect(receipt.transactionHash).toBeUndefined();
@@ -414,16 +526,16 @@ describe('createRemoteWalletAdapter: transactions', () => {
     popup = fakeWindow();
     const second = client.submitTransaction({ signedTx: { ...signedTx, commandId: 'cmd-2' } });
     await vi.waitFor(() => expect(gw.of('prepareExecute')).toHaveLength(2));
-    FakeEventSource.live()!.fire('txChanged', { status: 'executed', commandId: 'cmd-2', payload: { updateId: UPDATE_ID, completionOffset: 9 } });
+    gw.fire('txChanged', { status: 'executed', commandId: 'cmd-2', payload: { updateId: UPDATE_ID, completionOffset: 9 } });
     await expect(second).resolves.toMatchObject({ updateId: UPDATE_ID, completionOffset: 9, commandId: 'cmd-2' });
     expect(gw.of('prepareExecute')).toHaveLength(2);
   });
 
   it('reports a wallet-reported failure as terminal, not as unknown', async () => {
-    const { client } = await connected();
+    const { gw, client } = await connected();
     const pending = client.submitTransaction({ signedTx });
     await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalled());
-    FakeEventSource.live()!.fire('txChanged', { status: 'failed', commandId: 'cmd-1' });
+    gw.fire('txChanged', { status: 'failed', commandId: 'cmd-1' });
     await expect(pending).rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed', commandId: 'cmd-1' } });
   });
 
@@ -452,6 +564,99 @@ describe('createRemoteWalletAdapter: transactions', () => {
       Response.json({ jsonrpc: '2.0', id: 1, error: { code: 4001, message: 'User rejected the request' } }));
     await expect(client.submitTransaction({ signedTx: { ...signedTx, commandId: 'cmd-3' } }))
       .rejects.toMatchObject({ code: 'USER_REJECTED' });
+  });
+
+  it('reports a definite refusal before dispatch as not submitted, never as unknown', async () => {
+    const { gw, client } = await connected();
+    gw.fetch.mockImplementationOnce(async () =>
+      Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Invalid params' } }));
+    const error = await client.submitTransaction({ signedTx }).catch((caught: unknown) => caught) as { code: string; details: Record<string, unknown> };
+    expect(error).toMatchObject({
+      code: 'WALLET_REFUSED',
+      details: { walletId: 'gateway', stage: 'prepare', submitted: false, transactionStatus: 'failed' },
+    });
+    expect(error.details.commandId).toBeUndefined();
+    expect(popup.closed).toBe(true);
+
+    // A refusal saying the command id is already in use may follow a delivery.
+    popup = fakeWindow();
+    gw.fetch.mockImplementationOnce(async () =>
+      Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32600, message: 'Command id already used' } }));
+    await expect(client.submitTransaction({ signedTx: { ...signedTx, commandId: 'cmd-4' } }))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-4' } });
+  });
+
+  it('ends the session when the wallet refuses the dispatch as unauthorized, and reports it as not submitted', async () => {
+    const { gw, client } = await connected();
+    gw.fetch.mockImplementationOnce(async () => new Response('', { status: 401 }));
+    const error = await client.submitTransaction({ signedTx }).catch((caught: unknown) => caught) as { code: string; details: Record<string, unknown> };
+    expect(error).toMatchObject({
+      code: 'SESSION_EXPIRED',
+      details: { stage: 'prepare', submitted: false, transactionStatus: 'failed' },
+    });
+    expect(error.details.commandId).toBeUndefined();
+    expect(localStorage.getItem(SCOPED_KEY)).toBeNull();
+    await vi.waitFor(async () => expect(await client.getActiveSession()).toBeNull());
+  });
+
+  it('waits for the outcome after the window closes once the wallet reported the command signed', async () => {
+    const { gw, client } = await connected();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const pending = client.submitTransaction({ signedTx });
+      const check = expect(pending).resolves.toMatchObject({ updateId: UPDATE_ID, commandId: 'cmd-1' });
+      await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(APPROVE_URL));
+      gw.fire('txChanged', { status: 'signed', commandId: 'cmd-1' });
+      popup.close();
+      await vi.advanceTimersByTimeAsync(20_000);
+      gw.fire('txChanged', { status: 'executed', commandId: 'cmd-1', payload: { updateId: UPDATE_ID } });
+      await check;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reopens a dropped event stream and still receives the outcome', async () => {
+    const { gw, client } = await connected();
+    gw.liveStream()!.end();
+    await vi.waitFor(() => expect(gw.liveStream()).toBeDefined(), { timeout: 3_000 });
+    expect(gw.streams).toHaveLength(2);
+    const pending = client.submitTransaction({ signedTx });
+    await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(APPROVE_URL));
+    gw.fire('txChanged', { status: 'executed', commandId: 'cmd-1', payload: { updateId: UPDATE_ID } });
+    await expect(pending).resolves.toMatchObject({ updateId: UPDATE_ID });
+  });
+
+  it('ends the session and the wait as unknown when the event stream is refused as unauthorized', async () => {
+    const { gw, client } = await connected();
+    const pending = client.submitTransaction({ signedTx });
+    const check = expect(pending).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-1' } });
+    await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(APPROVE_URL));
+    gw.revoke('tok-login');
+    gw.liveStream()!.end();
+    await check;
+    expect(localStorage.getItem(SCOPED_KEY)).toBeNull();
+    await vi.waitFor(async () => expect(await client.getActiveSession()).toBeNull());
+  });
+
+  it('ends an in-flight wait as unknown, promptly, once the stream cannot be reopened', async () => {
+    let down = false;
+    const gw = gateway({ events: () => (down ? new Response('', { status: 503 }) : undefined) });
+    const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await connectWithLogin(client, gw);
+    popup = fakeWindow();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const pending = client.submitTransaction({ signedTx });
+      const check = expect(pending).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-1' } });
+      await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(APPROVE_URL));
+      down = true;
+      gw.liveStream()!.end();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await check;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a blocked approval window as POPUP_BLOCKED and dispatches nothing', async () => {

@@ -22,10 +22,12 @@
  * the page-global `splice_discovery_client_session` key is never read or cleared.
  */
 import {
+  PartyLayerError,
   TimeoutError,
   TransportError,
   UserRejectedError,
   WalletNotFoundError,
+  WalletRefusedError,
   detectNetworkMismatch,
   toWalletId,
   type AdapterConnectResult,
@@ -86,6 +88,20 @@ const CONFIRM_WAIT_MS = 15_000;
 const APPROVAL_TIMEOUT_MS = 300_000;
 /** After a transaction window closes, how long the outcome event may still take to arrive. */
 const SETTLE_AFTER_CLOSE_MS = 3_000;
+/**
+ * Once the wallet reported the command as pending or signed, how much longer the
+ * outcome may take after the window closed: the ledger can still be committing it.
+ */
+const OUTCOME_AFTER_APPROVAL_MS = 120_000;
+/** After the login window closes with a session token known, how long status may lag. */
+const CLOSED_CONFIRM_MS = 3_000;
+/** Reopen attempts for a dropped event stream before in-flight waits end as unknown. */
+const STREAM_RETRIES = 3;
+const STREAM_RETRY_MS = 1_000;
+/** A stream that stayed open this long was working; its drop restarts the retry budget. */
+const STREAM_HEALTHY_MS = 5_000;
+/** A refusal that may mean an earlier attempt with the same command id got through. */
+const COMMAND_REUSED = /already (been )?(used|submitted|exists)|duplicate/i;
 const AUTH_REJECTED = 'SPLICE_WALLET_IDP_AUTH_REJECTED';
 const STREAM_EVENTS = ['statusChanged', 'accountsChanged', 'txChanged', 'connected', 'messageSignature'];
 const IDENTITY_METHODS = new Set(['status', 'getPrimaryAccount', 'listAccounts', 'getActiveNetwork', 'isConnected']);
@@ -137,6 +153,7 @@ async function call(url: string, method: string, params: unknown, token: string 
   const timer = setTimeout(stop, RPC_TIMEOUT_MS);
   signal.addEventListener('abort', stop, { once: true });
   try {
+    if (signal.aborted) throw new RemoteWalletRpcError(`Wallet ${method} was not sent: the connection was closed`, 4900, true);
     let text: string;
     let response: Response;
     try {
@@ -177,7 +194,7 @@ async function call(url: string, method: string, params: unknown, token: string 
   }
 }
 
-/** Session token from a connect result: Cauri-style gateways return it there. */
+/** Session token from a connect result, for wallets that return it there. */
 function tokenFromConnect(result: unknown): string | undefined {
   if (!isRecord(result)) return undefined;
   const session = isRecord(result.session) ? result.session.accessToken : undefined;
@@ -260,8 +277,14 @@ function createConnection(config: RemoteConfig) {
   const lifetime = new AbortController();
   const listeners = new Map<string, Set<Listener>>();
   const windows = new Set<Window>();
+  /** Transaction waits that depend on the event stream; told when it is lost. */
+  const streamWaiters = new Set<(cause: Error) => void>();
   let token = loadToken(config.storageKey);
-  let stream: EventSource | undefined;
+  /** This connection adopted or restored `token` itself; it was not merely found in storage. */
+  let owned = false;
+  /** Adopted by a connect whose identity check has not passed yet. */
+  let unverified = false;
+  let stream: AbortController | undefined;
   let connecting = false;
 
   const emit = (event: string, ...args: unknown[]): boolean => {
@@ -278,27 +301,51 @@ function createConnection(config: RemoteConfig) {
 
   const rpc = (method: string, params?: unknown, bearer = token) => call(config.url, method, params, bearer, lifetime.signal);
 
+  /** Best-effort revocation; it outlives this connection's teardown. */
+  function revoke(bearer: string) {
+    void call(config.url, 'disconnect', undefined, bearer, new AbortController().signal).catch(() => {});
+  }
+
   function closeStream() {
-    stream?.close();
+    stream?.abort();
     stream = undefined;
   }
 
-  /** Forget this connection's session. A newer token stored by another connection is kept. */
-  function forget() {
-    const store = storage();
-    if (token && loadToken(config.storageKey) === token) {
+  function failStreamWaits(reason: string) {
+    for (const fail of [...streamWaiters]) fail(new Error(reason));
+  }
+
+  /**
+   * Forget this connection's session. The stored token is removed only when it
+   * is this connection's own, or when the wallet said it is dead (`dead`); a
+   * newer token stored by another connection is always kept.
+   */
+  function forget(dead = false) {
+    if (token && (dead || owned) && loadToken(config.storageKey) === token) {
       try {
-        store?.removeItem(config.storageKey);
+        storage()?.removeItem(config.storageKey);
       } catch {
         /* storage unavailable */
       }
     }
     token = undefined;
+    owned = false;
+    unverified = false;
     closeStream();
+  }
+
+  /** The wallet ended the session: forget it, and tell the session owner and any waits. */
+  function sessionEnded(reason: string) {
+    const had = token;
+    forget(true);
+    failStreamWaits(reason);
+    if (had) emit('statusChanged', { connection: { isConnected: false, isNetworkConnected: false, reason } });
   }
 
   function adopt(next: string) {
     token = next;
+    owned = true;
+    unverified = true;
     try {
       storage()?.setItem(config.storageKey, JSON.stringify({ token: next }));
     } catch {
@@ -309,24 +356,109 @@ function createConnection(config: RemoteConfig) {
 
   function openStream() {
     closeStream();
-    if (!token || typeof EventSource === 'undefined' || lifetime.signal.aborted) return;
-    const url = new URL('events', config.url.replace(/\/?$/, '/'));
-    url.searchParams.set('token', token);
-    const source = new EventSource(url.href);
-    for (const name of STREAM_EVENTS) {
-      source.addEventListener(name, (event) => {
-        let args: unknown[];
-        try {
-          const parsed = JSON.parse((event as MessageEvent).data as string) as unknown;
-          args = Array.isArray(parsed) ? parsed : [parsed];
-        } catch {
-          return;
-        }
-        if (name === 'statusChanged' && explicitlyDisconnected(args[0])) forget();
-        emit(name, ...args);
-      });
+    if (!token || lifetime.signal.aborted || typeof fetch !== 'function') return;
+    const controller = new AbortController();
+    stream = controller;
+    void follow(token, controller);
+  }
+
+  function dispatch(name: string, raw: string) {
+    if (!STREAM_EVENTS.includes(name)) return;
+    let args: unknown[];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      args = Array.isArray(parsed) ? parsed : [parsed];
+    } catch {
+      return;
     }
-    stream = source;
+    if (name === 'statusChanged' && explicitlyDisconnected(args[0])) {
+      forget(true);
+      failStreamWaits('The wallet reported the session disconnected');
+    }
+    emit(name, ...args);
+  }
+
+  /**
+   * Read the event stream once, until it ends. `status` is set when the server
+   * refused it; `healthy` when it worked for a while, so a drop is worth a retry.
+   */
+  async function readStream(bearer: string, signal: AbortSignal): Promise<{ status?: number; healthy: boolean }> {
+    const url = new URL('events', config.url.replace(/\/?$/, '/'));
+    // The remote dApp API authenticates its event stream with a `token` query
+    // parameter: the official client (@canton-network/core-provider-dapp,
+    // DappAsyncProvider.openSSE) and the other gateway SDKs send it there, and
+    // no gateway is known to accept a header instead. The header is sent too;
+    // the request carries no referrer and no cookies, and the URL is never logged.
+    url.searchParams.set('token', bearer);
+    const opened = Date.now();
+    let received = false;
+    try {
+      const response = await fetch(url.href, {
+        method: 'GET',
+        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${bearer}` },
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal,
+      });
+      if (!response.ok || !response.body) {
+        void response.body?.cancel().catch(() => {});
+        return { status: response.status, healthy: false };
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let name = 'message';
+      let data: string[] = [];
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let end: number;
+        while ((end = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, end).replace(/\r$/, '');
+          buffer = buffer.slice(end + 1);
+          if (line === '') {
+            if (data.length) {
+              received = true;
+              dispatch(name, data.join('\n'));
+            }
+            name = 'message';
+            data = [];
+          } else if (!line.startsWith(':')) {
+            const colon = line.indexOf(':');
+            const field = colon < 0 ? line : line.slice(0, colon);
+            const text = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
+            if (field === 'event') name = text || 'message';
+            else if (field === 'data') data.push(text);
+          }
+        }
+      }
+    } catch {
+      /* dropped, or closed on purpose */
+    }
+    return { healthy: received || Date.now() - opened >= STREAM_HEALTHY_MS };
+  }
+
+  /** Keep the stream open while `bearer` is the session, with bounded retries. */
+  async function follow(bearer: string, controller: AbortController) {
+    const { signal } = controller;
+    let failures = 0;
+    while (!signal.aborted && !lifetime.signal.aborted && token === bearer) {
+      const { status, healthy } = await readStream(bearer, signal);
+      if (signal.aborted || lifetime.signal.aborted || token !== bearer) return;
+      if (status === 401 || status === 403) {
+        sessionEnded('The wallet ended the session');
+        return;
+      }
+      failures = healthy ? 1 : failures + 1;
+      if (failures > STREAM_RETRIES) {
+        if (stream === controller) stream = undefined;
+        failStreamWaits('The wallet event stream was lost');
+        return;
+      }
+      await sleep(STREAM_RETRY_MS * failures, signal);
+    }
   }
 
   function notConnected(): RemoteWalletRpcError {
@@ -349,13 +481,13 @@ function createConnection(config: RemoteConfig) {
     const used = token;
     try {
       const result = await rpc(method, params, used);
-      if (method === 'status' && explicitlyDisconnected(result) && token === used) forget();
+      if (method === 'status' && explicitlyDisconnected(result) && token === used) forget(true);
       return result;
     } catch (error) {
       // A refused identity probe means the session is gone. Authorization of a
       // ledger call can be narrower than the session, so that alone proves nothing.
       if (IDENTITY_METHODS.has(method) && error instanceof RemoteWalletRpcError && error.definite &&
-          error.code === 4100 && token === used) forget();
+          error.code === 4100 && token === used) forget(true);
       throw error;
     }
   }
@@ -376,7 +508,10 @@ function createConnection(config: RemoteConfig) {
   }
 
   async function login(popup: Window): Promise<unknown> {
-    // A click on connect is a fresh login: an earlier session of this adapter is dropped.
+    // A click on connect is a fresh login. This connection's own earlier session
+    // is revoked; a token it only found in storage is left to whoever stored it.
+    const previous = owned ? token : undefined;
+    if (previous) revoke(previous);
     forget();
     const attempt = new AbortController();
     let approved = false;
@@ -403,19 +538,6 @@ function createConnection(config: RemoteConfig) {
       }));
     };
     watch(config.origin);
-    const closed = rejectWhenClosed(popup, () => approved, () =>
-      rejected ? new UserRejectedError('connect', { walletId: config.walletId, reason: 'rejected' }) : windowClosed(config.walletId));
-    // The window may close because the wallet finished: check the session once more first.
-    const closedUnlessLive = closed.promise.catch(async (error: unknown) => {
-      const bearer = messageToken ?? candidate;
-      if (bearer && !rejected) {
-        const status = await rpc('status', undefined, bearer).catch(() => undefined);
-        if (liveConnection(status)) return { status, bearer };
-      }
-      throw error;
-    });
-    const stopped = rejectOnAbort(lifetime.signal, attempt.signal, () => cancelled('connect'));
-    const deadline = rejectAfter(APPROVAL_TIMEOUT_MS, attempt.signal, () => new TimeoutError('connect', APPROVAL_TIMEOUT_MS));
 
     /** Poll status with `bearer` until live, while `active()` holds. */
     const pollLive = async (bearer: () => string | undefined, every: number, active: () => boolean) => {
@@ -429,6 +551,22 @@ function createConnection(config: RemoteConfig) {
       }
       return undefined;
     };
+
+    const closed = rejectWhenClosed(popup, () => approved, () =>
+      rejected ? new UserRejectedError('connect', { walletId: config.walletId, reason: 'rejected' }) : windowClosed(config.walletId));
+    // A wallet may close its own window when it is done, before its status turns
+    // live. With a token already known, give the session a few seconds to appear.
+    const closedUnlessLive = closed.promise.catch(async (error: unknown) => {
+      const bearer = messageToken ?? candidate;
+      if (bearer && !rejected) {
+        const started = Date.now();
+        const live = await pollLive(() => bearer, CONFIRM_POLL_MS, () => Date.now() - started < CLOSED_CONFIRM_MS);
+        if (live) return live;
+      }
+      throw error;
+    });
+    const stopped = rejectOnAbort(lifetime.signal, attempt.signal, () => cancelled('connect'));
+    const deadline = rejectAfter(APPROVAL_TIMEOUT_MS, attempt.signal, () => new TimeoutError('connect', APPROVAL_TIMEOUT_MS));
 
     const confirm = async () => {
       const bearer = messageToken ?? candidate;
@@ -478,12 +616,40 @@ function createConnection(config: RemoteConfig) {
     }
   }
 
+  /**
+   * A refusal before the wallet created anything: never an unknown outcome, and
+   * no command id, so the application's command is not marked terminal.
+   */
+  function refused(error: RemoteWalletRpcError, method: string): Error {
+    const details = {
+      walletId: config.walletId,
+      stage: 'prepare',
+      submitted: false,
+      transactionStatus: 'failed',
+      walletCode: error.code,
+      originalMessage: error.message,
+    };
+    if (error.code === 4001) return new UserRejectedError(method, { ...details, transactionStatus: 'rejected' });
+    if (error.code === 4100) {
+      sessionEnded('The wallet session ended');
+      return new PartyLayerError('The wallet session ended before the transaction was prepared', 'SESSION_EXPIRED', {
+        cause: error,
+        details,
+      });
+    }
+    // WALLET_REFUSED rather than TRANSPORT_ERROR: the submit path reads a
+    // transport error as a possibly dispatched command, and this one was not.
+    return new WalletRefusedError(method, details);
+  }
+
   function submit(method: 'prepareExecute' | 'prepareExecuteAndWait', params: unknown): Promise<unknown> {
     if (lifetime.signal.aborted) return Promise.reject(cancelled(method));
-    if (!token) return Promise.reject(notConnected());
+    if (!token) return Promise.reject(refused(notConnected(), method));
     if (!isRecord(params)) return Promise.reject(new TransportError('A transaction requires a command payload object'));
     const popup = openWindow();
     if (!popup) return Promise.reject(popupBlocked(config.walletId, method));
+    // The outcome arrives on the event stream: reopen it if it was lost.
+    if (!stream) openStream();
     windows.add(popup);
     return approve(popup, method, params).finally(() => {
       windows.delete(popup);
@@ -496,13 +662,19 @@ function createConnection(config: RemoteConfig) {
     const attempt = new AbortController();
     let settle!: (event: unknown) => void;
     const outcome = new Promise<unknown>((resolve) => { settle = resolve; });
+    /** The wallet reported this command as pending or signed: the user acted on it. */
+    let progressed = false;
     // Listen before dispatch, so an outcome reported at once is not missed.
     const onTx = (event: unknown) => {
       if (!isRecord(event) || event.commandId !== commandId) return;
       if (event.status === 'executed' || event.status === 'failed') settle(event);
+      else if (event.status === 'pending' || event.status === 'signed') progressed = true;
     };
     listeners.set('txChanged', (listeners.get('txChanged') ?? new Set()).add(onTx));
     const unknown = (cause: unknown) => outcomeUnknown(config.walletId, commandId, cause);
+    let failStream!: (cause: Error) => void;
+    const streamLost = new Promise<never>((_resolve, reject) => { failStream = (cause) => reject(unknown(cause)); });
+    streamLost.catch(() => {});
     try {
       let dispatched: unknown;
       try {
@@ -510,8 +682,11 @@ function createConnection(config: RemoteConfig) {
       } catch (error) {
         closeWindow(popup);
         // The wallet answered with a refusal: nothing was created. Anything else
-        // may have reached it, so the outcome is unknown.
-        if (error instanceof RemoteWalletRpcError && error.definite) throw error;
+        // may have reached it, and so may a refusal saying the command id is
+        // already in use: the outcome is unknown.
+        if (error instanceof RemoteWalletRpcError && error.definite && !COMMAND_REUSED.test(error.message)) {
+          throw refused(error, method);
+        }
         throw unknown(error);
       }
       const userUrl = isRecord(dispatched) && nonEmpty(dispatched.userUrl) ? safeUrl(dispatched.userUrl) : undefined;
@@ -528,18 +703,22 @@ function createConnection(config: RemoteConfig) {
       // The command exists in the wallet now. From here on, nothing is a refusal
       // unless the wallet reports it.
       if (method === 'prepareExecute') return null;
+      streamWaiters.add(failStream);
       const waits: Promise<unknown>[] = [
         outcome,
+        streamLost,
         rejectOnAbort(lifetime.signal, attempt.signal, () => unknown(new Error('The wallet connection ended before the outcome was reported'))),
         rejectAfter(APPROVAL_TIMEOUT_MS, attempt.signal, () => unknown(new TimeoutError(method, APPROVAL_TIMEOUT_MS))),
       ];
       if (shown) {
         // A closed approval window does not mean the wallet refused: the user may
-        // have approved just before. Allow the outcome a moment to arrive.
+        // have approved just before. Allow the outcome a moment to arrive, and
+        // the full ledger latency once the wallet reported this command signed.
         const closed = rejectWhenClosed(popup, () => false, () => new Error('The approval window closed before the wallet reported the outcome'));
         attempt.signal.addEventListener('abort', closed.stop, { once: true });
         waits.push(closed.promise.catch(async (cause: unknown) => {
           await sleep(SETTLE_AFTER_CLOSE_MS, attempt.signal);
+          if (progressed) await sleep(OUTCOME_AFTER_APPROVAL_MS, attempt.signal);
           throw unknown(cause);
         }));
       }
@@ -549,13 +728,14 @@ function createConnection(config: RemoteConfig) {
       return { tx: event };
     } finally {
       attempt.abort();
+      streamWaiters.delete(failStream);
       listeners.get('txChanged')?.delete(onTx);
     }
   }
 
   async function disconnect(): Promise<null> {
     const current = token;
-    forget();
+    forget(true);
     if (current) await rpc('disconnect', undefined, current).catch(() => {});
     return null;
   }
@@ -592,10 +772,27 @@ function createConnection(config: RemoteConfig) {
       if (!token) return false;
       const status = await authed('status').catch(() => undefined);
       if (!liveConnection(status)) return false;
+      owned = true;
       openStream();
       return true;
     },
-    /** Release the transport. The stored session stays restorable. */
+    /** The connect that adopted the current token passed the identity check. */
+    verified() {
+      unverified = false;
+    },
+    /** The connect that adopted the current token failed: revoke it and drop it. */
+    discardUnverified() {
+      if (!unverified || !token) return;
+      revoke(token);
+      forget(true);
+    },
+    /** End this session for good: revoke it best effort and drop its stored token. */
+    release() {
+      const current = owned ? token : undefined;
+      if (current) revoke(current);
+      forget();
+    },
+    /** Release the transport. A confirmed session stays restorable. */
     teardown() {
       lifetime.abort();
       closeStream();
@@ -605,9 +802,23 @@ function createConnection(config: RemoteConfig) {
   };
 }
 
-function createRemoteOfficialAdapter(options: RemoteWalletAdapterOptions, config: RemoteConfig): OfficialProviderAdapter {
-  let active: ReturnType<typeof createConnection> | undefined;
-  const acquire = () => (active ??= createConnection(config));
+type RemoteConnection = ReturnType<typeof createConnection>;
+
+interface RemoteOfficialAdapter extends OfficialProviderAdapter {
+  /** End the stored session of a wallet being retired. Called by the session owner. */
+  release(): void;
+  /** Settle the token adopted by the latest connect, once its identity check is known. */
+  settleConnect(ok: boolean): void;
+}
+
+function createRemoteOfficialAdapter(options: RemoteWalletAdapterOptions, config: RemoteConfig): RemoteOfficialAdapter {
+  let active: RemoteConnection | undefined;
+  /** Outlives teardown: the session owner may tear down before the failed connect settles. */
+  let latest: RemoteConnection | undefined;
+  const acquire = () => {
+    if (!active) latest = active = createConnection(config);
+    return active;
+  };
   return {
     providerId: config.walletId,
     name: options.name,
@@ -619,6 +830,13 @@ function createRemoteOfficialAdapter(options: RemoteWalletAdapterOptions, config
       const connection = acquire();
       return (await connection.restore()) ? connection.provider : null;
     },
+    release: () => {
+      latest?.release();
+    },
+    settleConnect: (ok: boolean) => {
+      if (ok) latest?.verified();
+      else latest?.discardUnverified();
+    },
     teardown: () => {
       active?.teardown();
       active = undefined;
@@ -628,8 +846,9 @@ function createRemoteOfficialAdapter(options: RemoteWalletAdapterOptions, config
 
 class RemoteWalletAdapter extends GenericDiscoveryAdapter {
   private readonly networks?: readonly string[];
+  private readonly remote: RemoteOfficialAdapter;
 
-  constructor(official: OfficialProviderAdapter, options: RemoteWalletAdapterOptions) {
+  constructor(official: RemoteOfficialAdapter, options: RemoteWalletAdapterOptions) {
     super({
       official,
       walletId: toWalletId(options.id),
@@ -638,8 +857,10 @@ class RemoteWalletAdapter extends GenericDiscoveryAdapter {
       // Message signing goes through events this adapter does not consume yet.
       capabilities: { ledgerApi: true, submitTransaction: true, signMessage: false },
     });
+    this.remote = official;
     this.networks = options.networks && [...options.networks];
-    nativeAdapterCopies.set(this, () => new RemoteWalletAdapter(official, options));
+    // A copy for another client gets its own connection, never this one's.
+    nativeAdapterCopies.set(this, () => createRemoteWalletAdapter(options));
   }
 
   supportsNetwork(network: NetworkId): boolean {
@@ -651,7 +872,18 @@ class RemoteWalletAdapter extends GenericDiscoveryAdapter {
     if (!this.supportsNetwork(ctx.network)) {
       return Promise.reject(new WalletNotFoundError(`${String(this.walletId)} is unavailable on ${ctx.network}`));
     }
-    return super.connect(ctx, options);
+    // A token the wallet issued to a connect that then fails the identity check
+    // must not stay behind in storage, or be restored on the next load.
+    return super.connect(ctx, options).then(
+      (result) => {
+        this.remote.settleConnect(true);
+        return result;
+      },
+      (error: unknown) => {
+        this.remote.settleConnect(false);
+        throw error;
+      },
+    );
   }
 
   override async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
