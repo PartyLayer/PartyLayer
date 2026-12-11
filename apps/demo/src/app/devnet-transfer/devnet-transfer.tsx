@@ -7,8 +7,9 @@ import { ConnectButton, PartyLayerKit, RecentTransactions, useClientSession, use
 import { createTransactionJournal } from '@partylayer/react/journal';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
 import { detectNetworkMismatch, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
+import { createWalletLedgerReader } from '@partylayer/sdk';
 import {
-  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, supportsCantonCoinTransfer, transferUpdateId,
+  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer, supportsCantonCoinTransfer, transferUpdateId,
   updateIdFromTxStatus, verifyMainnetTransferWallet, verifyTransferWalletAccess,
   type CantonCoinNetwork, type ExpectedTransfer,
 } from '../../lib/canton-coin-transfer';
@@ -26,6 +27,10 @@ function Transfer({ instrument, network }: { instrument: TokenInstrumentId; netw
   // Update ids that wallets push after acknowledging a submission (for
   // example Loop's transaction update), keyed by the reviewed command id.
   const reportedUpdates = useRef(new Map<string, string>());
+  // Ledger end read before each reviewed submission, so a later read-only
+  // completions lookup only searches commands after it.
+  const ledgerEnds = useRef(new Map<string, number>());
+  const reader = useMemo(() => createWalletLedgerReader(client, { networkId }), [client, networkId]);
   const [outcome, setOutcome] = useState<OperationOutcome | null>(null);
   useEffect(() => client.on('tx:status', event => {
     const commandId = expected.current?.commandId;
@@ -35,16 +40,28 @@ function Transfer({ instrument, network }: { instrument: TokenInstrumentId; netw
   const prepare = useCallback(async (input: TransferIntent, context: OperationPreparationContext) => {
     const result = await prepareCantonCoinTransfer(client, network, input, context);
     context.signal.throwIfAborted();
+    try {
+      ledgerEnds.current.set(result.expected.commandId, await reader.readLedgerEnd(context.signal));
+    } catch { /* optional: without it an acknowledged transfer stays unknown until the wallet reports its update ID */ }
+    context.signal.throwIfAborted();
     expected.current = result.expected;
     setOutcome(null);
     return result.prepared;
-  }, [client, network]);
+  }, [client, network, reader]);
   const confirm = useCallback<NonNullable<UseTransactionFlowParameters['confirm']>>(async ({ transaction, signal }) => {
     const intent = expected.current;
     if (!intent || intent.commandId !== transaction.commandId) {
       return { status: 'unknown', reason: 'The reviewed transfer is no longer available in this session.' };
     }
-    const reported = reportedUpdates.current.get(intent.commandId);
+    let reported = reportedUpdates.current.get(intent.commandId);
+    const begin = ledgerEnds.current.get(intent.commandId);
+    if (!transferUpdateId(transaction, reported) && begin !== undefined) {
+      // Loop acknowledges without an update ID: find the command's completion.
+      const resolution = await resolveAcknowledgedTransfer(reader, intent, begin, signal);
+      signal.throwIfAborted();
+      if (resolution.status === 'failed') return { status: 'failed', reason: `The ledger rejected the transfer: ${resolution.reason}` };
+      if (resolution.status === 'committed') reported = resolution.updateId;
+    }
     if (!transferUpdateId(transaction, reported)) {
       // An acknowledgement without a ledger update id is not a failure: the
       // transfer may still commit. Report unknown and never send it again.
@@ -54,7 +71,7 @@ function Transfer({ instrument, network }: { instrument: TokenInstrumentId; netw
     signal.throwIfAborted();
     setOutcome(verified);
     return { status: 'confirmed', updateId: verified.updateId };
-  }, [client]);
+  }, [client, reader]);
 
   const checkMainnet = useCallback(async (signal: AbortSignal) => {
     const intent = expected.current;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CIP0103Provider, Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, transferUpdateId,
+import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer, transferUpdateId,
   updateIdFromTxStatus, verifyTransferWalletAccess, type ExpectedTransfer } from './canton-coin-transfer';
 
 const sender = `alice::1220${'1'.repeat(64)}`;
@@ -164,6 +164,20 @@ test('verifies an acknowledged transfer (no receipt update ID) with an update ID
   assert.equal(confirmed.status, 'completed');
   // A receipt's own update ID always wins over a pushed one.
   assert.equal(transferUpdateId(submitted, `1220${'9'.repeat(64)}`), updateId);
+});
+
+test('resolves an acknowledged transfer through a read-only completions lookup after the pre-submit ledger end', async t => {
+  const resolveCommand = t.mock.fn(async (_options: unknown) => ({ status: 'committed' as const, updateId }));
+  const resolution = await resolveAcknowledgedTransfer({ resolveCommand }, expected, 42, context.signal);
+  assert.deepEqual(resolution, { status: 'committed', updateId });
+  assert.equal(resolveCommand.mock.callCount(), 1);
+  assert.deepEqual(resolveCommand.mock.calls[0].arguments[0], { commandId, beginExclusive: 42, signal: context.signal });
+  // The resolved id is only a lookup key; the ledger read still verifies the reviewed transfer.
+  const acknowledged: TransactionFlowRecord = { ...submitted, receipt: { submittedAt: 1, commandId } };
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate('TransferInstructionResult_Completed', `carol::1220${'5'.repeat(64)}`));
+  const wallet = { ledgerApi, asProvider, getActiveSession: async () => session };
+  await assert.rejects(confirmCantonCoinTransfer(wallet, acknowledged, expected, context.signal, resolution.status === 'committed' ? resolution.updateId : undefined),
+    /does not match the reviewed sender/);
 });
 
 test('reads a pushed update ID only for the reviewed command and only when it is a Canton update ID', () => {

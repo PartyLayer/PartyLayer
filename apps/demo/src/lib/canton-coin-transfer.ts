@@ -1,7 +1,7 @@
 import { detectNetworkMismatch, parseTokenHoldingV1, type Session, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import type { OperationOutcome, OperationPreparationContext, PreparedOperation } from '@partylayer/react/operations';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import type { PartyLayerClient } from '@partylayer/sdk';
+import type { CommandResolution, PartyLayerClient, WalletLedgerReader } from '@partylayer/sdk';
 
 export const cantonCoinNetworks = {
   devnet: { label: 'Devnet', networkId: 'canton:da-devnet', scan: 'https://scan.sv-1.dev.global.canton.network.sync.global' },
@@ -334,6 +334,17 @@ export function updateIdFromTxStatus(event: unknown, commandId: string): string 
   const reportedCommand = [value.commandId, tx?.commandId, raw?.commandId, raw?.command_id].find(identifier);
   if (reportedCommand !== commandId) return undefined;
   return [value.updateId, payload?.updateId, raw?.updateId, raw?.update_id, value.txId].find(isUpdateId);
+}
+
+/**
+ * Read-only: look up the ledger completion of a transfer the wallet only
+ * acknowledged (no update id on the receipt, as with Loop), searching
+ * completions after the ledger end read before submission. Never submits.
+ */
+export function resolveAcknowledgedTransfer(
+  reader: Pick<WalletLedgerReader, 'resolveCommand'>, expected: ExpectedTransfer, beginExclusive: number, signal: AbortSignal,
+): Promise<CommandResolution> {
+  return reader.resolveCommand({ commandId: expected.commandId, beginExclusive, signal });
 }
 
 export async function confirmCantonCoinTransfer(

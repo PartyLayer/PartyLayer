@@ -683,6 +683,28 @@ a full ledger indexer. An unknown outcome never triggers automatic submission.
 All ledger-write mutation hooks ignore automatic retry settings; check ledger
 state before an explicit new attempt. See [Transaction lifecycle](../../docs/transaction-lifecycle.md).
 
+To refuse a new send while an earlier one is unresolved, opt in with
+`useTransactionFlow({ blockWhileUnknown: true, confirm })` (also accepted by
+`useReviewedTransaction` and `TransferForm`). While a submission for the current
+wallet, party and network has an `unknown` outcome, including one restored from
+the transaction journal, `submitTransaction` rejects with
+`UnresolvedTransactionError` (`code: 'UNRESOLVED_TRANSACTION'`) and never calls
+the wallet. `hasUnresolved` lets you disable the Send button. Resolve the record
+with `reconcile(id)`, or call `acknowledgeUnknown(id)` only after the user has
+verified that it did not commit. That marks it `failed` and `acknowledged`, and a
+late wallet answer still updates it. The option is off by default: an app
+without a `confirm` reader can only continue through `acknowledgeUnknown`, and
+an explicit new submission remains a documented application decision.
+
+```tsx
+const flow = useTransactionFlow({ blockWhileUnknown: true, confirm });
+<button disabled={flow.isPending || flow.hasUnresolved} onClick={send}>Send</button>
+{flow.transaction?.status === 'unknown' && <>
+  <button onClick={() => flow.reconcile(flow.transaction!.id)}>Check status</button>
+  <button onClick={() => flow.acknowledgeUnknown(flow.transaction!.id)}>I checked: it did not go through</button>
+</>}
+```
+
 Pass authorized, party/network-bound `holdings` to `ConnectButton` to show balances
 in the same account panel, or use `TokenBalances` for a custom view. Exact-decimal
 summaries separate instrument admin/id and reported locks. Data comes from your

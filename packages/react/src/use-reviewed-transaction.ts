@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { detectNetworkMismatch, toCAIP2Network, type Session, type SubmitTransactionParams } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
-import { useTransactionFlow, type UseTransactionFlowParameters } from './use-transaction-flow';
+import { UnresolvedTransactionError, useTransactionFlow, type UseTransactionFlowParameters } from './use-transaction-flow';
 
 export interface OperationPreparationContext {
   walletId: string;
@@ -181,6 +181,14 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
   async function submit() {
     if (submitting.current || preparation.current || flow.isPending) throw new Error('An operation is already pending');
     const prepared = reviewRef.current;
+    // Refuse before consuming the review, so it survives until the earlier
+    // unknown outcome is resolved or acknowledged.
+    if (current.current.parameters.blockWhileUnknown) {
+      if (flow.hasUnresolved) {
+        const failure = new UnresolvedTransactionError(flow.transactions.find(record => record.status === 'unknown')?.id ?? '');
+        setError(failure); throw failure;
+      }
+    }
     if (!supported || !prepared || prepared.client !== current.current.client ||
       prepared.preparer !== current.current.parameters.prepare || prepared.verifier !== current.current.parameters.verifyBeforeSubmit ||
       prepared.networkId !== current.current.parameters.networkId ||
@@ -219,6 +227,7 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
 
   return { transaction: flow.transactions.find(record => record.commandId === lastCommandId) ?? null,
     transactions: flow.transactions, isPending: verifying || flow.isPending, reconcile: flow.reconcile,
+    hasUnresolved: flow.hasUnresolved, acknowledgeUnknown: flow.acknowledgeUnknown,
     review: activeReview ? Object.freeze({ input: activeReview.input, expiresAt: activeReview.expiresAt }) as OperationReview<Input> : null,
     error, preparing, supported, prepare, submit, discard };
 }
