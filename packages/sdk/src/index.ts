@@ -88,8 +88,14 @@ export {
   RegistrySchemaInvalidError,
   InternalError,
   TimeoutError,
+  PopupBlockedError,
+  SubmissionOutcomeUnknownError,
 } from '@partylayer/core';
 export type { ErrorCode } from '@partylayer/core';
+// One receipt contract for every wallet result, so apps that import only the
+// SDK can read receipts and Canton update ids the same way the adapters do.
+export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } from '@partylayer/core';
+export type { NormalizedTxReceipt, WalletReceiptOptions } from '@partylayer/core';
 
 // Re-export adapter types (for adapter developers)
 export type {

@@ -71,17 +71,11 @@ const METHOD_NOT_FOUND = -32601;
  * (4900/4901 without `delivered`), and typed refusals.
  */
 function outcomeUnknownAfterDispatch(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const value = err as { code?: unknown; name?: unknown; data?: unknown; details?: unknown };
-  const delivered = (value.data as { delivered?: unknown } | undefined)?.delivered === true ||
-    (value.details as { delivered?: unknown } | undefined)?.delivered === true;
-  if (delivered) return true;
-  if (value.code === 'TIMEOUT' || value.code === 'TRANSPORT_ERROR') return true;
-  if (value.name === 'TimeoutError' || value.name === 'AbortError') return true;
-  if (typeof value.code === 'number') {
-    return value.code === -32603 || (value.code <= -32000 && value.code >= -32099);
-  }
-  return false;
+  const e = err as { code?: unknown; name?: unknown; data?: { delivered?: unknown }; details?: { delivered?: unknown } } | null;
+  const code = e?.code;
+  return !!e && (e.data?.delivered === true || e.details?.delivered === true ||
+    code === 'TIMEOUT' || code === 'TRANSPORT_ERROR' || e.name === 'TimeoutError' || e.name === 'AbortError' ||
+    (typeof code === 'number' && code <= -32000 && code >= -32603 && (code === -32603 || code >= -32099)));
 }
 
 function isUnsupportedMethod(err: unknown): boolean {
@@ -207,14 +201,7 @@ export async function submitViaPrepareExecute(
 function unknownIfDispatched(err: unknown, request: Record<string, unknown>, walletId: string): unknown {
   if (err instanceof SubmissionOutcomeUnknownError || !outcomeUnknownAfterDispatch(err)) return err;
   const commandId = typeof request.commandId === 'string' && request.commandId ? request.commandId : undefined;
-  return new SubmissionOutcomeUnknownError(
-    'The wallet received this transaction but its outcome is unknown. Confirm it on the ledger; do not submit it again.',
-    {
-      walletId,
-      ...(commandId ? { commandId } : {}),
-      ...(typeof (err as { code?: unknown }).code !== 'undefined' ? { originalCode: (err as { code?: unknown }).code } : {}),
-      originalMessage: err instanceof Error ? err.message : String(err),
-    },
-    err instanceof Error ? err : undefined,
-  );
+  // The cause keeps the wallet's own error; do not submit again.
+  return new SubmissionOutcomeUnknownError('Submission outcome unknown; confirm on the ledger before retrying.',
+    { walletId, ...(commandId ? { commandId } : {}) }, err instanceof Error ? err : undefined);
 }
