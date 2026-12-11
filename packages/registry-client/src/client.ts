@@ -81,6 +81,8 @@ export interface RegistryClientOptions {
   fetch?: typeof fetch;
   /** Fetch timeout in milliseconds (default: 8000) */
   fetchTimeout?: number;
+  /** Notify after the network replaces an existing accepted catalog. */
+  onUpdate?: (previous: WalletRegistryV1, current: WalletRegistryV1) => void;
   /** Storage adapter for persistent cache */
   storage?: {
     get(key: string): Promise<string | null>;
@@ -106,6 +108,7 @@ export class RegistryClient {
   private enableCache: boolean;
   private fetchFn: typeof fetch;
   private fetchTimeout: number;
+  private readonly onUpdate?: RegistryClientOptions['onUpdate'];
   private storage?: RegistryClientOptions['storage'];
   private storageLoad: Promise<void>;
   private cacheGeneration = 0;
@@ -143,6 +146,7 @@ export class RegistryClient {
       this.fetchFn = fetch;
     }
     this.fetchTimeout = options.fetchTimeout || 8000;
+    this.onUpdate = options.onUpdate;
     this.storage = options.storage;
 
     // Load from persistent storage if available
@@ -492,6 +496,7 @@ export class RegistryClient {
         const verified = outcome.kind === 'verified' || outcome.kind === 'reused-verified';
 
         // Update cache
+        const previous = this.memoryCache.lastKnownGood;
         const cached: CachedRegistry = {
           registry,
           verified,
@@ -518,6 +523,12 @@ export class RegistryClient {
           fetchedAt: cached.fetchedAt,
           etag,
         });
+
+        if (this.onUpdate && previous && previous.registry !== registry &&
+            (previous.registryJson ?? JSON.stringify(previous.registry)) !== registryJson) {
+          try { this.onUpdate?.(previous.registry, registry); }
+          catch { /* A consumer notification cannot invalidate an accepted registry. */ }
+        }
 
         // Persist to storage
         if (this.storage) {

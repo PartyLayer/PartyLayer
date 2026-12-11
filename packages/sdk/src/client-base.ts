@@ -42,7 +42,7 @@ import {
   isOfficialAdapterFactory,
 } from '@partylayer/core';
 import { RegistryClient } from '@partylayer/registry-client';
-import type { RegistryStatus, RegistryWalletEntry } from '@partylayer/registry-client';
+import type { RegistryStatus, RegistryWalletEntry, WalletRegistryV1 } from '@partylayer/registry-client';
 import {
   createProviderBridge,
   createExtensionChannelProvider,
@@ -157,6 +157,7 @@ interface ConnectPlan {
   selectedWallet: WalletInfo;
   adapter: WalletAdapter;
   ctx: AdapterContext;
+  registryRevision: number;
 }
 
 /**
@@ -241,7 +242,11 @@ export class PartyLayerClientBase {
   private destroyed = false;
   private initialized = false;
   private readonly defaultLoads = new Map<string, Promise<void>>();
-  private readonly registryDefaultIds = new Set<WalletId>();
+  private readonly registryManagedIds = new Set<WalletId>();
+  private readonly staleRegistryAdapters = new Set<WalletId>();
+  private readonly walletRegistryRevisions = new Map<WalletId, number>();
+  private registryRevision = 0;
+  private readonly connectingAdapters = new Map<WalletAdapter, number>();
   /**
    * Pre-resolved connect plans for popup/remote (GenericDiscoveryAdapter)
    * wallets, warmed on `listWallets()` (which the modal calls on open) so a
@@ -361,6 +366,7 @@ export class PartyLayerClientBase {
       channel: config.channel || 'stable',
       registryPublicKeys: config.registryPublicKeys,
       storage: this.storage,
+      onUpdate: (previous, current) => this.onRegistryUpdate(previous, current),
     });
 
     // Emit initial registry status
@@ -419,9 +425,63 @@ export class PartyLayerClientBase {
       adapter = nativeAdapterCopies.get(adapter)!();
     }
     this.adapters.set(adapter.walletId, adapter);
+    this.registryManagedIds.delete(adapter.walletId);
+    this.staleRegistryAdapters.delete(adapter.walletId);
     if (this.nativeOwner && (adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) {
       nativeOwnerBindings.set(adapter, this.nativeOwner);
     }
+  }
+
+  private onRegistryUpdate(previous: WalletRegistryV1, current: WalletRegistryV1): void {
+    if (this.destroyed) return;
+    const revision = ++this.registryRevision;
+    const previousEntries = new Map(previous.wallets.map((entry) => [entry.id, JSON.stringify(entry)]));
+    for (const entry of current.wallets) {
+      if (previousEntries.get(entry.id) !== JSON.stringify(entry)) {
+        this.invalidateRegistryWallet(toWalletId(entry.id), revision);
+      }
+      previousEntries.delete(entry.id);
+    }
+    for (const id of previousEntries.keys()) this.invalidateRegistryWallet(toWalletId(id), revision);
+    this.announceEntriesCache = null;
+    this.retireStaleRegistryAdapters();
+    this.updateRegistryStatus();
+    this.emit('registry:updated', {
+      type: 'registry:updated',
+      channel: current.metadata.channel,
+      version: current.metadata.registryVersion,
+    });
+  }
+
+  private invalidateRegistryWallet(walletId: WalletId, revision: number): void {
+    this.walletRegistryRevisions.set(walletId, revision);
+    this.warmPlans.delete(walletId);
+    this.defaultLoads.delete(walletId);
+    if (this.registryManagedIds.has(walletId)) this.staleRegistryAdapters.add(walletId);
+  }
+
+  private retireStaleRegistryAdapters(): void {
+    if (this.restoreTask || this.nativeOwner?.busy) return;
+    for (const id of this.staleRegistryAdapters) {
+      const adapter = this.adapters.get(id);
+      // In-progress operations and live sessions still use the provider they started with.
+      if (this.activeSession?.walletId === id || (adapter && this.connectingAdapters.has(adapter))) continue;
+      this.adapters.delete(id);
+      this.registryManagedIds.delete(id);
+      this.staleRegistryAdapters.delete(id);
+      this.defaultLoads.delete(id);
+      this.announceEntriesCache = null;
+    }
+  }
+
+  private walletRegistryRevision(walletId: WalletId): number {
+    return this.walletRegistryRevisions.get(walletId) ?? 0;
+  }
+
+  private isCurrentPlan(plan: ConnectPlan): boolean {
+    const id = plan.selectedWallet.walletId;
+    return plan.registryRevision === this.walletRegistryRevision(id) &&
+      this.adapters.get(id) === plan.adapter && !this.staleRegistryAdapters.has(id);
   }
 
   private onNativeIdentityChanged(id: string, identity: NativeIdentity | null): void {
@@ -469,6 +529,7 @@ export class PartyLayerClientBase {
    */
   async listWallets(filter?: WalletFilter): Promise<WalletInfo[]> {
     this.initialize();
+    const revision = this.registryRevision;
     let registryWallets: WalletInfo[];
 
     try {
@@ -494,7 +555,7 @@ export class PartyLayerClientBase {
     // (e.g. NightlyAdapter is builtin but may not have a registry entry yet)
     const registryIds = new Set(registryWallets.map((w) => String(w.walletId)));
     for (const [, adapter] of this.adapters) {
-      if (registryIds.has(String(adapter.walletId)) || this.registryDefaultIds.has(adapter.walletId)) continue;
+      if (registryIds.has(String(adapter.walletId)) || this.registryManagedIds.has(adapter.walletId)) continue;
 
       registryWallets.push({
         walletId: adapter.walletId,
@@ -539,19 +600,22 @@ export class PartyLayerClientBase {
     );
 
     // Complete popup-plan warm-up before enabling the wallet's connect button.
-    await this.warmDiscoveryPlans(registryWallets);
+    if (revision === this.registryRevision) await this.warmDiscoveryPlans(registryWallets, revision);
+    if (!this.destroyed && revision !== this.registryRevision) return this.listWallets(filter);
     return registryWallets;
   }
 
   /** Resolve only reviewed default SDKs present in the active registry. */
   private async ensureDefaultWallets(): Promise<void> {
+    this.retireStaleRegistryAdapters();
     if (this.config.adapters !== undefined || !this.runtime.loadDefaultWallet) return;
     let registry;
+    const revision = this.registryRevision;
     try { registry = await this.registryClient.getRegistry(); } catch { return; }
     await Promise.all(registry.wallets.map(async (entry) => {
       const id = toWalletId(entry.id);
       const network = this.config.network;
-      if (this.adapters.has(id) ||
+      if (this.adapters.has(id) || this.walletRegistryRevision(id) > revision ||
           (!entry.supportedNetworks.includes(network) && !entry.additionalNetworks?.includes(network)) ||
           (entry.adapter?.transport === 'discovery-adapter' &&
            !entry.adapter.networkHosts?.[network])) return;
@@ -560,7 +624,8 @@ export class PartyLayerClientBase {
         pending = (async () => {
           try {
             const entryAdapter = await this.runtime.loadDefaultWallet!(entry.id, this.config, this.origin);
-            if (!entryAdapter || this.destroyed) return;
+            if (!entryAdapter || this.destroyed || this.adapters.has(id) ||
+                this.walletRegistryRevision(id) > revision) return;
             const adapter = isOfficialAdapterFactory(entryAdapter)
               ? new GenericDiscoveryAdapter({
                 factory: entryAdapter, name: entry.name, networkHosts: entry.adapter?.networkHosts,
@@ -578,14 +643,15 @@ export class PartyLayerClientBase {
               adapter.resolveOfficial(network);
             }
             this.registerAdapter(adapter);
-            this.registryDefaultIds.add(id);
+            this.registryManagedIds.add(id);
           } catch (error) {
-            this.defaultLoads.delete(entry.id);
             this.log('warn', 'wallet:load_failed', 'Official wallet SDK could not load', {
               walletId: entry.id, error: String(error),
             });
           }
-        })();
+        })().finally(() => {
+          if (this.defaultLoads.get(entry.id) === pending) this.defaultLoads.delete(entry.id);
+        });
         this.defaultLoads.set(entry.id, pending);
       }
       await pending;
@@ -742,6 +808,7 @@ export class PartyLayerClientBase {
     if (!this.announceEnabled) return base;
 
     if (this.announceEntriesCache === null) {
+      const revision = this.registryRevision;
       try {
         // Widen the injected scan to the window globals that announce-transport
         // registry entries declare, so a wallet at its own dedicated global (not
@@ -767,6 +834,7 @@ export class PartyLayerClientBase {
           createProvider: (a) =>
             this.announceChannel(a.target ?? a.id),
         });
+        if (revision !== this.registryRevision || this.destroyed) return base;
         // Merge the persistent accumulator (late/inject-time announces), deduped
         // by id; the fresh snapshot takes precedence. Empty registry → identical.
         const byId = new Map<string, DiscoveredProvider>();
@@ -789,6 +857,7 @@ export class PartyLayerClientBase {
 
         const entries: WalletInfo[] = [];
         for (const d of discovered) {
+          if (revision !== this.registryRevision || this.destroyed) return base;
           // A2.1: an injected entry whose IDENTITY is UNRESOLVED (it fell back
           // to the discovery-path id, e.g. an identity-less bare `window.canton`
           // slot) must NEVER synthesize a picker entry — that produced the live
@@ -811,6 +880,8 @@ export class PartyLayerClientBase {
             // entries are gated separately and never reach here.
             try {
               const entry = await this.registryClient.getWalletEntry(String(known.walletId));
+              if (revision !== this.registryRevision || this.destroyed) return base;
+              if (this.adapters.has(known.walletId)) continue;
               if (entry?.adapter?.transport === 'announce') {
                 const configured = new GenericAnnounceAdapter({
                   announceId: d.id,
@@ -821,6 +892,7 @@ export class PartyLayerClientBase {
                   config: deriveAnnounceConfig(entry),
                 });
                 this.registerAdapter(configured);
+                this.registryManagedIds.add(configured.walletId);
                 // Restore hardening: if the active session was revived AS-IS (no
                 // live probe, because this adapter didn't exist at restore time),
                 // re-validate it NOW via the adapter's status() probe — matching
@@ -910,14 +982,14 @@ export class PartyLayerClientBase {
             channel: this.config.channel ?? 'stable',
           } as WalletInfo);
         }
-        this.announceEntriesCache = entries;
+        if (revision === this.registryRevision) this.announceEntriesCache = entries;
       } catch {
         // Discovery failure must never block listing the registry/adapters.
-        this.announceEntriesCache = [];
+        if (revision === this.registryRevision) this.announceEntriesCache = [];
       }
     }
 
-    if (this.announceEntriesCache.length === 0) return base;
+    if (!this.announceEntriesCache?.length) return base;
     const ids = new Set(base.map((w) => String(w.walletId)));
     return [
       ...base,
@@ -1015,6 +1087,7 @@ export class PartyLayerClientBase {
         requiredCapabilities: options?.requiredCapabilities,
         includeExperimental: true,
       }));
+    const revision = this.registryRevision;
 
     // Filter by allowWallets
     let availableWallets = wallets;
@@ -1111,6 +1184,13 @@ export class PartyLayerClientBase {
 
     // Create adapter context
     const ctx = this.createAdapterContext();
+    const plan = {
+      selectedWallet,
+      adapter,
+      ctx,
+      registryRevision: Math.min(this.walletRegistryRevision(selectedWallet.walletId), revision),
+    };
+    this.assertCurrentPlan(plan);
 
     // Factory-based discovery adapters: inject the registry's networkHosts and
     // pre-resolve the official adapter for the active network DURING this async
@@ -1129,6 +1209,7 @@ export class PartyLayerClientBase {
         // Not in the registry — leave empty; resolveOfficial throws a clear,
         // network-named error rather than silently using a wrong host.
       }
+      this.assertCurrentPlan(plan);
       adapter.setNetworkHosts(networkHosts);
       adapter.resolveOfficial(ctx.network);
     }
@@ -1136,7 +1217,13 @@ export class PartyLayerClientBase {
       await adapter.prepareNativeConnection(ctx.network);
     }
 
-    return { selectedWallet, adapter, ctx };
+    return plan;
+  }
+
+  private assertCurrentPlan(plan: ConnectPlan): void {
+    if (!this.isCurrentPlan(plan)) {
+      throw new Error('Wallet configuration changed. Refresh the wallet list before connecting.');
+    }
   }
 
   /**
@@ -1149,6 +1236,25 @@ export class PartyLayerClientBase {
     options?: ConnectOptions,
     correlationId: string = newCorrelationId(),
     attempt?: number,
+  ): Promise<Session> {
+    this.assertCurrentPlan(plan);
+    const { adapter } = plan;
+    this.connectingAdapters.set(adapter, (this.connectingAdapters.get(adapter) ?? 0) + 1);
+    try {
+      return await this.performConnect(plan, options, correlationId, attempt);
+    } finally {
+      const remaining = this.connectingAdapters.get(adapter)! - 1;
+      if (remaining > 0) this.connectingAdapters.set(adapter, remaining);
+      else this.connectingAdapters.delete(adapter);
+      this.retireStaleRegistryAdapters();
+    }
+  }
+
+  private async performConnect(
+    plan: ConnectPlan,
+    options: ConnectOptions | undefined,
+    correlationId: string,
+    attempt: number | undefined,
   ): Promise<Session> {
     if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.nativeOwner?.assertAvailable();
@@ -1214,7 +1320,7 @@ export class PartyLayerClientBase {
             await connectPromise.catch(() => {});
             if (!this.destroyed && currentAttempt === this.connectionAttempt) {
               await adapter.prepareNativeConnection(ctx.network);
-              if (!this.destroyed && currentAttempt === this.connectionAttempt) {
+              if (!this.destroyed && currentAttempt === this.connectionAttempt && this.isCurrentPlan(plan)) {
                 this.warmPlans.set(selectedWallet.walletId, plan);
               }
             }
@@ -1332,13 +1438,14 @@ export class PartyLayerClientBase {
    * (`GenericDiscoveryAdapter`) wallets. Popup-free — `resolveConnectPlan` only
    * runs read/guard probes. Skips already-warm entries; never throws.
    */
-  private async warmDiscoveryPlans(wallets: WalletInfo[]): Promise<void> {
+  private async warmDiscoveryPlans(wallets: WalletInfo[], revision: number): Promise<void> {
     for (const [walletId, adapter] of this.adapters) {
+      if (revision !== this.registryRevision) return;
       if (!(adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) continue;
       if (this.warmPlans.has(walletId)) continue;
       try {
         const plan = await this.resolveConnectPlan({ walletId }, wallets);
-        this.warmPlans.set(walletId, plan);
+        if (revision === this.registryRevision && this.isCurrentPlan(plan)) this.warmPlans.set(walletId, plan);
       } catch {
         // best-effort; a failed warm-up just falls back to the normal path.
       }

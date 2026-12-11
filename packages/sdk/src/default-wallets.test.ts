@@ -162,6 +162,72 @@ describe('public default wallet catalog', () => {
     expect(mocks.request).toHaveBeenCalledWith({ method: 'disconnect' });
   });
 
+  it('preserves the live registry wallet and retires its obsolete connect plans', async () => {
+    const registryUrl = 'https://registry.example';
+    const cached = registry('beta');
+    const fresh = structuredClone(cached);
+    ++fresh.metadata.sequence;
+    const host = 'https://wallet.devnet.example';
+    fresh.wallets.find(wallet => wallet.id === 'walley')!.adapter.networkHosts!.devnet = host;
+    const key = `registry_v2_${encodeURIComponent(`${registryUrl}/v1/beta/registry.json`)}`;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let approve!: () => void;
+    const approval = new Promise<void>(resolve => { approve = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await pending;
+      return Response.json(fresh);
+    }));
+    try {
+      const c = createPartyLayer({
+        network: 'devnet',
+        channel: 'beta',
+        registryUrl,
+        app: { name: 'Catalog test', origin: 'https://dapp.example' },
+        discovery: { announce: false },
+        storage: {
+          get: async requested => requested === key
+            ? JSON.stringify({ registry: cached, sequence: cached.metadata.sequence, fetchedAt: Date.now(), verified: false })
+            : null,
+          set: async () => {},
+          remove: async () => {},
+          clear: async () => {},
+        },
+      });
+      clients.push(c);
+      const updated = vi.fn();
+      c.on('registry:updated', updated);
+      const walletId = toWalletId('walley');
+      const obsolete = await c.prepareConnect({ walletId });
+      const liveAdapter = c.getAdapter(walletId);
+      mocks.request.mockImplementationOnce(async () => {
+        await approval;
+        return {};
+      });
+      const connecting = c.connect({ walletId });
+      expect(mocks.request).toHaveBeenCalledWith({ method: 'connect' });
+      release();
+      await vi.waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+      expect(c.getAdapter(walletId)).toBe(liveAdapter);
+      approve();
+      const liveSession = await connecting;
+      expect(c.getAdapter(walletId)).toBe(liveAdapter);
+      expect(await c.getActiveSession()).toEqual(liveSession);
+      await c.disconnect();
+      const current = await c.prepareConnect({ walletId });
+      expect(c.getAdapter(walletId)).not.toBe(liveAdapter);
+      expect(mocks.create).toHaveBeenCalledWith(host, 'walley');
+      mocks.request.mockClear();
+      await expect(obsolete.connect()).rejects.toThrow(/Wallet configuration changed/);
+      expect(mocks.request).not.toHaveBeenCalledWith({ method: 'connect' });
+      await expect(current.connect()).resolves.toMatchObject({ walletId });
+    } finally {
+      release();
+      approve();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(['vala', 'walley'])('reloads %s through its live provider without app registration', async wallet => {
     const values = new Map<string, string>();
     const storage = {

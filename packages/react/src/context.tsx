@@ -211,12 +211,8 @@ export function PartyLayerProvider({
       }
     });
 
-    // Reactive wallet list: when a wallet announces late (e.g. Send injecting
-    // after the picker already loaded), the SDK emits 'wallets:changed', re-list
-    // so the new wallet appears WITHOUT a manual refresh (mirrors EIP-6963/mipd:
-    // store emits, UI re-reads). listWallets() does the authoritative gating/
-    // filtering, so we re-call it rather than trusting an event payload.
-    const unsubscribeWalletsChanged = client.on('wallets:changed', () => {
+    // Reapply the SDK's wallet eligibility rules when discovery or the catalog changes.
+    const refreshWallets = () => {
       if (!mounted) return;
       const revision = ++walletsRevision;
       client
@@ -230,7 +226,9 @@ export function PartyLayerProvider({
         .catch(() => {
           /* transient discovery failure, keep the current list */
         });
-    });
+    };
+    const unsubscribeWalletsChanged = client.on('wallets:changed', refreshWallets);
+    const unsubscribeRegistryUpdated = client.on('registry:updated', refreshWallets);
 
     return () => {
       mounted = false;
@@ -239,6 +237,7 @@ export function PartyLayerProvider({
       unsubscribeExpired();
       unsubscribeError();
       unsubscribeWalletsChanged();
+      unsubscribeRegistryUpdated();
     };
   }, [client]);
 
