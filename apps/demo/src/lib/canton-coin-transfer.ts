@@ -263,9 +263,12 @@ export async function confirmCantonCoinTransfer(
   const tx = record(record(record(result?.update)?.Transaction)?.value);
   if (!tx || !Array.isArray(tx.events)) throw new Error('The wallet did not return a ledger transaction with events.');
   if (tx.updateId !== updateId) throw new Error('The ledger returned a different update ID.');
-  // The JSON Ledger API can omit commandId for a party other than the submitter.
+  // The ledger can omit the command ID. Walley can also commit the same reviewed
+  // operation under its own command ID while reporting the original dApp receipt.
+  const commandIdMatches = tx.commandId === expected.commandId;
   const commandIdHidden = tx.commandId === undefined || tx.commandId === '';
-  if (!commandIdHidden && tx.commandId !== expected.commandId) {
+  const walleyLedgerId = transaction.walletId === 'walley' && identifier(tx.commandId);
+  if (!commandIdMatches && !commandIdHidden && !walleyLedgerId) {
     throw new Error('The ledger update does not match the original command.');
   }
   const exercises = tx.events.map(event => {
@@ -281,8 +284,8 @@ export async function confirmCantonCoinTransfer(
       units(transfer.amount) !== units(expected.amount) || instrument?.admin !== expected.instrumentId.admin || instrument.id !== expected.instrumentId.id) {
     throw new Error('The ledger transfer does not match the reviewed sender, recipient, instrument and amount.');
   }
-  if (commandIdHidden && !matchesReviewedInputs(transfer, expected)) {
-    throw new Error('The ledger did not expose the command ID or the exact reviewed transfer inputs.');
+  if (!commandIdMatches && !matchesReviewedInputs(transfer, expected)) {
+    throw new Error('The ledger did not return the original command ID or the exact reviewed transfer inputs.');
   }
   const output = record(record(exercise?.exerciseResult)?.output);
   const value = record(output?.value);

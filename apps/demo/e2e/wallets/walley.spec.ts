@@ -9,6 +9,7 @@ const session = {
   accessToken: 'fixture-token',
 };
 const recipientParty = `recipient-fixture::1220${'2'.repeat(64)}`;
+const updateId = `1220${'4'.repeat(64)}`;
 const instrument = { admin: `DSO::1220${'3'.repeat(64)}`, id: 'Amulet' };
 const cors = {
   'access-control-allow-origin': '*',
@@ -16,7 +17,7 @@ const cors = {
   'access-control-allow-methods': 'GET,POST,OPTIONS',
 };
 
-test('Walley reviews a transfer after reload with an older cached registry', async ({ page, context, request }) => {
+test('Walley confirms a transfer with a different ledger command ID after restoring an older cached registry', async ({ page, context, request }) => {
   const served = await request.get(manifest);
   expect(served.ok()).toBe(true);
   const current = await served.json();
@@ -41,6 +42,22 @@ test('Walley reviews a transfer after reload with an older cached registry', asy
       opener.postMessage({ready:true}, '*');
     </script>`,
   }));
+  const submitted: { commandId: string; commands: { ExerciseCommand: { choiceArgument: unknown } }[] }[] = [];
+  await context.exposeFunction('recordWalleyTransferForTest', params => { submitted.push(params); });
+  await context.route('https://dev.walley.cc/dapp/execute', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<script>
+      addEventListener('message', async event => {
+        if (event.source !== opener || event.data?.method !== 'prepareExecuteAndWait' || !event.data.id) return;
+        await window.recordWalleyTransferForTest(event.data.params);
+        opener.postMessage({ jsonrpc:'2.0', id:event.data.id, result:{tx:{
+          commandId: event.data.params.commandId, status: 'executed', payload: { updateId: ${JSON.stringify(updateId)} }
+        }} }, event.origin);
+        close();
+      });
+      opener.postMessage({ready:true}, '*');
+    </script>`,
+  }));
   await context.route('https://scan.sv-1.dev.global.canton.network.sync.global/registry/**', route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (route.request().url().endsWith('/metadata/v1/info')) {
@@ -59,6 +76,17 @@ test('Walley reviews a transfer after reload with an older cached registry', asy
     if (call.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     expect(await call.headerValue('authorization')).toBe(`Bearer ${session.accessToken}`);
     if (call.url().endsWith('/v2/state/ledger-end')) return route.fulfill({ headers: cors, json: { offset: 42 } });
+    if (call.url().endsWith('/v2/updates/update-by-id')) {
+      expect(call.postDataJSON()).toMatchObject({ updateId });
+      expect(submitted).toHaveLength(1);
+      return route.fulfill({ headers: cors, json: { update: { Transaction: { value: {
+        updateId, commandId: 'wallet-generated-ledger-command', events: [{ ExercisedEvent: {
+          contractId: 'transfer-factory', choice: 'TransferFactory_Transfer',
+          choiceArgument: submitted[0].commands[0].ExerciseCommand.choiceArgument,
+          exerciseResult: { output: { tag: 'TransferInstructionResult_Completed', value: { receiverHoldingCids: ['received-holding'] } } },
+        } }],
+      } } } } });
+    }
     expect(call.url()).toMatch(/\/v2\/state\/active-contracts$/);
     expect(call.postDataJSON()).toMatchObject({ activeAtOffset: 42 });
     return route.fulfill({ headers: cors, json: [{ contractEntry: { JsActiveContract: { createdEvent: {
@@ -84,7 +112,14 @@ test('Walley reviews a transfer after reload with an older cached registry', asy
     await page.getByRole('textbox', { name: 'Amount' }).fill('0.01');
     await page.getByRole('button', { name: 'Review transfer' }).click();
     await expect(page.getByText(recipientParty, { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Approve in wallet/i })).toBeEnabled();
+    const approve = page.getByRole('button', { name: /Approve in wallet/i });
+    await expect(approve).toBeEnabled();
+    expect(submitted).toHaveLength(0);
+    await approve.click();
+    await expect(page.getByText('Transaction confirmed on the ledger')).toBeVisible();
+    await expect(page.getByText(updateId, { exact: true })).toBeVisible();
+    await expect(page.getByText('Transfer completed', { exact: true })).toBeVisible();
+    expect(submitted).toHaveLength(1);
   } finally {
     completeRefresh();
   }

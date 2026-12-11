@@ -218,3 +218,23 @@ test('does not treat a completed or pending tag without its on-ledger contract a
     await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /did not expose the transfer outcome/);
   }
 });
+
+test('reconciles a different Walley ledger command ID using the exact original transfer and receipt', async t => {
+  const walleySession = { ...session, walletId: 'walley' } as Session;
+  const walleyReceipt = { ...submitted, walletId: 'walley' };
+  const completed = 'TransferInstructionResult_Completed';
+  const ledgerCommandId = 'ledger-generated-command';
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, ledgerCommandId));
+  const wallet = { asProvider, getActiveSession: async () => walleySession, ledgerApi };
+  const result = await confirmCantonCoinTransfer(wallet, walleyReceipt, expected, context.signal);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.commandId, commandId);
+
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, ledgerCommandId, expected.requestedAt, ['other-input']));
+  await assert.rejects(confirmCantonCoinTransfer(wallet, walleyReceipt, expected, context.signal), /exact reviewed transfer inputs/);
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, ledgerCommandId, '2026-12-11T10:00:01Z'));
+  await assert.rejects(confirmCantonCoinTransfer(wallet, walleyReceipt, expected, context.signal), /exact reviewed transfer inputs/);
+  await assert.rejects(confirmCantonCoinTransfer(wallet, {
+    ...walleyReceipt, receipt: { submittedAt: 1, updateId, commandId: ledgerCommandId },
+  }, expected, context.signal), /wallet receipt does not match/);
+});

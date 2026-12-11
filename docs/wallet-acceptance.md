@@ -168,9 +168,12 @@ catalog capability claims for those integrations.
 On 2026-12-11, Walley authorized a 0.01 CC Devnet transfer through the local
 PartyLayer lab. An independent ledger read confirmed the exact sender,
 recipient, issuer and amount, including creation of the recipient's holding.
-The lab originally reported an unknown outcome. Regression fixtures now cover
-Canton's exercise response and require the original reviewed transfer inputs
-when the ledger omits the command ID.
+A second live Devnet run completed with the same outcome. The authenticated
+Ledger API returned a different command ID from the one originally sent to
+Walley. The lab now reconciles that response using the exact reviewed transfer
+inputs, including the factory, input holdings and transfer timestamps. The
+Walley browser fixture reproduces the two command IDs and checks that one
+wallet submission produces a verified completion.
 
 The local Devnet, Testnet and Mainnet paths use separate Scan registries and
 bind the wallet session to the selected network. Chromium exercises the full
