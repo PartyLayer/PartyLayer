@@ -45,6 +45,8 @@ import {
   installGuard,
   isOfficialProviderAdapter,
   isOfficialAdapterFactory,
+  isCantonUpdateId,
+  normalizeWalletReceipt,
 } from '@partylayer/core';
 import { RegistryClient } from '@partylayer/registry-client';
 import type { RegistryStatus, RegistryWalletEntry, WalletRegistryV1 } from '@partylayer/registry-client';
@@ -188,12 +190,34 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** A ledger update id: present, not the command id, not a UUID correlation id. */
+/** A Canton update id (`1220` multihash), never a command id, UUID or other value. */
 function ledgerUpdateId(value: unknown, commandId?: string): string | undefined {
   const id = text(value);
-  return id !== undefined && id !== commandId && !UUID.test(id) ? id : undefined;
+  return id !== undefined && id !== commandId && isCantonUpdateId(id) ? id : undefined;
+}
+
+/**
+ * Apply the shared receipt contract to whatever an adapter returned, so the
+ * legacy paths (Console, Nightly, Loop and others) follow the same rule:
+ * `updateId` is only ever a Canton update id, and `completionOffset` only
+ * accompanies one. Any other value the wallet called an update id stays
+ * available as `reportedUpdateId`. Every other field is kept as returned.
+ * An explicit failure or contradictory ids throw as `normalizeWalletReceipt`
+ * defines.
+ */
+function enforceReceipt(result: TxReceipt, walletId: string): TxReceipt & { reportedUpdateId?: string } {
+  const normalized = normalizeWalletReceipt(result, { walletId });
+  const receipt: TxReceipt & { reportedUpdateId?: string } = { ...result };
+  delete receipt.updateId;
+  delete receipt.completionOffset;
+  if (normalized.updateId) {
+    receipt.updateId = normalized.updateId;
+    if (normalized.completionOffset !== undefined) receipt.completionOffset = normalized.completionOffset;
+  }
+  if (normalized.reportedUpdateId) receipt.reportedUpdateId = normalized.reportedUpdateId;
+  if (receipt.commandId === undefined && normalized.commandId) receipt.commandId = normalized.commandId;
+  if (receipt.transactionHash === undefined && normalized.transactionHash) receipt.transactionHash = normalized.transactionHash;
+  return receipt;
 }
 
 /**
@@ -2108,11 +2132,15 @@ export class PartyLayerClientBase {
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
-      const result = await adapter.submitTransaction(ctx, session, params);
+      const result = enforceReceipt(
+        await adapter.submitTransaction(ctx, session, params),
+        String(session.walletId),
+      );
 
       // Emit transaction status
-      // A receipt that names a real ledger update id proves the command
-      // committed; anything less is only an acknowledgement.
+      // A receipt that names a real Canton update id proves the command
+      // committed; anything less is only an acknowledgement. Only that id is
+      // ever reported as txId / updateId.
       const receiptCommandId = text(result.commandId);
       const receiptUpdateId = ledgerUpdateId(result.updateId, receiptCommandId);
       const receiptStatus = receiptUpdateId ? 'committed' : 'submitted';
@@ -2120,7 +2148,7 @@ export class PartyLayerClientBase {
         this.emit('tx:status', {
           type: 'tx:status',
           sessionId: session.sessionId,
-          txId: (receiptUpdateId ?? result.transactionHash) as TxReceipt['transactionHash'],
+          ...(receiptUpdateId ? { txId: receiptUpdateId as TxReceipt['transactionHash'] } : {}),
           status: receiptStatus,
           ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
           ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
@@ -2138,15 +2166,21 @@ export class PartyLayerClientBase {
       const transactionStatus = error.details?.transactionStatus;
       // A wallet-reported failure, or an error that proves nothing was
       // submitted. An unknown outcome (SUBMISSION_OUTCOME_UNKNOWN) is neither.
-      const notSubmitted = error.details?.submitted === false && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN';
-      const commandId = text(error.details?.commandId);
-      if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted) &&
-          this.shouldReportTx(commandId, 'failed')) {
+      // The user refusing before anything was submitted is a rejection.
+      const unknown = error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+      const notSubmitted = error.details?.submitted === false && !unknown;
+      const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
+      // Mapping a raw wallet error drops its details; the wallet's command id
+      // is what keeps the terminal report single.
+      const commandId = text(error.details?.commandId) ?? text(record(record(err)?.details)?.commandId);
+      const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
+      if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused) &&
+          this.shouldReportTx(commandId, status)) {
         this.emit('tx:status', {
-          type: 'tx:status', sessionId: session.sessionId, status: 'failed',
+          type: 'tx:status', sessionId: session.sessionId, status,
           ...(commandId ? { commandId } : {}),
           ...(requestCommandId ? { requestCommandId } : {}),
-          raw: { commandId, status: transactionStatus ?? 'failed' },
+          raw: { commandId, status: transactionStatus ?? status },
         }, correlationId);
       }
       this.emit('error', { type: 'error', error }, correlationId);
@@ -2284,7 +2318,7 @@ export class PartyLayerClientBase {
       if (this.shouldReportTx(transferCommandId, 'committed')) this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
-        txId: result.updateId as unknown as TxReceipt['transactionHash'],
+        ...(transferUpdateId ? { txId: transferUpdateId as TxReceipt['transactionHash'] } : {}),
         status: 'committed',
         ...(transferCommandId ? { commandId: transferCommandId } : {}),
         ...(transferUpdateId ? { updateId: transferUpdateId } : {}),

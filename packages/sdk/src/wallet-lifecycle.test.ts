@@ -41,6 +41,11 @@ afterEach(() => {
 });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Canton update ids: `1220` followed by 64 hex digits.
+const UPDATE_1 = '1220abababababababababababababababababababababababababababababababab';
+const UPDATE_2 = '1220cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+const UPDATE_3 = '1220c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
+const UPDATE_4 = '1220d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4';
 
 function popupWallet(id: string, party = `party::${id}`) {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -295,6 +300,78 @@ describe('switching wallets', () => {
   });
 });
 
+describe('the receipt rule for every adapter', () => {
+  it.each([
+    ['a UUID', '3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'],
+    ['an opaque value', 'upd-42'],
+  ])('keeps %s out of updateId and txId, and reports submitted', async (_label, reported) => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({
+      submittedAt: 1, commandId: 'cmd-5', updateId: reported, completionOffset: 3, transactionHash: 'wallet-hash',
+    } as never);
+    const receipt = await client.submitTransaction({ signedTx: {} });
+
+    expect(receipt).not.toHaveProperty('updateId');
+    expect(receipt).not.toHaveProperty('completionOffset');
+    expect(receipt).toMatchObject({ commandId: 'cmd-5', transactionHash: 'wallet-hash' });
+    // A UUID is a command acknowledgement; any other value stays visible as opaque.
+    if (reported.startsWith('upd')) expect(receipt).toMatchObject({ reportedUpdateId: reported });
+    else expect(receipt).not.toHaveProperty('reportedUpdateId');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-5' });
+    expect(statuses[0]).not.toHaveProperty('updateId');
+    expect(statuses[0]).not.toHaveProperty('txId');
+  });
+
+  it('reports a Canton update id named only as transactionHash as committed', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({ submittedAt: 1, commandId: 'cmd-6', transactionHash: UPDATE_3 } as never);
+    const receipt = await client.submitTransaction({ signedTx: {} });
+    expect(receipt).toMatchObject({ updateId: UPDATE_3, transactionHash: UPDATE_3 });
+    expect(statuses).toEqual([expect.objectContaining({ status: 'committed', updateId: UPDATE_3, txId: UPDATE_3 })]);
+  });
+
+  it('keeps a non-Canton id out of a wallet event', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-7', txId: 'upd-7', updateId: 'upd-7', completionOffset: 1 });
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).not.toHaveProperty('updateId');
+    expect(statuses[0]).not.toHaveProperty('txId');
+  });
+
+  it('reports a refusal before submission as rejected, once', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockImplementationOnce(async () => {
+      a.fire('txStatus', { status: 'rejected', commandId: 'cmd-8' });
+      throw Object.assign(new Error('User rejected'), { code: 4001, details: { commandId: 'cmd-8' } });
+    });
+    await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'req-8' }))
+      .rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(statuses.map((e) => e.status)).toEqual(['rejected']);
+
+    a.submitTransaction.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'req-9' }))
+      .rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(statuses[1]).toMatchObject({ status: 'rejected', requestCommandId: 'req-9' });
+  });
+});
+
 describe('releasing a native wallet the client no longer uses', () => {
   type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
   const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;
@@ -409,15 +486,15 @@ describe('active adapter events', () => {
     client.on('tx:status', (e) => statuses.push(e));
     const session = await client.connect({ walletId: toWalletId('alpha') });
     // Loop's shape.
-    a.fire('txStatus', { status: 'committed', commandId: 'cmd-1', txId: 'upd-1220ab', updateId: 'upd-1220ab', completionOffset: 42 });
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-1', txId: UPDATE_1, updateId: UPDATE_1, completionOffset: 42 });
     // A CIP-0103 txChanged event as Console reports it.
-    a.fire('txStatus', { status: 'executed', commandId: 'cmd-2', payload: { updateId: 'upd-1220cd', completionOffset: 43 } });
+    a.fire('txStatus', { status: 'executed', commandId: 'cmd-2', payload: { updateId: UPDATE_2, completionOffset: 43 } });
     // A command id is never reported as an update id.
     a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: 'cmd-3' });
     expect(statuses).toEqual([
-      expect.objectContaining({ sessionId: session.sessionId, status: 'committed', txId: 'upd-1220ab', updateId: 'upd-1220ab', commandId: 'cmd-1', source: 'wallet',
-        raw: expect.objectContaining({ tx: { commandId: 'cmd-1', status: 'committed', payload: { updateId: 'upd-1220ab', completionOffset: 42 } } }) }),
-      expect.objectContaining({ status: 'committed', updateId: 'upd-1220cd', commandId: 'cmd-2' }),
+      expect.objectContaining({ sessionId: session.sessionId, status: 'committed', txId: UPDATE_1, updateId: UPDATE_1, commandId: 'cmd-1', source: 'wallet',
+        raw: expect.objectContaining({ tx: { commandId: 'cmd-1', status: 'committed', payload: { updateId: UPDATE_1, completionOffset: 42 } } }) }),
+      expect.objectContaining({ status: 'committed', updateId: UPDATE_2, commandId: 'cmd-2' }),
       expect.not.objectContaining({ updateId: expect.anything() }),
     ]);
 
@@ -575,10 +652,10 @@ describe('prewarm and tx:status fields', () => {
     const statuses: unknown[] = [];
     client.on('tx:status', (e) => statuses.push(e));
     a.submitTransaction.mockResolvedValueOnce({
-      submittedAt: 1, commandId: 'cmd-1', updateId: '1220ab', completionOffset: 9, transactionHash: '1220ab',
+      submittedAt: 1, commandId: 'cmd-1', updateId: UPDATE_1, completionOffset: 9, transactionHash: UPDATE_1,
     } as never);
     await client.submitTransaction({ signedTx: {} });
-    expect(statuses[0]).toMatchObject({ status: 'committed', commandId: 'cmd-1', updateId: '1220ab', txId: '1220ab' });
+    expect(statuses[0]).toMatchObject({ status: 'committed', commandId: 'cmd-1', updateId: UPDATE_1, txId: UPDATE_1 });
   });
 
   it('reports submitted, not committed, for a receipt without an updateId', async () => {
@@ -599,7 +676,7 @@ describe('prewarm and tx:status fields', () => {
     const statuses: Array<{ status: string; commandId?: string }> = [];
     client.on('tx:status', (e) => statuses.push(e as never));
     a.submitTransaction.mockImplementationOnce(async () => {
-      a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: 'upd-3', updateId: 'upd-3', completionOffset: 5 });
+      a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: UPDATE_3, updateId: UPDATE_3, completionOffset: 5 });
       return { submittedAt: 1, commandId: 'cmd-3' } as never;
     });
     await client.submitTransaction({ signedTx: {} });
@@ -614,11 +691,11 @@ describe('prewarm and tx:status fields', () => {
     const statuses: Array<{ status: string }> = [];
     client.on('tx:status', (e) => statuses.push(e as never));
     a.submitTransaction.mockResolvedValueOnce({
-      submittedAt: 1, commandId: 'cmd-4', updateId: 'upd-4', completionOffset: 7, transactionHash: 'upd-4',
+      submittedAt: 1, commandId: 'cmd-4', updateId: UPDATE_4, completionOffset: 7, transactionHash: UPDATE_4,
     } as never);
     await client.submitTransaction({ signedTx: {} });
     a.fire('txStatus', { status: 'pending', commandId: 'cmd-4' });
-    a.fire('txStatus', { status: 'committed', commandId: 'cmd-4', txId: 'upd-4', updateId: 'upd-4', completionOffset: 7 });
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-4', txId: UPDATE_4, updateId: UPDATE_4, completionOffset: 7 });
     expect(statuses.map((e) => e.status)).toEqual(['committed']);
   });
 });
