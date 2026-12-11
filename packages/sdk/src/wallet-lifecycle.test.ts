@@ -434,6 +434,32 @@ describe('retiring a replaced registry adapter during a switch', () => {
   });
 });
 
+describe('background re-warm', () => {
+  it('prepares wallets in parallel, so a stalled probe does not hold the others', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    const client = makeClient([a.official, b.official]);
+    // Alpha's lookup never answers.
+    vi.mocked(client.registryClient.getWalletEntry).mockImplementation(async (id: string) => {
+      if (id === 'alpha') return new Promise<never>(() => {});
+      throw new WalletNotFoundError(id);
+    });
+    void client.prewarm();
+    const plans = (client as unknown as { warmPlans: Map<string, unknown> }).warmPlans;
+    await vi.waitFor(() => expect(plans.has('beta')).toBe(true));
+    expect(plans.has('alpha')).toBe(false);
+  });
+
+  it('reads the registry without revalidating it over the network', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    const entry = vi.mocked(client.registryClient.getWalletEntry);
+    expect(entry).toHaveBeenCalled();
+    for (const call of entry.mock.calls) expect(call[1]).toEqual({ revalidate: false });
+  });
+});
+
 describe('releasing a native wallet the client no longer uses', () => {
   type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
   const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;

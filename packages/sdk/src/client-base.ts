@@ -1308,7 +1308,11 @@ export class PartyLayerClientBase {
   private async resolveConnectPlan(
     options?: ConnectOptions,
     prefetchedWallets?: WalletInfo[],
+    background = false,
   ): Promise<ConnectPlan> {
+    // Background warm-up reads the cached catalog; it revalidates over the
+    // network at most once per cache TTL instead of on every lifecycle change.
+    const read = background ? { revalidate: false } : undefined;
     if (options?.walletId && options.allowWallets &&
         !options.allowWallets.includes(options.walletId)) {
       throw new WalletNotFoundError(String(options.walletId));
@@ -1344,7 +1348,7 @@ export class PartyLayerClientBase {
         // Fallback: check if a native CIP-0103 adapter is registered
         const nativeAdapter = this.adapters.get(options.walletId);
         if (nativeAdapter) {
-          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId)).catch((error: unknown) => {
+          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId), read).catch((error: unknown) => {
             if (error instanceof WalletNotFoundError || this.registryUnreachableForLocalAdapter(error, nativeAdapter)) return null;
             throw error;
           });
@@ -1386,7 +1390,7 @@ export class PartyLayerClientBase {
       const walletId = String(selectedWallet.walletId);
       if (this.announceEnabled) {
         // Registry announce entries are visible before the extension advertises itself.
-        const entry = await this.registryClient.getWalletEntry(walletId).catch(() => null);
+        const entry = await this.registryClient.getWalletEntry(walletId, read).catch(() => null);
         if (entry?.adapter?.transport === 'announce') {
           throw new WalletNotInstalledError(walletId);
         }
@@ -1396,7 +1400,7 @@ export class PartyLayerClientBase {
 
     try {
       const walletEntry = fallbackEntry === undefined
-        ? await this.registryClient.getWalletEntry(String(selectedWallet.walletId))
+        ? await this.registryClient.getWalletEntry(String(selectedWallet.walletId), read)
         : fallbackEntry;
       const origins = walletEntry?.originAllowlist;
       if (origins?.length && !origins.includes(this.origin)) {
@@ -1438,6 +1442,7 @@ export class PartyLayerClientBase {
       try {
         const entry = await this.registryClient.getWalletEntry(
           String(selectedWallet.walletId),
+          read,
         );
         networkHosts = entry.adapter?.networkHosts ?? {};
       } catch {
@@ -1883,6 +1888,9 @@ export class PartyLayerClientBase {
       return;
     }
     const task = (async () => {
+      // Coalesced: changes in this turn share this run; changes during it
+      // share one more (rewarmAgain). Not a timer, so a click right after a
+      // failure still finds the wallet prepared.
       await Promise.resolve();
       do {
         this.rewarmAgain = false;
@@ -1908,28 +1916,29 @@ export class PartyLayerClientBase {
    * runs read/guard probes. Skips already-warm entries; never throws.
    */
   private async warmDiscoveryPlans(wallets: WalletInfo[], revision: number): Promise<void> {
-    for (const [walletId, adapter] of [...this.adapters]) {
+    // Wallets are prepared in parallel: one slow probe must not hold the rest.
+    await Promise.all([...this.adapters].map(async ([walletId, adapter]) => {
       if (this.destroyed || revision !== this.registryRevision) return;
-      if (!(adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) continue;
+      if (!(adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) return;
       const existing = this.warmPlans.get(walletId);
       if (existing && this.isCurrentPlan(existing)) {
-        if (this.isPlanReady(existing)) continue;
+        if (this.isPlanReady(existing)) return;
         // Only the native owner was released (disconnect, failure, switch).
         try {
           await adapter.prepareNativeConnection(existing.ctx.network);
         } catch {
           // best-effort; the click falls back to the normal path.
         }
-        continue;
+        return;
       }
       if (existing) this.warmPlans.delete(walletId);
       try {
-        const plan = await this.resolveConnectPlan({ walletId }, wallets);
+        const plan = await this.resolveConnectPlan({ walletId }, wallets, true);
         if (revision === this.registryRevision && this.isCurrentPlan(plan)) this.warmPlans.set(walletId, plan);
       } catch {
         // best-effort; a failed warm-up just falls back to the normal path.
       }
-    }
+    }));
   }
 
   /**
