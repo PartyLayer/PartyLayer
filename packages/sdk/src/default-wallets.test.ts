@@ -4,6 +4,8 @@ import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/re
 import { createPartyLayer } from './client';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@partylayer/core';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const UPDATE_1 = '1220' + '1a'.repeat(32);
 
 vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 const mocks = vi.hoisted(() => {
@@ -11,7 +13,7 @@ const mocks = vi.hoisted(() => {
     if (method === 'getPrimaryAccount') return { partyId: 'party::catalog', networkId: 'canton:da-devnet' };
     if (method === 'status') return { network: { networkId: 'canton:da-devnet' } };
     if (method === 'signMessage') return { signature: 'signed' };
-    if (method === 'prepareExecuteAndWait') return { tx: { commandId: 'cmd', payload: { updateId: 'update-1' } } };
+    if (method === 'prepareExecuteAndWait') return { tx: { commandId: 'cmd', payload: { updateId: UPDATE_1 } } };
     return {};
   });
   const provider = { request, on() { return provider; }, emit() { return false; }, removeListener() { return provider; } };
@@ -157,7 +159,7 @@ describe('public default wallet catalog', () => {
     expect(session.capabilitiesSnapshot).toEqual(wallets.find(w => String(w.walletId) === 'vala')!.capabilities);
     expect(session.capabilitiesSnapshot).not.toContain('events');
     await c.signMessage({ message: 'hello' });
-    expect((await c.submitTransaction({ signedTx: { commands: [] } })).updateId).toBe('update-1');
+    expect((await c.submitTransaction({ signedTx: { commands: [] } })).updateId).toBe(UPDATE_1);
     await c.disconnect();
     expect(mocks.request).toHaveBeenCalledWith({ method: 'disconnect' });
   });
@@ -280,6 +282,23 @@ describe('public default wallet catalog', () => {
     };
     await c.ledgerApi(params);
     expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
+  });
+
+  it('keeps ledger reads for hosted wallets out of the registry flags that published 0.22.x SDKs honour', () => {
+    // sdk <= 0.22.x turns on capabilities.ledgerApi but strips `query`, so the
+    // flag lives in this SDK's loaders; a CDN deploy cannot enable a broken proxy.
+    for (const channel of ['stable', 'beta'] as const) {
+      for (const entry of registry(channel).wallets as Array<{ id: string; capabilities: Record<string, unknown> }>) {
+        if (['vala', 'cauri', 'supanova'].includes(entry.id)) expect(entry.capabilities.ledgerApi).toBeUndefined();
+      }
+    }
+  });
+
+  it('respects an explicit registry opt-out for Cauri ledger access', async () => {
+    const { c, r } = client();
+    r.wallets.find(w => w.id === 'cauri')!.capabilities.ledgerApi = false;
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('cauri');
   });
 
   it('respects an explicit registry opt-out for Walley ledger access', async () => {

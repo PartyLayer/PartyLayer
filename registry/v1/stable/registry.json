@@ -155,7 +155,6 @@
       "icon": "https://registry.partylayer.xyz/wallets/cauri.svg",
       "supportedNetworks": ["devnet", "mainnet"],
       "capabilities": {
-        "ledgerApi": true,
         "signMessage": true,
         "signTransaction": true,
         "submitTransaction": true,

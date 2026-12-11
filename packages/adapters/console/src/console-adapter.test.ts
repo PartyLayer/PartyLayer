@@ -1074,6 +1074,49 @@ describe('ConsoleAdapter', () => {
       );
     });
 
+    it('unsubscribing stops delivery and binds the vendor stream only once', async () => {
+      const adapter = new ConsoleAdapter();
+      const first = vi.fn();
+      const second = vi.fn();
+      const unsubFirst = adapter.on('connect', first);
+      adapter.on('disconnect', second);
+      await vi.waitFor(() =>
+        expect(mockConsoleWallet.onConnectionStatusChanged).toHaveBeenCalled(),
+      );
+      // The vendor listener cannot be removed, so it must be installed once.
+      expect(mockConsoleWallet.onConnectionStatusChanged).toHaveBeenCalledTimes(1);
+      const cb = mockConsoleWallet.onConnectionStatusChanged.mock.calls[0][0];
+
+      unsubFirst();
+      cb({ isConnected: false });
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledWith({ isConnected: false });
+
+      // Re-binding a session does not stack another vendor listener.
+      const third = vi.fn();
+      const unsubThird = adapter.on('connect', third);
+      await Promise.resolve();
+      expect(mockConsoleWallet.onConnectionStatusChanged).toHaveBeenCalledTimes(1);
+      unsubThird();
+      cb({ isConnected: true });
+      expect(third).not.toHaveBeenCalled();
+    });
+
+    it('unsubscribing a txStatus handler stops its delivery', async () => {
+      const adapter = new ConsoleAdapter();
+      const handler = vi.fn();
+      const unsub = adapter.on('txStatus', handler);
+      await vi.waitFor(() =>
+        expect(mockConsoleWallet.onTxStatusChanged).toHaveBeenCalled(),
+      );
+      const cb = mockConsoleWallet.onTxStatusChanged.mock.calls[0][0];
+      cb({ status: 'pending' });
+      expect(handler).toHaveBeenCalledTimes(1);
+      unsub();
+      cb({ status: 'executed' });
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
+
     it('should return unsubscribe function', () => {
       const adapter = new ConsoleAdapter();
       const unsub = adapter.on('error', vi.fn());

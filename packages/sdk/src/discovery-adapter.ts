@@ -59,6 +59,9 @@ import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 
+/** Upper bound on a hosted wallet's silent session check during preparation. */
+const PREPARE_SESSION_TIMEOUT_MS = 3_000;
+
 export interface GenericDiscoveryAdapterArgs {
   /**
    * Pre-constructed official adapter (explicit-host form, e.g.
@@ -219,6 +222,16 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     if (!owner) return;
     this.resolveOfficial(network);
     await owner.prepare(String(this.walletId), this.official!, network);
+    // Hosted wallets may check a stored session silently here, before the click,
+    // so a token the wallet no longer accepts never costs the user a click.
+    const prepareSession = (this.official as { prepareSession?: () => Promise<void> }).prepareSession;
+    if (typeof prepareSession === 'function') {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        prepareSession.call(this.official).catch(() => {}),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, PREPARE_SESSION_TIMEOUT_MS); }),
+      ]).finally(() => clearTimeout(timer));
+    }
   }
 
   /** Lazily obtain (and cache) the official provider — deferred off the init/SSR path.

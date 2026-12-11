@@ -294,6 +294,15 @@ export class ConsoleAdapter implements WalletAdapter {
   /** Whether the shared txChanged subscription has been installed (once only). */
   private txStreamAttached = false;
 
+  /** `on('txStatus')` handlers fed by the same shared txChanged subscription. */
+  private readonly txHandlers = new Set<(payload: unknown) => void>();
+
+  /** `on('connect' | 'disconnect')` handlers fed by one shared status subscription. */
+  private readonly statusHandlers = new Set<(payload: unknown) => void>();
+
+  /** Whether the shared connection-status subscription has been installed. */
+  private statusStreamAttached = false;
+
   constructor(config: ConsoleAdapterConfig = {}) {
     this.target = config.target ?? 'combined';
   }
@@ -971,21 +980,41 @@ export class ConsoleAdapter implements WalletAdapter {
    */
   private attachTransferWaiter(waiter: ConsoleTransferWaiter): () => void {
     this.transferWaiters.add(waiter);
-    if (!this.txStreamAttached) {
-      this.txStreamAttached = true;
-      void getConsoleWallet().then((cw) =>
-        cw.onTxStatusChanged((txEvent) => {
-          for (const w of this.transferWaiters) w.accept(txEvent as unknown as ConsoleTxEvent);
-        }),
-      );
-    }
+    this.attachTxStream();
     return () => this.transferWaiters.delete(waiter);
+  }
+
+  /** Install the single vendor txChanged subscription; it cannot be removed. */
+  private attachTxStream(): void {
+    if (this.txStreamAttached) return;
+    this.txStreamAttached = true;
+    void getConsoleWallet().then((cw) =>
+      cw.onTxStatusChanged((txEvent) => {
+        for (const w of [...this.transferWaiters]) w.accept(txEvent as unknown as ConsoleTxEvent);
+        for (const h of [...this.txHandlers]) h(txEvent);
+      }),
+    );
+  }
+
+  /** Install the single vendor connection-status subscription; it cannot be removed. */
+  private attachStatusStream(): void {
+    if (this.statusStreamAttached) return;
+    this.statusStreamAttached = true;
+    void getConsoleWallet().then((cw) =>
+      cw.onConnectionStatusChanged((status) => {
+        for (const h of [...this.statusHandlers]) h(status);
+      }),
+    );
   }
 
   /**
    * Subscribe to wallet events.
    *
-   * The SDK's event callbacks work for both local and remote transports.
+   * The vendor's `onConnectionStatusChanged` / `onTxStatusChanged` add a
+   * `window` listener and return no way to remove it. So each stream is
+   * subscribed once per adapter and fanned out to a local handler set; the
+   * returned unsubscribe removes the handler from that set, which is what stops
+   * delivery (and the retention of the handler) when a session unbinds.
    */
   on(
     event: 'connect' | 'disconnect' | 'sessionExpired' | 'txStatus' | 'error',
@@ -995,23 +1024,20 @@ export class ConsoleAdapter implements WalletAdapter {
 
     switch (event) {
       case 'connect':
-      case 'disconnect':
-        // Defer the subscription via the cached SDK import (browser-only). The
-        // unsubscribe stays a synchronous no-op — signature unchanged.
-        void getConsoleWallet().then((cw) =>
-          cw.onConnectionStatusChanged((status) => {
-            handler(status);
-          }),
-        );
-        return () => {};
+      case 'disconnect': {
+        // Wrap so the same handler subscribed twice is removed independently.
+        const entry = (payload: unknown) => handler(payload);
+        this.statusHandlers.add(entry);
+        this.attachStatusStream();
+        return () => { this.statusHandlers.delete(entry); };
+      }
 
-      case 'txStatus':
-        void getConsoleWallet().then((cw) =>
-          cw.onTxStatusChanged((txEvent) => {
-            handler(txEvent);
-          }),
-        );
-        return () => {};
+      case 'txStatus': {
+        const entry = (payload: unknown) => handler(payload);
+        this.txHandlers.add(entry);
+        this.attachTxStream();
+        return () => { this.txHandlers.delete(entry); };
+      }
 
       default:
         return () => {};

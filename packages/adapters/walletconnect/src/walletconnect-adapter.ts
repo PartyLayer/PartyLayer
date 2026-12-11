@@ -25,7 +25,7 @@ import {
   toPartyId,
   toCAIP2Network,
   toSignature,
-  toTransactionHash,
+  normalizeWalletReceipt,
   toWalletId,
   normalizeLedgerMethodLower,
   ledgerApiBodyToObject,
@@ -160,23 +160,6 @@ const EVENT_MAP: Partial<Record<AdapterEventName, string>> = {
   connect: 'connected',
   disconnect: 'disconnected',
 };
-
-/**
- * A short, safe rendering of an unexpected response for an error message.
- * Mirrors the Send adapter's `safePreview` (`packages/adapters/send/src/errors.ts:282`),
- * which is not exported across package boundaries.
- */
-function safePreview(value: unknown, maxLen = 200): string {
-  if (value === undefined) return 'undefined';
-  if (value === null) return 'null';
-  try {
-    const s = JSON.stringify(value);
-    if (typeof s !== 'string') return String(value);
-    return s.length > maxLen ? s.slice(0, maxLen) + '...' : s;
-  } catch {
-    return String(value);
-  }
-}
 
 export class WalletConnectAdapter implements WalletAdapter {
   readonly walletId = toWalletId(WALLET_ID);
@@ -462,30 +445,17 @@ export class WalletConnectAdapter implements WalletAdapter {
   ): Promise<TxReceipt> {
     try {
       const wc = await this.ensureOfficial();
-      const result = await wc.request<{
-        tx?: { payload?: { updateId?: string; completionOffset?: number }; commandId?: string };
-      }>({ method: 'prepareExecuteAndWait', params: params.signedTx });
-      // Was `updateId ?? commandId ?? 'pending'` — a three-level chain ending in
-      // the literal string "pending" as a transactionHash. It now reads the real
-      // field and fails when it is absent, matching the Send adapter, which
-      // reaches the same prepareExecuteAndWait response and already does this
-      // (packages/adapters/send/src/send-adapter.ts:300-306).
-      const updateId = result?.tx?.payload?.updateId;
-      if (!updateId) {
-        throw new Error(
-          'Canton WalletConnect returned no updateId from prepareExecuteAndWait. '
-            + `Expected { tx: { commandId, payload: { updateId } } } but received ${safePreview(result)}.`,
-        );
-      }
-      return {
-        transactionHash: toTransactionHash(updateId),
-        submittedAt: Date.now(),
-        updateId,
-        ...(typeof result?.tx?.payload?.completionOffset === 'number' &&
-          Number.isSafeInteger(result.tx.payload.completionOffset) && result.tx.payload.completionOffset >= 0
-          ? { completionOffset: result.tx.payload.completionOffset } : {}),
-        ...(result?.tx?.commandId ? { commandId: result.tx.commandId } : {}),
-      };
+      const result = await wc.request<unknown>({ method: 'prepareExecuteAndWait', params: params.signedTx });
+      // The wallet has accepted the command, so the result is read through the
+      // shared receipt contract: no invented id (never "pending"), an explicit
+      // failed/rejected status is terminal, and a contradiction is an unknown
+      // outcome. Absent an updateId it is an acknowledgement, never a failure
+      // that would invite a resubmit.
+      const request = params.signedTx as { commandId?: unknown } | null | undefined;
+      return normalizeWalletReceipt(result, {
+        commandId: typeof request?.commandId === 'string' ? request.commandId : undefined,
+        walletId: this.walletId,
+      });
     } catch (err) {
       throw mapUnknownErrorToPartyLayerError(err, {
         walletId: this.walletId,

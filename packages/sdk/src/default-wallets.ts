@@ -4,6 +4,15 @@ import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { toCAIP2Network } from '@partylayer/core';
 
+/**
+ * Ledger reads are switched on here, by the SDK that implements them, not by a
+ * registry flag. Published SDKs up to 0.22.x honour `capabilities.ledgerApi`
+ * from the registry but strip `query` from the call, so a registry flag would
+ * turn on a broken proxy for them the moment the CDN deploys. An explicit
+ * registry value still wins (it can switch reads off).
+ */
+const LEDGER_READS = { ledgerApi: true } as const;
+
 // Keep these imports dynamic: official SDKs may be ESM-only or browser-only.
 // Loading completes during discovery, before the user's popup-opening click.
 const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => Promise<DefaultWalletFactory>> = {
@@ -15,7 +24,7 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
   },
   cauri: async () => {
     const { cauriHostedAdapterFactory } = await import('#partylayer-hosted-cauri');
-    return cauriHostedAdapterFactory;
+    return { ...cauriHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
   },
   oneswap: async (network) => {
     const { createOneSwapHostedAdapter } = await import('#partylayer-hosted-wallet-profiles');
@@ -23,17 +32,18 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
       providerId: 'oneswap',
       create: (host) => createOneSwapHostedAdapter({
         walletUrl: host,
+        walletId: 'oneswap',
         networkId: toCAIP2Network(network).networkId,
       }),
     };
   },
   vala: async () => {
     const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
-    return valaHostedAdapterFactory;
+    return { ...valaHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
   },
   supanova: async (network, config) => {
     const { createSupanovaHostedAdapter } = await import('#partylayer-hosted-supanova');
-    return createSupanovaHostedAdapter(network, config.supanova?.projectId);
+    return { ...createSupanovaHostedAdapter(network, config.supanova?.projectId), defaultCapabilities: LEDGER_READS };
   },
 };
 

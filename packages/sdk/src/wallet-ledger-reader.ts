@@ -1,3 +1,4 @@
+import { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
 import { detectNetworkMismatch, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
@@ -48,7 +49,55 @@ export interface WalletTransactionReference {
 }
 
 export type WalletTransactionConfirmation =
-  | { status: 'confirmed'; updateId: string }
+  /** `correlatedBy: 'events'` when the app's event check, not the command id, tied the update to the review. */
+  | { status: 'confirmed'; updateId: string; correlatedBy?: 'events' }
+  | { status: 'unknown'; reason: string };
+
+/** The ledger transaction an update id resolved to, as handed to {@link ConfirmTransactionOptions.verifyEvents}. */
+export interface LedgerTransactionView {
+  updateId: string;
+  /** The ledger's command id; may differ from the app's, or be hidden from the reading party. */
+  commandId?: string;
+  events: unknown[];
+}
+
+export interface ConfirmTransactionOptions {
+  transaction: WalletTransactionReference;
+  signal?: AbortSignal;
+  /**
+   * Opt in for wallets that commit under their own command id. When the ledger
+   * transaction's command id is different or hidden, it is confirmed only if this
+   * check over its events matches the inputs the user reviewed (recipient,
+   * amount, instrument). It is never consulted when the command ids agree, and
+   * PartyLayer never relaxes the check by wallet id.
+   */
+  verifyEvents?: (transaction: LedgerTransactionView) => boolean;
+}
+
+export interface ResolveCommandOptions {
+  /** The app's command id for the submission. */
+  commandId: string;
+  /** Optional submission id; when given it must match too. */
+  submissionId?: string;
+  /**
+   * Ledger offset read before submitting (see `readLedgerEnd`). Completions after
+   * it are searched. Defaults to 0, which a pruned participant may refuse.
+   */
+  beginExclusive?: number;
+  /** Ledger user id, when the wallet's token does not imply it. */
+  userId?: string;
+  /** Completions per page (default 100, at most 1000). */
+  limit?: number;
+  /** How long the ledger keeps an idle completions stream open per page (default 500 ms). */
+  streamIdleTimeoutMs?: number;
+  /** Pages followed through offset checkpoints (default 20, at most 100). */
+  maxPages?: number;
+  signal?: AbortSignal;
+}
+
+export type CommandResolution =
+  | { status: 'committed'; updateId: string; offset?: number }
+  | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
 
 type Json = Record<string, unknown>;
@@ -63,33 +112,11 @@ function text(value: unknown): string {
   return value;
 }
 
-function unwrapWalletResponse(value: unknown): unknown {
-  for (let depth = 0; depth <= 3; depth += 1) {
-    if (typeof value === 'string') {
-      if (value.length > 8_000_000) throw new Error('Ledger response is too large');
-      value = JSON.parse(value);
-    }
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-    const keys = Object.keys(value);
-    if (keys.length !== 1 || !['response', 'body', 'result'].includes(keys[0])) return value;
-    value = (value as Json)[keys[0]];
-  }
-  throw new Error('Ledger response is nested too deeply');
-}
-
 function ledgerOffset(end: Json, wallet: boolean): number {
-  const offsets = 'offset' in end ? [end.offset] : [];
-  if (wallet) {
-    if ('Offset' in end) offsets.push(end.Offset);
-    if ('ledgerEnd' in end) offsets.push(object(end.ledgerEnd).offset);
-  }
-  const values = offsets.map((value) => wallet && typeof value === 'string' && /^\d+$/.test(value)
-    ? Number(value) : value);
-  const [offset] = values;
-  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 ||
-      values.some((value) => value !== offset)) {
-    throw new Error('Unsafe or invalid ledger offset');
-  }
+  // Application transports keep their documented numeric `offset` contract.
+  if (wallet) return readLedgerOffset(end);
+  const offset = end.offset;
+  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) throw new Error('Unsafe or invalid ledger offset');
   return offset;
 }
 
@@ -102,6 +129,39 @@ function createdEvent(row: Json, wallet: boolean): Json {
   if (Object.keys(entry).length !== 1 || !entry.JsActiveContract) throw new Error('Snapshot contains an incomplete reassignment');
   return object(object(entry.JsActiveContract).createdEvent);
 }
+/** One element of a `/v2/commands/completions` page: a completion, a checkpoint or empty. */
+function completionEntry(row: unknown): { completion?: Json; offset?: number } {
+  const element = object(row);
+  const response = element.completionResponse !== undefined ? object(element.completionResponse) : element;
+  const completion = response.Completion ?? response.completion;
+  const checkpoint = response.OffsetCheckpoint ?? response.offsetCheckpoint;
+  const unwrap = (value: unknown) => {
+    const outer = object(value);
+    return outer.value !== undefined && Object.keys(outer).length === 1 ? object(outer.value) : outer;
+  };
+  const offsetOf = (value: Json) => {
+    const raw = typeof value.offset === 'string' && /^\d+$/.test(value.offset) ? Number(value.offset) : value.offset;
+    if (raw === undefined) return undefined;
+    if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0) throw new Error('Unsafe or invalid ledger offset');
+    return raw;
+  };
+  if (completion !== undefined) {
+    const value = unwrap(completion);
+    return { completion: value, offset: offsetOf(value) };
+  }
+  if (checkpoint !== undefined) return { offset: offsetOf(unwrap(checkpoint)) };
+  return {};
+}
+
+/** gRPC status code of a completion; an absent status is success. */
+function completionCode(status: unknown): number | undefined {
+  if (status === undefined || status === null) return 0;
+  const code = object(status).code;
+  if (code === undefined) return 0;
+  if (typeof code !== 'number' || !Number.isInteger(code)) throw new Error('Malformed completion status');
+  return code;
+}
+
 const identity = (s: Session) => JSON.stringify([s.sessionId, s.walletId, s.partyId, toCAIP2Network(s.network).networkId]);
 
 /**
@@ -153,7 +213,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new Error('Invalid ledger read timeout');
   if (!Number.isInteger(maxContracts) || maxContracts < 1 || maxContracts > 10_000) throw new Error('Invalid snapshot limit');
 
-  async function read<T>(signal: AbortSignal | undefined, action: (session: Session, request: (resource: string, body?: Json) => Promise<unknown>) => Promise<T>): Promise<T> {
+  async function read<T>(signal: AbortSignal | undefined, action: (session: Session, request: (resource: string, body?: Json, query?: Json) => Promise<unknown>) => Promise<T>): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop: (() => void) | undefined;
     let stopped = false;
@@ -195,14 +255,17 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         await assertCurrent();
         if (account.partyId !== String(session.partyId)) throw new Error('The wallet reports a different account for the ledger read');
       }
-      const request = async (resource: string, body?: Json) => {
+      const request = async (resource: string, body?: Json, query?: Json) => {
         await assertCurrent();
+        // Query values travel in `query`, never in `resource`: proxies such as
+        // Loop's forward the resource path verbatim.
+        const effectiveQuery = query ?? (resource === '/v2/state/active-contracts' ? { limit: maxContracts } : undefined);
         let result: unknown = applicationRequest ? await applicationRequest(session, resource, body, controller.signal) : await client.asProvider().request({ method: 'ledgerApi', params: {
           requestMethod: body ? 'post' : 'get', resource, ...(body ? { body } : {}),
-          ...(resource === '/v2/state/active-contracts' ? { query: { limit: maxContracts } } : {}),
+          ...(effectiveQuery ? { query: effectiveQuery } : {}),
         } });
         await assertCurrent();
-        if (!applicationRequest) return unwrapWalletResponse(result);
+        if (!applicationRequest) return parseLedgerApiResponse(result);
         // The application transport keeps its documented response contract.
         if (result && typeof result === 'object' && !Array.isArray(result) &&
           Object.keys(result).length === 1 && typeof (result as Json).response === 'string') result = (result as Json).response;
@@ -277,10 +340,11 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
     },
 
     /** One read, never polling or resubmission. Unknown remains unknown if ids cannot be correlated. */
-    async confirmTransaction({ transaction, signal }: { transaction: WalletTransactionReference; signal?: AbortSignal }): Promise<WalletTransactionConfirmation> {
+    async confirmTransaction({ transaction, signal, verifyEvents }: ConfirmTransactionOptions): Promise<WalletTransactionConfirmation> {
       const updateId = transaction.receipt?.updateId ?? transaction.updateId;
       if (!updateId || !transaction.commandId) return { status: 'unknown', reason: 'An update id and the original app command id are required' };
-      if (transaction.receipt?.commandId && transaction.receipt.commandId !== transaction.commandId) {
+      if (verifyEvents !== undefined && typeof verifyEvents !== 'function') throw new Error('verifyEvents must be a function');
+      if (!verifyEvents && transaction.receipt?.commandId && transaction.receipt.commandId !== transaction.commandId) {
         return { status: 'unknown', reason: 'Wallet receipt conflicts with the original command id' };
       }
       text(updateId); text(transaction.commandId);
@@ -297,13 +361,93 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         const update = object(result.update);
         if (Object.keys(update).length !== 1 || !update.Transaction) throw new Error('Requested update is not a transaction');
         const tx = object(object(update.Transaction).value);
-        if (tx.updateId !== updateId || tx.commandId !== transaction.commandId || !Array.isArray(tx.events)) {
+        if (tx.updateId !== updateId || !Array.isArray(tx.events)) {
           return { status: 'unknown', reason: 'Ledger transaction cannot be correlated with the original command' };
         }
         if (transactionIdentifierFilter && tx.events.length === 0) {
           return { status: 'unknown', reason: 'Ledger transaction has no events for the configured filter' };
         }
-        return { status: 'confirmed', updateId };
+        if (tx.commandId === transaction.commandId) return { status: 'confirmed', updateId };
+        // The wallet committed under its own command id (or the reading party
+        // cannot see it). Only the app's check of the reviewed inputs can tie
+        // this update to the review.
+        if (!verifyEvents || tx.events.length === 0) {
+          return { status: 'unknown', reason: 'Ledger transaction cannot be correlated with the original command' };
+        }
+        const view: LedgerTransactionView = {
+          updateId,
+          ...(typeof tx.commandId === 'string' && tx.commandId ? { commandId: tx.commandId } : {}),
+          events: structuredClone(tx.events),
+        };
+        let matched = false;
+        try { matched = verifyEvents(view) === true; } catch { matched = false; }
+        return matched
+          ? { status: 'confirmed', updateId, correlatedBy: 'events' }
+          : { status: 'unknown', reason: 'Ledger transaction events do not match the reviewed transaction' };
+      });
+    },
+
+    /** The current ledger end, to pass as `beginExclusive` to {@link resolveCommand} before submitting. */
+    readLedgerEnd(signal?: AbortSignal): Promise<number> {
+      return read(signal, async (_session, request) => ledgerOffset(object(await request('/v2/state/ledger-end')), !applicationRequest));
+    },
+
+    /**
+     * Read-only: find the completion for a command id through the wallet's
+     * `/v2/commands/completions`, following offset checkpoints for a bounded
+     * number of pages within the reader timeout. Never submits anything.
+     */
+    resolveCommand(resolveOptions: ResolveCommandOptions): Promise<CommandResolution> {
+      const { commandId, submissionId, userId, signal } = resolveOptions;
+      text(commandId);
+      if (submissionId !== undefined) text(submissionId);
+      if (userId !== undefined) text(userId);
+      const limit = resolveOptions.limit ?? 100;
+      const idle = resolveOptions.streamIdleTimeoutMs ?? 500;
+      const maxPages = resolveOptions.maxPages ?? 20;
+      const begin = resolveOptions.beginExclusive ?? 0;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid completions page size');
+      if (!Number.isInteger(idle) || idle < 0 || idle > 60_000) throw new Error('Invalid completions idle timeout');
+      if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) throw new Error('Invalid completions page limit');
+      if (!Number.isSafeInteger(begin) || begin < 0) throw new Error('Invalid completions begin offset');
+      if (applicationRequest) return Promise.reject(new Error('resolveCommand reads completions through the wallet ledgerApi only'));
+      return read(signal, async (session, request) => {
+        let offset = begin;
+        let failure: { reason: string; code?: number } | undefined;
+        for (let page = 0; page < maxPages; page += 1) {
+          const rows = await request('/v2/commands/completions', {
+            ...(userId ? { userId } : {}), parties: [String(session.partyId)], beginExclusive: offset,
+          }, { limit, stream_idle_timeout_ms: idle });
+          if (!Array.isArray(rows)) throw new Error('Malformed completions response');
+          let next = offset;
+          for (const row of rows) {
+            const entry = completionEntry(row);
+            if (entry.offset !== undefined) {
+              if (entry.offset < next) throw new Error('Completions went backwards');
+              next = entry.offset;
+            }
+            const completion = entry.completion;
+            if (!completion || completion.commandId !== commandId) continue;
+            if (submissionId !== undefined && completion.submissionId !== submissionId) continue;
+            const code = completionCode(completion.status);
+            if (code === 0) {
+              const updateId = completion.updateId;
+              if (typeof updateId !== 'string' || !updateId) return { status: 'unknown', reason: 'The completion has no update id' };
+              text(updateId);
+              return { status: 'committed', updateId, ...(entry.offset !== undefined ? { offset: entry.offset } : {}) };
+            }
+            const message = object(completion.status ?? {}).message;
+            failure = { reason: typeof message === 'string' && message ? message : 'The ledger rejected the command', ...(code !== undefined ? { code } : {}) };
+          }
+          // A short page means the stream caught up with the ledger end.
+          if (rows.length < limit || next === offset) {
+            return failure ? { status: 'failed', ...failure } : { status: 'unknown', reason: 'No completion for this command yet' };
+          }
+          offset = next;
+        }
+        return { status: 'unknown', reason: failure
+          ? 'A failed completion was found, but later completions were not read'
+          : 'No completion found within the page limit' };
       });
     },
   };

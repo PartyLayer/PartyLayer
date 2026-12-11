@@ -95,6 +95,9 @@ function createMockSession(overrides: Partial<Session> = {}): Session {
   };
 }
 
+const UPDATE_ABC = '1220' + 'ab'.repeat(32);
+const UPDATE_EXEC = '1220' + 'ee'.repeat(32);
+
 const baseSubmitPayload: SendPrepareSubmissionRequest = {
   commandId: 'cmd-1',
   commands: [
@@ -581,24 +584,61 @@ describe('SendAdapter: submitTransaction', () => {
     const receipt = await adapter.submitTransaction(ctx, session, {
       signedTx: baseSubmitPayload,
     });
-    expect(receipt.transactionHash).toBe('update-abc');
-    expect(receipt.commandId).toBe('cmd-123');
-    expect(receipt.updateId).toBe('update-abc');
+    expect(receipt.transactionHash).toBe(UPDATE_ABC);
+    expect(receipt.commandId).toBe('cmd-1');
+    expect(receipt.updateId).toBe(UPDATE_ABC);
     expect(typeof receipt.submittedAt).toBe('number');
   });
 
-  it('throws a structured error when prepareExecuteAndWait returns an unexpected shape', async () => {
+  it('never turns an accepted submission with an unexpected shape into a failure', async () => {
+    // Was: expected a PartyLayerError "unexpected shape". The wallet had already
+    // accepted the command, so a failure invited a resubmit. The shared receipt
+    // contract returns an acknowledgement that invents no ledger id.
     installMockCanton({
       prepareExecuteAndWait: { tx: undefined } as unknown as ReturnType<
         () => never
       >,
     });
     const session = createMockSession();
+    const receipt = await adapter.submitTransaction(ctx, session, { signedTx: baseSubmitPayload });
+    expect(receipt).toEqual({ commandId: 'cmd-1', submittedAt: expect.any(Number) });
+  });
+
+  it.each(['FAILED', 'rejected'])('reports an explicit %s status as a terminal failure', async (status) => {
+    installMockCanton({
+      prepareExecuteAndWait: { tx: { status, commandId: 'cmd-1', payload: {} } } as never,
+    });
     const err = await adapter
-      .submitTransaction(ctx, session, { signedTx: baseSubmitPayload })
+      .submitTransaction(ctx, createMockSession(), { signedTx: baseSubmitPayload })
       .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(PartyLayerError);
-    expect((err as Error).message).toMatch(/unexpected shape/i);
+    expect(err).toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      details: { transactionStatus: status.toLowerCase(), commandId: 'cmd-1', walletId: 'send' },
+    });
+  });
+
+  it('reports a different wallet command id as an unknown outcome, never a failure', async () => {
+    installMockCanton({
+      prepareExecuteAndWait: { tx: { status: 'executed', commandId: 'cmd-other', payload: { updateId: UPDATE_ABC } } },
+    });
+    const err = await adapter
+      .submitTransaction(ctx, createMockSession(), { signedTx: baseSubmitPayload })
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+      details: { commandId: 'cmd-1', reportedCommandId: 'cmd-other', updateId: UPDATE_ABC },
+    });
+  });
+
+  it('never takes a UUID as the update id', async () => {
+    installMockCanton({
+      prepareExecuteAndWait: {
+        tx: { status: 'executed', commandId: 'cmd-1', payload: { updateId: 'a744f0dc-bb37-4b14-b8b1-f3a2ac653dae' } },
+      },
+    });
+    const receipt = await adapter.submitTransaction(ctx, createMockSession(), { signedTx: baseSubmitPayload });
+    expect(receipt.updateId).toBeUndefined();
+    expect(receipt.transactionHash).toBeUndefined();
   });
 
   it('rejects a missing-commands signedTx with an actionable error', async () => {
@@ -665,8 +705,8 @@ describe('SendAdapter: submitTransaction', () => {
       prepareExecuteAndWait: {
         tx: {
           status: 'executed',
-          commandId: 'cmd-exec',
-          payload: { updateId: 'upd-exec', completionOffset: 99 },
+          commandId: 'cmd-1',
+          payload: { updateId: UPDATE_EXEC, completionOffset: 99 },
         },
       },
     });
@@ -674,8 +714,8 @@ describe('SendAdapter: submitTransaction', () => {
     const receipt = await adapter.submitTransaction(ctx, session, {
       signedTx: baseSubmitPayload,
     });
-    expect(receipt.transactionHash).toBe('upd-exec');
-    expect(receipt.commandId).toBe('cmd-exec');
+    expect(receipt.transactionHash).toBe(UPDATE_EXEC);
+    expect(receipt.commandId).toBe('cmd-1');
     expect(receipt.completionOffset).toBe(99);
   });
 });
