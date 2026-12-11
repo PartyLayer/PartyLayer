@@ -356,6 +356,7 @@ describe('a failure after the request reached the wallet', () => {
     ['invalid params', () => rpc(-32602), -32602],
     ['a typed rejection', () => new UserRejectedError('submitTransaction'), 'USER_REJECTED'],
     ['a session owner refusing an inactive session', () => new Error('Native wallet connection is no longer active'), undefined],
+    ['a transport error that states nothing was submitted', () => new TransportError('refused before sending', undefined, { submitted: false, stage: 'prepare' }), 'TRANSPORT_ERROR'],
   ])('keeps %s definite', async (_name, make, code) => {
     const { provider } = makeProvider(() => { throw make(); });
     const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()).catch((e: unknown) => e);

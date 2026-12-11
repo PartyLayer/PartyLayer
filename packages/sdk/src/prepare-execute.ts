@@ -71,8 +71,10 @@ const METHOD_NOT_FOUND = -32601;
  * (4900/4901 without `delivered`), and typed refusals.
  */
 function outcomeUnknownAfterDispatch(err: unknown): boolean {
-  const e = err as { code?: unknown; name?: unknown; data?: { delivered?: unknown }; details?: { delivered?: unknown } } | null;
+  const e = err as { code?: unknown; name?: unknown; data?: { delivered?: unknown }; details?: { delivered?: unknown; submitted?: unknown } } | null;
   const code = e?.code;
+  // A wallet or transport that states nothing was submitted has proven it.
+  if (e?.details?.submitted === false && e.details.delivered !== true) return false;
   return !!e && (e.data?.delivered === true || e.details?.delivered === true ||
     code === 'TIMEOUT' || code === 'TRANSPORT_ERROR' || e.name === 'TimeoutError' || e.name === 'AbortError' ||
     (typeof code === 'number' && code <= -32000 && code >= -32603 && (code === -32603 || code >= -32099)));
