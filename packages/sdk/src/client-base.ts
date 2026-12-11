@@ -2005,7 +2005,7 @@ export class PartyLayerClientBase {
 
       // Emit transaction status
       const signedCommandId = text((result as { commandId?: unknown }).commandId);
-      this.emit('tx:status', {
+      if (this.shouldReportTx(signedCommandId, 'pending')) this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
         txId: result.transactionHash,
@@ -2054,18 +2054,23 @@ export class PartyLayerClientBase {
       const result = await adapter.submitTransaction(ctx, session, params);
 
       // Emit transaction status
+      // A receipt that names a real ledger update id proves the command
+      // committed; anything less is only an acknowledgement.
       const receiptCommandId = text(result.commandId);
       const receiptUpdateId = ledgerUpdateId(result.updateId, receiptCommandId);
-      this.emit('tx:status', {
-        type: 'tx:status',
-        sessionId: session.sessionId,
-        txId: (receiptUpdateId ?? result.transactionHash) as TxReceipt['transactionHash'],
-        status: 'submitted',
-        ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
-        ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
-        ...(requestCommandId ? { requestCommandId } : {}),
-        raw: result,
-      }, correlationId);
+      const receiptStatus = receiptUpdateId ? 'committed' : 'submitted';
+      if (this.shouldReportTx(receiptCommandId, receiptStatus)) {
+        this.emit('tx:status', {
+          type: 'tx:status',
+          sessionId: session.sessionId,
+          txId: (receiptUpdateId ?? result.transactionHash) as TxReceipt['transactionHash'],
+          status: receiptStatus,
+          ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
+          ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
+          ...(requestCommandId ? { requestCommandId } : {}),
+          raw: result,
+        }, correlationId);
+      }
 
       return result;
     } catch (err) {
@@ -2079,7 +2084,7 @@ export class PartyLayerClientBase {
       const notSubmitted = error.details?.submitted === false && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN';
       const commandId = text(error.details?.commandId);
       if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted) &&
-          !(commandId && this.failedTxReported(commandId))) {
+          this.shouldReportTx(commandId, 'failed')) {
         this.emit('tx:status', {
           type: 'tx:status', sessionId: session.sessionId, status: 'failed',
           ...(commandId ? { commandId } : {}),
@@ -2160,15 +2165,23 @@ export class PartyLayerClientBase {
     }
   }
 
-  /** Report one `failed` per command id, whether the wallet's event or the client's error came first. */
-  private readonly failedTxReports = new Set<string>();
-  private failedTxReported(commandId: string): boolean {
-    if (this.failedTxReports.has(commandId)) return true;
-    this.failedTxReports.add(commandId);
-    if (this.failedTxReports.size > 256) {
-      this.failedTxReports.delete(this.failedTxReports.values().next().value as string);
+  /**
+   * Command ids that already reported a terminal status (committed, failed,
+   * rejected). The wallet's own event and the client's receipt or error can
+   * both report one; the first wins and nothing after it is reported, so a
+   * listener never moves from a terminal status back to `submitted`.
+   */
+  private readonly terminalTxReports = new Set<string>();
+  private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
+    if (!commandId) return true;
+    if (this.terminalTxReports.has(commandId)) return false;
+    if (status === 'committed' || status === 'failed' || status === 'rejected') {
+      this.terminalTxReports.add(commandId);
+      if (this.terminalTxReports.size > 256) {
+        this.terminalTxReports.delete(this.terminalTxReports.values().next().value as string);
+      }
     }
-    return false;
+    return true;
   }
 
   /**
@@ -2211,7 +2224,7 @@ export class PartyLayerClientBase {
 
       const transferCommandId = text(result.commandId);
       const transferUpdateId = ledgerUpdateId(result.updateId, transferCommandId);
-      this.emit('tx:status', {
+      if (this.shouldReportTx(transferCommandId, 'committed')) this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
         txId: result.updateId as unknown as TxReceipt['transactionHash'],
@@ -2377,7 +2390,7 @@ export class PartyLayerClientBase {
       if (!live()) return;
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
-      if (update.status === 'failed' && update.commandId && this.failedTxReported(update.commandId)) return;
+      if (!this.shouldReportTx(update.commandId, update.status)) return;
       this.emit('tx:status', { type: 'tx:status', sessionId, ...update });
     });
     subscribe('sessionExpired', () => {

@@ -528,6 +528,47 @@ describe('prewarm and tx:status fields', () => {
       submittedAt: 1, commandId: 'cmd-1', updateId: '1220ab', completionOffset: 9, transactionHash: '1220ab',
     } as never);
     await client.submitTransaction({ signedTx: {} });
-    expect(statuses[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-1', updateId: '1220ab', txId: '1220ab' });
+    expect(statuses[0]).toMatchObject({ status: 'committed', commandId: 'cmd-1', updateId: '1220ab', txId: '1220ab' });
+  });
+
+  it('reports submitted, not committed, for a receipt without an updateId', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<{ status: string }> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({ submittedAt: 1, commandId: 'cmd-2' } as never);
+    await client.submitTransaction({ signedTx: {} });
+    expect(statuses.map((e) => e.status)).toEqual(['submitted']);
+  });
+
+  it('ends on committed when the wallet reports committed before the receipt returns', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<{ status: string; commandId?: string }> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockImplementationOnce(async () => {
+      a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: 'upd-3', updateId: 'upd-3', completionOffset: 5 });
+      return { submittedAt: 1, commandId: 'cmd-3' } as never;
+    });
+    await client.submitTransaction({ signedTx: {} });
+    // No non-terminal status may follow the terminal one for the same command.
+    expect(statuses.map((e) => e.status)).toEqual(['committed']);
+  });
+
+  it('ignores wallet events for a command that already reported a terminal status', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<{ status: string }> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({
+      submittedAt: 1, commandId: 'cmd-4', updateId: 'upd-4', completionOffset: 7, transactionHash: 'upd-4',
+    } as never);
+    await client.submitTransaction({ signedTx: {} });
+    a.fire('txStatus', { status: 'pending', commandId: 'cmd-4' });
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-4', txId: 'upd-4', updateId: 'upd-4', completionOffset: 7 });
+    expect(statuses.map((e) => e.status)).toEqual(['committed']);
   });
 });
