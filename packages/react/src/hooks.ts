@@ -98,7 +98,12 @@ export function useRegistryStatus(): {
 }
 
 /**
- * Hook to connect to a wallet
+ * Hook to connect to a wallet.
+ *
+ * `connect()` calls `client.connect()` synchronously, before any `await`, so a
+ * popup wallet opens inside the click that started it. A second `connect()`
+ * while one is in flight returns the SAME in-flight promise instead of
+ * starting another wallet request.
  */
 export function useConnect() {
   const client = usePartyLayer();
@@ -109,6 +114,7 @@ export function useConnect() {
     client: typeof client;
     controller: AbortController;
     dispose: () => void;
+    promise: Promise<Session | null>;
   } | null>(null);
   const abortPending = useCallback((expectedClient?: typeof client) => {
     const pending = pendingRef.current;
@@ -134,8 +140,11 @@ export function useConnect() {
   }, [client, abortPending]);
 
   const connect = useCallback(
-    async (options?: ConnectOptions): Promise<Session | null> => {
-      if (pendingRef.current?.client === client) return null;
+    (options?: ConnectOptions): Promise<Session | null> => {
+      // Never start a second wallet request for the same client: hand back the
+      // attempt that is already running so the caller observes its outcome.
+      const inFlight = pendingRef.current;
+      if (inFlight?.client === client) return inFlight.promise;
       const id = ++connectIdRef.current;
       abortPending();
       const controller = new AbortController();
@@ -144,38 +153,52 @@ export function useConnect() {
       const abort = () => controller.abort();
       if (externalSignal?.aborted) controller.abort();
       else externalSignal?.addEventListener('abort', abort, { once: true });
+      connectOptions.signal = controller.signal;
+
+      // Invoke the client synchronously: no await may precede this call, or
+      // browsers stop treating the wallet popup as part of the user's click.
+      let request: Promise<Session>;
+      try {
+        request = client.connect(connectOptions);
+      } catch (err) {
+        request = Promise.reject(err);
+      }
+
       const pending = {
         client,
         controller,
         dispose: () => externalSignal?.removeEventListener('abort', abort),
+        promise: null as unknown as Promise<Session | null>,
       };
       pendingRef.current = pending;
-      connectOptions.signal = controller.signal;
       setIsConnecting(true);
       setError(null);
 
-      try {
-        const session = await client.connect(connectOptions);
-        // Only update state if this is still the active connect call
-        if (id === connectIdRef.current && !controller.signal.aborted) {
-          return session;
+      pending.promise = (async () => {
+        try {
+          const session = await request;
+          // Only update state if this is still the active connect call
+          if (id === connectIdRef.current && !controller.signal.aborted) {
+            return session;
+          }
+          return null;
+        } catch (err) {
+          if (id === connectIdRef.current) {
+            const error = err instanceof Error ? err : new Error('Connection failed');
+            setError(error);
+          }
+          return null;
+        } finally {
+          if (pendingRef.current === pending) {
+            pending.dispose();
+            pendingRef.current = null;
+          }
+          if (id === connectIdRef.current) {
+            setIsConnecting(false);
+          }
         }
-        return null;
-      } catch (err) {
-        if (id === connectIdRef.current) {
-          const error = err instanceof Error ? err : new Error('Connection failed');
-          setError(error);
-        }
-        return null;
-      } finally {
-        if (pendingRef.current === pending) {
-          pending.dispose();
-          pendingRef.current = null;
-        }
-        if (id === connectIdRef.current) {
-          setIsConnecting(false);
-        }
-      }
+      })();
+      return pending.promise;
     },
     [client, abortPending]
   );
@@ -306,26 +329,55 @@ export function useSubmitTransaction() {
 }
 
 /**
- * Hook to call the Ledger API through the connected wallet
+ * Hook to call the Ledger API through the connected wallet.
+ *
+ * A read is bound to the wallet session that was active when it started. If
+ * the session changes (disconnect, expiry, or a switch to another wallet or
+ * party) before the wallet answers, the result belongs to the previous
+ * session: it is discarded and the call resolves to `null` without touching
+ * `error`, so it can never paint the next wallet's UI.
  */
 export function useLedgerApi() {
   const client = usePartyLayer();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // Bumped on every session transition the client reports.
+  const sessionGenerationRef = useRef(0);
+  const callIdRef = useRef(0);
+
+  useEffect(() => {
+    sessionGenerationRef.current++;
+    const bump = () => { sessionGenerationRef.current++; };
+    const unsubscribers = [
+      client.on('session:connected', bump),
+      client.on('session:disconnected', bump),
+      client.on('session:expired', bump),
+    ];
+    return () => {
+      sessionGenerationRef.current++;
+      for (const unsubscribe of unsubscribers) unsubscribe();
+    };
+  }, [client]);
 
   const ledgerApi = useCallback(
     async (params: LedgerApiParams): Promise<LedgerApiResult | null> => {
+      const generation = sessionGenerationRef.current;
+      const callId = ++callIdRef.current;
+      const current = () => generation === sessionGenerationRef.current;
       setIsLoading(true);
       setError(null);
 
       try {
-        return await client.ledgerApi(params);
+        const result = await client.ledgerApi(params);
+        return current() ? result : null;
       } catch (err) {
-        const error = err instanceof Error ? err : new Error('Ledger API call failed');
-        setError(error);
+        if (current()) {
+          const error = err instanceof Error ? err : new Error('Ledger API call failed');
+          setError(error);
+        }
         return null;
       } finally {
-        setIsLoading(false);
+        if (callId === callIdRef.current) setIsLoading(false);
       }
     },
     [client]
