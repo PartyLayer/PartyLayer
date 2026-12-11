@@ -408,6 +408,32 @@ describe('a wallet switch ends the previous session with reason switched', () =>
   });
 });
 
+describe('retiring a replaced registry adapter during a switch', () => {
+  it('disposes the previous wallet only after its switch disconnect was sent', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    // Make A a client-built registry adapter whose registry entry changed.
+    const internals = client as unknown as {
+      ownedAdapters: Set<unknown>; registryManagedIds: Set<unknown>; staleRegistryAdapters: Set<unknown>;
+      retireStaleRegistryAdapters(): void;
+    };
+    internals.ownedAdapters.add(a);
+    internals.registryManagedIds.add(a.walletId);
+    internals.staleRegistryAdapters.add(a.walletId);
+    const order: string[] = [];
+    a.disconnect.mockImplementation(async () => { order.push('disconnect'); });
+    a.dispose.mockImplementation(() => { order.push('dispose'); });
+    // A registry update lands while the switch is being announced.
+    client.on('session:disconnected', () => internals.retireStaleRegistryAdapters());
+    await client.connect({ walletId: toWalletId('beta') });
+    await flush();
+
+    expect(order).toEqual(['disconnect', 'dispose']);
+  });
+});
+
 describe('releasing a native wallet the client no longer uses', () => {
   type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
   const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;

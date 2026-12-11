@@ -372,6 +372,8 @@ export class PartyLayerClientBase {
   private readonly defaultLoads = new Map<string, Promise<void>>();
   private readonly registryManagedIds = new Set<WalletId>();
   private readonly staleRegistryAdapters = new Set<WalletId>();
+  /** Adapters whose switch disconnect is queued; resolves once the call was made. */
+  private readonly queuedDisconnects = new Map<WalletAdapter, Promise<void>>();
   private readonly walletRegistryRevisions = new Map<WalletId, number>();
   private registryRevision = 0;
   private readonly connectingAdapters = new Map<WalletAdapter, number>();
@@ -642,6 +644,17 @@ export class PartyLayerClientBase {
   /** Release a client-constructed adapter. Application-supplied instances are left alone. */
   private disposeOwned(adapter: WalletAdapter): void {
     if (!this.ownedAdapters.delete(adapter)) return;
+    // A wallet switch queued this adapter's disconnect: dispose only once the
+    // disconnect has been sent, or the wallet keeps the old session.
+    const queued = this.queuedDisconnects.get(adapter);
+    if (queued) {
+      void queued.then(() => this.disposeNow(adapter));
+      return;
+    }
+    this.disposeNow(adapter);
+  }
+
+  private disposeNow(adapter: WalletAdapter): void {
     try {
       adapter.dispose?.();
     } catch (error) {
@@ -1690,18 +1703,31 @@ export class PartyLayerClientBase {
     }
     ++this.sessionRevision;
     this.setActiveSession(null);
-    this.emit('session:disconnected', { type: 'session:disconnected', sessionId: previous.sessionId, reason: 'switched' });
-    if (!previousAdapter || previousAdapter === next || nativeOwnerBindings.has(previousAdapter) ||
-        this.disconnecting.has(previous)) return;
-    this.disconnecting.add(previous);
-    void Promise.resolve()
-      .then(() => previousAdapter.disconnect(this.createAdapterContext(), previous))
-      .catch((error: unknown) => {
-        this.log('warn', 'session:switch_disconnect_failed', 'Previous wallet did not disconnect cleanly', {
-          walletId: String(previous.walletId),
-          error: error instanceof Error ? error.message : String(error),
+    // Queue the previous wallet's disconnect before anyone hears about the
+    // switch: a listener may retire that adapter, and its dispose must wait.
+    if (previousAdapter && previousAdapter !== next && !nativeOwnerBindings.has(previousAdapter) &&
+        !this.disconnecting.has(previous)) {
+      this.disconnecting.add(previous);
+      let sent!: () => void;
+      const queued = new Promise<void>((resolve) => { sent = resolve; });
+      this.queuedDisconnects.set(previousAdapter, queued);
+      void Promise.resolve()
+        .then(() => {
+          try {
+            return previousAdapter.disconnect(this.createAdapterContext(), previous);
+          } finally {
+            if (this.queuedDisconnects.get(previousAdapter) === queued) this.queuedDisconnects.delete(previousAdapter);
+            sent();
+          }
+        })
+        .catch((error: unknown) => {
+          this.log('warn', 'session:switch_disconnect_failed', 'Previous wallet did not disconnect cleanly', {
+            walletId: String(previous.walletId),
+            error: error instanceof Error ? error.message : String(error),
+          });
         });
-      });
+    }
+    this.emit('session:disconnected', { type: 'session:disconnected', sessionId: previous.sessionId, reason: 'switched' });
   }
 
   /**
