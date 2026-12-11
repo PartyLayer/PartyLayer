@@ -16,6 +16,9 @@ import type {
 } from '@partylayer/core';
 import { toWalletId } from '@partylayer/core';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const UPDATE_1 = '1220' + '1a'.repeat(32);
+const ONESWAP_UPDATE = '1220' + '2b'.repeat(32);
 
 /** Eventless CIP-0103 provider: methods present, emit never used. */
 function makeEventlessProvider(handlers: Record<string, unknown>): CIP0103Provider {
@@ -43,7 +46,7 @@ function makeOfficial(
     // adapter now prefers the awaited verb, so the fixture models what a real
     // wallet returns from it: the executed txChanged event.
     prepareExecuteAndWait: {
-      tx: { commandId: 'cmd-1', payload: { updateId: 'update-1', completionOffset: 7 } },
+      tx: { commandId: 'cmd-1', payload: { updateId: UPDATE_1, completionOffset: 7 } },
     },
     ...providerHandlers,
   });
@@ -219,8 +222,8 @@ describe('GenericDiscoveryAdapter', () => {
     expect(reqMock).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'prepareExecuteAndWait' }),
     );
-    expect(receipt.updateId).toBe('update-1');
-    expect(String(receipt.transactionHash)).toBe('update-1');
+    expect(receipt.updateId).toBe(UPDATE_1);
+    expect(String(receipt.transactionHash)).toBe(UPDATE_1);
     expect(receipt.commandId).toBe('cmd-1');
   });
 
@@ -235,7 +238,7 @@ describe('GenericDiscoveryAdapter', () => {
     req.mockImplementation(async (args: { method: string }) => {
       if (args.method === 'prepareExecuteAndWait') throw unsupported;
       if (args.method === 'prepareExecute') {
-        return { transactionHash: '0xabc', updateId: 'oneswap-update' };
+        return { transactionHash: '0xabc', updateId: ONESWAP_UPDATE };
       }
       return undefined;
     });
@@ -245,7 +248,7 @@ describe('GenericDiscoveryAdapter', () => {
     expect(req).toHaveBeenCalledWith(expect.objectContaining({ method: 'prepareExecuteAndWait' }));
     expect(req).toHaveBeenCalledWith(expect.objectContaining({ method: 'prepareExecute' }));
     // Preserve identifiers and complete the public receipt contract.
-    expect(receipt).toEqual({ transactionHash: '0xabc', updateId: 'oneswap-update', submittedAt: expect.any(Number) });
+    expect(receipt).toEqual({ transactionHash: '0xabc', updateId: ONESWAP_UPDATE, submittedAt: expect.any(Number) });
   });
 
   it('asks the wallet for the awaited verb only once', async () => {

@@ -36,6 +36,9 @@ import {
 } from '@partylayer/core';
 import { createPartyLayer } from './client';
 import { GenericAnnounceAdapter } from './announce-adapter';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const SEND_UPDATE = '1220' + '5e'.repeat(32);
+const CONSOLE_UPDATE = '1220' + 'c0'.repeat(32);
 
 const CONSOLE_ID = 'lpnfhpbpmlobjlgkdmnjieeihjmihhjd';
 const SEND_ID = 'ldmohiccoioolenadmogclhoklmanpgi';
@@ -58,12 +61,12 @@ function consoleRecorder(): Rec {
       if (method === 'getPrimaryAccount')
         return { partyId: 'party::console', publicKey: 'pk', networkId: 'CANTON_NETWORK' };
       if (method === 'connect') return { isConnected: true };
-      // Was: `if (method === 'prepareExecute') return { transactionHash: '0xupdate', submittedAt: 1 }`
+      // Was: `if (method === 'prepareExecute') return { transactionHash: CONSOLE_UPDATE, submittedAt: 1 }`
       // — the fire-and-forget verb pretending to return a receipt. Console
       // implements the awaited verb, so the fixture answers that one with what
       // the standard says it returns.
       if (method === 'prepareExecuteAndWait')
-        return { tx: { commandId: 'cmd-console', payload: { updateId: '0xupdate', completionOffset: 1 } } };
+        return { tx: { commandId: 'cmd-console', payload: { updateId: CONSOLE_UPDATE, completionOffset: 1 } } };
       return {};
     },
     on() {
@@ -93,7 +96,7 @@ function sendRecorder(opts: { statusNetwork?: string } = {}): Rec {
       if (method === 'connect') return { isConnected: true };
       if (method === 'signMessage') return { signature: 'fixture-signature' };
       if (method === 'prepareExecuteAndWait')
-        return { tx: { commandId: 'send-test', payload: { updateId: 'send-update' } } };
+        return { tx: { commandId: 'send-test', payload: { updateId: SEND_UPDATE } } };
       return {};
     },
     on() {
@@ -157,7 +160,7 @@ describe('networkId resolution (Send): recognized report preserved; latent false
     expect((await adapter.signMessage!(context, connected, { message: 'test message' })).signature)
       .toBe('fixture-signature');
     const signedTx = { commandId: 'send-test', commands: [] };
-    expect((await adapter.submitTransaction(context, connected, { signedTx })).updateId).toBe('send-update');
+    expect((await adapter.submitTransaction(context, connected, { signedTx })).updateId).toBe(SEND_UPDATE);
     expect(provider.calls).toContainEqual({ method: 'signMessage', params: { message: 'test message' } });
     expect(provider.calls).toContainEqual({ method: 'prepareExecuteAndWait', params: signedTx });
   });

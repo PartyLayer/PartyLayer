@@ -47,8 +47,13 @@ function makeLogger(): LoggerAdapter & { warn: ReturnType<typeof vi.fn> } {
   } as unknown as LoggerAdapter & { warn: ReturnType<typeof vi.fn> };
 }
 
+// Canton update ids are SHA-256 multihashes; only those are receipts' updateId.
+const UPDATE_1 = '1220' + '1a'.repeat(32);
+const ONESWAP_UPDATE = '1220' + '2b'.repeat(32);
+const LEDGER_UPDATE = '1220' + '3c'.repeat(32);
+
 const EXECUTED = {
-  tx: { commandId: 'cmd-1', payload: { updateId: 'update-1', completionOffset: 9 } },
+  tx: { commandId: 'cmd-1', payload: { updateId: UPDATE_1, completionOffset: 9 } },
 };
 
 const PARAMS = { signedTx: { commands: [{ CreateCommand: {} }] } };
@@ -113,10 +118,10 @@ describe('submitViaPrepareExecute', () => {
 
       const receipt = await submitViaPrepareExecute(provider, PARAMS, opts());
 
-      expect(receipt.updateId).toBe('update-1');
+      expect(receipt.updateId).toBe(UPDATE_1);
       expect(receipt.completionOffset).toBe(9);
       expect(receipt.commandId).toBe('cmd-1');
-      expect(String(receipt.transactionHash)).toBe('update-1');
+      expect(String(receipt.transactionHash)).toBe(UPDATE_1);
       expect(receipt.submittedAt).toBeTypeOf('number');
     });
 
@@ -133,7 +138,7 @@ describe('submitViaPrepareExecute', () => {
   });
 
   it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '9'])('omits an invalid ledger completion offset: %j', completionOffset => {
-    const { provider } = makeProvider(() => ({ tx: { payload: { updateId: 'real-update', completionOffset } } }));
+    const { provider } = makeProvider(() => ({ tx: { payload: { updateId: UPDATE_1, completionOffset } } }));
     return expect(submitViaPrepareExecute(provider, PARAMS, opts())).resolves.not.toHaveProperty('completionOffset');
   });
 
@@ -141,7 +146,7 @@ describe('submitViaPrepareExecute', () => {
     it('normalizes a plain receipt without changing its ledger identifiers', async () => {
       // The OneSwap shape returns an ISO timestamp; normalize its type while
       // preserving the wallet-reported identifiers.
-      const plain = { transactionHash: '0xabc', updateId: 'oneswap-1', submittedAt: '2026-01-01' };
+      const plain = { transactionHash: '0xabc', updateId: ONESWAP_UPDATE, submittedAt: '2026-01-01' };
       const { provider, calls } = makeProvider((m) => {
         if (m === 'prepareExecuteAndWait') throw unsupported(4200);
         return plain;
@@ -181,14 +186,14 @@ describe('submitViaPrepareExecute', () => {
       actAs: ['alice'], readAs: ['bob'], disclosedContracts: [{ contractId: 'contract-2' }], synchronizerId: 'sync' };
     const { provider, request } = makeProvider(method => {
       if (method === 'prepareExecuteAndWait') throw unsupported();
-      return { updateId: 'ledger-update', submittedAt: '2026-01-01T00:00:00Z' };
+      return { updateId: LEDGER_UPDATE, submittedAt: '2026-01-01T00:00:00Z' };
     });
     const receipt = await submitViaPrepareExecute(provider, { signedTx: payload }, opts());
     expect(request.mock.calls.map(([args]) => args)).toEqual([
       { method: 'prepareExecuteAndWait', params: payload }, { method: 'prepareExecute', params: payload },
     ]);
-    expect(receipt.updateId).toBe('ledger-update');
-    expect(receipt.transactionHash).toBeUndefined();
+    expect(receipt.updateId).toBe(LEDGER_UPDATE);
+    expect(receipt.transactionHash).toBe(LEDGER_UPDATE);
     expect(receipt.submittedAt).toBeTypeOf('number');
   });
 
@@ -282,7 +287,8 @@ describe('execution receipt evidence', () => {
     // A valid ledger update ID is still opaque even when no command was supplied.
     const params = verb === 'plain' ? { signedTx: { commandId } } : PARAMS;
     await expect(submitViaPrepareExecute(provider, params, opts({ verb }))).rejects.toMatchObject({
-      code: 'TRANSPORT_ERROR', message: expect.stringMatching(/conflicting update IDs.*outcome is unknown/i),
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', message: expect.stringMatching(/conflicting update IDs.*outcome is unknown/i),
+      details: { walletId: 'testwallet', commandId, updateIds: ['different-ledger-update', updateId].sort() },
     });
     expect(calls).toEqual([verb === 'plain' ? 'prepareExecute' : 'prepareExecuteAndWait']);
   });
@@ -304,6 +310,15 @@ describe('execution receipt evidence', () => {
     await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).resolves.toMatchObject({
       commandId, updateId, completionOffset: 4, transactionHash: updateId,
     });
+  });
+
+  it('reports a rewritten command id as an unknown outcome with every identifier, without retrying', async () => {
+    const { provider, calls } = makeProvider(() => ({ tx: { commandId: 'wallet-cmd', payload: { updateId } } }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+      details: { walletId: 'testwallet', commandId, reportedCommandId: 'wallet-cmd', updateId },
+    });
+    expect(calls).toEqual(['prepareExecuteAndWait']);
   });
 
   it('preserves request correlation when a nested receipt omits commandId', async () => {

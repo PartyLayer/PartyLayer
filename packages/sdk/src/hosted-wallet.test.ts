@@ -9,11 +9,13 @@ import { registryEntryToWalletInfo } from '@partylayer/registry-client';
 import { createApplicationLedgerReader } from './application-ledger-reader';
 vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 import { createOneSwapHostedAdapter } from './hosted-wallet-profiles';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const LEDGER_UPDATE = '1220' + '3c'.repeat(32);
 
 type WireRequest = { id: string | number; method: string; params?: Record<string, unknown> };
 const party = { partyId: 'party::hosted', publicKey: 'wallet-public-key', network: 'devnet' };
 const signature = { signature: 'approved-signature', publicKey: party.publicKey, partyId: party.partyId, encoding: 'utf8' };
-const receipt = { transactionHash: 'ledger-update', updateId: 'ledger-update', submittedAt: '2026-11-15T00:00:00Z' };
+const receipt = { transactionHash: LEDGER_UPDATE, updateId: LEDGER_UPDATE, submittedAt: '2026-11-15T00:00:00Z' };
 const origin = 'https://wallet.example';
 const adapters: OfficialProviderAdapter[] = [];
 afterEach(() => { adapters.splice(0).forEach(adapter => adapter.teardown?.()); vi.restoreAllMocks(); vi.useRealTimers(); });
