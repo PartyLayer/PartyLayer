@@ -158,8 +158,17 @@ const NATIVE_TRANSACTION_KEYS = [
  * else from `prepareExecuteAndWait` may follow the send, so it is reported as
  * an unknown outcome unless Loop states the result (4001, -32003).
  * Codes: invalid request/params, unsupported method, reinitialized provider.
+ * {@link NATIVE_COMMAND_REUSED} is the exception among the -32602 errors.
  */
 const NATIVE_PRESUBMIT_CODES = new Set([-32600, -32601, -32602, -32004, 4200, 4900]);
+/**
+ * Loop 0.18 (`createTransactionHandlers`, code -32602) refuses a command id that
+ * an earlier call in this page already sent. That earlier command may have
+ * committed, so this is an unknown outcome, never a preparation failure.
+ */
+const NATIVE_COMMAND_REUSED = 'Command ID was already used in this provider session';
+/** Bound on the vendor's ticket revocation, whose fetch has no timeout of its own. */
+const RELEASE_TIMEOUT_MS = 10_000;
 /** Pre-flight messages from Loop 0.18 `createTransactionHandlers` and its account check. */
 const NATIVE_PRESUBMIT_MESSAGES = new Set([
   'Another transaction is awaiting completion',
@@ -184,6 +193,8 @@ interface LoopRuntime {
   closing: Promise<void> | null;
   /** Transaction events already emitted, so two vendor sources do not repeat one. */
   emitted: Set<string>;
+  /** Command ids this page is currently submitting through `prepareExecuteAndWait`. */
+  inflight: Set<string>;
   logout: () => void;
   route: (deliver: (owner: LoopAdapter) => void) => void;
   accept: (provider: LoopProvider) => void;
@@ -213,6 +224,8 @@ interface LoopAttempt {
   revision: number;
   /** The wallet authorized this connect; failures after this must not revoke it. */
   approved: boolean;
+  /** Loop's saved connect state when this attempt started using the runtime. */
+  stored?: StoredLoopSession;
 }
 
 function loopNetwork(network: string): LoopNetwork | undefined {
@@ -233,8 +246,10 @@ function validOffset(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+interface StoredLoopSession { ticketId?: string; preAuthorized: boolean }
+
 /** The vendor's persisted connect state, read without touching the vendor singleton. */
-function storedLoopSession(): { ticketId?: string; preAuthorized: boolean } {
+function storedLoopSession(): StoredLoopSession {
   try {
     const parsed = record(JSON.parse(globalThis.localStorage?.getItem('loop_connect') ?? 'null'));
     if (!parsed) return { preAuthorized: false };
@@ -244,6 +259,18 @@ function storedLoopSession(): { ticketId?: string; preAuthorized: boolean } {
   } catch {
     return { preAuthorized: false };
   }
+}
+
+/**
+ * Whether abandoning a connect must keep Loop's authorization: the user
+ * approved it, or it is a silent reconnect from a saved pre-authorized ticket
+ * that Loop has not replaced (no new ticket, so no QR was shown). Revoking then
+ * would sign the user out over a timeout, an abort or a dispose.
+ */
+function keepsAuthorization(attempt: LoopAttempt): boolean {
+  if (attempt.approved) return true;
+  const stored = attempt.stored;
+  return !!stored?.preAuthorized && storedLoopSession().ticketId === stored.ticketId;
 }
 
 /** Move a query string in `resource` into `query`; explicit query keys win. */
@@ -297,7 +324,9 @@ export class LoopAdapter implements WalletAdapter {
       if (runtime?.closing) {
         // A canceled attempt or disconnect is still revoking its ticket. Wait for
         // it instead of failing the user's new click.
-        await runtime.closing.catch(() => {});
+        // Bounded and cancelable, so a stuck revocation cannot block the click.
+        const closing = runtime.closing;
+        await this.bounded(() => closing.catch(() => {}), RELEASE_TIMEOUT_MS * 2);
         this.checkRevision(revision);
         continue;
       }
@@ -331,7 +360,7 @@ export class LoopAdapter implements WalletAdapter {
       onTransactionUpdate: payload => current.runtime?.route(owner => owner.emitTransaction(owner.mapTransactionUpdate(payload))),
     });
     const runtime: LoopRuntime = {
-      network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null, emitted: new Set(),
+      network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null, emitted: new Set(), inflight: new Set(),
       logout: () => loop.logout(),
       route: deliver => {
         const owner = runtime.owner;
@@ -420,13 +449,23 @@ export class LoopAdapter implements WalletAdapter {
       try { runtime.logout(); } catch { /* Continue with native cleanup. */ }
     }
     runtime.closing ??= (async () => {
-      try { await runtime.native.request({ method: 'disconnect' }); }
-      catch (error) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        // Loop's ticket revocation fetch has no timeout. Bound it, then clear
+        // locally as for any other failed revocation.
+        await Promise.race([
+          runtime.native.request({ method: 'disconnect' }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Loop ticket revocation timed out')), RELEASE_TIMEOUT_MS);
+          }),
+        ]);
+      } catch (error) {
         // A failed ticket revocation must not keep a cached local authorization.
         // Vendor logout clears only Loop's own session and pending requests.
         runtime.logout();
         throw error;
       } finally {
+        clearTimeout(timer);
         runtime.legacy = null;
         runtime.owner = null;
         if (this.runtime === runtime) this.runtime = null;
@@ -677,11 +716,15 @@ export class LoopAdapter implements WalletAdapter {
     this.attempt = attempt;
     this.live = null;
     let runtime: LoopRuntime | undefined;
-    // Before the user is shown anything: cancel the pending approval UI and
-    // its ticket. After approval: keep the authorization for a silent retry.
+    // An attempt still waiting for a NEW approval: cancel its approval UI and
+    // ticket. An approved attempt, or a silent reconnect from a saved
+    // authorization: keep that authorization for the next attempt.
     const abandon = (target: LoopRuntime, err?: unknown) => {
-      if (!attempt.approved || err instanceof LoopIdentityMismatchError) void this.release(target, true).catch(() => {});
-      else this.relinquish(target);
+      if (err instanceof LoopIdentityMismatchError || !keepsAuthorization(attempt)) {
+        void this.release(target, true).catch(() => {});
+      } else {
+        this.relinquish(target);
+      }
     };
     const abort = () => {
       if (revision !== this.revision) return;
@@ -696,6 +739,7 @@ export class LoopAdapter implements WalletAdapter {
       this.checkRevision(revision);
       // Read after any earlier cleanup finished, so it reflects what Loop will use.
       const stored = storedLoopSession();
+      attempt.stored = stored;
       const active = runtime;
       return await this.bounded(async () => {
         const connected = await this.nativeConnect(active, revision, stored, ctx);
@@ -745,7 +789,7 @@ export class LoopAdapter implements WalletAdapter {
   private async nativeConnect(
     runtime: LoopRuntime,
     revision: number,
-    stored: ReturnType<typeof storedLoopSession>,
+    stored: StoredLoopSession,
     ctx: AdapterContext,
   ): Promise<{ isConnected: boolean; isNetworkConnected: boolean }> {
     try {
@@ -822,7 +866,7 @@ export class LoopAdapter implements WalletAdapter {
     this.cancelPending?.();
     const runtime = this.runtime;
     if (runtime?.owner === this) {
-      if (this.attempt?.kind === 'connect' && !this.attempt.approved) {
+      if (this.attempt?.kind === 'connect' && !keepsAuthorization(this.attempt)) {
         void this.release(runtime, true).catch(() => {});
       } else if (!runtime.closing) {
         runtime.owner = null;
@@ -1039,13 +1083,27 @@ export class LoopAdapter implements WalletAdapter {
     const commandId = payload.commandId as string;
     const submittedAt = Date.now();
     const base = { walletId: this.walletId, sessionId: session.sessionId, commandId };
+    if (runtime.inflight.has(commandId)) {
+      // A second call with the same id (a double click with an app-chosen id).
+      // The first call owns this command; its outcome is still pending.
+      throw new SubmissionOutcomeUnknownError(
+        `Loop is already submitting command ${commandId}. Wait for that result or confirm it on the ledger; do not resubmit.`,
+        base,
+      );
+    }
     let result: unknown;
+    runtime.inflight.add(commandId);
     try {
       result = await runtime.native.request({ method: 'prepareExecuteAndWait', params: payload as never });
     } catch (err) {
       const error = this.nativeSubmitError(err, base);
-      if (error.details?.transactionStatus) this.emitTransaction({ status: 'failed', commandId, raw: { error: error.message } });
+      // Only a command Loop actually received can be reported as failed. A
+      // preparation error must not mark (or suppress later events for) an id.
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code === 4001 || code === -32003) this.emitTransaction({ status: 'failed', commandId, raw: { error: error.message } });
       throw error;
+    } finally {
+      runtime.inflight.delete(commandId);
     }
     const tx = record(record(result)?.tx);
     const executed = record(tx?.payload);
@@ -1123,8 +1181,19 @@ export class LoopAdapter implements WalletAdapter {
         ...details, transactionStatus: 'failed',
       });
     }
+    if (code === -32602 && message === NATIVE_COMMAND_REUSED) {
+      return new SubmissionOutcomeUnknownError(
+        `Loop already received command ${base.commandId} on this page. It may have committed; confirm it on the ledger and do not resubmit under a new id.`,
+        details,
+        err,
+      );
+    }
     if (typeof code === 'number' && (NATIVE_PRESUBMIT_CODES.has(code) || NATIVE_PRESUBMIT_MESSAGES.has(message))) {
-      return this.preparationError(message, details, err, message === 'No authorized account' ? 'SESSION_EXPIRED' : 'TRANSPORT_ERROR');
+      // Nothing was sent, so no command id is reported: the caller may still
+      // send this id, and it must not be read as a failed command.
+      const unsent: Record<string, unknown> = { ...details };
+      delete unsent.commandId;
+      return this.preparationError(message, unsent, err, message === 'No authorized account' ? 'SESSION_EXPIRED' : 'TRANSPORT_ERROR');
     }
     return new SubmissionOutcomeUnknownError(
       `Loop did not report the outcome of command ${base.commandId} (${message}). It may still commit; confirm it on the ledger and do not resubmit.`,
