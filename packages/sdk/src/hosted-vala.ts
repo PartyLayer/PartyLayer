@@ -1,30 +1,109 @@
-import { browserSessionStore, normalizeWalletHost, ValaProvider, ValaRpcError } from '@vala-wallet/dapp-sdk';
+import { browserSessionStore, normalizeWalletHost, ValaProvider, ValaRpcError, type ValaSession } from '@vala-wallet/dapp-sdk';
 import type { OfficialProvider, OfficialProviderAdapter, OfficialAdapterFactory } from '@partylayer/core';
 import { explicitlyDisconnected, liveConnection } from './connection-result';
+import {
+  AUTH_SUCCESS,
+  captureWindowOpen,
+  commandIdOf,
+  outcomeUnknown,
+  popupBlocked,
+  rejectWhenClosed,
+  windowClosed,
+} from './hosted-window';
 
-const AUTH_SUCCESS = 'SPLICE_WALLET_IDP_AUTH_SUCCESS';
-const CLOSE_GRACE_MS = 400;
+const WALLET_ID = 'vala';
+/** A freshly issued token can lag behind status briefly; retry before declaring it dead (about 1 s). */
+const STATUS_RETRY_DELAYS_MS = [0, 300, 700];
+/** A stored token already probed is not probed again within this window. */
+const PROBE_REUSE_MS = 5 * 60_000;
+const SESSION_LOSS_CODES = [401, 4100];
+
+type ValaRequest = Parameters<ValaProvider['request']>[0];
+
+type Liveness = 'live' | 'dead' | 'unknown';
 
 interface Login {
   popup?: Window;
   authenticated: boolean;
+  blocked: boolean;
+}
+
+/** What the wallet's own JSON-RPC answers revealed about one transaction request. */
+interface Submission {
+  /** Vala answered `prepareExecute` without an error: the command exists in the wallet. */
+  created: boolean;
+  createdCommandId?: string;
+  last?: { status?: unknown; commandId?: unknown };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isSessionLoss(error: unknown): boolean {
+  return error instanceof ValaRpcError && SESSION_LOSS_CODES.includes(error.code);
+}
+
+function rpcMethod(body: unknown): string | undefined {
+  if (typeof body !== 'string') return undefined;
+  try {
+    const method = (JSON.parse(body) as { method?: unknown }).method;
+    return typeof method === 'string' ? method : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function createConnection(host: string) {
   const lifetime = new AbortController();
   const storage = browserSessionStore(host);
-  let session = storage.load();
+  let session: ValaSession | null = storage.load();
   let login: Login | undefined;
+  let live = false;
+  const submissions = new Set<Submission>();
   const listeners = new Map<(event: MessageEvent) => void, (event: MessageEvent) => void>();
 
-  // A provider being torn down must never clear a newer session saved elsewhere.
-  function clearSession() {
-    if (lifetime.signal.aborted) return;
+  /**
+   * Forget this provider's session. A torn-down provider still clears its own
+   * token when the wallet itself said it is dead (`evidence`), so a cancelled
+   * attempt cannot leave a stale key behind. It never clears a newer session
+   * saved by another provider: token and session id must both match.
+   */
+  function clearSession(evidence = false) {
+    if (lifetime.signal.aborted && !evidence) return;
     const stored = storage.load();
     if (session && stored?.token === session.token && stored.sessionId === session.sessionId) {
       storage.clear();
     }
     session = null;
+    live = false;
+  }
+
+  /** Observe the wallet's answers without changing them, to learn when a command exists. */
+  async function observedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const response = await fetch(input, { ...init, signal: lifetime.signal });
+    const method = submissions.size ? rpcMethod(init?.body) : undefined;
+    if (method === 'prepareExecute' || method === 'txChanged') {
+      try {
+        const payload = await response.clone().json() as { result?: unknown; error?: unknown } | null;
+        if (payload && typeof payload === 'object' && !payload.error) {
+          const result = payload.result as Submission['last'] & { commandId?: unknown } | null;
+          for (const submission of submissions) {
+            if (method === 'prepareExecute' && !submission.created) {
+              // Attribution across concurrent submissions errs toward "created",
+              // which can only turn a rejection into an unknown outcome.
+              submission.created = true;
+              if (typeof result?.commandId === 'string') submission.createdCommandId = result.commandId;
+            } else if (method === 'txChanged' && submission.created && result && typeof result === 'object') {
+              submission.last = result;
+            }
+          }
+        }
+      } catch {
+        /* The vendor reports unparseable answers itself. */
+      }
+    }
+    return response;
   }
 
   const provider = new ValaProvider({
@@ -37,7 +116,7 @@ function createConnection(host: string) {
         session = value;
         storage.save(value);
       },
-      clear: clearSession,
+      clear: () => clearSession(true),
     },
     messages: {
       addEventListener: (type, handler) => {
@@ -61,55 +140,158 @@ function createConnection(host: string) {
     },
     openPopup: (url) => {
       const popup = window.open(url, 'vala-wallet', 'popup,width=480,height=720');
-      if (login && popup) login.popup = popup;
+      if (login) {
+        if (popup) login.popup = popup;
+        else login.blocked = true;
+      }
       // Vala checks MessageEvent.source against this exact browsing context.
       return popup;
     },
-    fetch: (input, init) => fetch(input, { ...init, signal: lifetime.signal }),
+    fetch: observedFetch,
   });
+
+  /** Silent status, retried briefly. Never opens a window. */
+  async function probe(): Promise<{ state: Liveness; connection?: ReturnType<typeof liveConnection> }> {
+    let state: Liveness = 'unknown';
+    for (const delay of STATUS_RETRY_DELAYS_MS) {
+      if (delay) await sleep(delay);
+      if (lifetime.signal.aborted) return { state: 'unknown' };
+      try {
+        const status = await provider.request({ method: 'status' });
+        const connection = liveConnection(status);
+        if (connection) return { state: 'live', connection };
+        if (!explicitlyDisconnected(status)) return { state: 'unknown' };
+        state = 'dead';
+      } catch (error) {
+        if (!isSessionLoss(error)) return { state: 'unknown' };
+        state = 'dead';
+      }
+    }
+    return { state };
+  }
+
+  /** The wallet no longer accepts this session: forget it and tell the session owner. */
+  function sessionEnded(reason: string) {
+    const wasLive = live;
+    clearSession(true);
+    if (wasLive) provider.emit('statusChanged', { connection: { isConnected: false, isNetworkConnected: false, reason } });
+  }
+
+  /** One connect round. The vendor call starts synchronously, so its window keeps the click. */
+  function round(attempt: Login): Promise<unknown> {
+    const response = provider.request({ method: 'connect' });
+    // Even if this attempt is cancelled first, the wallet's "Login required"
+    // for a stored token is evidence the token is dead: never keep it.
+    response.then((result) => {
+      if (!attempt.popup && !attempt.authenticated && explicitlyDisconnected(result)) clearSession(true);
+    }, () => {});
+    let cancel: (() => void) | undefined;
+    const abandoned = new Promise<never>((_, reject) => {
+      cancel = () => reject(new ValaRpcError(4001, 'Vala connection was cancelled'));
+      lifetime.signal.addEventListener('abort', cancel, { once: true });
+    });
+    abandoned.catch(() => {});
+    const closed = attempt.popup
+      ? rejectWhenClosed(attempt.popup, () => attempt.authenticated, () => windowClosed(WALLET_ID))
+      : undefined;
+    return Promise.race([response, abandoned, ...(closed ? [closed.promise] : [])]).finally(() => {
+      closed?.stop();
+      if (cancel) lifetime.signal.removeEventListener('abort', cancel);
+    });
+  }
+
+  /** The accepted connect result, or undefined when the wallet did not connect. */
+  async function settle(attempt: Login, result: unknown): Promise<unknown> {
+    if (!explicitlyDisconnected(result)) {
+      live = true;
+      return result;
+    }
+    // Some Vala deployments answer with a stale connect acknowledgement after
+    // login. Recover only for this attempt's authenticated popup and require
+    // a positive live status. Discovery still validates the primary party.
+    if (attempt.authenticated) {
+      const { connection } = await probe();
+      if (connection) {
+        live = true;
+        return connection;
+      }
+    }
+    return undefined;
+  }
 
   async function connect(): Promise<unknown> {
     if (lifetime.signal.aborted) throw new ValaRpcError(4001, 'Vala connection was cancelled');
     if (login) throw new ValaRpcError(-32002, 'Vala connection is already in progress');
-    const attempt: Login = { authenticated: false };
+    const attempt: Login = { authenticated: false, blocked: false };
     login = attempt;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    let cancel: (() => void) | undefined;
     try {
-      const response = provider.request({ method: 'connect' });
-      const abandoned = new Promise<never>((_, reject) => {
-        cancel = () => reject(new ValaRpcError(4001, 'Vala connection was cancelled'));
-        lifetime.signal.addEventListener('abort', cancel, { once: true });
-        if (!attempt.popup) return;
-        let closedAt: number | undefined;
-        timer = setInterval(() => {
-          if (attempt.authenticated || !attempt.popup?.closed) return;
-          closedAt ??= Date.now();
-          if (Date.now() - closedAt >= CLOSE_GRACE_MS) {
-            reject(new ValaRpcError(4001, 'The Vala login window was closed'));
-          }
-        }, 100);
-      });
-      const result: unknown = await Promise.race([response, abandoned]);
-      if (!explicitlyDisconnected(result)) {
-        return result;
+      let result = await round(attempt);
+      const accepted = await settle(attempt, result);
+      if (accepted !== undefined) return accepted;
+      if (!attempt.popup && !attempt.authenticated) {
+        // A stored token the wallet no longer accepts ("Login required"). The
+        // vendor keeps it in memory and skips login while it has one. Forget it
+        // (revoking best effort) and open the login window now. A browser that
+        // no longer honours the click reports POPUP_BLOCKED, and the next click
+        // opens login synchronously because no token remains.
+        void provider.request({ method: 'disconnect' }).catch(() => {});
+        clearSession(true);
+        if (lifetime.signal.aborted) throw new ValaRpcError(4001, 'Vala connection was cancelled');
+        result = await round(attempt);
+        const retried = await settle(attempt, result);
+        if (retried !== undefined) return retried;
       }
-      // Some Vala deployments answer with a stale connect acknowledgement after
-      // login. Recover only for this attempt's authenticated popup and require
-      // a positive live status. Discovery still validates the primary party.
-      if (attempt.authenticated) {
-        const connection = liveConnection(await provider.request({ method: 'status' }));
-        if (connection) return connection;
-      }
-      clearSession();
+      clearSession(true);
       return result;
     } catch (error) {
-      if (error instanceof ValaRpcError && (error.code === 401 || error.code === 4100)) clearSession();
+      if (attempt.blocked) throw popupBlocked(WALLET_ID, 'connect');
+      if (isSessionLoss(error)) clearSession(true);
       throw error;
     } finally {
-      clearInterval(timer);
-      if (cancel) lifetime.signal.removeEventListener('abort', cancel);
       login = undefined;
+    }
+  }
+
+  /**
+   * Vala creates the command with `prepareExecute`, then long-polls `txChanged`
+   * until the window closes or five minutes pass, and reports both as 4001. Only
+   * an error before the wallet accepted the command is a refusal.
+   */
+  async function submit(args: { method: string; params?: unknown }): Promise<unknown> {
+    const submission: Submission = { created: false };
+    submissions.add(submission);
+    let blocked = false;
+    try {
+      const { value, opened } = captureWindowOpen(() => provider.request(args as ValaRequest));
+      blocked = opened.blocked;
+      return await value;
+    } catch (error) {
+      if (blocked) throw popupBlocked(WALLET_ID, args.method);
+      if (!submission.created) throw error;
+      const status = submission.last?.status;
+      if (status === 'failed') throw error;
+      const reported = typeof submission.last?.commandId === 'string' ? submission.last.commandId : submission.createdCommandId;
+      if (status === 'executed') {
+        // Committed, but the wallet sent no update id. Report what is known.
+        return args.method === 'prepareExecute'
+          ? null
+          : { tx: { status: 'executed', commandId: reported ?? commandIdOf(args.params) } };
+      }
+      const requested = commandIdOf(args.params);
+      throw outcomeUnknown(WALLET_ID, requested ?? reported, error,
+        reported && requested && reported !== requested ? { reportedCommandId: reported } : {});
+    } finally {
+      submissions.delete(submission);
+    }
+  }
+
+  async function forward(args: { method: string; params?: unknown }): Promise<unknown> {
+    const { value, opened } = captureWindowOpen(() => provider.request(args as ValaRequest));
+    try {
+      return await value;
+    } catch (error) {
+      if (opened.blocked) throw popupBlocked(WALLET_ID, args.method);
+      throw error;
     }
   }
 
@@ -117,15 +299,26 @@ function createConnection(host: string) {
     request: async (args) => {
       if (args.method === 'connect') return connect();
       try {
-        const result = await provider.request(args);
-        if (args.method === 'status' && explicitlyDisconnected(result)) clearSession();
+        const result = args.method === 'prepareExecute' || args.method === 'prepareExecuteAndWait'
+          ? await submit(args) : await forward(args);
+        if (args.method === 'status') {
+          if (liveConnection(result)) live = true;
+          else if (explicitlyDisconnected(result)) clearSession();
+        }
         return result;
       } catch (error) {
-        if (error instanceof ValaRpcError &&
-            (error.code === 4900 ||
-             ((args.method === 'status' || args.method === 'getPrimaryAccount') &&
-              (error.code === 401 || error.code === 4100)))) {
+        if (error instanceof ValaRpcError && error.code === 4900) {
           clearSession();
+        } else if (isSessionLoss(error)) {
+          if (args.method === 'status' || args.method === 'getPrimaryAccount') {
+            // The session owner retires the session for identity refusals itself.
+            clearSession();
+          } else if (session) {
+            // A ledger, signing or submit call was refused. Authorization can be
+            // narrower than the connection, so let status decide.
+            const { state } = await probe();
+            if (state === 'dead') sessionEnded('Vala session ended');
+          }
         }
         throw error;
       }
@@ -138,6 +331,17 @@ function createConnection(host: string) {
   return {
     provider: guarded,
     restore: async () => (await provider.restore()) ? guarded : null,
+    token: () => session?.token,
+    inFlight: () => !!login || submissions.size > 0,
+    isLive: () => live,
+    probe,
+    sessionEnded,
+    /** Clear this session's stored token and revoke it best effort. */
+    release() {
+      if (!session) return;
+      void provider.request({ method: 'disconnect' }).catch(() => {});
+      clearSession(true);
+    },
     teardown() {
       lifetime.abort();
       for (const listener of listeners.values()) window.removeEventListener('message', listener);
@@ -147,10 +351,25 @@ function createConnection(host: string) {
   };
 }
 
-function createValaHostedAdapter(host: string): OfficialProviderAdapter {
+type Connection = ReturnType<typeof createConnection>;
+
+export interface ValaHostedAdapter extends OfficialProviderAdapter {
+  /** Picker preparation (never the click path): drop a stored token Vala no longer accepts. */
+  prepareSession(): Promise<void>;
+  /** Wallet switch: clear and revoke the Vala session so its token cannot go stale in storage. */
+  release(): void;
+}
+
+function createValaHostedAdapter(host: string): ValaHostedAdapter {
   const origin = normalizeWalletHost(host);
-  let active: ReturnType<typeof createConnection> | undefined;
+  let active: Connection | undefined;
+  let probing: Promise<void> | undefined;
+  let probed: { token: string; at: number } | undefined;
   const acquire = () => (active ??= createConnection(origin));
+  const drop = (connection: Connection) => {
+    connection.teardown();
+    if (active === connection) active = undefined;
+  };
   return {
     providerId: 'vala',
     name: 'Vala',
@@ -158,9 +377,35 @@ function createValaHostedAdapter(host: string): OfficialProviderAdapter {
     detect: async () => true,
     provider: () => acquire().provider,
     restore: () => acquire().restore(),
+    prepareSession() {
+      if (probing) return probing;
+      const stored = browserSessionStore(origin).load();
+      if (!stored || (probed?.token === stored.token && Date.now() - probed.at < PROBE_REUSE_MS)) return Promise.resolve();
+      const connection = acquire();
+      if (connection.inFlight() || connection.token() !== stored.token) return Promise.resolve();
+      probing = (async () => {
+        const { state } = await connection.probe();
+        if (state === 'unknown') return;
+        probed = { token: stored.token, at: Date.now() };
+        if (state !== 'dead' || active !== connection || connection.inFlight() || connection.token() !== stored.token) return;
+        const wasLive = connection.isLive();
+        connection.sessionEnded('Vala session ended');
+        // A live session is retired by its owner, which tears this provider
+        // down. Otherwise rebuild now: the vendor keeps the dead token in memory.
+        if (!wasLive) drop(connection);
+      })().catch(() => {}).finally(() => {
+        probing = undefined;
+      });
+      return probing;
+    },
+    release() {
+      const connection = active;
+      if (!connection) return;
+      connection.release();
+      drop(connection);
+    },
     teardown: () => {
-      active?.teardown();
-      active = undefined;
+      if (active) drop(active);
     },
   };
 }
