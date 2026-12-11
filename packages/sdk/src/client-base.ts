@@ -2088,7 +2088,8 @@ export class PartyLayerClientBase {
         status: 'submitted',
         ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
         ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
-        raw: requestCommandId ? { ...result, requestCommandId } : result,
+        ...(requestCommandId ? { requestCommandId } : {}),
+        raw: result,
       }, correlationId);
 
       return result;
@@ -2107,10 +2108,8 @@ export class PartyLayerClientBase {
         this.emit('tx:status', {
           type: 'tx:status', sessionId: session.sessionId, status: 'failed',
           ...(commandId ? { commandId } : {}),
-          raw: {
-            commandId, status: transactionStatus ?? 'failed',
-            ...(requestCommandId ? { requestCommandId } : {}),
-          },
+          ...(requestCommandId ? { requestCommandId } : {}),
+          raw: { commandId, status: transactionStatus ?? 'failed' },
         }, correlationId);
       }
       this.emit('error', { type: 'error', error }, correlationId);

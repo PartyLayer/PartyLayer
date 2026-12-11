@@ -93,6 +93,13 @@ export interface TxStatusEvent {
   status: TransactionStatus;
   /** Command id the wallet reported for this transaction, when it reported one. */
   commandId?: string;
+  /**
+   * The command id the caller passed as `SessionCallOptions.requestCommandId`.
+   * Lets a caller match this event to its own request when the wallet reports
+   * the transaction under a different command id. Kept out of `raw`, which is
+   * only ever what the wallet returned.
+   */
+  requestCommandId?: string;
   /** Canton ledger update id, present only when the wallet reported a real one. */
   updateId?: string;
   /**

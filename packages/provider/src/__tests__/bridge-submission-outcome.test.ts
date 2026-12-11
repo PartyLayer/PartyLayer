@@ -87,7 +87,8 @@ describe('bridge events', () => {
     const submit = vi.fn(async (_params: unknown, options?: { requestCommandId?: string }) => {
       // The client reports the failure for the wallet's command id before throwing.
       fireEvent('tx:status', { type: 'tx:status', sessionId: 'session', status: 'failed',
-        raw: { commandId: 'wallet-command', status: 'failed', requestCommandId: options?.requestCommandId } });
+        requestCommandId: options?.requestCommandId,
+        raw: { commandId: 'wallet-command', status: 'failed' } });
       throw new TransportError('Command failed', undefined, { transactionStatus: 'failed', commandId: 'wallet-command' });
     });
     const bridge = setup({

@@ -444,8 +444,8 @@ function wireEvents(
     // A submission this bridge made reports under the bridge's own command id,
     // even when the wallet names a different one, so the dApp sees exactly one
     // status per command it issued.
-    const requested = nonempty(raw?.requestCommandId) && pendingEmitted.has(raw.requestCommandId)
-      ? raw.requestCommandId : undefined;
+    const requested = nonempty(e.requestCommandId) && pendingEmitted.has(e.requestCommandId)
+      ? e.requestCommandId : undefined;
     const commandId = requested ?? (nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : e.txId);
     if (!nonempty(commandId)) return;
     let txEvent: CIP0103TxChangedEvent | null;

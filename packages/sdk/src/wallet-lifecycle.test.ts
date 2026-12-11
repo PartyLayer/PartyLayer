@@ -399,7 +399,8 @@ describe('active adapter events', () => {
       throw new TransportError('Command failed', undefined, { transactionStatus: 'failed', commandId: 'cmd-y' });
     });
     await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'dapp-cmd-2' })).rejects.toThrow('Command failed');
-    expect(failed[1]).toMatchObject({ commandId: 'cmd-y', raw: { commandId: 'cmd-y', requestCommandId: 'dapp-cmd-2' } });
+    expect(failed[1]).toMatchObject({ commandId: 'cmd-y', requestCommandId: 'dapp-cmd-2', raw: { commandId: 'cmd-y' } });
+    expect((failed[1] as { raw: Record<string, unknown> }).raw).not.toHaveProperty('requestCommandId');
   });
 
   it('ends the session when the active adapter reports it expired', async () => {
