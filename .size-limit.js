@@ -506,6 +506,13 @@ module.exports = [
     // facade add ~3.5 kB. Discovery runtime stays a separately loaded chunk.
     // Shared request/receipt command correlation adds ~0.12 kB; measured 52.85 kB.
     // Re-verifying persisted registry bytes and bounding storage startup add ~0.38 kB.
-    limit: '53.5 kB',
+    // Partner wallet exceptions add ~1.4 kB, all on the connect/submit path, so none of
+    // it can be code-split: connect plans kept and re-warmed after disconnect, failure
+    // and switch (the popup must open inside the click), `prewarm()`, retiring the old
+    // wallet only after the new one connects, aborting in-flight connects on
+    // disconnect/destroy, re-emitting adapter txStatus/sessionExpired, session-bound
+    // calls, and the shared receipt contract (UUIDs never become update ids, unknown
+    // outcomes are never reported as failures). Measured 54.9 kB; ~0.35 kB headroom.
+    limit: '55.25 kB',
   },
 ];
