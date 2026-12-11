@@ -124,14 +124,18 @@ describe('Vala through the official provider and Canton DiscoveryClient', () => 
   });
 
   it('rejects a disconnected live status and clears only the stale Vala session', async () => {
-    const { owner, prepare, sendLogin, setConnected, open } = fixture();
+    const { owner, prepare, sendLogin, setConnected, open, overrides } = fixture();
     try {
       localStorage.setItem('another-wallet', 'preserve');
       setConnected(false);
+      // Was: status alone decided. A non-empty primary account now also proves
+      // a fresh login, so the wallet must refuse that too for this case.
+      overrides.getPrimaryAccount = () => ({ error: { code: 4100, message: 'Unauthorized' } });
       await prepare();
       const refused = expect(owner.connect('vala')).rejects.toThrow(/did not establish/);
       sendLogin();
       await refused;
+      delete overrides.getPrimaryAccount;
       expect(owner.getSession()).toBeNull();
       expect(sessionStore.load()).toBeNull();
       expect(localStorage.getItem('another-wallet')).toBe('preserve');
@@ -288,6 +292,55 @@ describe('Vala through the official provider and Canton DiscoveryClient', () => 
     } finally {
       first.owner.destroy();
       resumed.destroy();
+    }
+  });
+
+  it('accepts a login whose status lags for about two seconds', async () => {
+    const { owner, prepare, sendLogin, overrides } = fixture();
+    try {
+      const started = Date.now();
+      overrides.status = () => ({ result: Date.now() - started < 2000
+        ? { connection: { isConnected: false, reason: 'Session not ready' } }
+        : { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:da-devnet' } } });
+      overrides.getPrimaryAccount = () => ({ error: { code: 4100, message: 'Not yet' } });
+      await prepare();
+      const connecting = owner.connect('vala');
+      sendLogin();
+      delete overrides.getPrimaryAccount;
+      await expect(connecting).resolves.toMatchObject({ account: { partyId: 'party::test' } });
+      expect(sessionStore.load()).toMatchObject({ token: login.token });
+    } finally {
+      owner.destroy();
+    }
+  }, 10_000);
+
+  it('accepts the primary account as proof only after this attempt\'s own login', async () => {
+    const { owner, prepare, sendLogin, overrides, methods } = fixture();
+    try {
+      // status keeps failing after the login; the account read recovers it.
+      overrides.status = () => ({ error: { code: -32603, message: 'Temporarily unavailable' } });
+      await prepare();
+      const connecting = owner.connect('vala');
+      sendLogin();
+      await expect(connecting).resolves.toMatchObject({ account: { partyId: 'party::test' } });
+      expect(methods()).toContain('getPrimaryAccount');
+      expect(sessionStore.load()).toMatchObject({ token: login.token });
+    } finally {
+      owner.destroy();
+    }
+  }, 10_000);
+
+  it('never takes the primary account as proof without this attempt\'s login', async () => {
+    const { owner, prepare, overrides, methods, open } = fixture();
+    try {
+      sessionStore.save({ token: 'expired-token', sessionId: 'old-session' });
+      overrides.connect = () => ({ result: { isConnected: false, reason: 'Login required' } });
+      open.mockReturnValue(null);
+      await prepare();
+      await owner.connect('vala').catch(() => {});
+      expect(methods()).not.toContain('getPrimaryAccount');
+    } finally {
+      owner.destroy();
     }
   });
 

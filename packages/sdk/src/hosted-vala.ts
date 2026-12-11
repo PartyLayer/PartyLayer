@@ -15,6 +15,11 @@ import {
 const WALLET_ID = 'vala';
 /** A freshly issued token can lag behind status briefly; retry before declaring it dead (about 1 s). */
 const STATUS_RETRY_DELAYS_MS = [0, 300, 700];
+/**
+ * After this attempt's own login, Vala's status can lag the new token by more
+ * than a second. Keep asking for about 3 s, through errors as well.
+ */
+const POST_LOGIN_STATUS_DELAYS_MS = [0, 200, 400, 600, 800, 1000];
 /** A stored token already probed is not probed again within this window. */
 const PROBE_REUSE_MS = 5 * 60_000;
 const SESSION_LOSS_CODES = [401, 4100];
@@ -167,23 +172,34 @@ function createConnection(host: string) {
   });
 
   /** Silent status, retried briefly. Never opens a window. */
-  async function probe(): Promise<{ state: Liveness; connection?: ReturnType<typeof liveConnection> }> {
+  async function probe(afterLogin = false): Promise<{ state: Liveness; connection?: ReturnType<typeof liveConnection> }> {
     let state: Liveness = 'unknown';
-    for (const delay of STATUS_RETRY_DELAYS_MS) {
+    for (const delay of afterLogin ? POST_LOGIN_STATUS_DELAYS_MS : STATUS_RETRY_DELAYS_MS) {
       if (delay) await sleep(delay);
       if (lifetime.signal.aborted) return { state: 'unknown' };
       try {
         const status = await provider.request({ method: 'status' });
         const connection = liveConnection(status);
         if (connection) return { state: 'live', connection };
-        if (!explicitlyDisconnected(status)) return { state: 'unknown' };
-        state = 'dead';
+        state = explicitlyDisconnected(status) ? 'dead' : 'unknown';
       } catch (error) {
-        if (!isSessionLoss(error)) return { state: 'unknown' };
-        state = 'dead';
+        state = isSessionLoss(error) ? 'dead' : 'unknown';
       }
+      // Outside a fresh login, only a refusal is worth asking again about.
+      if (!afterLogin && state === 'unknown') return { state };
     }
     return { state };
+  }
+
+  /** After this attempt's login only: a non-empty primary account proves the new session. */
+  async function primaryAccount(): Promise<{ partyId: string } | undefined> {
+    if (lifetime.signal.aborted) return undefined;
+    try {
+      const account = await provider.request({ method: 'getPrimaryAccount' }) as { partyId?: unknown } | null;
+      return typeof account?.partyId === 'string' && account.partyId.trim() ? { partyId: account.partyId } : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** The wallet no longer accepts this session: forget it and tell the session owner. */
@@ -230,10 +246,16 @@ function createConnection(host: string) {
     // login. Recover only for this attempt's authenticated popup and require
     // a positive live status. Discovery still validates the primary party.
     if (attempt.authenticated) {
-      const { state, connection } = await probe();
+      const { state, connection } = await probe(true);
       if (connection) {
         live = true;
         return { value: connection, state };
+      }
+      // Status still lags this attempt's login. The wallet answering with the
+      // account for the new token is proof enough; discovery re-reads it.
+      if (await primaryAccount()) {
+        live = true;
+        return { value: { isConnected: true, isNetworkConnected: true }, state: 'live' };
       }
       return { state };
     }
