@@ -305,12 +305,43 @@ export async function prepareCantonCoinTransfer(
   };
 }
 
+const isUpdateId = (value: unknown): value is string => typeof value === 'string' && /^1220[\da-f]{64}$/i.test(value);
+
+/**
+ * The Canton update id to verify for a submitted transfer: the receipt's, or
+ * one the wallet pushed later for the same command (Loop acknowledges a
+ * submission first and reports the update id afterwards). Undefined means the
+ * outcome is still unknown; the caller must not send again.
+ */
+export function transferUpdateId(transaction: TransactionFlowRecord, reportedUpdateId?: string): string | undefined {
+  const fromReceipt = transaction.receipt?.updateId;
+  if (isUpdateId(fromReceipt)) return fromReceipt;
+  return isUpdateId(reportedUpdateId) ? reportedUpdateId : undefined;
+}
+
+/**
+ * Extract a Canton update id for `commandId` from a client `tx:status` event
+ * (a wallet push such as Loop's transaction update). The id is only a lookup
+ * key: confirmation still reads the update from the ledger and checks the
+ * reviewed transfer, so a wrong id can never confirm anything.
+ */
+export function updateIdFromTxStatus(event: unknown, commandId: string): string | undefined {
+  const value = record(event);
+  if (!value || value.status === 'failed') return undefined;
+  const raw = record(value.raw);
+  const tx = record(raw?.tx);
+  const payload = record(tx?.payload);
+  const reportedCommand = [value.commandId, tx?.commandId, raw?.commandId, raw?.command_id].find(identifier);
+  if (reportedCommand !== commandId) return undefined;
+  return [value.updateId, payload?.updateId, raw?.updateId, raw?.update_id, value.txId].find(isUpdateId);
+}
+
 export async function confirmCantonCoinTransfer(
-  wallet: Wallet, transaction: TransactionFlowRecord, expected: ExpectedTransfer, signal: AbortSignal,
+  wallet: Wallet, transaction: TransactionFlowRecord, expected: ExpectedTransfer, signal: AbortSignal, reportedUpdateId?: string,
 ): Promise<OperationOutcome> {
   const deployment = cantonCoinNetworks[expected.network];
-  const updateId = transaction.receipt?.updateId;
-  if (!updateId || !/^1220[\da-f]{64}$/i.test(updateId)) throw new Error('The wallet has not supplied a Canton ledger update ID. Check the wallet activity before sending again.');
+  const updateId = transferUpdateId(transaction, reportedUpdateId);
+  if (!updateId) throw new Error('The wallet has not supplied a Canton ledger update ID. Check the wallet activity before sending again.');
   if (transaction.updateId !== undefined && transaction.updateId !== updateId) {
     throw new Error('The transaction contains conflicting ledger update IDs.');
   }

@@ -69,7 +69,7 @@ it('aborts a reset attempt and invokes the next connection synchronously in its 
   expect(hook.result.current.error).toBeNull();
 });
 
-it('ignores a duplicate click while the first wallet is still approving', async () => {
+it('returns the in-flight attempt for a duplicate click instead of a silent null', async () => {
   let finish!: (value: Session) => void;
   const session = { sessionId: 'connected' } as Session;
   context.client = { connect: vi.fn(() => new Promise<Session>(resolve => { finish = resolve; })) };
@@ -77,11 +77,23 @@ it('ignores a duplicate click while the first wallet is still approving', async 
   let pending!: Promise<Session | null>;
   act(() => { pending = hook.result.current.connect(); });
 
-  await expect(hook.result.current.connect()).resolves.toBeNull();
+  const duplicate = hook.result.current.connect();
+  expect(duplicate).toBe(pending);
   expect(context.client.connect).toHaveBeenCalledTimes(1);
   expect(context.client.connect.mock.calls[0][0].signal.aborted).toBe(false);
   await act(async () => { finish(session); await pending; });
   await expect(pending).resolves.toBe(session);
+  await expect(duplicate).resolves.toBe(session);
+});
+
+it('calls client.connect synchronously inside the caller, before any await', () => {
+  context.client = { connect: vi.fn(() => new Promise<Session>(() => {})) };
+  const hook = renderHook(() => useConnect());
+  act(() => {
+    void hook.result.current.connect({ walletId: 'popup-wallet' } as never);
+    // Still inside the same synchronous turn as the click handler.
+    expect(context.client.connect).toHaveBeenCalledTimes(1);
+  });
 });
 
 it('forwards caller cancellation and removes its listener after settlement', async () => {

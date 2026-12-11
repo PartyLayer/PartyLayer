@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CIP0103Provider, Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, verifyTransferWalletAccess,
-  type ExpectedTransfer } from './canton-coin-transfer';
+import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, transferUpdateId,
+  updateIdFromTxStatus, verifyTransferWalletAccess, type ExpectedTransfer } from './canton-coin-transfer';
 
 const sender = `alice::1220${'1'.repeat(64)}`;
 const receiver = `bob::1220${'2'.repeat(64)}`;
@@ -150,6 +150,31 @@ test('verifies an update with a hidden command ID only when its reviewed timesta
   await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, null, '2026-12-11T10:00:00.100001Z'));
   await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
+});
+
+test('verifies an acknowledged transfer (no receipt update ID) with an update ID the wallet pushed later', async t => {
+  const acknowledged: TransactionFlowRecord = { ...submitted, receipt: { submittedAt: 1, commandId } };
+  assert.equal(transferUpdateId(acknowledged), undefined);
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate('TransferInstructionResult_Completed', receiver));
+  const wallet = { ledgerApi, asProvider, getActiveSession: async () => session };
+  await assert.rejects(confirmCantonCoinTransfer(wallet, acknowledged, expected, context.signal), /not supplied/);
+  assert.equal(ledgerApi.mock.callCount(), 0);
+  const confirmed = await confirmCantonCoinTransfer(wallet, acknowledged, expected, context.signal, updateId);
+  assert.equal(confirmed.updateId, updateId);
+  assert.equal(confirmed.status, 'completed');
+  // A receipt's own update ID always wins over a pushed one.
+  assert.equal(transferUpdateId(submitted, `1220${'9'.repeat(64)}`), updateId);
+});
+
+test('reads a pushed update ID only for the reviewed command and only when it is a Canton update ID', () => {
+  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', raw: { commandId, updateId } }, commandId), updateId);
+  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed',
+    raw: { tx: { commandId, status: 'executed', payload: { updateId } } } }, commandId), updateId);
+  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', commandId, txId: updateId }, commandId), updateId);
+  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', raw: { commandId: 'other', updateId } }, commandId), undefined);
+  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', raw: { commandId, updateId: commandId } }, commandId), undefined);
+  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'failed', raw: { commandId, updateId } }, commandId), undefined);
+  assert.equal(updateIdFromTxStatus(null, commandId), undefined);
 });
 
 const alternateDeployments = [

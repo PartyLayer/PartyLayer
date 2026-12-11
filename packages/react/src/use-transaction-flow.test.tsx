@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import type { SubmitTransactionParams, TxReceipt } from '@partylayer/core';
+import { PopupBlockedError, SubmissionOutcomeUnknownError, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
 import { useTransactionFlow, type TransactionFlowRecord, type TransactionConfirmation } from './use-transaction-flow';
 
 const state = vi.hoisted(() => ({
@@ -193,6 +193,89 @@ describe('transaction lifecycle', () => {
   it('rejects invalid confirmation configuration before submitting anything', async () => {
     const view = renderHook(() => useTransactionFlow({ confirmationTimeoutMs: 0 }));
     await expect(view.result.current.submitTransaction(input)).rejects.toThrow(/confirmationTimeoutMs/);
+    expect(state.client.submitTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('submission outcome classification', () => {
+  it.each(['failed', 'rejected', 'FAILED'])('records an explicit ledger verdict (%s) as failed, not rejected or unknown', async transactionStatus => {
+    state.client.submitTransaction.mockRejectedValue(Object.assign(new Error('Command failed'), {
+      code: 'TRANSPORT_ERROR', details: { transactionStatus },
+    }));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('failed');
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a ledger rejection carrying code 4001 as failed when the wallet reported the transaction status', async () => {
+    state.client.submitTransaction.mockRejectedValue(Object.assign(new Error('Rejected by ledger'), {
+      code: 4001, details: { transactionStatus: 'rejected' },
+    }));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('failed');
+  });
+
+  it('records SUBMISSION_OUTCOME_UNKNOWN as unknown and never resubmits', async () => {
+    state.client.submitTransaction.mockRejectedValue(new SubmissionOutcomeUnknownError('Lost response', { commandId: 'app-command' }));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('unknown');
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a blocked approval window as failed: nothing reached the wallet', async () => {
+    state.client.submitTransaction.mockRejectedValue(new PopupBlockedError('submitTransaction'));
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('failed');
+  });
+});
+
+describe('submitTimeoutMs', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('records unknown and releases the lock at the deadline without cancelling or resubmitting', async () => {
+    vi.useFakeTimers();
+    const submission = deferred<TxReceipt>();
+    state.client.submitTransaction.mockReturnValue(submission.promise);
+    const confirm = vi.fn(async (): Promise<TransactionConfirmation> => ({ status: 'unknown' }));
+    const view = renderHook(() => useTransactionFlow({ submitTimeoutMs: 1_000, confirm }));
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.submitTransaction(input); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    const record = await result;
+    expect(record.status).toBe('unknown');
+    expect((record.error as { code?: string }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(view.result.current.isPending).toBe(false);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+
+    // The late wallet answer refines the same record; nothing is sent again.
+    await act(async () => { submission.resolve(receipt); await vi.advanceTimersByTimeAsync(0); });
+    expect(view.result.current.transaction?.id).toBe(record.id);
+    expect(view.result.current.transaction?.receipt).toEqual(receipt);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not change a receipt that arrives before the deadline', async () => {
+    vi.useFakeTimers();
+    const view = renderHook(() => useTransactionFlow({ submitTimeoutMs: 1_000 }));
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('submitted');
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(view.result.current.transaction?.status).toBe('submitted');
+  });
+
+  it('rejects an invalid deadline before submitting anything', async () => {
+    const view = renderHook(() => useTransactionFlow({ submitTimeoutMs: -1 }));
+    await expect(view.result.current.submitTransaction(input)).rejects.toThrow(/submitTimeoutMs/);
     expect(state.client.submitTransaction).not.toHaveBeenCalled();
   });
 });

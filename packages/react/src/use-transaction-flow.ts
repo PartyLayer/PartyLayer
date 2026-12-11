@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { CANTON_NETWORKS, detectNetworkMismatch, toCAIP2Network, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
+import { CANTON_NETWORKS, SubmissionOutcomeUnknownError, detectNetworkMismatch, toCAIP2Network, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 import { useTransactionHistoryStore } from './transaction-history';
 
@@ -35,6 +35,13 @@ export interface UseTransactionFlowParameters {
   confirm?(parameters: { transaction: TransactionFlowRecord; signal: AbortSignal }): Promise<TransactionConfirmation>;
   /** Timeout of the read-only confirmation, not a cancellation of the ledger write. Default 30s. */
   confirmationTimeoutMs?: number;
+  /**
+   * Optional deadline for the wallet's answer to the submission. When it
+   * passes, the record becomes `unknown` and the pending lock is released so
+   * the app can reconcile. The wallet request is NOT cancelled and is never
+   * sent again; a late answer still updates the record. Default: no deadline.
+   */
+  submitTimeoutMs?: number;
 }
 
 export interface UseTransactionFlowReturn {
@@ -55,6 +62,28 @@ const recordKey = (record: { walletId: unknown; partyId: unknown; networkId: str
   return JSON.stringify([String(record.walletId), String(record.partyId), network]);
 };
 const asError = (reason: unknown) => reason instanceof Error ? reason : new Error(String(reason));
+/**
+ * Status of a failed wallet submission. Only an explicit user rejection before
+ * submission is `rejected`; a ledger verdict of failed/rejected is `failed`; an
+ * outcome PartyLayer cannot know is `unknown` and must never be re-sent.
+ */
+function failedSubmissionStatus(reason: unknown): TransactionFlowStatus {
+  const error = reason as { code?: unknown; details?: { transactionStatus?: unknown } } | null;
+  const code = error?.code;
+  if (code === 'SUBMISSION_OUTCOME_UNKNOWN') return 'unknown';
+  const transactionStatus = typeof error?.details?.transactionStatus === 'string'
+    ? error.details.transactionStatus.toLowerCase() : undefined;
+  if (transactionStatus === 'failed' || transactionStatus === 'rejected') return 'failed';
+  if (code === 4001 || code === 'USER_REJECTED') return 'rejected';
+  // The approval window never opened, so the wallet received nothing to sign.
+  if (code === 'POPUP_BLOCKED') return 'failed';
+  return 'unknown';
+}
+const validTimeout = (value: number | undefined, name: string) => {
+  if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 300_000)) {
+    throw new Error(`${name} must be between 1 and 300000`);
+  }
+};
 const EMPTY: readonly TransactionFlowRecord[] = [];
 const noop = () => () => {};
 const getEmpty = () => EMPTY;
@@ -145,10 +174,9 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     if (metadata && input.signedTx && typeof input.signedTx === 'object' && 'commandId' in input.signedTx &&
       input.signedTx.commandId !== metadata.commandId) throw new Error('Original command id does not match the submitted payload');
     if (!captured.client || !captured.session || captured.session.networkMismatch) throw new Error('Connect a wallet on the supported network first');
-    const timeout = captured.parameters.confirmationTimeoutMs;
-    if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0 || timeout > 300_000)) {
-      throw new Error('confirmationTimeoutMs must be between 1 and 300000');
-    }
+    validTimeout(captured.parameters.confirmationTimeoutMs, 'confirmationTimeoutMs');
+    const submitTimeoutMs = captured.parameters.submitTimeoutMs;
+    validTimeout(submitTimeoutMs, 'submitTimeoutMs');
     pending.current = true;
     setPending(true);
     let record = write({
@@ -158,6 +186,14 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
       ...(metadata ? { commandId: metadata.commandId } : {}),
     });
     let requestedWallet = false;
+    let lockReleased = false;
+    const releaseLock = () => {
+      if (lockReleased) return;
+      lockReleased = true;
+      pending.current = false;
+      if (mounted.current) setPending(false);
+    };
+    let submitTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       const live = await captured.client.getActiveSession();
       if (!live || live.networkMismatch || live.sessionId !== captured.session.sessionId ||
@@ -169,19 +205,54 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
       // Exactly one wallet submission. Read-only confirmation failures never
       // re-enter this call, including when a wallet accepted a timed-out request.
       requestedWallet = true;
-      const receipt = await captured.client.submitTransaction(input);
+      const request = captured.client.submitTransaction(input);
+      let receipt: TxReceipt;
+      if (submitTimeoutMs === undefined) {
+        receipt = await request;
+      } else {
+        const outcome = await Promise.race([
+          request.then(value => ({ value })),
+          new Promise<{ timedOut: true }>(resolve => { submitTimer = setTimeout(() => resolve({ timedOut: true }), submitTimeoutMs); }),
+        ]);
+        if ('timedOut' in outcome) {
+          // The wallet may still commit this command: record unknown, release
+          // the lock, and only let a late answer refine this same record.
+          const timedOut = write({ ...record, status: 'unknown', updatedAt: Date.now(),
+            error: new SubmissionOutcomeUnknownError(
+              'The wallet did not answer before the submission deadline. The transaction may still commit; check its status before sending again.',
+              { walletId: record.walletId, ...(record.commandId ? { commandId: record.commandId } : {}) },
+            ) });
+          releaseLock();
+          const latest = () => (history?.getSnapshot() ?? records.current).find(item => item.id === timedOut.id);
+          request.then(lateReceipt => {
+            const current = latest();
+            if (current?.status !== 'unknown') return;
+            write({ ...current, receipt: lateReceipt, status: 'submitted', error: undefined, updatedAt: Date.now() });
+            // Read-only ledger lookup, exactly as after an on-time receipt.
+            if (mounted.current && active.current.key === captured.key && active.current.client === captured.client) {
+              reconcile(current.id).catch(() => { /* the record keeps its last status */ });
+            }
+          }, (lateReason: unknown) => {
+            const current = latest();
+            const status = failedSubmissionStatus(lateReason);
+            if (current?.status !== 'unknown' || status === 'unknown') return;
+            write({ ...current, status, error: asError(lateReason), updatedAt: Date.now() });
+          });
+          return timedOut;
+        }
+        receipt = outcome.value;
+      }
       record = write({ ...record, receipt, status: 'submitted', updatedAt: Date.now() });
       if (active.current.key !== captured.key || active.current.client !== captured.client || !mounted.current) return record;
       return await reconcile(record.id);
     } catch (reason) {
       const error = asError(reason);
-      const code = (reason as { code?: unknown } | null)?.code;
-      return write({ ...record, status: !requestedWallet ? 'failed' : code === 4001 || code === 'USER_REJECTED' ? 'rejected' : 'unknown', error, updatedAt: Date.now() });
+      return write({ ...record, status: !requestedWallet ? 'failed' : failedSubmissionStatus(reason), error, updatedAt: Date.now() });
     } finally {
-      pending.current = false;
-      if (mounted.current) setPending(false);
+      if (submitTimer) clearTimeout(submitTimer);
+      releaseLock();
     }
-  }, [client, reconcile, write]);
+  }, [client, history, reconcile, write]);
 
   const transactions = (history ? shared : entries.client === client ? entries.records : EMPTY).filter(record => recordKey(record) === key).slice(0, 20);
   return { transaction: transactions[0] ?? null, transactions, isPending, submitTransaction, reconcile };

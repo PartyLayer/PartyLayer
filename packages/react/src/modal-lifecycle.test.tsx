@@ -20,18 +20,48 @@ vi.mock('qrcode', () => ({ toString: state.qr }));
 beforeEach(() => { vi.useFakeTimers(); state.connect.mockReset(); state.reset.mockReset(); state.qr.mockReset(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-it('does not close a reopened picker or notify it from a previous success timer', async () => {
+it('does not close a reopened picker from a previous success timer', async () => {
   const onClose = vi.fn();
   const onConnect = vi.fn();
   state.connect.mockResolvedValue({ sessionId: 'previous' } as Session);
   const view = render(<WalletModal isOpen onClose={onClose} onConnect={onConnect} />);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Test Wallet/ })); });
+  // The connection did succeed, so the host learns about it at once.
+  expect(onConnect).toHaveBeenCalledOnce();
+  expect(onConnect).toHaveBeenCalledWith('previous');
   view.rerender(<WalletModal isOpen={false} onClose={onClose} onConnect={onConnect} />);
   view.rerender(<WalletModal isOpen onClose={onClose} onConnect={onConnect} />);
   act(() => { vi.advanceTimersByTime(1000); });
   expect(onClose).not.toHaveBeenCalled();
-  expect(onConnect).not.toHaveBeenCalled();
+  expect(onConnect).toHaveBeenCalledOnce();
   expect(screen.getByRole('button', { name: /Test Wallet/ })).toBeTruthy();
+});
+
+it('notifies onConnect even when the host closes the modal during the success animation', async () => {
+  const onConnect = vi.fn();
+  const onClose = vi.fn();
+  state.connect.mockResolvedValue({ sessionId: 'current' } as Session);
+  const view = render(<WalletModal isOpen onClose={onClose} onConnect={onConnect} />);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Test Wallet/ })); });
+  // Like ConnectButton and partner apps: the host closes on the SDK session
+  // event, inside the 800 ms success animation.
+  view.rerender(<WalletModal isOpen={false} onClose={onClose} onConnect={onConnect} />);
+  act(() => { vi.advanceTimersByTime(1000); });
+  expect(onConnect).toHaveBeenCalledOnce();
+  expect(onConnect).toHaveBeenCalledWith('current');
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('calls onConnect before the success animation and onClose only after it', async () => {
+  const onClose = vi.fn();
+  const onConnect = vi.fn();
+  state.connect.mockResolvedValue({ sessionId: 'current' } as Session);
+  render(<WalletModal isOpen onClose={onClose} onConnect={onConnect} />);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Test Wallet/ })); });
+  expect(onConnect).toHaveBeenCalledWith('current');
+  expect(onClose).not.toHaveBeenCalled();
+  act(() => { vi.advanceTimersByTime(1000); });
+  expect(onClose).toHaveBeenCalledOnce();
 });
 
 it('ignores a pending connection after external close and reopen', async () => {

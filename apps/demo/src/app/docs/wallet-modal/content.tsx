@@ -78,14 +78,17 @@ function App() {
 
       <H3>3. Success</H3>
       <P>
-        On successful connection, a success animation plays and the <Code>{'onConnect'}</Code> callback
-        fires with the session ID. The modal auto-closes after a brief delay.
+        On successful connection, the <Code>{'onConnect'}</Code> callback fires at once with the session ID,
+        then a success animation plays and the modal calls <Code>{'onClose'}</Code> after a brief delay. You
+        can close the modal as soon as the session arrives without losing the callback.
       </P>
 
       <H3>4. Error</H3>
       <P>
         If connection fails, the modal shows the error message with a "Try Again" button.
-        Common errors include user rejection, timeout, and transport failures.
+        Common errors include user rejection, timeout, and transport failures. If the browser blocks the
+        wallet&apos;s approval window, the modal says so and offers an &quot;Open wallet&quot; button that opens it again
+        within that click. A blocked window is never reported as a cancellation.
       </P>
 
       <H3>5. Not Installed</H3>
