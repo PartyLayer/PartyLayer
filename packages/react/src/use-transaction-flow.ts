@@ -23,6 +23,25 @@ export interface TransactionFlowRecord {
   /** Present only after an independent ledger confirmation. */
   readonly updateId?: string;
   readonly error?: Error;
+  /**
+   * Set by `acknowledgeUnknown(id)`: the user stated they verified that this
+   * unknown submission did not commit. The record is then `failed`. A late
+   * wallet answer for it still updates the record.
+   */
+  readonly acknowledged?: boolean;
+}
+
+/**
+ * Thrown by `submitTransaction` when `blockWhileUnknown` is on and an earlier
+ * submission for the same wallet/party/network still has an unknown outcome.
+ * Resolve it with `reconcile(id)` or dismiss it with `acknowledgeUnknown(id)`.
+ */
+export class UnresolvedTransactionError extends Error {
+  readonly code = 'UNRESOLVED_TRANSACTION';
+  constructor(readonly transactionId: string) {
+    super('An earlier transaction outcome is still unknown. Check its status (or confirm it did not commit) before sending another.');
+    this.name = 'UnresolvedTransactionError';
+  }
 }
 
 export type TransactionConfirmation =
@@ -42,6 +61,15 @@ export interface UseTransactionFlowParameters {
    * sent again; a late answer still updates the record. Default: no deadline.
    */
   submitTimeoutMs?: number;
+  /**
+   * Refuse a new `submitTransaction` while an earlier submission for the same
+   * wallet/party/network has an `unknown` outcome, including records restored
+   * from the transaction journal. Resolve it with `reconcile(id)` or dismiss it
+   * with `acknowledgeUnknown(id)` first. Default: false (opt-in), because an
+   * app without a `confirm` reader could otherwise only proceed through
+   * `acknowledgeUnknown`.
+   */
+  blockWhileUnknown?: boolean;
 }
 
 export interface UseTransactionFlowReturn {
@@ -54,6 +82,17 @@ export interface UseTransactionFlowReturn {
   submitTransaction(parameters: SubmitTransactionParams, metadata?: { commandId: string }): Promise<TransactionFlowRecord>;
   /** Repeat only the read-only confirmation lookup. Never resubmits. */
   reconcile(id: string): Promise<TransactionFlowRecord>;
+  /**
+   * True while a submission for the current wallet/party/network has an
+   * `unknown` outcome (also from the journal). Use it to disable a Send button.
+   */
+  hasUnresolved: boolean;
+  /**
+   * Dismiss an `unknown` record after the user verified, outside PartyLayer,
+   * that it did not commit. Marks it `failed` and `acknowledged`; never
+   * submits or cancels anything.
+   */
+  acknowledgeUnknown(id: string): TransactionFlowRecord;
 }
 
 const standardNetworks = Object.values(CANTON_NETWORKS);
@@ -168,11 +207,26 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     }
   }, [client, history, write]);
 
+  const acknowledgeUnknown = useCallback((id: string): TransactionFlowRecord => {
+    if (!mounted.current || active.current.client !== client) throw new Error('Transaction client is no longer active');
+    const record = (history?.getSnapshot() ?? records.current).find(item => item.id === id);
+    if (!record || recordKey(record) !== active.current.key) throw new Error('Transaction does not belong to the current wallet account and network');
+    if (record.status !== 'unknown') throw new Error('Only a transaction with an unknown outcome can be acknowledged');
+    if (confirmations.current.has(id)) throw new Error('Wait for the pending status check to finish');
+    return write({ ...record, status: 'failed', acknowledged: true, updatedAt: Date.now(),
+      error: new Error('Dismissed: the user confirmed this transaction did not commit') });
+  }, [client, history, write]);
+
   const submitTransaction = useCallback(async (input: SubmitTransactionParams, metadata?: { commandId: string }): Promise<TransactionFlowRecord> => {
     if (!mounted.current) throw new Error('Transaction flow is unmounted');
     if (active.current.client !== client) throw new Error('Transaction client changed');
     if (pending.current) throw new Error('A transaction request is already pending');
     const captured = active.current;
+    if (captured.parameters.blockWhileUnknown) {
+      const unresolved = (history?.getSnapshot() ?? records.current)
+        .find(item => item.status === 'unknown' && recordKey(item) === captured.key);
+      if (unresolved) throw new UnresolvedTransactionError(unresolved.id);
+    }
     if (metadata && (typeof metadata.commandId !== 'string' || !metadata.commandId || metadata.commandId.length > 2048 || /\p{Cc}/u.test(metadata.commandId))) throw new Error('Invalid original command id');
     if (metadata && input.signedTx && typeof input.signedTx === 'object' && 'commandId' in input.signedTx &&
       input.signedTx.commandId !== metadata.commandId) throw new Error('Original command id does not match the submitted payload');
@@ -227,10 +281,13 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
             ) });
           releaseLock();
           const latest = () => (history?.getSnapshot() ?? records.current).find(item => item.id === timedOut.id);
+          // An acknowledged record still yields to what the wallet reports.
+          const refinable = (item: TransactionFlowRecord | undefined): item is TransactionFlowRecord =>
+            item?.status === 'unknown' || item?.acknowledged === true;
           request.then(lateReceipt => {
             const current = latest();
-            if (current?.status !== 'unknown') return;
-            write({ ...current, receipt: lateReceipt, status: 'submitted', error: undefined, updatedAt: Date.now() });
+            if (!refinable(current)) return;
+            write({ ...current, receipt: lateReceipt, status: 'submitted', acknowledged: undefined, error: undefined, updatedAt: Date.now() });
             // Read-only ledger lookup, exactly as after an on-time receipt.
             if (mounted.current && active.current.key === captured.key && active.current.client === captured.client) {
               reconcile(current.id).catch(() => { /* the record keeps its last status */ });
@@ -238,7 +295,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
           }, (lateReason: unknown) => {
             const current = latest();
             const status = failedSubmissionStatus(lateReason);
-            if (current?.status !== 'unknown' || status === 'unknown') return;
+            if (!refinable(current) || status === 'unknown') return;
             write({ ...current, status, error: asError(lateReason), updatedAt: Date.now() });
           });
           return timedOut;
@@ -257,6 +314,8 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     }
   }, [client, history, reconcile, write]);
 
-  const transactions = (history ? shared : entries.client === client ? entries.records : EMPTY).filter(record => recordKey(record) === key).slice(0, 20);
-  return { transaction: transactions[0] ?? null, transactions, isPending, submitTransaction, reconcile };
+  const source = history ? shared : entries.client === client ? entries.records : EMPTY;
+  const transactions = source.filter(record => recordKey(record) === key).slice(0, 20);
+  const hasUnresolved = Boolean(key) && source.some(record => record.status === 'unknown' && recordKey(record) === key);
+  return { transaction: transactions[0] ?? null, transactions, isPending, submitTransaction, reconcile, hasUnresolved, acknowledgeUnknown };
 }

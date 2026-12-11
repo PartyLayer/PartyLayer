@@ -120,3 +120,22 @@ it('consumes a review exactly once and preserves an unknown write outcome withou
   await expect(view.result.current.submit()).rejects.toThrow(/Review/);
   expect(state.client.submitTransaction).toHaveBeenCalledOnce();
 });
+
+it('with blockWhileUnknown keeps the review when an earlier outcome is unknown, and submits it after acknowledgement', async () => {
+  state.client.submitTransaction.mockRejectedValueOnce(Object.assign(new Error('Lost response'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' }));
+  const view = renderHook(() => useReviewedTransaction({ ...options, blockWhileUnknown: true }));
+  await act(async () => { await view.result.current.prepare(input()); });
+  let first!: { id: string; status: string };
+  await act(async () => { first = await view.result.current.submit(); });
+  expect(first.status).toBe('unknown');
+  expect(view.result.current.hasUnresolved).toBe(true);
+
+  await act(async () => { await view.result.current.prepare(input()); });
+  await act(async () => { await expect(view.result.current.submit()).rejects.toMatchObject({ code: 'UNRESOLVED_TRANSACTION' }); });
+  expect(state.client.submitTransaction).toHaveBeenCalledOnce();
+  expect(view.result.current.review).not.toBeNull();
+
+  act(() => { view.result.current.acknowledgeUnknown(first.id); });
+  await act(async () => { expect((await view.result.current.submit()).status).toBe('submitted'); });
+  expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+});

@@ -54,6 +54,15 @@ await flow.reconcile(result.id);`}</CodeBlock>
     <Callout type="warning">A command id, signature, local UI id or elapsed time does not confirm a
       transaction. Do not offer Send again for an unknown transaction until its original result
       is reconciled. The timeout/AbortSignal stops a read; it does not cancel an issued wallet write.</Callout>
+    <P>To enforce this, opt in with <Code>{'useTransactionFlow({ blockWhileUnknown: true, confirm })'}</Code>
+      (also accepted by useReviewedTransaction and TransferForm). While a submission for the current
+      wallet, party and network is <Code>unknown</Code>, including one restored from the journal,
+      submitTransaction rejects with <Code>UnresolvedTransactionError</Code>
+      (<Code>UNRESOLVED_TRANSACTION</Code>) without calling the wallet, and <Code>hasUnresolved</Code> is
+      true so you can disable the Send button. Resolve the record with <Code>reconcile(id)</Code>, or call
+      <Code>acknowledgeUnknown(id)</Code> only after the user verified that it did not commit. That marks
+      it failed and acknowledged, and a late wallet answer still updates it. The option is off by
+      default, because an app without a confirm reader could only continue by acknowledging.</P>
     <P>Without confirm, an acknowledgement stays submitted. Confirmation defaults to 30 seconds,
       configurable from 1ms to five minutes. Local precondition/duplicate-request errors reject;
       otherwise submitTransaction resolves a status record. A pending response stays attached to
