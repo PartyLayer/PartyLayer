@@ -67,28 +67,64 @@ requested session. `canton:devnet` and `canton:da-devnet` identify the same Loop
 network; equivalent Testnet, Mainnet and local names are normalized as well.
 
 Loop SDK 0.18 caches its provider against its first initialization. PartyLayer
-initializes that singleton once and reuses it across disconnects and recreated
-adapter instances. Explicit disconnect revokes the vendor session; `dispose()`
-releases an established adapter owner and subscriptions while retaining its ticket
-for a new client's silent restoration. Disposing or aborting an unfinished connect
-cancels its approval flow instead. Changing
-Loop networks on the same page requires a reload; reinitializing the singleton
-would leave the provider bound to the old connection. Avoid independently calling
-`loop.init()` while PartyLayer owns this integration.
+initializes that singleton once per page, even if this package is loaded twice
+(CommonJS and ES module builds), and reuses it across disconnects and recreated
+clients. A new adapter instance, for example from a client rebuilt with
+`getBuiltinAdapters()`, takes the connection over from an older one unless that
+older one is still waiting for the user to approve a connect. The network is
+bound per page: changing Loop networks on the same page requires a reload,
+because reinitializing the singleton would leave the provider bound to the old
+connection. Avoid independently calling `loop.init()` while PartyLayer owns this
+integration.
+
+Explicit disconnect revokes the Loop ticket. If the remote revocation fails, the
+local Loop session is still cleared, the failure is logged and disconnect
+completes. `dispose()` releases an established adapter owner and subscriptions
+while retaining its ticket for a new client's silent restoration; disposing or
+aborting an unfinished connect cancels its approval flow instead. A restore that
+times out (after 15 seconds) or meets a transient condition, such as Loop's ledger
+check reporting `isNetworkConnected: false`, returns no session but keeps the
+Loop authorization, so the next connect is silent. Only a definite party or
+network mismatch revokes it. A connect that the user already approved is never
+revoked because of such a transient condition. When Loop rejects a saved
+authorization before showing anything, connect clears it and starts one fresh
+connection; it never retries after a rejection, a timeout or a new QR.
 
 Ledger requests preserve the body, separate query and path fields, and the
-vendor's endpoint restrictions. Modern active-contract `eventFormat` bodies are
-forwarded without translating them to legacy filters. Pass completions options
-in `query`, rather than appending them to `resource`. Responses retain
-PartyLayer's `{ response: JSON.stringify(body) }` compatibility shape. A vendor
-error is surfaced without retrying through another endpoint or request format.
+vendor's endpoint restrictions. A query string in `resource` is moved into
+`query` (explicit `query` keys win), because Loop rejects it inside the resource.
+Modern active-contract `eventFormat` bodies are forwarded without translating
+them to legacy filters. Responses use PartyLayer's `{ response: "<JSON body>" }`
+shape, the same as other adapters; a `{ response }` envelope from Loop is not
+encoded twice. A vendor error is surfaced without retrying through another
+endpoint or request format. `session.network` is the network id the application
+configured (for example `canton:devnet`), not Loop's alias.
 
-Existing message signing, combined transaction submission, transfer and
-transaction-event APIs retain their documented behavior. An asynchronous
-submission acknowledgement is not a committed ledger update, and a command or
-submission ID is never substituted for an update ID. The adapter does not retry
-writes or automatically reopen a rejected connection.
+### Transactions
 
+`submitTransaction`, and with it the provider's `prepareExecute`, calls Loop's
+CIP-0103 `prepareExecuteAndWait` once. Only the fields Loop accepts are sent
+(`commands`, `commandId`, `actAs`, `readAs`, `disclosedContracts`,
+`synchronizerId`, `packageIdSelectionPreference`); a command id is generated when
+missing. The receipt carries the ledger `updateId`, `completionOffset` and
+`commandId`. Outcomes:
+
+| Loop result | PartyLayer result |
+|---|---|
+| executed with an update id | receipt with `updateId` and `completionOffset` |
+| failed before reaching the wallet | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'` |
+| 4001 (rejected before signing) | `USER_REJECTED`, `details.transactionStatus: 'rejected'` |
+| -32003 (ledger rejection) | `TRANSPORT_ERROR`, `details.transactionStatus: 'failed'` |
+| anything else, such as a timeout or -32002 | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
+
+The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
+(signed), `committed` (with `updateId` and `completionOffset`) and `failed`, once
+per transaction. `sessionExpired` fires when the Loop session ends after connect
+(ticket revoked, authorization lost, or the account or network changed).
+
+Message signing and `requestTransfer` keep their documented behavior. A command
+or submission ID is never substituted for an update ID. The adapter does not
+retry writes.
 
 ## Links
 
