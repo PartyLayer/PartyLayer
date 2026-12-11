@@ -705,4 +705,37 @@ describe('Loop native provider boundary', () => {
       receiver: 'bob::namespace', amount: '1', instrumentId: { id: 'Amulet', admin: 'dso::namespace' },
     } as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-transfer' } });
   });
+  // ── Round 4: a refusal before signing is reported as rejected, once ──
+
+  it('reports a refusal before signing as rejected, never failed, even though Loop emits failed', async () => {
+    const adapter = new Adapter(); await adapter.connect(context());
+    const events = vi.fn(); adapter.on('txStatus', events);
+    request.mockImplementationOnce(async ({ params }: { params: { commandId: string } }) => {
+      // Loop 0.18 notifies `failed` for an unsigned 4001 before rejecting the call.
+      emit('txChanged', { status: 'pending', commandId: params.commandId });
+      emit('txChanged', { status: 'failed', commandId: params.commandId });
+      throw Object.assign(new Error('Request was rejected by the wallet.'), { code: 4001 });
+    });
+    await expect(adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId: 'refused' } }))
+      .rejects.toMatchObject({ code: 'USER_REJECTED', details: { submitted: false, transactionStatus: 'rejected' } });
+    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['pending', 'rejected']);
+    expect(events).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected', commandId: 'refused' }));
+  });
+  it('still reports a ledger rejection of an in-flight command as failed, once', async () => {
+    const adapter = new Adapter(); await adapter.connect(context());
+    const events = vi.fn(); adapter.on('txStatus', events);
+    request.mockImplementationOnce(async ({ params }: { params: { commandId: string } }) => {
+      emit('txChanged', { status: 'failed', commandId: params.commandId });
+      throw Object.assign(new Error('Transaction rejected by the ledger'), { code: -32003 });
+    });
+    await expect(adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId: 'ledger-no' } }))
+      .rejects.toMatchObject({ details: { transactionStatus: 'failed' } });
+    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['failed']);
+  });
+  it('passes through failed events for commands this page did not submit', async () => {
+    const adapter = new Adapter(); await adapter.connect(context());
+    const events = vi.fn(); adapter.on('txStatus', events);
+    emit('txChanged', { status: 'failed', commandId: 'elsewhere' });
+    expect(events).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', commandId: 'elsewhere' }));
+  });
 });
