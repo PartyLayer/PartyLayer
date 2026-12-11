@@ -25,7 +25,7 @@ import type {
   CIP0103LedgerApiResponse,
   LedgerApiMethod,
 } from '@partylayer/core';
-import { CIP0103_EVENTS } from '@partylayer/core';
+import { CIP0103_EVENTS, SubmissionOutcomeUnknownError } from '@partylayer/core';
 import { CIP0103EventBus } from './event-bus';
 import { unsupportedMethod, disconnected, resourceUnavailable } from './errors';
 import { toProviderRpcError } from './error-map';
@@ -77,9 +77,13 @@ export interface BridgeableClient {
     signature?: unknown;
     signedBy?: unknown;
   }>;
+  /**
+   * The bridge passes the session it checked and its own command id. Clients
+   * that predate the options ignore them.
+   */
   submitTransaction(params: {
     signedTx: unknown;
-  }): Promise<{
+  }, options?: { expectedSessionId?: string; requestCommandId?: string }): Promise<{
     transactionHash?: unknown;
     submittedAt?: number;
     commandId?: string;
@@ -224,53 +228,34 @@ async function handleRequest(
         return String(result.signature);
       }
 
-      case 'prepareExecute': {
-        const p = normalizeParams(params);
-        const session = await client.getActiveSession();
-        if (!session) throw disconnected('No active session');
-        const cmdId = nonempty(p.commandId) ? p.commandId : `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-        if (pendingEmitted.has(cmdId)) throw resourceUnavailable('This commandId is already pending');
-        const payload = { ...p, commandId: cmdId };
-        // This is the request's correlation id, not a fabricated ledger update.
-        pendingEmitted.add(cmdId);
-        eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'pending', commandId: cmdId });
-        let submitting = false;
-        try {
-          let signedTx: unknown = payload;
-          // Missing capability snapshots retain compatibility with older clients.
-          // A known combined-only wallet must never receive signTransaction first.
-          if (!session.capabilitiesSnapshot || session.capabilitiesSnapshot.includes('signTransaction')) {
-            const signed = await client.signTransaction({ tx: payload });
-            if (signed.partyId !== undefined && signed.partyId !== session.partyId) {
-              throw disconnected('Wallet account changed during signing');
-            }
-            signedTx = signed.signedTx;
-            if (signedTx === undefined) throw new Error('Wallet returned no signed transaction');
-            const event = signedEvent({ signature: signed.signature, signedBy: signed.signedBy, party: signed.partyId }, cmdId);
-            if (event) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, event);
-          }
-          const current = await client.getActiveSession();
-          if (!current || current.sessionId !== session.sessionId || current.partyId !== session.partyId || current.network !== session.network) {
-            throw disconnected('Wallet session changed before submission');
-          }
-          submitting = true;
-          const receipt = await client.submitTransaction({ signedTx });
-          const event = executedEvent(receipt, cmdId);
-          // Acknowledgement or updateId without an actual completion offset cannot
-          // become a complete CIP-0103 executed event. Never synthesize one.
-          if (event) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, event);
-        } catch (reason) {
-          const code = (reason as { code?: unknown } | null)?.code;
-          // A lost submit response has an unknown ledger outcome. Only a failure
-          // before the write, or explicit user/transaction rejection, establishes failure here.
-          const transactionStatus = record(record(reason)?.details)?.transactionStatus;
-          if (!failedEmitted.has(cmdId) && (!submitting || code === 4001 || code === 'USER_REJECTED' || code === -32003 ||
-            transactionStatus === 'failed' || transactionStatus === 'rejected')) {
-            eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'failed', commandId: cmdId });
-          }
-          throw reason;
-        } finally { pendingEmitted.delete(cmdId); failedEmitted.delete(cmdId); }
+      case 'prepareExecute':
+        await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, failedEmitted);
         return undefined;
+
+      case 'prepareExecuteAndWait': {
+        // Submits exactly once. The result is reported executed only when the
+        // wallet returned a real ledger update id; without one the outcome is
+        // unknown and the caller must reconcile, never resubmit.
+        const { cmdId, receipt } = await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, failedEmitted);
+        const updateId = ledgerUpdateId(receipt, cmdId);
+        if (!updateId) {
+          throw new SubmissionOutcomeUnknownError(
+            'The wallet accepted the transaction but reported no ledger update id; confirm it before retrying',
+            { commandId: cmdId, ...(nonempty(receipt?.commandId) ? { walletCommandId: receipt.commandId } : {}) },
+          );
+        }
+        const completionOffset = receipt?.completionOffset;
+        return {
+          tx: {
+            status: 'executed',
+            commandId: cmdId,
+            payload: {
+              updateId,
+              ...(typeof completionOffset === 'number' && Number.isSafeInteger(completionOffset) && completionOffset >= 0
+                ? { completionOffset } : {}),
+            },
+          },
+        };
       }
 
       case 'ledgerApi': {
@@ -299,6 +284,85 @@ async function handleRequest(
     throw toProviderRpcError(err);
   }
 }
+
+type BridgeReceipt = Awaited<ReturnType<BridgeableClient['submitTransaction']>>;
+
+/** Prepare, sign when the wallet signs separately, and submit once. */
+async function submitPrepared(
+  client: BridgeableClient,
+  p: Record<string, unknown>,
+  eventBus: CIP0103EventBus,
+  pendingEmitted: Set<string>,
+  failedEmitted: Set<string>,
+): Promise<{ cmdId: string; receipt: BridgeReceipt }> {
+  const session = await client.getActiveSession();
+  if (!session) throw disconnected('No active session');
+  const cmdId = nonempty(p.commandId) ? p.commandId : `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  if (pendingEmitted.has(cmdId)) throw resourceUnavailable('This commandId is already pending');
+  const payload = { ...p, commandId: cmdId };
+  // This is the request's correlation id, not a fabricated ledger update.
+  pendingEmitted.add(cmdId);
+  eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'pending', commandId: cmdId });
+  let submitting = false;
+  try {
+    let signedTx: unknown = payload;
+    // Missing capability snapshots retain compatibility with older clients.
+    // A known combined-only wallet must never receive signTransaction first.
+    if (!session.capabilitiesSnapshot || session.capabilitiesSnapshot.includes('signTransaction')) {
+      const signed = await client.signTransaction({ tx: payload });
+      if (signed.partyId !== undefined && signed.partyId !== session.partyId) {
+        throw disconnected('Wallet account changed during signing');
+      }
+      signedTx = signed.signedTx;
+      if (signedTx === undefined) throw new Error('Wallet returned no signed transaction');
+      const event = signedEvent({ signature: signed.signature, signedBy: signed.signedBy, party: signed.partyId }, cmdId);
+      if (event) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, event);
+    }
+    const current = await client.getActiveSession();
+    if (!current || current.sessionId !== session.sessionId || current.partyId !== session.partyId || current.network !== session.network) {
+      throw disconnected('Wallet session changed before submission');
+    }
+    submitting = true;
+    const receipt = await client.submitTransaction(
+      { signedTx },
+      { expectedSessionId: String(session.sessionId), requestCommandId: cmdId },
+    );
+    const event = executedEvent(receipt, cmdId);
+    // Acknowledgement or updateId without an actual completion offset cannot
+    // become a complete CIP-0103 executed event. Never synthesize one.
+    if (event) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, event);
+    return { cmdId, receipt };
+  } catch (reason) {
+    if (!failedEmitted.has(cmdId) && establishesFailure(reason, submitting)) {
+      eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'failed', commandId: cmdId });
+    }
+    throw reason;
+  } finally { pendingEmitted.delete(cmdId); failedEmitted.delete(cmdId); }
+}
+
+/**
+ * Whether an error proves the command did not commit. A lost submit response
+ * or SUBMISSION_OUTCOME_UNKNOWN has an unknown ledger outcome and never counts;
+ * a failure before the write, an explicit user/transaction rejection, or an
+ * error stating nothing was submitted does.
+ */
+function establishesFailure(reason: unknown, submitting: boolean): boolean {
+  const error = record(reason);
+  const code = error?.code;
+  const details = record(error?.details);
+  if (code === 'SUBMISSION_OUTCOME_UNKNOWN' || error?.name === 'SubmissionOutcomeUnknownError') return false;
+  const transactionStatus = details?.transactionStatus;
+  return !submitting || code === 4001 || code === 'USER_REJECTED' || code === -32003 ||
+    transactionStatus === 'failed' || transactionStatus === 'rejected' || details?.submitted === false;
+}
+
+/** A real Canton update id from a receipt: never the command id or a UUID. */
+function ledgerUpdateId(receipt: BridgeReceipt | undefined, commandId: string): string | undefined {
+  const value = receipt?.updateId;
+  return nonempty(value) && value !== commandId && value !== receipt?.commandId && !UUID.test(value) ? value : undefined;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ─── Event Wiring ───────────────────────────────────────────────────────────
 
@@ -357,8 +421,8 @@ function wireEvents(
     } satisfies CIP0103ConnectResult);
   });
 
-  // session:disconnected → statusChanged
-  client.on('session:disconnected', () => {
+  // session:disconnected and session:expired → statusChanged (disconnected)
+  const disconnectedStatus = () => {
     eventBus.emit(CIP0103_EVENTS.STATUS_CHANGED, {
       connection: { isConnected: false },
       provider: {
@@ -367,7 +431,9 @@ function wireEvents(
         providerType: 'browser',
       },
     } satisfies CIP0103StatusEvent);
-  });
+  };
+  client.on('session:disconnected', disconnectedStatus);
+  client.on('session:expired', disconnectedStatus);
 
   // Forward only states with the real fields required by the CIP-0103 union.
   client.on('tx:status', (event: unknown) => {
@@ -375,7 +441,12 @@ function wireEvents(
     if (!e) return;
     const raw = record(e.raw);
     const tx = record(raw?.tx) ?? raw;
-    const commandId = nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : e.txId;
+    // A submission this bridge made reports under the bridge's own command id,
+    // even when the wallet names a different one, so the dApp sees exactly one
+    // status per command it issued.
+    const requested = nonempty(raw?.requestCommandId) && pendingEmitted.has(raw.requestCommandId)
+      ? raw.requestCommandId : undefined;
+    const commandId = requested ?? (nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : e.txId);
     if (!nonempty(commandId)) return;
     let txEvent: CIP0103TxChangedEvent | null;
     switch (e.status) {
