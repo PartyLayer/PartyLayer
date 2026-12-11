@@ -2381,6 +2381,13 @@ export class PartyLayerClientBase {
    * `createProviderBridge(client)` remains available explicitly for legacy callers.
    * Full async server user-URL orchestration needs a verified direct provider path.
    *
+   * Native `prepareExecute` / `prepareExecuteAndWait` results are raw: the
+   * wallet's own CIP-0103 result, unchanged except that a contradictory one is
+   * rejected as SUBMISSION_OUTCOME_UNKNOWN. Their `payload.updateId` is not
+   * checked against the receipt contract; use `normalizeWalletReceipt` or
+   * `isCantonUpdateId` from `@partylayer/core` before treating it as a Canton
+   * update id, or submit through `client.submitTransaction`, which applies it.
+   *
    * @returns Stable CIP-0103 provider facade
    */
   asProvider(): import('@partylayer/core').CIP0103Provider {

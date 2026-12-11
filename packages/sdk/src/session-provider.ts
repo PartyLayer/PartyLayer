@@ -12,7 +12,19 @@ interface SessionProviderOptions {
   walletId?: () => string | undefined;
 }
 
-/** Stable public facade: native account/ledger responses retain their real shape. */
+/**
+ * Stable public facade: native account/ledger responses retain their real shape.
+ *
+ * Native `prepareExecute` / `prepareExecuteAndWait` results are the wallet's
+ * own CIP-0103 result, returned unchanged. Only a result that contradicts the
+ * request (another command id, conflicting update ids) is rejected, as
+ * SUBMISSION_OUTCOME_UNKNOWN. The receipt contract is deliberately not applied
+ * here: it would have to rewrite `payload.updateId`, which leaves an `executed`
+ * result outside the CIP-0103 shape, or turn the result into an error, which
+ * can invite a retry of a write the wallet already accepted. Callers that need
+ * the contract call `normalizeWalletReceipt` / `isCantonUpdateId` from
+ * `@partylayer/core`, or use `client.submitTransaction`, which applies it.
+ */
 export function createSessionProvider(options: SessionProviderOptions): {
   provider: CIP0103Provider;
   destroy: () => void;
