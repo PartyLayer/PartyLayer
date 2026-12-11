@@ -1,3 +1,4 @@
+import { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
 import { detectNetworkMismatch, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
@@ -63,33 +64,11 @@ function text(value: unknown): string {
   return value;
 }
 
-function unwrapWalletResponse(value: unknown): unknown {
-  for (let depth = 0; depth <= 3; depth += 1) {
-    if (typeof value === 'string') {
-      if (value.length > 8_000_000) throw new Error('Ledger response is too large');
-      value = JSON.parse(value);
-    }
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-    const keys = Object.keys(value);
-    if (keys.length !== 1 || !['response', 'body', 'result'].includes(keys[0])) return value;
-    value = (value as Json)[keys[0]];
-  }
-  throw new Error('Ledger response is nested too deeply');
-}
-
 function ledgerOffset(end: Json, wallet: boolean): number {
-  const offsets = 'offset' in end ? [end.offset] : [];
-  if (wallet) {
-    if ('Offset' in end) offsets.push(end.Offset);
-    if ('ledgerEnd' in end) offsets.push(object(end.ledgerEnd).offset);
-  }
-  const values = offsets.map((value) => wallet && typeof value === 'string' && /^\d+$/.test(value)
-    ? Number(value) : value);
-  const [offset] = values;
-  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 ||
-      values.some((value) => value !== offset)) {
-    throw new Error('Unsafe or invalid ledger offset');
-  }
+  // Application transports keep their documented numeric `offset` contract.
+  if (wallet) return readLedgerOffset(end);
+  const offset = end.offset;
+  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) throw new Error('Unsafe or invalid ledger offset');
   return offset;
 }
 
@@ -202,7 +181,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
           ...(resource === '/v2/state/active-contracts' ? { query: { limit: maxContracts } } : {}),
         } });
         await assertCurrent();
-        if (!applicationRequest) return unwrapWalletResponse(result);
+        if (!applicationRequest) return parseLedgerApiResponse(result);
         // The application transport keeps its documented response contract.
         if (result && typeof result === 'object' && !Array.isArray(result) &&
           Object.keys(result).length === 1 && typeof (result as Json).response === 'string') result = (result as Json).response;

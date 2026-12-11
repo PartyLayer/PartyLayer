@@ -41,6 +41,14 @@ describe('authorized wallet Ledger API v2 reads', () => {
     expect(request.mock.calls[1][0].params.body.eventFormat.filtersByParty.alice.cumulative[0].identifierFilter)
       .toEqual({ InterfaceFilter: { value: { interfaceId: v2Query, includeInterfaceView: true } } });
   });
+  it('reads wallet envelopes that carry transport metadata beside the body', async () => {
+    request.mockImplementation(async ({ params }) => params.resource === '/v2/state/ledger-end'
+      ? { response: JSON.stringify({ offset: '123' }), status: 200 }
+      : { response: JSON.stringify([row()]), status: 200, headers: {} });
+    const result = await createWalletLedgerReader(client, options).readHoldings();
+    expect(result).toMatchObject({ offset: 123 });
+    expect(result.holdings).toHaveLength(1);
+  });
   it('never falls back from a missing V2 interface to the configured V1 interface', async () => {
     await expect(createWalletLedgerReader(client, options).readHoldingsV2()).rejects.toThrow(/version-specific/);
     expect(request).not.toHaveBeenCalled();

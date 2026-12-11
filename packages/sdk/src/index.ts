@@ -14,6 +14,7 @@
 // Public API
 export { createPartyLayer, PartyLayerClient } from './client';
 export { createWalletLedgerReader } from './wallet-ledger-reader';
+export { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
 export { createApplicationLedgerReader } from './application-ledger-reader';
 export type { ApplicationLedgerReaderOptions } from './application-ledger-reader';
 export type {
