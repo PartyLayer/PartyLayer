@@ -559,7 +559,12 @@ export class PartyLayerClientBase {
             const adapter = isOfficialAdapterFactory(entryAdapter)
               ? new GenericDiscoveryAdapter({
                 factory: entryAdapter, name: entry.name, networkHosts: entry.adapter?.networkHosts,
-                capabilities: entry.capabilities,
+                capabilities: {
+                  ...entry.capabilities,
+                  // Older SDKs ignore discovery transport options. Keep wire-format
+                  // support scoped to clients that implement the reviewed adapter.
+                  ...(entry.adapter?.config?.ledgerApi === true ? { ledgerApi: true } : {}),
+                },
               }) : entryAdapter;
             if (!this.registryNetworkSupported(entry, adapter)) return;
             // Construct before listing; create(host) remains synchronous on click.

@@ -22,6 +22,11 @@
       "import": "./dist/internal/hosted-vala.mjs",
       "require": "./dist/internal/hosted-vala.js"
     },
+    "#partylayer-hosted-walley": {
+      "types": "./dist/internal/hosted-walley.d.ts",
+      "import": "./dist/internal/hosted-walley.mjs",
+      "require": "./dist/internal/hosted-walley.js"
+    },
     "#partylayer-hosted-wallet-profiles": {
       "types": "./dist/internal/hosted-wallet-profiles.d.ts",
       "import": "./dist/internal/hosted-wallet-profiles.mjs",

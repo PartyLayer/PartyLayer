@@ -37,7 +37,7 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
     } else {
       assert.match(sdk.dependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/,
         `${pkg} must be reviewed and pinned in packages/sdk/package.json`);
-      if (wallet.id === 'cauri' || wallet.id === 'vala') {
+      if (['cauri', 'vala', 'walley'].includes(wallet.id)) {
         const entry = `hosted-${wallet.id}`;
         assertPrivateLoader(`#partylayer-${entry}`, entry);
         assert.ok(read(`packages/sdk/src/${entry}.ts`).includes(`from '${pkg}'`),

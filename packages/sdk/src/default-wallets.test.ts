@@ -21,8 +21,8 @@ const mocks = vi.hoisted(() => {
   }));
   return { request, create };
 });
-vi.mock('@k2flabs/walley-dapp-sdk', () => ({ WalleyAdapter: class {
-  constructor({ host }: { host: string }) { return mocks.create(host, 'walley'); }
+vi.mock('#partylayer-hosted-walley', () => ({ walleyHostedAdapterFactory: {
+  providerId: 'walley', create: (host: string) => mocks.create(host, 'walley'),
 } }));
 vi.mock('#partylayer-hosted-cauri', () => ({ cauriHostedAdapterFactory: {
   providerId: 'cauri', create: (host: string) => mocks.create(host, 'cauri'),
@@ -187,6 +187,21 @@ describe('public default wallet catalog', () => {
       resource: '/v2/commands/completions',
       query: { limit: 100, stream_idle_timeout_ms: 500 },
       body: { beginExclusive: 10, parties: [String(session.partyId)] },
+    };
+    await c.ledgerApi(params);
+    expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
+  });
+
+  it('offers Walley ledger access through the default adapter and session', async () => {
+    const { c } = client();
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).toContain('walley');
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('oneswap');
+    const session = await c.connect({ walletId: toWalletId('walley') });
+    expect(session.capabilitiesSnapshot).toContain('ledgerApi');
+    const params = {
+      requestMethod: 'post' as const, resource: '/v2/state/active-contracts',
+      body: { activeAtOffset: 42, eventFormat: { filtersByParty: {} } },
     };
     await c.ledgerApi(params);
     expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });

@@ -37,7 +37,7 @@ function units(value: unknown): bigint | undefined {
   return BigInt(whole) * unitsPerCoin + BigInt(fraction.padEnd(10, '0'));
 }
 
-export function supportsDevnetTransfer(session: Session | null): session is Session {
+export function supportsDevnetTransfer(session: Session | null): boolean {
   return Boolean(session && !session.networkMismatch && toCAIP2Network(session.network).networkId === DEVNET &&
     session.capabilitiesSnapshot.includes('submitTransaction') && session.capabilitiesSnapshot.includes('ledgerApi'));
 }
@@ -46,7 +46,7 @@ async function activeWallet(wallet: Wallet, partyId: string, walletId: string, s
   signal.throwIfAborted();
   const session = await wallet.getActiveSession();
   signal.throwIfAborted();
-  if (!supportsDevnetTransfer(session) || session.partyId !== partyId || session.walletId !== walletId) {
+  if (!session || !supportsDevnetTransfer(session) || session.partyId !== partyId || session.walletId !== walletId) {
     throw new Error('Connect the same Devnet wallet with transaction and ledger access.');
   }
   return session;

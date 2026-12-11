@@ -12,3 +12,5 @@ wallet connections to be retried. Reuse Loop's native CIP-0103 provider across
 client recreation. Preserve Ledger API query parameters and distinguish
 transaction failures, submission acknowledgements, and ledger update IDs.
 Discard stale React wallet discovery, approval and Console transport results.
+Expose Console’s native Ledger API and pass ledger request bodies, paths and
+queries through the official Walley provider.

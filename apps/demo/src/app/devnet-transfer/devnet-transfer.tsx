@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectButton, PartyLayerKit, useClientSession, usePartyLayer, useRecentTransactions, type UseTransactionFlowParameters } from '@partylayer/react';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
-import type { TokenInstrumentId, TransferIntent } from '@partylayer/core';
+import { toCAIP2Network, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import {
   confirmDevnetTransfer, DEVNET, prepareDevnetTransfer, readDevnetInstrument, supportsDevnetTransfer, type ExpectedTransfer,
 } from '../../lib/devnet-transfer';
 import { DEMO_WALLET_ICONS } from '../../lib/demo-registry';
+import { WC_METADATA, wcProjectId } from '../../lib/walletconnect-demo';
 import styles from '../transfer-preview/transfer-preview.module.css';
+
+const walletConnect = { projectId: wcProjectId(), metadata: WC_METADATA };
 
 function Transfer({ instrument }: { instrument: TokenInstrumentId }) {
   const client = usePartyLayer();
@@ -67,7 +70,11 @@ function TransferPanel() {
   if (!session) return <section className={styles.result}><h2>Connect a Devnet wallet</h2>
     <p>Use a funded wallet with transaction and ledger access.</p></section>;
   if (!supported) return <section className={styles.result}><h2>Devnet transaction access needed</h2>
-    <p role="status">Use a Devnet wallet that supports both transaction approval and Ledger API reads.</p></section>;
+    <p role="status">{session.networkMismatch || toCAIP2Network(session.network).networkId !== DEVNET
+      ? 'Switch the wallet to Devnet and reconnect.'
+      : !session.capabilitiesSnapshot.includes('submitTransaction')
+        ? 'The connected wallet session does not submit transactions.'
+        : 'This wallet session needs Ledger API access to read the sender’s holdings and verify the transfer.'}</p></section>;
   if (error) return <section className={styles.result}><h2>Devnet registry unavailable</h2>
     <p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Try again</button></section>;
   if (!instrument) return <section className={styles.result}><p role="status">Loading the Devnet Canton Coin issuer…</p></section>;
@@ -76,7 +83,7 @@ function TransferPanel() {
 
 export function DevnetTransfer() {
   return <PartyLayerKit network="devnet" channel="beta" registryUrl="/registry"
-    appName="PartyLayer Devnet Transfer Test" walletIcons={DEMO_WALLET_ICONS}>
+    appName="PartyLayer Devnet Transfer Test" walletIcons={DEMO_WALLET_ICONS} walletConnect={walletConnect}>
     <main className={styles.page}>
       <div className={styles.container}>
         <nav className={styles.nav} aria-label="Test navigation">

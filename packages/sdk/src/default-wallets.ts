@@ -7,8 +7,8 @@ import { toCAIP2Network } from '@partylayer/core';
 // Loading completes during discovery, before the user's popup-opening click.
 const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFactory>> = {
   walley: async () => {
-    const { WalleyAdapter } = await import('@k2flabs/walley-dapp-sdk');
-    return { providerId: 'walley', create: (host) => new WalleyAdapter({ host }) };
+    const { walleyHostedAdapterFactory } = await import('#partylayer-hosted-walley');
+    return walleyHostedAdapterFactory;
   },
   cauri: async () => {
     const { cauriHostedAdapterFactory } = await import('#partylayer-hosted-cauri');

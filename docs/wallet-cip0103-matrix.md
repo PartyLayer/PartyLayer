@@ -14,11 +14,11 @@ than interpreting registry metadata as a guarantee that a method is available.
 
 | Wallet | Default runtime path | Registry networks | Important boundary |
 | --- | --- | --- | --- |
-| Console | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | Native account/network responses; declared base64 message encoding. The old SDK wrapper is an explicit compatibility path. |
+| Console | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | Native account/network responses, base64 message encoding and Ledger API forwarding through the Console provider. |
 | Send | CIP-0103 announce through official discovery | Devnet, Testnet, Mainnet | The user selects the dApp network in Send Connect. See the live acceptance record for verification by network. |
 | Cauri | Official Cauri SDK through shared discovery | Devnet, Mainnet | After popup approval, PartyLayer verifies live session status before accepting a negative acknowledgement from session creation. |
 | OneSwap V2 | Hosted CIP-0103 profile through shared discovery | Devnet, Mainnet | `prepareExecuteAndWait` is unsupported; negotiate once, then use `prepareExecute`. Fresh explicit connection is required after reload. |
-| Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | Hosted popup and its declared network host; official SDK requires the older compatible Canton SDK peer. |
+| Walley | Official `WalleyAdapter` through shared discovery | Devnet, Testnet, Mainnet | The bridge serializes Ledger API request bodies and resolves path and query parameters for Walley's authenticated proxy. Ledger access depends on the active wallet session. |
 | Vala | Official `ValaProvider` through shared discovery | Devnet, beta only | Closing the login window cancels the attempt. A stale acknowledgement is resolved only after authentication from the same popup and a positive live status. The deployment must enable dApp signing. |
 | Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
 | Grofty | CIP-0103 announce through shared discovery | Mainnet, beta only | Install Grofty Wallet 2.0.4 or newer. The provider supplies approval-based submission and a limited set of ledger reads. The kit exposes the standard provider without advertising general Ledger API access. |

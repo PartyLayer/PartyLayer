@@ -6,6 +6,7 @@ export default defineConfig({
     native: 'src/native.ts',
     'internal/hosted-cauri': 'src/hosted-cauri.ts',
     'internal/hosted-vala': 'src/hosted-vala.ts',
+    'internal/hosted-walley': 'src/hosted-walley.ts',
     'internal/hosted-wallet-profiles': 'src/hosted-wallet-profiles.ts',
   },
   format: ['cjs', 'esm'],
@@ -23,6 +24,7 @@ export default defineConfig({
     // Keep hosted integrations behind package-private dynamic imports.
     '#partylayer-hosted-cauri',
     '#partylayer-hosted-vala',
+    '#partylayer-hosted-walley',
     '#partylayer-hosted-wallet-profiles',
     '@partylayer/core',
     '@partylayer/registry-client',
