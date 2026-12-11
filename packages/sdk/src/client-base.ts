@@ -163,8 +163,12 @@ function deriveAnnounceConfig(entry: {
  * publish that changes nothing else keeps prepared connections valid, so a
  * click after a background refresh still opens the wallet synchronously.
  */
+const DISPLAY_ONLY_FIELDS = new Set(['name', 'description', 'homepage', 'icon']);
+
 function connectionRelevantEntry(entry: RegistryWalletEntry): string {
-  const { name: _name, description: _description, homepage: _homepage, icon: _icon, ...relevant } = entry;
+  const relevant = Object.fromEntries(
+    Object.entries(entry).filter(([key]) => !DISPLAY_ONLY_FIELDS.has(key)),
+  );
   return JSON.stringify(relevant);
 }
 
