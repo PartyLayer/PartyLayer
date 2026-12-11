@@ -35,6 +35,11 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
   // own table lists -32005 as the limit exceeded semantic; it was defined but unused
   // until now, so no proprietary code is introduced.
   INSUFFICIENT_TRAFFIC: JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED,
+  // The browser blocked the approval window: the wallet is unreachable for this
+  // click, not refused. Not 4001, which would tell the dApp the user said no.
+  POPUP_BLOCKED: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
+  // The command may still commit. Never collapse this into a rejection.
+  SUBMISSION_OUTCOME_UNKNOWN: JSON_RPC_ERRORS.INTERNAL_ERROR,
 };
 
 // ─── CIP-0103 numeric code → PartyLayer ErrorCode (best-effort reverse) ────
