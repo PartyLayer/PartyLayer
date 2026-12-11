@@ -42,6 +42,8 @@ vi.mock('@canton-network/dapp-sdk', () => {
 });
 
 import { WalletConnectAdapter } from '../walletconnect-adapter';
+// A Canton update id is a SHA-256 multihash: 1220 + 64 hex.
+const UPDATE_2 = '1220' + '22'.repeat(32);
 
 // ── Harness ──────────────────────────────────────────────────────────────────
 
@@ -116,7 +118,7 @@ function makeMockOfficial(cfg: { onUri?: (u: string) => void }, opts: MockOffici
             session: { userId: 'wc-user', expiresAt: 9_999_999_999_999 },
           };
         case 'prepareExecuteAndWait':
-          return { tx: { commandId: 'cmd-2', payload: { updateId: 'update-2', completionOffset: 42 } } };
+          return { tx: { commandId: 'cmd-2', payload: { updateId: UPDATE_2, completionOffset: 42 } } };
         case 'signMessage':
           return { signature: 'wc-signature-deadbeef' };
         case 'ledgerApi':
@@ -412,7 +414,7 @@ describe('WalletConnectAdapter — disconnect / restore / submit', () => {
     const receipt = await adapter.submitTransaction(createMockContext(), createMockSession(), {
       signedTx: { commands: [] },
     });
-    expect(String(receipt.transactionHash)).toBe('update-2');
+    expect(String(receipt.transactionHash)).toBe(UPDATE_2);
     expect(receipt.completionOffset).toBe(42);
   });
 
@@ -667,15 +669,15 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
 
     const receipt = await adapter.submitTransaction(ctx, {} as never, { signedTx: {} });
 
-    expect(receipt.updateId).toBe('update-2');
-    expect(String(receipt.transactionHash)).toBe('update-2');
+    expect(receipt.updateId).toBe(UPDATE_2);
+    expect(String(receipt.transactionHash)).toBe(UPDATE_2);
     expect(receipt.commandId).toBe('cmd-2');
   });
 
-  it('fails when the response carries no updateId, rather than reporting "pending"', async () => {
-    // Was `updateId ?? commandId ?? 'pending'` — the literal string "pending"
-    // returned as a transactionHash. Matches the Send adapter, which reaches the
-    // same response and already throws.
+  it('returns an acknowledgement without inventing an id when the response carries no updateId', async () => {
+    // Was: expected a /no updateId/ failure. The wallet had already accepted the
+    // command, so a failure invited a resubmit; before that the adapter invented
+    // "pending". The shared receipt contract invents nothing and fails nothing.
     const official = makeMockOfficial({});
     official.request.mockImplementation(async (args: { method: string }) => {
       if (args.method === 'connect') return { isConnected: true };
@@ -690,8 +692,30 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
     const ctx = createMockContext();
     await adapter.connect(ctx);
 
-    await expect(
-      adapter.submitTransaction(ctx, {} as never, { signedTx: {} }),
-    ).rejects.toThrow(/no updateId/);
+    await expect(adapter.submitTransaction(ctx, {} as never, { signedTx: {} }))
+      .resolves.toEqual({ commandId: 'cmd-3', submittedAt: expect.any(Number) });
+  });
+
+  it.each([
+    [{ tx: { status: 'FAILED', commandId: 'cmd-9' } }, 'TRANSPORT_ERROR'],
+    [{ error: { message: 'insufficient funds' } }, 'TRANSPORT_ERROR'],
+    [{ tx: { commandId: 'cmd-other', payload: { updateId: UPDATE_2 } } }, 'SUBMISSION_OUTCOME_UNKNOWN'],
+  ])('reads %j through the shared receipt contract as %s', async (response, code) => {
+    const official = makeMockOfficial({});
+    official.request.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'connect') return { isConnected: true };
+      if (args.method === 'getPrimaryAccount') return { partyId: 'party::wc-1' };
+      if (args.method === 'prepareExecuteAndWait') return response;
+      return {};
+    });
+    const adapter = new WalletConnectAdapter(
+      { projectId: 'p' },
+      { createOfficialAdapter: () => official },
+    );
+    const ctx = createMockContext();
+    await adapter.connect(ctx);
+
+    await expect(adapter.submitTransaction(ctx, {} as never, { signedTx: { commandId: 'cmd-9', commands: [] } }))
+      .rejects.toMatchObject({ code, details: expect.objectContaining({ commandId: 'cmd-9' }) });
   });
 });
