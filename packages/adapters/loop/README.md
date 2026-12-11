@@ -85,8 +85,10 @@ aborting an unfinished connect cancels its approval flow instead. A restore that
 times out (after 15 seconds) or meets a transient condition, such as Loop's ledger
 check reporting `isNetworkConnected: false`, returns no session but keeps the
 Loop authorization, so the next connect is silent. Only a definite party or
-network mismatch revokes it. A connect that the user already approved is never
-revoked because of such a transient condition. When Loop rejects a saved
+network mismatch revokes it. A connect that the user already approved, or a
+silent reconnect from a saved authorization, is never revoked because of a
+timeout, an abort, `dispose()` or a transient error. Ticket revocation is bounded
+to 10 seconds; after that Loop is cleared locally and later connects proceed. When Loop rejects a saved
 authorization before showing anything, connect clears it and starts one fresh
 connection; it never retries after a rejection, a timeout or a new QR.
 
@@ -111,8 +113,10 @@ missing. The receipt carries the ledger `updateId`, `completionOffset` and
 
 | Loop result | PartyLayer result |
 |---|---|
-| executed with an update id | receipt with `updateId` and `completionOffset` |
-| failed before reaching the wallet | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'` |
+| executed with a Canton update id (`1220` multihash) | receipt with `updateId` and `completionOffset` |
+| executed with any other id (a UUID, a submission id) | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
+| failed before reaching the wallet | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'`, and no `commandId` (that id was not sent) |
+| command id already sent on this page, or still in flight | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
 | 4001 (rejected before signing) | `USER_REJECTED`, `details.transactionStatus: 'rejected'` |
 | -32003 (ledger rejection) | `TRANSPORT_ERROR`, `details.transactionStatus: 'failed'` |
 | anything else, such as a timeout or -32002 | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
@@ -122,8 +126,11 @@ The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
 per transaction. `sessionExpired` fires when the Loop session ends after connect
 (ticket revoked, authorization lost, or the account or network changed).
 
-Message signing and `requestTransfer` keep their documented behavior. A command
-or submission ID is never substituted for an update ID. The adapter does not
+Only a Canton update id (`1220` followed by 64 hex digits) is reported as
+`updateId` or in a `committed` event, on every path including the legacy submit
+and `requestTransfer`; a submit or transfer that returns any other value is
+`SUBMISSION_OUTCOME_UNKNOWN`. A command or submission ID is never substituted
+for an update ID. The adapter does not
 retry writes.
 
 ## Links
