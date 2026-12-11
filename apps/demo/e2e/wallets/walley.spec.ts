@@ -43,7 +43,7 @@ test('Walley confirms a transfer with a different ledger command ID after restor
     </script>`,
   }));
   const submitted: { commandId: string; commands: { ExerciseCommand: { choiceArgument: unknown } }[] }[] = [];
-  await context.exposeFunction('recordWalleyTransferForTest', params => { submitted.push(params); });
+  await context.exposeFunction('recordWalleyTransferForTest', (params: typeof submitted[number]) => { submitted.push(params); });
   await context.route('https://dev.walley.cc/dapp/execute', route => route.fulfill({
     contentType: 'text/html',
     body: `<script>
