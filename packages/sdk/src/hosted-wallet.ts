@@ -1,5 +1,6 @@
-import type { CIP0103Account, CIP0103Provider, OfficialProviderAdapter } from '@partylayer/core';
-import { HostedPopupChannel, hostedRpcError } from './hosted-popup';
+import { PartyLayerError, type CIP0103Account, type CIP0103Provider, type OfficialProviderAdapter } from '@partylayer/core';
+import { HostedPopupChannel, hostedRpcError, wasDelivered } from './hosted-popup';
+import { commandIdOf, outcomeUnknown } from './hosted-window';
 
 export interface HostedWalletProfile {
   providerId: string;
@@ -17,6 +18,8 @@ export interface HostedWalletOptions {
   walletUrl: string;
   networkId: string;
   providerId?: string;
+  /** PartyLayer wallet id reported in errors; defaults to the provider id. */
+  walletId?: string;
   name?: string;
   icon?: string;
   connectPath?: string;
@@ -33,9 +36,10 @@ export interface HostedWalletOptions {
  */
 export function createHostedWalletAdapter(profile: HostedWalletProfile, options: HostedWalletOptions): OfficialProviderAdapter {
   const providerId = options.providerId ?? profile.providerId;
+  const walletId = options.walletId ?? providerId;
   const timeoutMs = Math.max(5_000, options.timeoutMs ?? 60_000);
   if (!Number.isFinite(timeoutMs)) throw new Error('Hosted wallet timeout must be finite');
-  const channel = new HostedPopupChannel({ walletUrl: options.walletUrl, connectPath: options.connectPath ?? profile.connectPath,
+  const channel = new HostedPopupChannel({ walletId, walletUrl: options.walletUrl, connectPath: options.connectPath ?? profile.connectPath,
     timeoutMs, popupName: profile.popupName, readyType: profile.readyType, popupFeatures: options.popupFeatures ?? profile.popupFeatures });
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   let account: CIP0103Account | null = null;
@@ -70,7 +74,7 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
               network: options.networkId,
               ...(typeof params.requestId === 'string' || typeof params.requestId === 'number' ? { requestId: params.requestId } : {}),
               origin: window.location.origin,
-            });
+            }, 'connect');
             if (captured !== revision) throw hostedRpcError(4900, 'Hosted wallet connection was cancelled');
             account = profile.account(connected, options.networkId);
             provider.emit('connected', account);
@@ -90,17 +94,25 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
           case 'signMessage':
             requireAccount();
             if (typeof params.message !== 'string' || !params.message) throw hostedRpcError(-32602, 'message must be a non-empty UTF-8 string');
-            result = await channel.request(profile.methods.signMessage, { message: params.message });
+            result = await channel.request(profile.methods.signMessage, { message: params.message }, 'signMessage');
             break;
           case 'prepareExecute':
             requireAccount();
             if (!Array.isArray(params.commands) || params.commands.length === 0) throw hostedRpcError(-32602, 'commands must be a non-empty array');
-            result = await channel.request(profile.methods.prepareExecute, { commands: params.commands });
+            try {
+              result = await channel.request(profile.methods.prepareExecute, { commands: params.commands }, 'prepareExecute');
+            } catch (error) {
+              // The window had the command: a close, timeout or teardown says
+              // nothing about whether the wallet executed it.
+              if (wasDelivered(error)) throw outcomeUnknown(walletId, commandIdOf(params), error);
+              throw error;
+            }
             break;
           default: throw hostedRpcError(4200, `Unsupported CIP-0103 method: ${args.method}`);
         }
         return result as T;
       } catch (error) {
+        if (error instanceof PartyLayerError) throw error;
         if (error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'number') throw error;
         throw hostedRpcError(-32603, error instanceof Error ? error.message : 'Hosted wallet request failed');
       }

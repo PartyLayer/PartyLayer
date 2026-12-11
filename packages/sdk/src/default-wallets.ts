@@ -23,6 +23,7 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
       providerId: 'oneswap',
       create: (host) => createOneSwapHostedAdapter({
         walletUrl: host,
+        walletId: 'oneswap',
         networkId: toCAIP2Network(network).networkId,
       }),
     };

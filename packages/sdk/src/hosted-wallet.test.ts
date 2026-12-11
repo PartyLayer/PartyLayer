@@ -172,7 +172,10 @@ for (const [name, create] of implementations) describe(name, () => {
   it('reports blocked popup, readiness timeout and request timeout with structured errors', async () => {
     vi.useFakeTimers(); const fixture = popupFixture(false); const source = adapter(); const provider = source.provider() as CIP0103Provider;
     fixture.open.mockReturnValueOnce(null);
-    await expect(provider.request({ method: 'connect' })).rejects.toMatchObject({ code: 4100 });
+    // PartyLayer's profile names a blocked window; the vendor oracle reports 4100.
+    await expect(provider.request({ method: 'connect' })).rejects.toMatchObject({
+      code: name.startsWith('published') ? 4100 : 'POPUP_BLOCKED',
+    });
     const noReady = provider.request({ method: 'connect' }); const noReadyCheck = expect(noReady).rejects.toMatchObject({ code: 4100 });
     await vi.advanceTimersByTimeAsync(5_000); await noReadyCheck;
     const noResponse = provider.request({ method: 'connect' }); fixture.ready(); await settle();
@@ -250,7 +253,8 @@ describe('generic hosted transport cancellation safeguards', () => {
     vi.useFakeTimers(); const fixture = popupFixture(false); const source = createOneSwapHostedAdapter({ walletUrl: origin, networkId: 'canton:da-devnet' }); adapters.push(source);
     const provider = source.provider() as CIP0103Provider;
     const connecting = provider.request({ method: 'connect' }); fixture.ready(); await settle();
-    const check = expect(connecting).rejects.toMatchObject({ code: 4900 }); fixture.windows[0].close(); await vi.advanceTimersByTimeAsync(100); await check;
+    // A user-closed window is a cancellation (4001), after a short grace for a final reply.
+    const check = expect(connecting).rejects.toMatchObject({ code: 4001, data: { windowClosed: true } }); fixture.windows[0].close(); await vi.advanceTimersByTimeAsync(500); await check;
     expect(await provider.request({ method: 'isConnected' })).toBe(false); expect(vi.getTimerCount()).toBe(0);
   });
   it.each(['popup close', 'disconnect'] as const)('keeps a dispatched write outcome unknown after %s, with no failed event or replay', async mode => {
@@ -271,7 +275,7 @@ describe('generic hosted transport cancellation safeguards', () => {
       expect(completed).toMatchObject({ updateId: receipt.updateId, commandId: 'completed-command' });
       fixture.setAutomatic(false);
       const uncertain = bridge.request({ method: 'prepareExecute', params: { commands, commandId: 'uncertain-command' } });
-      const rejected = expect(uncertain).rejects.toThrow();
+      const rejected = expect(uncertain).rejects.toMatchObject({ code: -32603, message: expect.stringMatching(/may have submitted/) });
       await vi.waitFor(() => expect(fixture.requests.filter(request => request.method === 'canton_prepareSignExecute')).toHaveLength(2));
       const dispatched = fixture.requests.at(-1)!; const popup = fixture.windows.at(-1)!;
       if (mode === 'popup close') popup.close();

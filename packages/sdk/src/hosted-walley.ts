@@ -1,5 +1,6 @@
 import { WalleyAdapter } from '@k2flabs/walley-dapp-sdk';
-import { ledgerApiBodyToString, type LedgerApiParams, type OfficialAdapterFactory } from '@partylayer/core';
+import { ledgerApiBodyToString, type LedgerApiParams, type OfficialAdapterFactory, type OfficialProvider } from '@partylayer/core';
+import { guardHostedProvider } from './hosted-window';
 
 const resourceBase = 'https://wallet-ledger.invalid';
 
@@ -45,14 +46,43 @@ function useCanonicalLedgerRequests(provider: WalleyProvider): WalleyProvider {
   return provider;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object';
+}
+
+/**
+ * Walley 1.2 opens one window per request. It posts `{ ready: true }` once it can
+ * take the request, after which the request is delivered; it answers with a
+ * JSON-RPC response. It reports a window closed before that answer as 4001 and a
+ * deadline as -32603, both without knowing whether the user approved.
+ */
+function guardWalley(provider: WalleyProvider, origin: string): OfficialProvider {
+  return guardHostedProvider(provider as unknown as OfficialProvider, {
+    walletId: 'walley',
+    origin,
+    approved: (data) => isRecord(data) && data.jsonrpc === '2.0' && 'result' in data,
+    maySubmit: (_error, messages) =>
+      messages.some((data) => isRecord(data) && data.ready === true) &&
+      !messages.some((data) => isRecord(data) && data.jsonrpc === '2.0' && data.error != null),
+  });
+}
+
 class PartyLayerWalleyAdapter extends WalleyAdapter {
-  override provider() {
-    return useCanonicalLedgerRequests(super.provider());
+  private readonly origin: string;
+
+  constructor(options: { host: string }) {
+    super(options);
+    this.origin = new URL(options.host).origin;
   }
 
-  override async restore() {
+  // The guarded provider has the vendor's request/event surface.
+  override provider(): WalleyProvider {
+    return guardWalley(useCanonicalLedgerRequests(super.provider()), this.origin) as unknown as WalleyProvider;
+  }
+
+  override async restore(): Promise<WalleyProvider | null> {
     const provider = await super.restore();
-    return provider ? useCanonicalLedgerRequests(provider) : null;
+    return provider ? guardWalley(useCanonicalLedgerRequests(provider), this.origin) as unknown as WalleyProvider : null;
   }
 }
 
