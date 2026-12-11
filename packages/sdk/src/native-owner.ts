@@ -68,6 +68,18 @@ function teardown(source: { teardown?: () => void } | undefined): void {
   }
 }
 
+/**
+ * A hosted adapter's optional `release()` ends the wallet's own stored session
+ * (Vala clears and revokes its token). Best effort and never awaited.
+ */
+function releaseSource(source: object | undefined): void {
+  try {
+    (source as { release?: () => void } | undefined)?.release?.();
+  } catch {
+    /* The wallet is being retired either way. */
+  }
+}
+
 /** Abort the wait even when a vendor's RPC does not implement cancellation. */
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -130,6 +142,8 @@ export class NativeConnectionOwner {
   private readonly rawProviders = new WeakMap<object, CIP0103Provider>();
   /** Sessions the wallet ended while a connect to another wallet was in flight. */
   private readonly ended = new WeakSet<object>();
+  /** The application's adapter behind each wrapped one. */
+  private readonly sources = new WeakMap<object, OfficialProviderAdapter>();
   private operation: Operation | null = null;
   private pending: Promise<unknown> | null = null;
   private closing: Promise<void> | null = null;
@@ -141,11 +155,27 @@ export class NativeConnectionOwner {
   private readonly probes = new Set<AbortController>();
 
   constructor(
-    private readonly changed: (id: string, identity: NativeIdentity | null) => void = () => {}
+    private readonly changed: (
+      id: string,
+      identity: NativeIdentity | null,
+      reason?: 'switched'
+    ) => void = () => {}
   ) {}
 
   get busy(): boolean {
     return this.operation !== null || this.closing !== null;
+  }
+
+  /**
+   * Resolves once no connect, restore or disconnect is running. Never rejects;
+   * an operation started meanwhile is waited for as well.
+   */
+  async idle(): Promise<void> {
+    while (this.busy && !this.disposed) {
+      const running = [this.pending, this.closing].filter((task) => task !== null);
+      if (running.length) await Promise.allSettled(running);
+      else await new Promise((resolve) => setTimeout(resolve, 0));
+    }
   }
 
   assertAvailable(): void {
@@ -210,6 +240,9 @@ export class NativeConnectionOwner {
       })
       .finally(() => {
         clearTimeout(timer);
+        // Only the retired wallet: its stored session must not outlive the
+        // switch and cost its next connect.
+        releaseSource(this.sources.get(session.adapter));
         teardown(session.adapter);
       });
   }
@@ -239,7 +272,7 @@ export class NativeConnectionOwner {
 
   private wrap(registration: Registration): ProviderAdapter {
     const source = registration.source;
-    return {
+    const wrapped: ProviderAdapter = {
       providerId: registration.id,
       name: source.name,
       type:
@@ -275,6 +308,8 @@ export class NativeConnectionOwner {
         }
       },
     };
+    this.sources.set(wrapped, source);
+    return wrapped;
   }
 
   private guard(
@@ -380,7 +415,7 @@ export class NativeConnectionOwner {
           this.projection = null;
           this.restored = null;
           this.retire(previous);
-          if (previousId) this.changed(previousId, null);
+          if (previousId) this.changed(previousId, null, 'switched');
         }
         this.projection = { id, identity: operation.identity };
         this.attach(id);
@@ -597,7 +632,7 @@ export class NativeConnectionOwner {
     this.projection = null;
     this.resetClient();
     if (active) this.retire(active);
-    if (id) this.changed(id, null);
+    if (id) this.changed(id, null, 'switched');
   }
 
   /**

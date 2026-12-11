@@ -286,7 +286,8 @@ describe('generic hosted transport cancellation safeguards', () => {
       fixture.reply(popup, { id: dispatched.id, result: receipt }); await settle();
       expect(fixture.requests.filter(request => request.method === 'canton_prepareSignExecute')).toHaveLength(2);
       expect(txEvents.filter(event => event.commandId === 'uncertain-command')).toEqual([{ status: 'pending', commandId: 'uncertain-command' }]);
-      expect(sdkStatuses).toEqual(['submitted']);
+      // The receipt carries updateId and completionOffset: the command committed.
+      expect(sdkStatuses).toEqual(['committed']);
       expect(completed).toMatchObject({ updateId: receipt.updateId, commandId: 'completed-command' });
       const fetcher = vi.fn();
       const reader = createApplicationLedgerReader(client, { endpoint: '/api/read', origin: window.location.origin, sourceId: 'test', networkId: 'canton:da-devnet', fetch: fetcher });

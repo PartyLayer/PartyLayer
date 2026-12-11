@@ -103,4 +103,50 @@ describe('bridge events', () => {
       { status: 'failed', commandId: params.commandId },
     ]);
   });
+
+  // Console and Cantor8 report the raw CIP-0103 `executed` themselves, and the
+  // receipt then reports it again.
+  const walletExecuted = (requestCommandId?: string) => ({
+    type: 'tx:status', sessionId: 'session', status: 'committed', requestCommandId,
+    commandId: params.commandId, updateId: '1220feed', txId: '1220feed',
+    raw: { commandId: params.commandId, status: 'executed', payload: { updateId: '1220feed', completionOffset: 7 } },
+  });
+  const executedReceipt = {
+    commandId: params.commandId, updateId: '1220feed', completionOffset: 7, transactionHash: '1220feed',
+  };
+
+  it('reports executed once when the wallet reports it before the receipt returns', async () => {
+    let fireEvent: (name: string, event: unknown) => void = () => {};
+    const submit = vi.fn(async (_params: unknown, options?: { requestCommandId?: string }) => {
+      fireEvent('tx:status', walletExecuted(options?.requestCommandId));
+      return executedReceipt;
+    });
+    const bridge = setup({ submitTransaction: submit as BridgeableClient['submitTransaction'] });
+    fireEvent = bridge.fire;
+    await bridge.provider.request({ method: 'prepareExecute', params });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(bridge.events.map((event) => event.status)).toEqual(['pending', 'executed']);
+  });
+
+  it('reports executed once when the wallet reports it after the receipt returns', async () => {
+    const bridge = setup({ submitTransaction: vi.fn(async () => executedReceipt) });
+    await bridge.provider.request({ method: 'prepareExecute', params });
+    bridge.fire('tx:status', walletExecuted());
+    bridge.fire('tx:status', { ...walletExecuted(), status: 'pending', raw: { commandId: params.commandId, status: 'pending' } });
+    expect(bridge.events.map((event) => event.status)).toEqual(['pending', 'executed']);
+  });
+
+  it('reports a later submission that reuses a command id afresh', async () => {
+    const bridge = setup({ submitTransaction: vi.fn(async () => executedReceipt) });
+    await bridge.provider.request({ method: 'prepareExecute', params });
+    await bridge.provider.request({ method: 'prepareExecute', params });
+    expect(bridge.events.map((event) => event.status)).toEqual(['pending', 'executed', 'pending', 'executed']);
+  });
+
+  it('reports executed once for wallet events outside a bridge submission', () => {
+    const bridge = setup();
+    bridge.fire('tx:status', walletExecuted());
+    bridge.fire('tx:status', walletExecuted());
+    expect(bridge.events.map((event) => event.status)).toEqual(['executed']);
+  });
 });

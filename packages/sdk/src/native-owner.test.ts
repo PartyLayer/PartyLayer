@@ -495,7 +495,78 @@ describe('switching native wallets', () => {
     a.request.mockImplementation(async () => new Promise(() => {}));
     await owner.connect('native-other');
     expect(owner.getSession()?.id).toBe('native-other');
-    expect(a.changed).toHaveBeenCalledWith('native-fixture', null);
+    expect(a.changed).toHaveBeenCalledWith('native-fixture', null, 'switched');
     await vi.waitFor(() => expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' }));
+  });
+});
+
+describe('releasing a hosted wallet session on retirement', () => {
+  function withRelease(base: ReturnType<typeof fixture>, providerId: string) {
+    const order: string[] = [];
+    const release = vi.fn(() => { order.push(`release:${providerId}`); });
+    const source = {
+      ...base.source, providerId, release,
+      teardown: vi.fn(() => { order.push(`teardown:${providerId}`); }),
+    };
+    return { ...base, source, release, order };
+  }
+
+  it('releases only the retired wallet, before its teardown, when a switch succeeds', async () => {
+    const a = withRelease(fixture(), 'native-fixture');
+    const b = withRelease(fixture(), 'native-other');
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    await owner.prepare('native-other', b.source, 'devnet');
+    await owner.connect('native-fixture');
+    await owner.connect('native-other');
+    await vi.waitFor(() => expect(a.release).toHaveBeenCalledTimes(1));
+    expect(a.order.indexOf('release:native-fixture')).toBeLessThan(a.order.indexOf('teardown:native-fixture'));
+    expect(b.release).not.toHaveBeenCalled();
+  });
+
+  it('releases the wallet on owner.release(), and survives a throwing release', async () => {
+    const a = withRelease(fixture(), 'native-fixture');
+    a.release.mockImplementation(() => { throw new Error('storage unavailable'); });
+    await a.owner.prepare('native-fixture', a.source, 'devnet');
+    await a.owner.connect('native-fixture');
+    a.owner.release();
+    await vi.waitFor(() => expect(a.source.teardown).toHaveBeenCalled());
+    expect(a.release).toHaveBeenCalledTimes(1);
+    expect(a.owner.getSession()).toBeNull();
+  });
+
+  it('does not release the connected wallet when a switch is refused', async () => {
+    const a = withRelease(fixture(), 'native-fixture');
+    const b = withRelease(fixture(), 'native-other');
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    await owner.prepare('native-other', b.source, 'devnet');
+    await owner.connect('native-fixture');
+    b.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(owner.connect('native-other')).rejects.toMatchObject({ code: 4001 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(a.release).not.toHaveBeenCalled();
+  });
+});
+
+describe('waiting for the owner to settle', () => {
+  it('idle() resolves only after a running connect settles, and release then succeeds', async () => {
+    const a = fixture();
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    const approval = deferred<unknown>();
+    a.request.mockImplementationOnce(async () => approval.promise);
+    const connecting = owner.connect('native-fixture');
+    expect(() => owner.release()).toThrow('already in progress');
+    let idle = false;
+    const waiting = owner.idle().then(() => { idle = true; });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    approval.resolve({ isConnected: true });
+    await connecting;
+    await waiting;
+    expect(owner.busy).toBe(false);
+    owner.release();
+    expect(owner.getSession()).toBeNull();
   });
 });

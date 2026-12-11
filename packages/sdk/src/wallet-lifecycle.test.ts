@@ -41,6 +41,11 @@ afterEach(() => {
 });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Canton update ids: `1220` followed by 64 hex digits.
+const UPDATE_1 = '1220abababababababababababababababababababababababababababababababab';
+const UPDATE_2 = '1220cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+const UPDATE_3 = '1220c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
+const UPDATE_4 = '1220d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4';
 
 function popupWallet(id: string, party = `party::${id}`) {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -295,6 +300,216 @@ describe('switching wallets', () => {
   });
 });
 
+describe('the receipt rule for every adapter', () => {
+  it.each([
+    ['a UUID', '3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'],
+    ['an opaque value', 'upd-42'],
+  ])('keeps %s out of updateId and txId, and reports submitted', async (_label, reported) => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({
+      submittedAt: 1, commandId: 'cmd-5', updateId: reported, completionOffset: 3, transactionHash: 'wallet-hash',
+    } as never);
+    const receipt = await client.submitTransaction({ signedTx: {} });
+
+    expect(receipt).not.toHaveProperty('updateId');
+    expect(receipt).not.toHaveProperty('completionOffset');
+    expect(receipt).toMatchObject({ commandId: 'cmd-5', transactionHash: 'wallet-hash' });
+    // A UUID is a command acknowledgement; any other value stays visible as opaque.
+    if (reported.startsWith('upd')) expect(receipt).toMatchObject({ reportedUpdateId: reported });
+    else expect(receipt).not.toHaveProperty('reportedUpdateId');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-5' });
+    expect(statuses[0]).not.toHaveProperty('updateId');
+    expect(statuses[0]).not.toHaveProperty('txId');
+  });
+
+  it('reports a Canton update id named only as transactionHash as committed', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({ submittedAt: 1, commandId: 'cmd-6', transactionHash: UPDATE_3 } as never);
+    const receipt = await client.submitTransaction({ signedTx: {} });
+    expect(receipt).toMatchObject({ updateId: UPDATE_3, transactionHash: UPDATE_3 });
+    expect(statuses).toEqual([expect.objectContaining({ status: 'committed', updateId: UPDATE_3, txId: UPDATE_3 })]);
+  });
+
+  it('keeps a non-Canton id out of a wallet event', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-7', txId: 'upd-7', updateId: 'upd-7', completionOffset: 1 });
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).not.toHaveProperty('updateId');
+    expect(statuses[0]).not.toHaveProperty('txId');
+  });
+
+  it('reports a refusal before submission as rejected, once', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockImplementationOnce(async () => {
+      a.fire('txStatus', { status: 'rejected', commandId: 'cmd-8' });
+      throw Object.assign(new Error('User rejected'), { code: 4001, details: { commandId: 'cmd-8' } });
+    });
+    await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'req-8' }))
+      .rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(statuses.map((e) => e.status)).toEqual(['rejected']);
+
+    a.submitTransaction.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(client.submitTransaction({ signedTx: {} }, { requestCommandId: 'req-9' }))
+      .rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(statuses[1]).toMatchObject({ status: 'rejected', requestCommandId: 'req-9' });
+  });
+});
+
+describe('a wallet switch ends the previous session with reason switched', () => {
+  it('for a proprietary previous wallet', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    await client.connect({ walletId: toWalletId('beta') });
+    expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
+  });
+
+  it.each(['native', 'proprietary'])('for a native previous wallet switching to a %s one', async (kind) => {
+    const a = popupWallet('alpha');
+    const b = kind === 'native' ? popupWallet('beta').official : new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    await client.connect({ walletId: toWalletId('beta') });
+    expect(disconnected).toHaveBeenCalledTimes(1);
+    expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
+  });
+
+  it('carries no reason for a plain disconnect', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const disconnected = vi.fn();
+    client.on('session:disconnected', disconnected);
+    await client.disconnect();
+    expect(disconnected.mock.calls[0][0]).not.toHaveProperty('reason');
+  });
+});
+
+describe('retiring a replaced registry adapter during a switch', () => {
+  it('disposes the previous wallet only after its switch disconnect was sent', async () => {
+    const a = new PlainAdapter('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a, b]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    // Make A a client-built registry adapter whose registry entry changed.
+    const internals = client as unknown as {
+      ownedAdapters: Set<unknown>; registryManagedIds: Set<unknown>; staleRegistryAdapters: Set<unknown>;
+      retireStaleRegistryAdapters(): void;
+    };
+    internals.ownedAdapters.add(a);
+    internals.registryManagedIds.add(a.walletId);
+    internals.staleRegistryAdapters.add(a.walletId);
+    const order: string[] = [];
+    a.disconnect.mockImplementation(async () => { order.push('disconnect'); });
+    a.dispose.mockImplementation(() => { order.push('dispose'); });
+    // A registry update lands while the switch is being announced.
+    client.on('session:disconnected', () => internals.retireStaleRegistryAdapters());
+    await client.connect({ walletId: toWalletId('beta') });
+    await flush();
+
+    expect(order).toEqual(['disconnect', 'dispose']);
+  });
+});
+
+describe('background re-warm', () => {
+  it('prepares wallets in parallel, so a stalled probe does not hold the others', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    const client = makeClient([a.official, b.official]);
+    // Alpha's lookup never answers.
+    vi.mocked(client.registryClient.getWalletEntry).mockImplementation(async (id: string) => {
+      if (id === 'alpha') return new Promise<never>(() => {});
+      throw new WalletNotFoundError(id);
+    });
+    void client.prewarm();
+    const plans = (client as unknown as { warmPlans: Map<string, unknown> }).warmPlans;
+    await vi.waitFor(() => expect(plans.has('beta')).toBe(true));
+    expect(plans.has('alpha')).toBe(false);
+  });
+
+  it('reads the registry without revalidating it over the network', async () => {
+    const a = popupWallet('alpha');
+    const client = makeClient([a.official]);
+    await client.prewarm();
+    const entry = vi.mocked(client.registryClient.getWalletEntry);
+    expect(entry).toHaveBeenCalled();
+    for (const call of entry.mock.calls) expect(call[1]).toEqual({ revalidate: false });
+  });
+});
+
+describe('releasing a native wallet the client no longer uses', () => {
+  type Owner = { release(): void; idle(): Promise<void>; getSession(): { id: string } | null };
+  const ownerOf = (client: unknown) => (client as { nativeOwner: Owner }).nativeOwner;
+
+  it('releases native wallet A once the busy owner settles after a switch to a proprietary wallet', async () => {
+    const a = popupWallet('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    const owner = ownerOf(client);
+    const release = vi.spyOn(owner, 'release')
+      .mockImplementationOnce(() => { throw new Error('A native wallet operation is already in progress'); });
+    await client.connect({ walletId: toWalletId('beta') });
+    await flush();
+    await flush();
+
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(owner.getSession()).toBeNull();
+    expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' });
+    expect((await client.getActiveSession())?.walletId).toBe('beta');
+  });
+
+  it('keeps native wallet A when it is the active session again once the owner settles', async () => {
+    const a = popupWallet('alpha');
+    const b = new PlainAdapter('beta');
+    const client = makeClient([a.official, b]);
+    await client.prewarm();
+    await client.connect({ walletId: toWalletId('alpha') });
+    const owner = ownerOf(client);
+    let settle!: () => void;
+    vi.spyOn(owner, 'idle').mockReturnValueOnce(new Promise<void>((resolve) => { settle = resolve; }));
+    const release = vi.spyOn(owner, 'release')
+      .mockImplementationOnce(() => { throw new Error('A native wallet operation is already in progress'); });
+    await client.connect({ walletId: toWalletId('beta') });
+    // The user switches back to A before the owner settled.
+    release.mockClear();
+    await client.prewarm();
+    const again = await client.connect({ walletId: toWalletId('alpha') });
+    release.mockClear();
+    settle();
+    await flush();
+    await flush();
+
+    expect(release).not.toHaveBeenCalled();
+    expect(owner.getSession()?.id).toBe('alpha');
+    expect((await client.getActiveSession())?.sessionId).toBe(again.sessionId);
+  });
+});
+
 describe('overlapping disconnect and connect', () => {
   it('does not leave a dead session active when an overlapping connect fails', async () => {
     const a = new PlainAdapter('alpha');
@@ -359,15 +574,15 @@ describe('active adapter events', () => {
     client.on('tx:status', (e) => statuses.push(e));
     const session = await client.connect({ walletId: toWalletId('alpha') });
     // Loop's shape.
-    a.fire('txStatus', { status: 'committed', commandId: 'cmd-1', txId: 'upd-1220ab', updateId: 'upd-1220ab', completionOffset: 42 });
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-1', txId: UPDATE_1, updateId: UPDATE_1, completionOffset: 42 });
     // A CIP-0103 txChanged event as Console reports it.
-    a.fire('txStatus', { status: 'executed', commandId: 'cmd-2', payload: { updateId: 'upd-1220cd', completionOffset: 43 } });
+    a.fire('txStatus', { status: 'executed', commandId: 'cmd-2', payload: { updateId: UPDATE_2, completionOffset: 43 } });
     // A command id is never reported as an update id.
     a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: 'cmd-3' });
     expect(statuses).toEqual([
-      expect.objectContaining({ sessionId: session.sessionId, status: 'committed', txId: 'upd-1220ab', updateId: 'upd-1220ab', commandId: 'cmd-1', source: 'wallet',
-        raw: expect.objectContaining({ tx: { commandId: 'cmd-1', status: 'committed', payload: { updateId: 'upd-1220ab', completionOffset: 42 } } }) }),
-      expect.objectContaining({ status: 'committed', updateId: 'upd-1220cd', commandId: 'cmd-2' }),
+      expect.objectContaining({ sessionId: session.sessionId, status: 'committed', txId: UPDATE_1, updateId: UPDATE_1, commandId: 'cmd-1', source: 'wallet',
+        raw: expect.objectContaining({ tx: { commandId: 'cmd-1', status: 'committed', payload: { updateId: UPDATE_1, completionOffset: 42 } } }) }),
+      expect.objectContaining({ status: 'committed', updateId: UPDATE_2, commandId: 'cmd-2' }),
       expect.not.objectContaining({ updateId: expect.anything() }),
     ]);
 
@@ -525,9 +740,50 @@ describe('prewarm and tx:status fields', () => {
     const statuses: unknown[] = [];
     client.on('tx:status', (e) => statuses.push(e));
     a.submitTransaction.mockResolvedValueOnce({
-      submittedAt: 1, commandId: 'cmd-1', updateId: '1220ab', completionOffset: 9, transactionHash: '1220ab',
+      submittedAt: 1, commandId: 'cmd-1', updateId: UPDATE_1, completionOffset: 9, transactionHash: UPDATE_1,
     } as never);
     await client.submitTransaction({ signedTx: {} });
-    expect(statuses[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-1', updateId: '1220ab', txId: '1220ab' });
+    expect(statuses[0]).toMatchObject({ status: 'committed', commandId: 'cmd-1', updateId: UPDATE_1, txId: UPDATE_1 });
+  });
+
+  it('reports submitted, not committed, for a receipt without an updateId', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<{ status: string }> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({ submittedAt: 1, commandId: 'cmd-2' } as never);
+    await client.submitTransaction({ signedTx: {} });
+    expect(statuses.map((e) => e.status)).toEqual(['submitted']);
+  });
+
+  it('ends on committed when the wallet reports committed before the receipt returns', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<{ status: string; commandId?: string }> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockImplementationOnce(async () => {
+      a.fire('txStatus', { status: 'committed', commandId: 'cmd-3', txId: UPDATE_3, updateId: UPDATE_3, completionOffset: 5 });
+      return { submittedAt: 1, commandId: 'cmd-3' } as never;
+    });
+    await client.submitTransaction({ signedTx: {} });
+    // No non-terminal status may follow the terminal one for the same command.
+    expect(statuses.map((e) => e.status)).toEqual(['committed']);
+  });
+
+  it('ignores wallet events for a command that already reported a terminal status', async () => {
+    const a = new PlainAdapter('alpha');
+    const client = makeClient([a]);
+    await client.connect({ walletId: toWalletId('alpha') });
+    const statuses: Array<{ status: string }> = [];
+    client.on('tx:status', (e) => statuses.push(e as never));
+    a.submitTransaction.mockResolvedValueOnce({
+      submittedAt: 1, commandId: 'cmd-4', updateId: UPDATE_4, completionOffset: 7, transactionHash: UPDATE_4,
+    } as never);
+    await client.submitTransaction({ signedTx: {} });
+    a.fire('txStatus', { status: 'pending', commandId: 'cmd-4' });
+    a.fire('txStatus', { status: 'committed', commandId: 'cmd-4', txId: UPDATE_4, updateId: UPDATE_4, completionOffset: 7 });
+    expect(statuses.map((e) => e.status)).toEqual(['committed']);
   });
 });

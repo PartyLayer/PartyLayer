@@ -45,6 +45,8 @@ import {
   installGuard,
   isOfficialProviderAdapter,
   isOfficialAdapterFactory,
+  isCantonUpdateId,
+  normalizeWalletReceipt,
 } from '@partylayer/core';
 import { RegistryClient } from '@partylayer/registry-client';
 import type { RegistryStatus, RegistryWalletEntry, WalletRegistryV1 } from '@partylayer/registry-client';
@@ -188,12 +190,34 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** A ledger update id: present, not the command id, not a UUID correlation id. */
+/** A Canton update id (`1220` multihash), never a command id, UUID or other value. */
 function ledgerUpdateId(value: unknown, commandId?: string): string | undefined {
   const id = text(value);
-  return id !== undefined && id !== commandId && !UUID.test(id) ? id : undefined;
+  return id !== undefined && id !== commandId && isCantonUpdateId(id) ? id : undefined;
+}
+
+/**
+ * Apply the shared receipt contract to whatever an adapter returned, so the
+ * legacy paths (Console, Nightly, Loop and others) follow the same rule:
+ * `updateId` is only ever a Canton update id, and `completionOffset` only
+ * accompanies one. Any other value the wallet called an update id stays
+ * available as `reportedUpdateId`. Every other field is kept as returned.
+ * An explicit failure or contradictory ids throw as `normalizeWalletReceipt`
+ * defines.
+ */
+function enforceReceipt(result: TxReceipt, walletId: string): TxReceipt & { reportedUpdateId?: string } {
+  const normalized = normalizeWalletReceipt(result, { walletId });
+  const receipt: TxReceipt & { reportedUpdateId?: string } = { ...result };
+  delete receipt.updateId;
+  delete receipt.completionOffset;
+  if (normalized.updateId) {
+    receipt.updateId = normalized.updateId;
+    if (normalized.completionOffset !== undefined) receipt.completionOffset = normalized.completionOffset;
+  }
+  if (normalized.reportedUpdateId) receipt.reportedUpdateId = normalized.reportedUpdateId;
+  if (receipt.commandId === undefined && normalized.commandId) receipt.commandId = normalized.commandId;
+  if (receipt.transactionHash === undefined && normalized.transactionHash) receipt.transactionHash = normalized.transactionHash;
+  return receipt;
 }
 
 /**
@@ -332,7 +356,9 @@ export interface DefaultWalletFactory extends OfficialAdapterFactory {
 export interface ClientRuntime {
   getBuiltinAdapters?: () => WalletAdapter[];
   loadDefaultWallet?: (id: string, config: PartyLayerConfig, origin: string) => Promise<DefaultWalletFactory | WalletAdapter | undefined>;
-  createOwner?: (onIdentityChanged: (id: string, identity: NativeIdentity | null) => void) => NativeConnectionOwner;
+  createOwner?: (
+    onIdentityChanged: (id: string, identity: NativeIdentity | null, reason?: 'switched') => void,
+  ) => NativeConnectionOwner;
   browserDiscovery?: boolean;
   noWalletsMessage?: string;
 }
@@ -346,6 +372,8 @@ export class PartyLayerClientBase {
   private readonly defaultLoads = new Map<string, Promise<void>>();
   private readonly registryManagedIds = new Set<WalletId>();
   private readonly staleRegistryAdapters = new Set<WalletId>();
+  /** Adapters whose switch disconnect is queued; resolves once the call was made. */
+  private readonly queuedDisconnects = new Map<WalletAdapter, Promise<void>>();
   private readonly walletRegistryRevisions = new Map<WalletId, number>();
   private registryRevision = 0;
   private readonly connectingAdapters = new Map<WalletAdapter, number>();
@@ -377,6 +405,9 @@ export class PartyLayerClientBase {
   private sessionRevision = 0;
   private connectionAttempt = 0;
   private restoreTask: Promise<Session | null> | null = null;
+  /** Running release of a native connection the client no longer uses. */
+  private nativeReconcile: Promise<void> | null = null;
+  private nativeReconcileAgain = false;
   private restorationBlocked = false;
   private sessionStorageQueue: Promise<void> = Promise.resolve();
   /**
@@ -428,7 +459,7 @@ export class PartyLayerClientBase {
     // Browser-only lifecycle: importing or constructing during SSR neither
     // creates the official client nor reads its browser storage.
     if (typeof window !== 'undefined' && runtime.createOwner) {
-      this.nativeOwner = runtime.createOwner((id, identity) => this.onNativeIdentityChanged(id, identity));
+      this.nativeOwner = runtime.createOwner((id, identity, reason) => this.onNativeIdentityChanged(id, identity, reason));
     }
 
     // Initialize telemetry - supports both TelemetryAdapter and TelemetryConfig
@@ -613,6 +644,17 @@ export class PartyLayerClientBase {
   /** Release a client-constructed adapter. Application-supplied instances are left alone. */
   private disposeOwned(adapter: WalletAdapter): void {
     if (!this.ownedAdapters.delete(adapter)) return;
+    // A wallet switch queued this adapter's disconnect: dispose only once the
+    // disconnect has been sent, or the wallet keeps the old session.
+    const queued = this.queuedDisconnects.get(adapter);
+    if (queued) {
+      void queued.then(() => this.disposeNow(adapter));
+      return;
+    }
+    this.disposeNow(adapter);
+  }
+
+  private disposeNow(adapter: WalletAdapter): void {
     try {
       adapter.dispose?.();
     } catch (error) {
@@ -642,7 +684,7 @@ export class PartyLayerClientBase {
       this.nativeOwner?.isPrepared(String(plan.selectedWallet.walletId)) === true;
   }
 
-  private onNativeIdentityChanged(id: string, identity: NativeIdentity | null): void {
+  private onNativeIdentityChanged(id: string, identity: NativeIdentity | null, reason?: 'switched'): void {
     const active = this.activeSession;
     if (this.destroyed || !active || String(active.walletId) !== id) return;
     ++this.sessionRevision;
@@ -650,7 +692,9 @@ export class PartyLayerClientBase {
       this.restorationBlocked = true;
       this.setActiveSession(null);
       void this.removeSession(active.sessionId);
-      this.emit('session:disconnected', { type: 'session:disconnected', sessionId: active.sessionId });
+      this.emit('session:disconnected', {
+        type: 'session:disconnected', sessionId: active.sessionId, ...(reason ? { reason } : {}),
+      });
       // The owner released its official client; prepare it again for the next click.
       this.scheduleRewarm();
       return;
@@ -1264,7 +1308,11 @@ export class PartyLayerClientBase {
   private async resolveConnectPlan(
     options?: ConnectOptions,
     prefetchedWallets?: WalletInfo[],
+    background = false,
   ): Promise<ConnectPlan> {
+    // Background warm-up reads the cached catalog; it revalidates over the
+    // network at most once per cache TTL instead of on every lifecycle change.
+    const read = background ? { revalidate: false } : undefined;
     if (options?.walletId && options.allowWallets &&
         !options.allowWallets.includes(options.walletId)) {
       throw new WalletNotFoundError(String(options.walletId));
@@ -1300,7 +1348,7 @@ export class PartyLayerClientBase {
         // Fallback: check if a native CIP-0103 adapter is registered
         const nativeAdapter = this.adapters.get(options.walletId);
         if (nativeAdapter) {
-          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId)).catch((error: unknown) => {
+          fallbackEntry = await this.registryClient.getWalletEntry(String(options.walletId), read).catch((error: unknown) => {
             if (error instanceof WalletNotFoundError || this.registryUnreachableForLocalAdapter(error, nativeAdapter)) return null;
             throw error;
           });
@@ -1342,7 +1390,7 @@ export class PartyLayerClientBase {
       const walletId = String(selectedWallet.walletId);
       if (this.announceEnabled) {
         // Registry announce entries are visible before the extension advertises itself.
-        const entry = await this.registryClient.getWalletEntry(walletId).catch(() => null);
+        const entry = await this.registryClient.getWalletEntry(walletId, read).catch(() => null);
         if (entry?.adapter?.transport === 'announce') {
           throw new WalletNotInstalledError(walletId);
         }
@@ -1352,7 +1400,7 @@ export class PartyLayerClientBase {
 
     try {
       const walletEntry = fallbackEntry === undefined
-        ? await this.registryClient.getWalletEntry(String(selectedWallet.walletId))
+        ? await this.registryClient.getWalletEntry(String(selectedWallet.walletId), read)
         : fallbackEntry;
       const origins = walletEntry?.originAllowlist;
       if (origins?.length && !origins.includes(this.origin)) {
@@ -1394,6 +1442,7 @@ export class PartyLayerClientBase {
       try {
         const entry = await this.registryClient.getWalletEntry(
           String(selectedWallet.walletId),
+          read,
         );
         networkHosts = entry.adapter?.networkHosts ?? {};
       } catch {
@@ -1458,6 +1507,8 @@ export class PartyLayerClientBase {
       if (remaining > 0) this.connectingAdapters.set(adapter, remaining);
       else this.connectingAdapters.delete(adapter);
       this.retireStaleRegistryAdapters();
+      // A superseded or abandoned native connect may still own a wallet.
+      this.releaseDetachedNative();
       // Success, refusal, cancellation or a switch: prepare the next click now.
       this.scheduleRewarm();
     }
@@ -1644,28 +1695,89 @@ export class PartyLayerClientBase {
           // Emits session:disconnected for the previous session through onNativeIdentityChanged.
           this.nativeOwner.release();
         } catch (error) {
-          this.log('warn', 'session:switch_release_failed', 'Previous wallet could not be released', {
+          // The owner is busy (restore, probe or another native connect).
+          // Release it once that settles, unless its wallet is active again.
+          this.log('warn', 'session:switch_release_failed', 'Previous wallet could not be released yet', {
             walletId: String(previous.walletId),
             error: error instanceof Error ? error.message : String(error),
           });
+          this.releaseDetachedNative();
         }
       }
       if (this.activeSession !== previous) return;
     }
     ++this.sessionRevision;
     this.setActiveSession(null);
-    this.emit('session:disconnected', { type: 'session:disconnected', sessionId: previous.sessionId });
-    if (!previousAdapter || previousAdapter === next || nativeOwnerBindings.has(previousAdapter) ||
-        this.disconnecting.has(previous)) return;
-    this.disconnecting.add(previous);
-    void Promise.resolve()
-      .then(() => previousAdapter.disconnect(this.createAdapterContext(), previous))
-      .catch((error: unknown) => {
-        this.log('warn', 'session:switch_disconnect_failed', 'Previous wallet did not disconnect cleanly', {
-          walletId: String(previous.walletId),
-          error: error instanceof Error ? error.message : String(error),
+    // Queue the previous wallet's disconnect before anyone hears about the
+    // switch: a listener may retire that adapter, and its dispose must wait.
+    if (previousAdapter && previousAdapter !== next && !nativeOwnerBindings.has(previousAdapter) &&
+        !this.disconnecting.has(previous)) {
+      this.disconnecting.add(previous);
+      let sent!: () => void;
+      const queued = new Promise<void>((resolve) => { sent = resolve; });
+      this.queuedDisconnects.set(previousAdapter, queued);
+      void Promise.resolve()
+        .then(() => {
+          try {
+            return previousAdapter.disconnect(this.createAdapterContext(), previous);
+          } finally {
+            if (this.queuedDisconnects.get(previousAdapter) === queued) this.queuedDisconnects.delete(previousAdapter);
+            sent();
+          }
+        })
+        .catch((error: unknown) => {
+          this.log('warn', 'session:switch_disconnect_failed', 'Previous wallet did not disconnect cleanly', {
+            walletId: String(previous.walletId),
+            error: error instanceof Error ? error.message : String(error),
+          });
         });
-      });
+    }
+    this.emit('session:disconnected', { type: 'session:disconnected', sessionId: previous.sessionId, reason: 'switched' });
+  }
+
+  /**
+   * Release the native owner's wallet once the owner is idle, whenever that
+   * wallet is not the active session's. A connect or restore still running may
+   * be about to publish it, so the check waits for those too (each re-runs it
+   * when it ends). Coalesced: one run at a time.
+   */
+  private releaseDetachedNative(): void {
+    const owner = this.nativeOwner;
+    if (!owner || this.destroyed) return;
+    if (this.nativeReconcile) {
+      this.nativeReconcileAgain = true;
+      return;
+    }
+    const task = (async () => {
+      do {
+        this.nativeReconcileAgain = false;
+        await owner.idle();
+        if (this.destroyed || this.restoreTask) return;
+        for (const adapter of this.connectingAdapters.keys()) {
+          if (nativeOwnerBindings.has(adapter)) return;
+        }
+        if (owner.busy) {
+          this.nativeReconcileAgain = true;
+          continue;
+        }
+        const held = owner.getSession();
+        const active = this.activeSession;
+        const activeAdapter = active ? this.adapters.get(active.walletId) : undefined;
+        if (!held || (active && String(active.walletId) === held.id &&
+            activeAdapter !== undefined && nativeOwnerBindings.has(activeAdapter))) continue;
+        try {
+          owner.release();
+          this.log('debug', 'session:native_released', 'Released a native wallet that is not the active session', {
+            walletId: held.id,
+          });
+        } catch {
+          this.nativeReconcileAgain = true;
+        }
+      } while (this.nativeReconcileAgain && !this.destroyed);
+    })();
+    this.nativeReconcile = task;
+    const clear = () => { if (this.nativeReconcile === task) this.nativeReconcile = null; };
+    void task.then(clear, clear);
   }
 
   /**
@@ -1680,8 +1792,12 @@ export class PartyLayerClientBase {
     result: AdapterConnectResult,
     ownAttempts = 0,
   ): void {
-    if (this.destroyed || nativeOwnerBindings.has(adapter) ||
-        (this.connectingAdapters.get(adapter) ?? 0) > ownAttempts ||
+    if (nativeOwnerBindings.has(adapter)) {
+      // The owner committed a wallet nobody will publish.
+      this.releaseDetachedNative();
+      return;
+    }
+    if (this.destroyed || (this.connectingAdapters.get(adapter) ?? 0) > ownAttempts ||
         this.activeSession?.walletId === walletId) return;
     const orphan = {
       sessionId: 'abandoned' as SessionId,
@@ -1772,6 +1888,9 @@ export class PartyLayerClientBase {
       return;
     }
     const task = (async () => {
+      // Coalesced: changes in this turn share this run; changes during it
+      // share one more (rewarmAgain). Not a timer, so a click right after a
+      // failure still finds the wallet prepared.
       await Promise.resolve();
       do {
         this.rewarmAgain = false;
@@ -1797,28 +1916,29 @@ export class PartyLayerClientBase {
    * runs read/guard probes. Skips already-warm entries; never throws.
    */
   private async warmDiscoveryPlans(wallets: WalletInfo[], revision: number): Promise<void> {
-    for (const [walletId, adapter] of [...this.adapters]) {
+    // Wallets are prepared in parallel: one slow probe must not hold the rest.
+    await Promise.all([...this.adapters].map(async ([walletId, adapter]) => {
       if (this.destroyed || revision !== this.registryRevision) return;
-      if (!(adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) continue;
+      if (!(adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) return;
       const existing = this.warmPlans.get(walletId);
       if (existing && this.isCurrentPlan(existing)) {
-        if (this.isPlanReady(existing)) continue;
+        if (this.isPlanReady(existing)) return;
         // Only the native owner was released (disconnect, failure, switch).
         try {
           await adapter.prepareNativeConnection(existing.ctx.network);
         } catch {
           // best-effort; the click falls back to the normal path.
         }
-        continue;
+        return;
       }
       if (existing) this.warmPlans.delete(walletId);
       try {
-        const plan = await this.resolveConnectPlan({ walletId }, wallets);
+        const plan = await this.resolveConnectPlan({ walletId }, wallets, true);
         if (revision === this.registryRevision && this.isCurrentPlan(plan)) this.warmPlans.set(walletId, plan);
       } catch {
         // best-effort; a failed warm-up just falls back to the normal path.
       }
-    }
+    }));
   }
 
   /**
@@ -2005,7 +2125,7 @@ export class PartyLayerClientBase {
 
       // Emit transaction status
       const signedCommandId = text((result as { commandId?: unknown }).commandId);
-      this.emit('tx:status', {
+      if (this.shouldReportTx(signedCommandId, 'pending')) this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
         txId: result.transactionHash,
@@ -2051,21 +2171,30 @@ export class PartyLayerClientBase {
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
-      const result = await adapter.submitTransaction(ctx, session, params);
+      const result = enforceReceipt(
+        await adapter.submitTransaction(ctx, session, params),
+        String(session.walletId),
+      );
 
       // Emit transaction status
+      // A receipt that names a real Canton update id proves the command
+      // committed; anything less is only an acknowledgement. Only that id is
+      // ever reported as txId / updateId.
       const receiptCommandId = text(result.commandId);
       const receiptUpdateId = ledgerUpdateId(result.updateId, receiptCommandId);
-      this.emit('tx:status', {
-        type: 'tx:status',
-        sessionId: session.sessionId,
-        txId: (receiptUpdateId ?? result.transactionHash) as TxReceipt['transactionHash'],
-        status: 'submitted',
-        ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
-        ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
-        ...(requestCommandId ? { requestCommandId } : {}),
-        raw: result,
-      }, correlationId);
+      const receiptStatus = receiptUpdateId ? 'committed' : 'submitted';
+      if (this.shouldReportTx(receiptCommandId, receiptStatus)) {
+        this.emit('tx:status', {
+          type: 'tx:status',
+          sessionId: session.sessionId,
+          ...(receiptUpdateId ? { txId: receiptUpdateId as TxReceipt['transactionHash'] } : {}),
+          status: receiptStatus,
+          ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
+          ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
+          ...(requestCommandId ? { requestCommandId } : {}),
+          raw: result,
+        }, correlationId);
+      }
 
       return result;
     } catch (err) {
@@ -2076,15 +2205,21 @@ export class PartyLayerClientBase {
       const transactionStatus = error.details?.transactionStatus;
       // A wallet-reported failure, or an error that proves nothing was
       // submitted. An unknown outcome (SUBMISSION_OUTCOME_UNKNOWN) is neither.
-      const notSubmitted = error.details?.submitted === false && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN';
-      const commandId = text(error.details?.commandId);
-      if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted) &&
-          !(commandId && this.failedTxReported(commandId))) {
+      // The user refusing before anything was submitted is a rejection.
+      const unknown = error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+      const notSubmitted = error.details?.submitted === false && !unknown;
+      const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
+      // Mapping a raw wallet error drops its details; the wallet's command id
+      // is what keeps the terminal report single.
+      const commandId = text(error.details?.commandId) ?? text(record(record(err)?.details)?.commandId);
+      const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
+      if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused) &&
+          this.shouldReportTx(commandId, status)) {
         this.emit('tx:status', {
-          type: 'tx:status', sessionId: session.sessionId, status: 'failed',
+          type: 'tx:status', sessionId: session.sessionId, status,
           ...(commandId ? { commandId } : {}),
           ...(requestCommandId ? { requestCommandId } : {}),
-          raw: { commandId, status: transactionStatus ?? 'failed' },
+          raw: { commandId, status: transactionStatus ?? status },
         }, correlationId);
       }
       this.emit('error', { type: 'error', error }, correlationId);
@@ -2160,15 +2295,23 @@ export class PartyLayerClientBase {
     }
   }
 
-  /** Report one `failed` per command id, whether the wallet's event or the client's error came first. */
-  private readonly failedTxReports = new Set<string>();
-  private failedTxReported(commandId: string): boolean {
-    if (this.failedTxReports.has(commandId)) return true;
-    this.failedTxReports.add(commandId);
-    if (this.failedTxReports.size > 256) {
-      this.failedTxReports.delete(this.failedTxReports.values().next().value as string);
+  /**
+   * Command ids that already reported a terminal status (committed, failed,
+   * rejected). The wallet's own event and the client's receipt or error can
+   * both report one; the first wins and nothing after it is reported, so a
+   * listener never moves from a terminal status back to `submitted`.
+   */
+  private readonly terminalTxReports = new Set<string>();
+  private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
+    if (!commandId) return true;
+    if (this.terminalTxReports.has(commandId)) return false;
+    if (status === 'committed' || status === 'failed' || status === 'rejected') {
+      this.terminalTxReports.add(commandId);
+      if (this.terminalTxReports.size > 256) {
+        this.terminalTxReports.delete(this.terminalTxReports.values().next().value as string);
+      }
     }
-    return false;
+    return true;
   }
 
   /**
@@ -2211,10 +2354,10 @@ export class PartyLayerClientBase {
 
       const transferCommandId = text(result.commandId);
       const transferUpdateId = ledgerUpdateId(result.updateId, transferCommandId);
-      this.emit('tx:status', {
+      if (this.shouldReportTx(transferCommandId, 'committed')) this.emit('tx:status', {
         type: 'tx:status',
         sessionId: session.sessionId,
-        txId: result.updateId as unknown as TxReceipt['transactionHash'],
+        ...(transferUpdateId ? { txId: transferUpdateId as TxReceipt['transactionHash'] } : {}),
         status: 'committed',
         ...(transferCommandId ? { commandId: transferCommandId } : {}),
         ...(transferUpdateId ? { updateId: transferUpdateId } : {}),
@@ -2272,6 +2415,13 @@ export class PartyLayerClientBase {
    * Existing proprietary/custom integrations retain their compatibility bridge.
    * `createProviderBridge(client)` remains available explicitly for legacy callers.
    * Full async server user-URL orchestration needs a verified direct provider path.
+   *
+   * Native `prepareExecute` / `prepareExecuteAndWait` results are raw: the
+   * wallet's own CIP-0103 result, unchanged except that a contradictory one is
+   * rejected as SUBMISSION_OUTCOME_UNKNOWN. Their `payload.updateId` is not
+   * checked against the receipt contract; use `normalizeWalletReceipt` or
+   * `isCantonUpdateId` from `@partylayer/core` before treating it as a Canton
+   * update id, or submit through `client.submitTransaction`, which applies it.
    *
    * @returns Stable CIP-0103 provider facade
    */
@@ -2377,7 +2527,7 @@ export class PartyLayerClientBase {
       if (!live()) return;
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
-      if (update.status === 'failed' && update.commandId && this.failedTxReported(update.commandId)) return;
+      if (!this.shouldReportTx(update.commandId, update.status)) return;
       this.emit('tx:status', { type: 'tx:status', sessionId, ...update });
     });
     subscribe('sessionExpired', () => {
@@ -2488,7 +2638,12 @@ export class PartyLayerClientBase {
     if (this.restoreTask) return this.restoreTask;
     const task = this.restoreSessionOnce();
     this.restoreTask = task;
-    const clear = () => { if (this.restoreTask === task) this.restoreTask = null; };
+    const clear = () => {
+      if (this.restoreTask !== task) return;
+      this.restoreTask = null;
+      // A superseded restore may have left the owner holding its wallet.
+      this.releaseDetachedNative();
+    };
     void task.then(clear, clear);
     return task;
   }

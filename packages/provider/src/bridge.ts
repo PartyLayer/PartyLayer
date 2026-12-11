@@ -113,11 +113,11 @@ export function createProviderBridge(client: BridgeableClient): CIP0103Provider 
   const eventBus = new CIP0103EventBus();
   // Track commandIds that already emitted 'pending' to avoid double-emission
   const pendingEmitted = new Set<string>();
-  const failedEmitted = new Set<string>();
+  const terminalEmitted = new TerminalEmits();
 
   const bridge: CIP0103Provider = {
     async request<T>(args: CIP0103RequestPayload): Promise<T> {
-      return handleRequest(client, args, eventBus, pendingEmitted, failedEmitted) as Promise<T>;
+      return handleRequest(client, args, eventBus, pendingEmitted, terminalEmitted) as Promise<T>;
     },
     on<T>(event: string, listener: CIP0103EventListener<T>): CIP0103Provider {
       eventBus.on(event, listener);
@@ -136,7 +136,7 @@ export function createProviderBridge(client: BridgeableClient): CIP0103Provider 
   };
 
   eventBus.setOwner(bridge);
-  wireEvents(client, eventBus, pendingEmitted, failedEmitted);
+  wireEvents(client, eventBus, pendingEmitted, terminalEmitted);
 
   return bridge;
 }
@@ -148,7 +148,7 @@ async function handleRequest(
   args: CIP0103RequestPayload,
   eventBus: CIP0103EventBus,
   pendingEmitted: Set<string>,
-  failedEmitted: Set<string>,
+  terminalEmitted: TerminalEmits,
 ): Promise<unknown> {
   validateRequestPayload(args);
   const { method, params } = args;
@@ -229,14 +229,14 @@ async function handleRequest(
       }
 
       case 'prepareExecute':
-        await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, failedEmitted);
+        await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, terminalEmitted);
         return undefined;
 
       case 'prepareExecuteAndWait': {
         // Submits exactly once. The result is reported executed only when the
         // wallet returned a real ledger update id; without one the outcome is
         // unknown and the caller must reconcile, never resubmit.
-        const { cmdId, receipt } = await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, failedEmitted);
+        const { cmdId, receipt } = await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, terminalEmitted);
         const updateId = ledgerUpdateId(receipt, cmdId);
         if (!updateId) {
           throw new SubmissionOutcomeUnknownError(
@@ -293,7 +293,7 @@ async function submitPrepared(
   p: Record<string, unknown>,
   eventBus: CIP0103EventBus,
   pendingEmitted: Set<string>,
-  failedEmitted: Set<string>,
+  terminalEmitted: TerminalEmits,
 ): Promise<{ cmdId: string; receipt: BridgeReceipt }> {
   const session = await client.getActiveSession();
   if (!session) throw disconnected('No active session');
@@ -302,6 +302,7 @@ async function submitPrepared(
   const payload = { ...p, commandId: cmdId };
   // This is the request's correlation id, not a fabricated ledger update.
   pendingEmitted.add(cmdId);
+  terminalEmitted.forget(cmdId);
   eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'pending', commandId: cmdId });
   let submitting = false;
   try {
@@ -329,15 +330,16 @@ async function submitPrepared(
     );
     const event = executedEvent(receipt, cmdId);
     // Acknowledgement or updateId without an actual completion offset cannot
-    // become a complete CIP-0103 executed event. Never synthesize one.
-    if (event) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, event);
+    // become a complete CIP-0103 executed event. Never synthesize one. The
+    // wallet's own event may already have reported it.
+    if (event && terminalEmitted.claim(cmdId)) eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, event);
     return { cmdId, receipt };
   } catch (reason) {
-    if (!failedEmitted.has(cmdId) && establishesFailure(reason, submitting)) {
+    if (establishesFailure(reason, submitting) && terminalEmitted.claim(cmdId)) {
       eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, { status: 'failed', commandId: cmdId });
     }
     throw reason;
-  } finally { pendingEmitted.delete(cmdId); failedEmitted.delete(cmdId); }
+  } finally { pendingEmitted.delete(cmdId); }
 }
 
 /**
@@ -377,7 +379,7 @@ function wireEvents(
   client: BridgeableClient,
   eventBus: CIP0103EventBus,
   pendingEmitted: Set<string>,
-  failedEmitted: Set<string>,
+  terminalEmitted: TerminalEmits,
 ): void {
   // session:connected → statusChanged + accountsChanged
   client.on('session:connected', (event: unknown) => {
@@ -448,6 +450,9 @@ function wireEvents(
       ? e.requestCommandId : undefined;
     const commandId = requested ?? (nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : e.txId);
     if (!nonempty(commandId)) return;
+    // Nothing follows a terminal event for the same command: Console and
+    // Cantor8 report `executed` themselves and the receipt reports it again.
+    if (terminalEmitted.has(commandId)) return;
     let txEvent: CIP0103TxChangedEvent | null;
     switch (e.status) {
       case 'pending':
@@ -462,13 +467,34 @@ function wireEvents(
       default: return;
     }
     if (txEvent) {
-      if (txEvent.status === 'failed' && pendingEmitted.has(commandId)) failedEmitted.add(commandId);
+      if ((txEvent.status === 'failed' || txEvent.status === 'executed') && !terminalEmitted.claim(commandId)) return;
       eventBus.emit<CIP0103TxChangedEvent>(CIP0103_EVENTS.TX_CHANGED, txEvent);
     }
   });
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+
+/**
+ * Command ids that already produced a terminal `executed` or `failed` event.
+ * Bounded; a new bridge submission with the same command id starts afresh.
+ */
+class TerminalEmits {
+  private readonly ids = new Set<string>();
+  has(commandId: string): boolean {
+    return this.ids.has(commandId);
+  }
+  /** True when this is the first terminal event for the command. */
+  claim(commandId: string): boolean {
+    if (this.ids.has(commandId)) return false;
+    this.ids.add(commandId);
+    if (this.ids.size > 256) this.ids.delete(this.ids.values().next().value as string);
+    return true;
+  }
+  forget(commandId: string): void {
+    this.ids.delete(commandId);
+  }
+}
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
