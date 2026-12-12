@@ -20,8 +20,10 @@ import {
   CapabilityNotSupportedError,
   TransportError,
   detectNetworkMismatch,
+  fromCAIP2Network,
   isRecognizedNetwork,
   mapUnknownErrorToPartyLayerError,
+  resolveReportedNetwork,
   toPartyId,
   toCAIP2Network,
   toSignature,
@@ -108,9 +110,12 @@ export interface WalletConnectAdapterConfig {
   onSignInWithCanton?: (result: unknown) => void;
   /**
    * Optional explicit CAIP-2 chain override. If unset, the chain is derived
-   * from the PartyLayer-configured network (`ctx.network`) via `toCAIP2Network`
-   * — e.g. 'mainnet' → 'canton:da-mainnet'. Set only to pin a chain regardless
-   * of the configured network.
+   * from the PartyLayer-configured network (`ctx.network`): 'devnet' →
+   * 'canton:devnet', 'testnet' → 'canton:testnet', 'mainnet' →
+   * 'canton:mainnet', the ids the official dApp SDK and Canton wallets register.
+   * Canton WalletConnect chain ids are wallet-defined, so set this when your
+   * wallet registers another id (for example 'canton:production'). A wallet that
+   * reports exactly this chain is treated as being on the configured network.
    */
   chainId?: string;
 }
@@ -152,6 +157,25 @@ async function defaultCreateOfficialAdapter(
     WalletConnectAdapter: { create(c: Record<string, unknown>): OfficialWcAdapter };
   };
   return mod.WalletConnectAdapter.create(config);
+}
+
+/**
+ * WalletConnect chain id for each PartyLayer network. Canton WalletConnect chain
+ * ids are wallet-defined (`canton:<network-id>` from the wallet's configuration),
+ * not PartyLayer's `canton:da-*` ids: no Canton wallet registers those. These are
+ * the ids the official SDK proposes (@canton-network/dapp-sdk 1.8.0
+ * dist/index.js:602 defaults to `canton:devnet`) and that Canton wallets report.
+ */
+const WALLETCONNECT_CHAINS: Record<string, string> = {
+  devnet: 'canton:devnet',
+  testnet: 'canton:testnet',
+  mainnet: 'canton:mainnet',
+};
+
+/** The WalletConnect chain id for a PartyLayer network ('devnet', 'canton:da-devnet', …). */
+function walletConnectChainId(network: string): string {
+  const short = network.includes(':') ? fromCAIP2Network(network) : network;
+  return WALLETCONNECT_CHAINS[short] ?? toCAIP2Network(network).networkId;
 }
 
 /** PartyLayer adapter event → CIP-0103 event emitted by the official adapter. */
@@ -213,7 +237,7 @@ export class WalletConnectAdapter implements WalletAdapter {
     let chain = this.config.chainId;
     if (!chain && network) {
       try {
-        chain = toCAIP2Network(network).networkId;
+        chain = walletConnectChainId(network);
       } catch {
         /* invalid custom network → leave unset (dapp-sdk picks its own default) */
       }
@@ -309,6 +333,14 @@ export class WalletConnectAdapter implements WalletAdapter {
       }
 
       const partyId = toPartyId(account.partyId);
+      const network = await this.walletNetwork(
+        wc, [status.network?.networkId, account.networkId], ctx.network,
+      );
+      if (!network.reported) {
+        ctx.logger.warn('WalletConnect wallet reported no network; recording the configured network unverified', {
+          network: ctx.network,
+        });
+      }
 
       ctx.logger.info('Connected to WalletConnect', { partyId: account.partyId });
 
@@ -316,10 +348,9 @@ export class WalletConnectAdapter implements WalletAdapter {
         partyId,
         session: {
           walletId: this.walletId,
-          // The wallet's EFFECTIVE network (A1 constrains the requested chain;
-          // this makes the session truthful so the client can also catch a
-          // post-connect divergence). Prefer wallet-reported; else ctx.network.
-          network: status.network?.networkId ?? account.networkId ?? ctx.network,
+          // The wallet's own network, so the client reports a real mismatch.
+          // ctx.network only when the wallet reports none.
+          network: network.network as NetworkId,
           createdAt: Date.now(),
           ...(typeof status.session?.expiresAt === 'number'
             ? { expiresAt: status.session.expiresAt }
@@ -339,6 +370,33 @@ export class WalletConnectAdapter implements WalletAdapter {
       restorePopup();
       this.activeDisplayUri = undefined;
     }
+  }
+
+  /**
+   * The wallet's network from its reports, asking `getActiveNetwork` only when
+   * they name no recognized network. An unrecognized network is kept, never
+   * replaced by `configured`, except the app's own `config.chainId`: a wallet
+   * reporting that chain is on the configured network by the app's declaration.
+   */
+  private async walletNetwork(
+    wc: OfficialWcAdapter,
+    reports: unknown[],
+    configured: string,
+  ): Promise<{ network: string; reported: boolean }> {
+    const overridden = (value: unknown): unknown =>
+      this.config.chainId !== undefined && value === this.config.chainId ? configured : value;
+    let reading = resolveReportedNetwork(reports.map(overridden), configured);
+    if (!reading.reported || !isRecognizedNetwork(reading.network)) {
+      let active: unknown;
+      try {
+        const result = await wc.request<unknown>({ method: 'getActiveNetwork' });
+        active = typeof result === 'string' ? result : (result as { networkId?: unknown } | null)?.networkId;
+      } catch {
+        /* getActiveNetwork is optional enrichment here. */
+      }
+      reading = resolveReportedNetwork([...reports, active].map(overridden), configured);
+    }
+    return reading;
   }
 
   async disconnect(ctx: AdapterContext, _session: Session): Promise<void> {
@@ -378,8 +436,11 @@ export class WalletConnectAdapter implements WalletAdapter {
       try { status = await wc.request({ method: 'status' }); } catch { /* Some paired wallets do not implement status. */ }
       if (status?.connection?.isConnected === false || status?.isConnected === false) return null;
       const reportedNetworks = [status?.network?.networkId, account.networkId];
+      // Any recognized report on another network refuses, even if another agrees.
       if (reportedNetworks.some(network => typeof network === 'string' && isRecognizedNetwork(network) &&
           detectNetworkMismatch(persisted.network, network))) return null;
+      const network = await this.walletNetwork(wc, reportedNetworks, persisted.network);
+      if (network.reported && detectNetworkMismatch(persisted.network, network.network)) return null;
       const expiresAt = status?.session?.expiresAt;
       if (typeof expiresAt === 'number' && Date.now() >= expiresAt) return null;
       ctx.logger.debug('Restored WalletConnect session', { partyId: persisted.partyId });
@@ -525,7 +586,9 @@ export class WalletConnectAdapter implements WalletAdapter {
         ? (...args: unknown[]) => {
             const tx = args[0] as { status?: string; commandId?: string } | undefined;
             if (!tx) return;
-            handler({ status: mapTxStatus(tx.status), commandId: tx.commandId, raw: tx });
+            const status = mapTxStatus(tx.status);
+            if (!status) return;
+            handler({ status, commandId: tx.commandId, raw: tx });
           }
         : (...args: unknown[]) => handler(args[0]);
 
@@ -575,10 +638,15 @@ function suppressBlankWalletPopup(): () => void {
   };
 }
 
-/** Translate Canton `txChanged` statuses to PartyLayer's TransactionStatus. */
+/**
+ * Translate Canton `txChanged` statuses to PartyLayer's TransactionStatus. A
+ * rejection stays a rejection. A status this SDK does not know is dropped, not
+ * reported as a failure: "failed" tells the app the command did not commit,
+ * which nothing here proves.
+ */
 function mapTxStatus(
   status: string | undefined,
-): 'pending' | 'submitted' | 'committed' | 'failed' {
+): 'pending' | 'submitted' | 'committed' | 'rejected' | 'failed' | undefined {
   switch (status) {
     case 'pending':
       return 'pending';
@@ -586,9 +654,12 @@ function mapTxStatus(
       return 'submitted';
     case 'executed':
       return 'committed';
+    case 'rejected':
+      return 'rejected';
     case 'failed':
-    default:
       return 'failed';
+    default:
+      return undefined;
   }
 }
 
