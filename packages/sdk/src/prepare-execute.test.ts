@@ -338,6 +338,10 @@ describe('a failure after the request reached the wallet', () => {
     ['a transport failure', () => new TransportError('socket closed')],
     ['a JSON-RPC internal error', () => rpc(-32603)],
     ['a JSON-RPC server error', () => rpc(-32001)],
+    // PartyLayer's own provider reports a TIMEOUT as -32000.
+    ['an invalid-input/timeout server error', () => rpc(-32000)],
+    // Loop's "outcome unknown".
+    ['a resource-unavailable server error', () => rpc(-32002)],
     ['a disconnect after delivery', () => rpc(4900, { delivered: true })],
     ['an abort', () => Object.assign(new Error('aborted'), { name: 'AbortError' })],
   ])('turns %s into an unknown outcome carrying the command id, never resubmitting', async (_name, make) => {
@@ -361,5 +365,30 @@ describe('a failure after the request reached the wallet', () => {
     const { provider } = makeProvider(() => { throw make(); });
     const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()).catch((e: unknown) => e);
     expect((error as { code?: unknown }).code).toBe(code);
+  });
+});
+
+describe('CIP-0103 -32003 transaction rejected', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  const rejected = (data?: unknown) =>
+    Object.assign(new Error('Transaction rejected by the ledger'), { code: -32003, ...(data ? { data } : {}) });
+
+  it.each([undefined, 'plain'] as const)('is a definite failure, not an unknown outcome (verb %s)', async (verb) => {
+    const { provider, calls } = makeProvider(() => { throw rejected(); });
+    const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts(verb ? { verb } : {}))
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TransportError);
+    expect(error).toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      details: { transactionStatus: 'failed', rpcCode: -32003, walletId: 'testwallet', commandId },
+    });
+    expect((error as { cause?: unknown }).cause).toMatchObject({ code: -32003 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stays definite even when the transport marks the request delivered', async () => {
+    const { provider } = makeProvider(() => { throw rejected({ delivered: true }); });
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .rejects.toMatchObject({ details: { transactionStatus: 'failed' } });
   });
 });
