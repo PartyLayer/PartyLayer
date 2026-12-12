@@ -67,7 +67,11 @@ wallets use that code for an unconfirmed submission; only other methods get the
 definite `WALLET_NOT_INSTALLED`. For the same methods, a bare `-32000` maps to
 `SUBMISSION_OUTCOME_UNKNOWN` rather than the retryable `TIMEOUT`, and a bare
 `-32003` maps to a definite `TRANSPORT_ERROR` with
-`details.transactionStatus: 'failed'` rather than `USER_REJECTED`.
+`details.transactionStatus: 'failed'` rather than `USER_REJECTED`. An error that
+carries `data.originalCode` comes back with that PartyLayer code, except that a
+`TIMEOUT` answering one of those methods comes back as
+`SUBMISSION_OUTCOME_UNKNOWN`, and a `-32003` whose details say the transaction
+failed stays a failure.
 
 The current legacy Ledger API response wrapper is different from the standard's
 raw JSON Ledger API response. Its shared request type also does not yet model all

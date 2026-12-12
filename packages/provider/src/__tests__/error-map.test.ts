@@ -206,7 +206,22 @@ describe('reverse mapping of -32002 never makes a possible submission definite',
 
   it('keeps a PartyLayer code that proves nothing was sent', () => {
     const blocked = new ProviderRpcError('blocked', JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, { originalCode: 'POPUP_BLOCKED' });
-    expect(toPartyLayerError(blocked, { method: 'prepareExecute' }).code).toBe('WALLET_NOT_INSTALLED');
+    expect(toPartyLayerError(blocked, { method: 'prepareExecute' }).code).toBe('POPUP_BLOCKED');
+  });
+
+  it('brings a wallet or ledger failure back as a failure, not a user rejection', () => {
+    const failed = toProviderRpcError(new TransportError('ledger rejected', undefined, { transactionStatus: 'failed', commandId: 'c1' }));
+    expect(failed.code).toBe(JSON_RPC_ERRORS.TRANSACTION_REJECTED);
+    const back = toPartyLayerError(failed, { method: 'prepareExecute' });
+    expect(back.code).toBe('TRANSPORT_ERROR');
+    expect(back.details?.transactionStatus).toBe('failed');
+  });
+
+  it('brings a submission timeout back as an unknown outcome, never a retryable TIMEOUT', () => {
+    const timeout = toProviderRpcError(new PartyLayerError('timed out', 'TIMEOUT'));
+    expect(toPartyLayerError(timeout, { method: 'prepareExecuteAndWait' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(toPartyLayerError(timeout).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(toPartyLayerError(timeout, { method: 'ledgerApi' }).code).toBe('TIMEOUT');
   });
 
   it('keeps an unknown outcome unknown for any method', () => {

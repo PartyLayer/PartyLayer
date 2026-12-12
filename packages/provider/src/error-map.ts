@@ -146,15 +146,23 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
   // again.
   const mayHaveDispatched = options.method === undefined || SUBMIT_METHODS.has(options.method);
   const bare = original === undefined && mayHaveDispatched;
-  if (original === 'SUBMISSION_OUTCOME_UNKNOWN' || (bare &&
+  // A TIMEOUT answering a submission is retryable by its code, but the command
+  // may still commit: it comes back unknown, as the forward path intends.
+  if (original === 'SUBMISSION_OUTCOME_UNKNOWN' || (mayHaveDispatched && original === 'TIMEOUT') || (bare &&
       (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT))) {
     return new SubmissionOutcomeUnknownError(err.message, details, err);
   }
   // -32003 from a submission is CIP-0103's "the signing provider or the ledger
   // rejected it": a definite failure, not a user rejection. transactionStatus
-  // 'failed' is exactly what the forward map turns into -32003.
-  if (bare && err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED) {
+  // 'failed' is exactly what the forward map turns into -32003, so a round
+  // trip that carries it keeps it, whatever originalCode says.
+  const status = (err.data as { details?: { transactionStatus?: unknown } } | null | undefined)?.details?.transactionStatus;
+  if (err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED && (bare || status === 'failed' || (status === 'rejected' && original !== 'USER_REJECTED'))) {
     return new TransportError(err.message, err, { ...details, transactionStatus: 'failed' });
+  }
+  // Otherwise a round trip keeps the PartyLayer code it started with.
+  if (typeof original === 'string' && original in ERROR_CODE_TO_RPC) {
+    return new PartyLayerError(err.message, original as ErrorCode, { details });
   }
   const code = RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
   return new PartyLayerError(err.message, code, { details });
