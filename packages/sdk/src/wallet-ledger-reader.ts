@@ -58,6 +58,11 @@ export interface WalletTransactionReference {
 export type WalletTransactionConfirmation =
   /** `correlatedBy: 'events'` when the app's event check, not the command id, tied the update to the review. */
   | { status: 'confirmed'; updateId: string; correlatedBy?: 'events' }
+  /**
+   * Only from the completions fallback (a receipt without an update id): every
+   * completion for the command proves it did not commit. See `resolveCommand`.
+   */
+  | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
 
 /** The ledger transaction an update id resolved to, as handed to {@link ConfirmTransactionOptions.verifyEvents}. */
@@ -347,6 +352,56 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
     });
   }
 
+  /** The completions search behind `resolveCommand`, inside one bounded read. */
+  async function searchCompletions(session: Session, request: (resource: string, body?: Json, query?: Json) => Promise<unknown>, search: {
+    commandId: string; submissionId?: string; userId?: string; limit: number; idle: number; maxPages: number; begin: number;
+  }): Promise<CommandResolution> {
+    const { commandId, submissionId, userId, limit, idle, maxPages, begin } = search;
+    let offset = begin;
+    let failure: { reason: string; code?: number } | undefined;
+    let inconclusive: { reason: string; code?: number } | undefined;
+    for (let page = 0; page < maxPages; page += 1) {
+      const rows = await request('/v2/commands/completions', {
+        ...(userId ? { userId } : {}), parties: [String(session.partyId)], beginExclusive: offset,
+      }, { limit, stream_idle_timeout_ms: idle });
+      if (!Array.isArray(rows)) throw new Error('Malformed completions response');
+      let next = offset;
+      for (const row of rows) {
+        const entry = completionEntry(row);
+        if (entry.offset !== undefined) {
+          if (entry.offset < next) throw new Error('Completions went backwards');
+          next = entry.offset;
+        }
+        const completion = entry.completion;
+        if (!completion || completion.commandId !== commandId) continue;
+        if (submissionId !== undefined && completion.submissionId !== submissionId) continue;
+        const code = completionCode(completion.status);
+        if (code === 0) {
+          const updateId = completion.updateId;
+          if (typeof updateId !== 'string' || !updateId) return { status: 'unknown', reason: 'The completion has no update id' };
+          text(updateId);
+          return { status: 'committed', updateId, ...(entry.offset !== undefined ? { offset: entry.offset } : {}) };
+        }
+        const message = object(completion.status ?? {}).message;
+        const rejection = { reason: typeof message === 'string' && message ? message : 'The ledger rejected the command', ...(code !== undefined ? { code } : {}) };
+        // Keep reading: an accepted submission of the same command may follow.
+        if (code !== undefined && PROVEN_FAILURE_CODES.has(code)) failure = rejection;
+        else inconclusive = rejection;
+      }
+      // A short page means the stream caught up with the ledger end.
+      if (rows.length < limit || next === offset) {
+        if (inconclusive) {
+          return { status: 'unknown', reason: `A rejection that does not prove the command failed (code ${inconclusive.code ?? 'none'}): ${inconclusive.reason}` };
+        }
+        return failure ? { status: 'failed', ...failure } : { status: 'unknown', reason: 'No completion for this command yet' };
+      }
+      offset = next;
+    }
+    return { status: 'unknown', reason: failure
+      ? 'A failed completion was found, but later completions were not read'
+      : 'No completion found within the page limit' };
+  }
+
   return {
     /** A bounded, complete ACS snapshot of the connected party's configured HoldingV1 interface. */
     readHoldings(signal?: AbortSignal): Promise<WalletHoldingsSnapshot> {
@@ -361,20 +416,52 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       return readHoldings(holdingV2Interface, parseTokenHoldingV2, (holding, owner) => holding.account.owner === owner, signal);
     },
 
-    /** One read, never polling or resubmission. Unknown remains unknown if ids cannot be correlated. */
+    /**
+     * Read-only, never polling or resubmission. Unknown remains unknown if ids
+     * cannot be correlated.
+     *
+     * With an update id (from the receipt or `transaction.updateId`), reads
+     * that ledger transaction. Without one (wallets that only acknowledge:
+     * `{ submittedAt }`, a command id, or a null `prepareExecute` result),
+     * looks the original command id up in the command completions after
+     * `transaction.beginExclusive` (see {@link resolveCommand}) and reads the
+     * update id it finds. That needs both the command id and `beginExclusive`;
+     * without them the answer stays `unknown`. `failed` is returned only when
+     * the completions prove the command did not commit.
+     */
     async confirmTransaction({ transaction, signal, verifyEvents }: ConfirmTransactionOptions): Promise<WalletTransactionConfirmation> {
-      const updateId = transaction.receipt?.updateId ?? transaction.updateId;
-      if (!updateId || !transaction.commandId) return { status: 'unknown', reason: 'An update id and the original app command id are required' };
+      let updateId = transaction.receipt?.updateId ?? transaction.updateId;
+      if (!transaction.commandId) return { status: 'unknown', reason: 'The original app command id is required' };
       if (verifyEvents !== undefined && typeof verifyEvents !== 'function') throw new Error('verifyEvents must be a function');
       if (!verifyEvents && transaction.receipt?.commandId && transaction.receipt.commandId !== transaction.commandId) {
         return { status: 'unknown', reason: 'Wallet receipt conflicts with the original command id' };
       }
-      text(updateId); text(transaction.commandId);
+      text(transaction.commandId);
       const floor = transaction.beginExclusive;
       if (floor !== undefined && (!Number.isSafeInteger(floor) || floor < 0)) throw new Error('Invalid beginExclusive offset');
-      return read(signal, async (session, request) => {
+      if (updateId) text(updateId);
+      else if (floor === undefined) {
+        // A completions search from offset 0 is refused by a pruned participant
+        // and can exhaust its page budget on an active party: require the
+        // offset read before submitting.
+        return { status: 'unknown', reason: 'Without an update id, confirmation needs transaction.beginExclusive, the ledger end read before submitting' };
+      } else if (applicationRequest) {
+        return { status: 'unknown', reason: 'An update id is required; completions are read through the wallet ledgerApi only' };
+      }
+      const commandId = transaction.commandId;
+      return read(signal, async (session, request): Promise<WalletTransactionConfirmation> => {
         if (detectNetworkMismatch(networkId, transaction.networkId) || transaction.partyId !== String(session.partyId) || transaction.walletId !== String(session.walletId)) {
           throw new Error('Transaction does not belong to the connected wallet account and network');
+        }
+        if (!updateId) {
+          // The wallet acknowledged without an update id: find the command's
+          // completion, then confirm the update it names like any other.
+          const resolution = await searchCompletions(session, request, {
+            commandId, limit: 100, idle: 500, maxPages: 20, begin: floor!,
+          });
+          if (resolution.status === 'failed') return resolution;
+          if (resolution.status === 'unknown') return resolution;
+          updateId = resolution.updateId;
         }
         if (transaction.updateId && transaction.updateId !== updateId) throw new Error('Conflicting update ids');
         const eventFilter = transactionIdentifierFilter ? { cumulative: [{ identifierFilter: transactionIdentifierFilter }] } : {};
@@ -450,51 +537,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) throw new Error('Invalid completions page limit');
       if (!Number.isSafeInteger(begin) || begin < 0) throw new Error('Invalid completions begin offset');
       if (applicationRequest) return Promise.reject(new Error('resolveCommand reads completions through the wallet ledgerApi only'));
-      return read(signal, async (session, request) => {
-        let offset = begin;
-        let failure: { reason: string; code?: number } | undefined;
-        let inconclusive: { reason: string; code?: number } | undefined;
-        for (let page = 0; page < maxPages; page += 1) {
-          const rows = await request('/v2/commands/completions', {
-            ...(userId ? { userId } : {}), parties: [String(session.partyId)], beginExclusive: offset,
-          }, { limit, stream_idle_timeout_ms: idle });
-          if (!Array.isArray(rows)) throw new Error('Malformed completions response');
-          let next = offset;
-          for (const row of rows) {
-            const entry = completionEntry(row);
-            if (entry.offset !== undefined) {
-              if (entry.offset < next) throw new Error('Completions went backwards');
-              next = entry.offset;
-            }
-            const completion = entry.completion;
-            if (!completion || completion.commandId !== commandId) continue;
-            if (submissionId !== undefined && completion.submissionId !== submissionId) continue;
-            const code = completionCode(completion.status);
-            if (code === 0) {
-              const updateId = completion.updateId;
-              if (typeof updateId !== 'string' || !updateId) return { status: 'unknown', reason: 'The completion has no update id' };
-              text(updateId);
-              return { status: 'committed', updateId, ...(entry.offset !== undefined ? { offset: entry.offset } : {}) };
-            }
-            const message = object(completion.status ?? {}).message;
-            const rejection = { reason: typeof message === 'string' && message ? message : 'The ledger rejected the command', ...(code !== undefined ? { code } : {}) };
-            // Keep reading: an accepted submission of the same command may follow.
-            if (code !== undefined && PROVEN_FAILURE_CODES.has(code)) failure = rejection;
-            else inconclusive = rejection;
-          }
-          // A short page means the stream caught up with the ledger end.
-          if (rows.length < limit || next === offset) {
-            if (inconclusive) {
-              return { status: 'unknown', reason: `A rejection that does not prove the command failed (code ${inconclusive.code ?? 'none'}): ${inconclusive.reason}` };
-            }
-            return failure ? { status: 'failed', ...failure } : { status: 'unknown', reason: 'No completion for this command yet' };
-          }
-          offset = next;
-        }
-        return { status: 'unknown', reason: failure
-          ? 'A failed completion was found, but later completions were not read'
-          : 'No completion found within the page limit' };
-      });
+      return read(signal, (session, request) => searchCompletions(session, request, { commandId, submissionId, userId, limit, idle, maxPages, begin }));
     },
   };
 }

@@ -174,7 +174,11 @@ For a compatible wallet exposing `ledgerApi`, pass
 No holding interface is required for confirmation-only use. Capture the original
 command id before submission and provide the same value in the command payload and
 `submitTransaction({ signedTx: payload }, { commandId: payload.commandId })`.
-The reader never infers that id from the wallet receipt. See the
+The reader never infers that id from the wallet receipt. When the wallet only
+acknowledged (no update id), keep `beginExclusive`, the ledger end read with
+`readLedgerEnd()` before submitting, on the record: the reader then finds the
+command's completion and confirms the update it names, and reports `failed` only
+when the completions prove the command did not commit. See the
 [wire contract and limitations](./wallet-ledger-reader.md).
 
 ## Transfers, swaps and holdings

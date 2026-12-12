@@ -105,7 +105,11 @@ await flow.reconcile(result.id);`}</CodeBlock>
       the read-only confirmer for compatible CIP-0103 ledger proxies. Capture the original
       commandId before submission and pass it as the second submitTransaction argument:
       <Code>{'{ commandId: payload.commandId }'}</Code>. The helper compares that command id and
-      real update id against the ledger; missing correlation stays unknown. See the
+      real update id against the ledger; missing correlation stays unknown. When the wallet only
+      acknowledged (no update id), it finds the command{"'"}s completion after{' '}
+      <Code>{'beginExclusive'}</Code>, the ledger end read with <Code>{'readLedgerEnd()'}</Code>{' '}
+      before submitting, and confirms the update it names; it reports{' '}
+      <Code>{'failed'}</Code> only when the completions prove the command did not commit. See the
       <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md">reader contract</A>.</P>
     <H2 id="transfers-swaps-and-holdings">Transfers, swaps and holdings</H2>
     <P>Acceptance requires a valid operation, supported wallet/network, required preapprovals and
