@@ -521,6 +521,18 @@ module.exports = [
     // and Vala bridges a lagging status after a proven login. This entry also counts
     // the lazily loaded hosted wallet and Loop chunks, which load only on use.
     // Measured 56.77 kB; ~0.33 kB headroom.
-    limit: '57.1 kB',
+    // A second round of independent bug hunts across every wallet adds ~4.15 kB
+    // gzip, all correctness, no feature. Measured by input against the previous
+    // head (minified): client +4.8 kB, Loop adapter +3.0 kB, the lazily loaded
+    // hosted chunks +4.7 kB (Cauri +1.7, Walley +1.6, Vala +0.9, window +0.5),
+    // core +0.4 kB, provider +0.2 kB. What it buys: a command is never reported
+    // failed when it may have committed (an unsent attempt, a reused Loop id, a
+    // closed window, a lost reply), Vala and Cauri receipts are tied to the
+    // app's command id, Cauri survives a stream reconnect, Walley reports an
+    // expired session, wallets on the wrong network are no longer accepted
+    // silently, announced extensions restore and read the ledger, and a native
+    // asProvider submission reports tx:status. The hosted share loads only when
+    // that wallet is used. Measured 60.93 kB; ~0.32 kB headroom.
+    limit: '61.25 kB',
   },
 ];
