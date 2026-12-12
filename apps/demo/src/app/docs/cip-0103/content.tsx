@@ -479,6 +479,8 @@ const rpcError = toProviderRpcError(new UserRejectedError('connect'));
 // CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
 // prepareExecute / prepareExecuteAndWait (or an unknown method) stays
 // SUBMISSION_OUTCOME_UNKNOWN; only other methods map it to WALLET_NOT_INSTALLED.
+// For those methods a bare -32000 is also unknown (not TIMEOUT), and a bare
+// -32003 is a ledger/wallet failure (transactionStatus 'failed'), not USER_REJECTED.
 const plError = toPartyLayerError(rpcError, { method: 'connect' });
 // → PartyLayerError { code: 'USER_REJECTED' }`}</CodeBlock>
 

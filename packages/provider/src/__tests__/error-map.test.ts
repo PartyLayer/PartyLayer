@@ -214,3 +214,24 @@ describe('reverse mapping of -32002 never makes a possible submission definite',
     expect(toPartyLayerError(unknown, { method: 'connect' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
   });
 });
+
+describe('reverse mapping of -32000 and -32003 from a possible submission', () => {
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])('maps a bare -32000 from %s to an unknown outcome, not a retryable TIMEOUT', method => {
+    const result = toPartyLayerError(new ProviderRpcError('timed out', JSON_RPC_ERRORS.INVALID_INPUT), method ? { method } : undefined);
+    expect(result).toBeInstanceOf(SubmissionOutcomeUnknownError);
+    expect(result.code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])('maps a bare -32003 from %s to a definite ledger or wallet failure, not a user rejection', method => {
+    const result = toPartyLayerError(new ProviderRpcError('rejected', JSON_RPC_ERRORS.TRANSACTION_REJECTED), method ? { method } : undefined);
+    expect(result.code).toBe('TRANSPORT_ERROR');
+    expect(result.details).toMatchObject({ transactionStatus: 'failed', rpcCode: -32003 });
+    // The forward map sends it back out as the same -32003.
+    expect(toProviderRpcError(result).code).toBe(JSON_RPC_ERRORS.TRANSACTION_REJECTED);
+  });
+
+  it('keeps the existing mappings for a method that dispatches no command', () => {
+    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.INVALID_INPUT), { method: 'ledgerApi' }).code).toBe('TIMEOUT');
+    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.TRANSACTION_REJECTED), { method: 'signMessage' }).code).toBe('USER_REJECTED');
+  });
+});

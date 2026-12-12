@@ -5,7 +5,7 @@
  * and provides a reverse path for the bridge.
  */
 
-import { PartyLayerError, SubmissionOutcomeUnknownError, type ErrorCode } from '@partylayer/core';
+import { PartyLayerError, SubmissionOutcomeUnknownError, TransportError, type ErrorCode } from '@partylayer/core';
 import { ProviderRpcError, RPC_ERRORS, JSON_RPC_ERRORS } from './errors';
 
 // ─── PartyLayer ErrorCode → CIP-0103 numeric code ──────────────────────────
@@ -140,13 +140,21 @@ export interface ToPartyLayerErrorOptions {
 export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerErrorOptions = {}): PartyLayerError {
   const original = (err.data as { originalCode?: unknown } | null | undefined)?.originalCode;
   const details = { rpcCode: err.code, data: err.data, ...(options.method ? { method: options.method } : {}) };
-  // A round trip of an unknown outcome stays unknown. So does a bare -32002 from
-  // a request that may have dispatched a command: it may still commit, and a
-  // definite code would invite sending it again.
+  // A round trip of an unknown outcome stays unknown. So does a bare -32002 or
+  // -32000 from a request that may have dispatched a command: it may still
+  // commit, and a definite or retryable code (TIMEOUT) would invite sending it
+  // again.
   const mayHaveDispatched = options.method === undefined || SUBMIT_METHODS.has(options.method);
-  if (original === 'SUBMISSION_OUTCOME_UNKNOWN' ||
-      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE && original === undefined && mayHaveDispatched)) {
+  const bare = original === undefined && mayHaveDispatched;
+  if (original === 'SUBMISSION_OUTCOME_UNKNOWN' || (bare &&
+      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT))) {
     return new SubmissionOutcomeUnknownError(err.message, details, err);
+  }
+  // -32003 from a submission is CIP-0103's "the signing provider or the ledger
+  // rejected it": a definite failure, not a user rejection. transactionStatus
+  // 'failed' is exactly what the forward map turns into -32003.
+  if (bare && err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED) {
+    return new TransportError(err.message, err, { ...details, transactionStatus: 'failed' });
   }
   const code = RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
   return new PartyLayerError(err.message, code, { details });
