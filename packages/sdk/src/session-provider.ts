@@ -1,6 +1,14 @@
 import type { CIP0103Provider } from '@partylayer/core';
 import { CIP0103EventBus, JSON_RPC_ERRORS, ProviderRpcError, toProviderRpcError } from '@partylayer/provider';
-import { assertExecuteCorrelation } from './prepare-execute';
+import { assertExecuteCorrelation, unknownIfDispatched } from './prepare-execute';
+
+/** Reports the outcome of one native submission (see `beginSubmission`). */
+export interface NativeSubmissionReport {
+  /** The wallet answered; `result` is its raw CIP-0103 result. */
+  settled(result: unknown): void;
+  /** The request failed, or its result contradicted the request. */
+  failed(error: unknown): void;
+}
 
 interface SessionProviderOptions {
   bridge: CIP0103Provider;
@@ -10,6 +18,12 @@ interface SessionProviderOptions {
   subscribe: (changed: () => void) => () => void;
   /** Active wallet id, for error details only. */
   walletId?: () => string | undefined;
+  /**
+   * Called just before a native `prepareExecute` / `prepareExecuteAndWait` is
+   * sent, after the session and network checks, so the client can report the
+   * submission's `tx:status` exactly as `client.submitTransaction` does.
+   */
+  beginSubmission?: (params: unknown) => NativeSubmissionReport | undefined;
 }
 
 /**
@@ -18,7 +32,11 @@ interface SessionProviderOptions {
  * Native `prepareExecute` / `prepareExecuteAndWait` results are the wallet's
  * own CIP-0103 result, returned unchanged. Only a result that contradicts the
  * request (another command id, conflicting update ids) is rejected, as
- * SUBMISSION_OUTCOME_UNKNOWN. The receipt contract is deliberately not applied
+ * SUBMISSION_OUTCOME_UNKNOWN. A failure after the request may have reached the
+ * wallet (a timeout, a transport or internal error) is SUBMISSION_OUTCOME_UNKNOWN
+ * too, exactly as on the bridge path; definite answers (4001, -32003, invalid
+ * params) keep the wallet's own code. Each submission is reported on the
+ * client's `tx:status`. The receipt contract is deliberately not applied
  * here: it would have to rewrite `payload.updateId`, which leaves an `executed`
  * result outside the CIP-0103 shape, or turn the result into an error, which
  * can invite a retry of a write the wallet already accepted. Callers that need
@@ -69,9 +87,27 @@ export function createSessionProvider(options: SessionProviderOptions): {
           ].includes(args.method)
         )
           options.guardNetwork();
-        const result = await native.request<T>(args);
-        if (args.method === 'prepareExecute' || args.method === 'prepareExecuteAndWait')
-          assertExecuteCorrelation(result, args.params, options.walletId?.());
+        if (args.method !== 'prepareExecute' && args.method !== 'prepareExecuteAndWait') {
+          return await native.request<T>(args);
+        }
+        const walletId = options.walletId?.();
+        const report = options.beginSubmission?.(args.params);
+        let result: T;
+        try {
+          result = await native.request<T>(args);
+        } catch (error) {
+          // Never retried: an error after dispatch is an unknown outcome.
+          const surfaced = unknownIfDispatched(error, args.params, walletId);
+          report?.failed(surfaced);
+          throw surfaced;
+        }
+        try {
+          assertExecuteCorrelation(result, args.params, walletId);
+        } catch (error) {
+          report?.failed(error);
+          throw error;
+        }
+        report?.settled(result);
         return result;
       } catch (error) {
         throw toProviderRpcError(error);

@@ -35,7 +35,10 @@ all clients. Neither surface certifies full wallet-independent conformance.
 For native browser connections, `client.asProvider()` forwards the wallet
 account, network, status, execution and Ledger API methods directly. Message
 signing keeps the reviewed SDK encoding/normalization policy. Lifecycle calls
-use the one official connection owner. The table describes the explicit legacy
+use the one official connection owner. Native `prepareExecute` and
+`prepareExecuteAndWait` are reported on the client's `tx:status` like
+`client.submitTransaction`, and a failure after the request may have reached the
+wallet is `SUBMISSION_OUTCOME_UNKNOWN`, as on the bridge. The table describes the explicit legacy
 `createProviderBridge` and compatibility integrations; its limits do not apply
 to raw native account/ledger passthrough.
 

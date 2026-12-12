@@ -352,3 +352,62 @@ describe('public SDK native-owner integration', () => {
     expect([...f.listeners.values()].reduce((sum, set) => sum + set.size, 0)).toBe(0);
   });
 });
+
+describe('native asProvider submissions: tx:status and unknown outcomes', () => {
+  const UPDATE = '1220' + 'cd'.repeat(32);
+  async function connected(answer: (method: string) => unknown) {
+    const f = fixture();
+    const c = f.client();
+    await c.connect({ walletId: toWalletId('native-test') });
+    const base = f.request.getMockImplementation()!;
+    f.request.mockImplementation(async (args: { method: string }) =>
+      args.method.startsWith('prepareExecute') ? answer(args.method) : base(args));
+    f.request.mockClear();
+    const events: { status: string; commandId?: string }[] = [];
+    c.on('tx:status', (event) => { events.push(event as never); });
+    const submits = () => f.request.mock.calls.filter(([args]) => args.method.startsWith('prepareExecute')).length;
+    return { c, events, submits };
+  }
+
+  it('reports a native commit as committed', async () => {
+    const { c, events } = await connected(() => ({ tx: { status: 'executed', commandId: 'cmd-1', payload: { updateId: UPDATE } } }));
+    await c.asProvider().request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-1', commands: [] } });
+    expect(events).toEqual([expect.objectContaining({ status: 'committed', commandId: 'cmd-1', updateId: UPDATE })]);
+  });
+
+  it('reports a plain prepareExecute acknowledgement as submitted', async () => {
+    const { c, events } = await connected(() => null);
+    await expect(c.asProvider().request({ method: 'prepareExecute', params: { commandId: 'cmd-2', commands: [] } })).resolves.toBeNull();
+    expect(events).toEqual([expect.objectContaining({ status: 'submitted', commandId: 'cmd-2' })]);
+  });
+
+  it('reports a failed native result as failed while returning it unchanged', async () => {
+    const failed = { tx: { status: 'failed', commandId: 'cmd-3' } };
+    const { c, events } = await connected(() => failed);
+    await expect(c.asProvider().request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-3' } })).resolves.toEqual(failed);
+    expect(events).toEqual([expect.objectContaining({ status: 'failed', commandId: 'cmd-3' })]);
+  });
+
+  it.each([
+    ['a JSON-RPC internal error', () => Object.assign(new Error('Wallet request failed'), { code: -32603 })],
+    ['a timeout', () => Object.assign(new Error('Timed out waiting for transaction approval'), { name: 'TimeoutError' })],
+  ])('turns %s after dispatch into SUBMISSION_OUTCOME_UNKNOWN, as the bridge path does', async (_name, make) => {
+    const { c, events, submits } = await connected(() => { throw make(); });
+    const error = await c.asProvider().request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-4' } }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: -32603, data: { originalCode: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-4' } } });
+    expect(events).toEqual([]);
+    expect(submits()).toBe(1);
+  });
+
+  it.each([
+    [-32003, 'failed'],
+    [4001, 'rejected'],
+  ])('keeps the definite wallet code %s and reports %s', async (code, status) => {
+    const { c, events, submits } = await connected(() => { throw Object.assign(new Error('refused'), { code }); });
+    await expect(c.asProvider().request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-5' } }))
+      .rejects.toMatchObject({ code });
+    expect(events).toEqual([expect.objectContaining({ status, commandId: 'cmd-5' })]);
+    expect(submits()).toBe(1);
+  });
+});
+

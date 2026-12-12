@@ -63,7 +63,8 @@ import { normalizeSignedMessage } from './sign-message';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
-import { createSessionProvider } from './session-provider';
+import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
+import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
 import {
   DEFAULT_REGISTRY_URL,
@@ -2237,6 +2238,7 @@ export class PartyLayerClientBase {
     result: TxReceipt,
     ids: { submittedCommandId?: string; requestCommandId?: string },
     correlationId?: string,
+    raw: unknown = result,
   ): void {
     const commandId = text(result.commandId) ?? ids.submittedCommandId;
     const updateId = ledgerUpdateId(result.updateId, commandId);
@@ -2250,8 +2252,54 @@ export class PartyLayerClientBase {
       ...(commandId ? { commandId } : {}),
       ...(updateId ? { updateId } : {}),
       ...(ids.requestCommandId ? { requestCommandId: ids.requestCommandId } : {}),
-      raw: result,
+      raw,
     }, correlationId);
+  }
+
+  /**
+   * `tx:status` for a `prepareExecute` / `prepareExecuteAndWait` that
+   * `asProvider()` sends straight to a native wallet (Vala, Walley, Cauri,
+   * Supanova, OneSwap, remote wallets, announced extensions). Reported by the
+   * same rules as `client.submitTransaction`, so an app that waits on
+   * `tx:status` gets an answer whichever surface it submitted through. Only
+   * reports; never retries or resubmits.
+   */
+  private beginNativeSubmission(params: unknown): NativeSubmissionReport | undefined {
+    const session = this.activeSession;
+    if (!session || this.destroyed) return undefined;
+    const sessionId = session.sessionId;
+    const walletId = String(session.walletId);
+    const submittedCommandId = text(record(params)?.commandId);
+    this.forgetTx(submittedCommandId);
+    const correlationId = newCorrelationId();
+    const ids = { submittedCommandId };
+    const failed = (err: unknown) => {
+      const code = record(err)?.code;
+      const error = err instanceof PartyLayerError ? err
+        : isTransactionRejected(err)
+          ? new TransportError('Wallet reported transaction failed', err, {
+            transactionStatus: 'failed', walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}),
+          })
+          : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
+            : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
+      this.reportSubmitFailure(sessionId, error, err, ids, correlationId);
+    };
+    return {
+      settled: (result) => {
+        let receipt: TxReceipt;
+        try {
+          // The wallet's raw result, read by the receipt contract: an explicit
+          // failed/rejected result is terminal; a null acknowledgement (plain
+          // prepareExecute) is only `submitted`.
+          receipt = normalizeWalletReceipt(result, { walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}) });
+        } catch (err) {
+          failed(err);
+          return;
+        }
+        this.reportSubmitReceipt(sessionId, receipt, ids, correlationId, result);
+      },
+      failed,
+    };
   }
 
   /**
@@ -2493,6 +2541,9 @@ export class PartyLayerClientBase {
    * checked against the receipt contract; use `normalizeWalletReceipt` or
    * `isCantonUpdateId` from `@partylayer/core` before treating it as a Canton
    * update id, or submit through `client.submitTransaction`, which applies it.
+   * Native submissions are reported on `tx:status` by the same rules as
+   * `client.submitTransaction`, and a failure after the request may have
+   * reached the wallet is SUBMISSION_OUTCOME_UNKNOWN, as on the bridge path.
    *
    * @returns Stable CIP-0103 provider facade
    */
@@ -2513,6 +2564,7 @@ export class PartyLayerClientBase {
         },
         ensureSession: () => this.getActiveSession(),
         walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
+        beginSubmission: (params) => this.beginNativeSubmission(params),
         guardNetwork: () => { if (this.activeSession) this.assertNetworkOk(this.activeSession); },
         subscribe: (changed) => {
           const connected = this.on('session:connected', changed);

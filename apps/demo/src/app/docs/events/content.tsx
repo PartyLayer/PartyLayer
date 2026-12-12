@@ -105,8 +105,11 @@ type TransactionStatus = 'pending' | 'submitted' | 'committed' | 'rejected' | 'f
       <P><Strong>Triggered by:</Strong></P>
       <UL>
         <LI><Code>{'client.signTransaction()'}</Code> → status: {"'"}pending{"'"}</LI>
-        <LI><Code>{'client.submitTransaction()'}</Code> → status: {"'"}submitted{"'"}</LI>
+        <LI><Code>{'client.submitTransaction()'}</Code> → {"'"}committed{"'"} when the receipt names a real ledger update id, otherwise {"'"}submitted{"'"}; {"'"}failed{"'"} or {"'"}rejected{"'"} when the wallet{"'"}s answer proves it. An unknown outcome reports nothing.</LI>
+        <LI><Code>{"client.asProvider().request({ method: 'prepareExecute' | 'prepareExecuteAndWait' })"}</Code> → the same statuses by the same rules, for every wallet, including browser-native ones.</LI>
+        <LI>The wallet{"'"}s own transaction events, where the wallet pushes them.</LI>
       </UL>
+      <P>A command is reported as terminal ({"'"}committed{"'"}, {"'"}failed{"'"}, {"'"}rejected{"'"}) at most once, and never moves back to {"'"}submitted{"'"}.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI>No direct metric (transaction counts not tracked for privacy)</LI>

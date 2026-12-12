@@ -190,6 +190,10 @@ one-party/`{ response: string }` behavior. `client.ledgerApi()` is unchanged.
 Migrate native `asProvider` ledger consumers to use raw JSON instead of parsing
 `result.response`. Genuine native events pass through; the compatibility bridge
 requires real signature or ledger update/offset evidence for signed/executed events.
+Native `prepareExecute` / `prepareExecuteAndWait` calls are reported on `tx:status`
+like `client.submitTransaction`, and a failure after the request may have reached
+the wallet (timeout, transport or internal error) is `SUBMISSION_OUTCOME_UNKNOWN`
+(-32603 with `data.originalCode`), as on the bridge path. Never resubmit it.
 See [CIP-0103 alignment and limits](./CIP-0103-ALIGNMENT.md) and
 [Protocol ownership](./protocol-ownership.md).
 
