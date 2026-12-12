@@ -62,8 +62,11 @@ export async function connectWallet() {
 
 The adapter uses Loop's native CIP-0103 provider for connection verification,
 restoration and Ledger API requests. A session is accepted only when the wallet
-and ledger network are connected and its live party and network match the
-requested session. `canton:devnet` and `canton:da-devnet` identify the same Loop
+session is connected and its live party and network match the requested session.
+Loop's ledger health flag (`isNetworkConnected`) is advisory: Loop sets it to
+false whenever its five-second health check fails or is slow, so connect and
+restore log it and keep the session, and a ledger request made during the outage
+fails with its own error. `canton:devnet` and `canton:da-devnet` identify the same Loop
 network; equivalent Testnet, Mainnet and local names are normalized as well.
 
 Loop SDK 0.18 caches its provider against its first initialization. PartyLayer
@@ -82,9 +85,8 @@ local Loop session is still cleared, the failure is logged and disconnect
 completes. `dispose()` releases an established adapter owner and subscriptions
 while retaining its ticket for a new client's silent restoration; disposing or
 aborting an unfinished connect cancels its approval flow instead. A restore that
-times out (after 15 seconds) or meets a transient condition, such as Loop's ledger
-check reporting `isNetworkConnected: false`, returns no session but keeps the
-Loop authorization, so the next connect is silent. Only a definite party or
+times out (after 15 seconds) or meets a transient error returns no session but
+keeps the Loop authorization, so the next connect is silent. Only a definite party or
 network mismatch revokes it. A connect that the user already approved, or a
 silent reconnect from a saved authorization, is never revoked because of a
 timeout, an abort, `dispose()` or a transient error. Ticket revocation is bounded

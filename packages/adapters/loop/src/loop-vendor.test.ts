@@ -79,6 +79,27 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     await adapter.connect(context());
   });
 
+  // ── Loop's ledger health check is advisory ──
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('Provider status unavailable'))],
+    ['reports the ledger unreachable', async () => ({
+      network_id: 'canton:devnet', signing_provider_id: 'loop', is_network_connected: false, network_reason: 'ledger down',
+    })],
+  ])('restores and connects while the health check %s', async (_name, status) => {
+    bridge.providerStatus.mockImplementation(status);
+    const restored = new Adapter();
+    expect(await restored.restore(context(), saved())).toMatchObject({ partyId: 'alice::ns' });
+    await expect(new Adapter().connect(context())).resolves.toMatchObject({ partyId: 'alice::ns' });
+    expect(vendor.logout).not.toHaveBeenCalled();
+    expect(bridge.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('still refuses to restore a session Loop no longer authorizes', async () => {
+    account = async () => null;
+    expect(await new Adapter().restore(context(), saved())).toBeNull();
+  });
+
   // ── Failures before anything is sent are definite ──
 
   it.each([

@@ -464,11 +464,20 @@ export class LoopAdapter implements WalletAdapter {
     }
   }
 
-  private async liveAccount(runtime: LoopRuntime, revision: number) {
+  private async liveAccount(runtime: LoopRuntime, revision: number, ctx: AdapterContext) {
     const status = await runtime.native.request({ method: 'status' });
     this.checkRevision(revision);
-    if (!status.connection.isConnected || !status.connection.isNetworkConnected) {
-      throw new Error('Loop wallet session or ledger network is not connected');
+    if (!status.connection.isConnected) throw new Error('Loop wallet session is not connected');
+    if (!status.connection.isNetworkConnected) {
+      // Loop reports false when its backend says the ledger is unreachable, and
+      // also whenever its 5-second provider health check fails or is slow
+      // (dist/index.js:2727-2729, :4163-4165, :4169-4172). Neither means the
+      // session is invalid, and the network checked below comes from the
+      // account, not from that check (:4181). So this does not refuse the
+      // session: a ledger request made during the outage fails on its own.
+      ctx.logger.warn('Loop reports its ledger network as unreachable; keeping the session', {
+        reason: (status.connection as { networkReason?: unknown }).networkReason,
+      });
     }
     const account = await runtime.native.request({ method: 'getPrimaryAccount' });
     this.checkRevision(revision);
@@ -796,15 +805,11 @@ export class LoopAdapter implements WalletAdapter {
       attempt.stored = stored;
       const active = runtime;
       return await this.bounded(async () => {
-        const connected = await this.nativeConnect(active, revision, stored, ctx);
+        // Loop's ledger health flag on the result is advisory; see liveAccount.
+        await this.nativeConnect(active, revision, stored, ctx);
         this.checkRevision(revision);
         attempt.approved = true;
-        if (!connected.isNetworkConnected) {
-          // The wallet approved; only Loop's ledger connectivity check failed.
-          // Keep the approval so the next attempt connects without a new QR.
-          throw new Error('Loop wallet connected, but its ledger network is not reachable. Try again shortly.');
-        }
-        const account = await this.liveAccount(active, revision);
+        const account = await this.liveAccount(active, revision, ctx);
         if (opts?.partyId && account.partyId !== opts.partyId) {
           throw new LoopIdentityMismatchError('Loop connected account does not match the requested party');
         }
@@ -935,10 +940,11 @@ export class LoopAdapter implements WalletAdapter {
   /**
    * Restore by inspecting the saved authorization without opening a connect UI.
    *
-   * A failure that may be transient (timeout, Loop's ledger check reporting
-   * `isNetworkConnected: false`, a status error) only releases ownership: the
-   * Loop authorization survives and the next click reconnects silently. Only a
-   * definite party or network mismatch revokes it.
+   * Loop's ledger health flag (`isNetworkConnected: false`) does not refuse the
+   * session; only a disconnected session, a missing account or a mismatch does.
+   * A failure that may be transient (timeout, a status error) only releases
+   * ownership: the Loop authorization survives and the next click reconnects
+   * silently. Only a definite party or network mismatch revokes it.
    */
   async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
     if (typeof window === 'undefined' || this.attempt) return null;
@@ -953,7 +959,7 @@ export class LoopAdapter implements WalletAdapter {
       this.checkRevision(revision);
       const active = runtime;
       const account = await this.bounded(async () => {
-        const live = await this.liveAccount(active, revision);
+        const live = await this.liveAccount(active, revision, ctx);
         if (live.partyId !== persisted.partyId) {
           throw new LoopIdentityMismatchError('Stored Loop account does not match the live account');
         }
