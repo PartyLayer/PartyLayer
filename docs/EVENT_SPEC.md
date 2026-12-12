@@ -113,7 +113,11 @@ type TransactionStatus = 'pending' | 'submitted' | 'committed' | 'rejected' | 'f
 
 **Triggered by:**
 - `client.signTransaction()` → status: 'pending'
-- `client.submitTransaction()` → status: 'submitted'
+- `client.submitTransaction()` → 'committed' when the receipt names a real ledger update id, otherwise 'submitted'; 'failed' or 'rejected' when the wallet's answer proves it. An unknown outcome reports nothing.
+- `client.asProvider().request({ method: 'prepareExecute' | 'prepareExecuteAndWait' })` → the same statuses by the same rules, for every wallet, including browser-native ones.
+- The wallet's own transaction events, where the wallet pushes them.
+
+A command is reported as terminal ('committed', 'failed', 'rejected') at most once, and never moves back to 'submitted'.
 
 **Metrics mapping:**
 - No direct metric (transaction counts not tracked for privacy)
@@ -204,17 +208,18 @@ interface SessionNetworkMismatchEvent {
 
 ### wallets:changed
 
-Emitted when the available wallet list changes, currently only from late or inject-time announce discovery.
+Emitted when the available wallet list changes: late or inject-time announce discovery, or an adapter added at runtime.
 
 ```typescript
 interface WalletsChangedEvent {
   type: 'wallets:changed';
-  reason: 'announced';
+  reason: 'announced' | 'registered';
 }
 ```
 
 **Triggered by:**
-- A `canton:announceProvider` wallet appearing after the initial list was built
+- A `canton:announceProvider` wallet appearing after the initial list was built (`'announced'`)
+- `client.registerAdapter(...)`, for example a remote wallet URL the user saved (`'registered'`)
 
 **Metrics mapping:**
 - No direct metric

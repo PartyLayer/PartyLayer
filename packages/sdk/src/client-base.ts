@@ -63,7 +63,8 @@ import { normalizeSignedMessage } from './sign-message';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
-import { createSessionProvider } from './session-provider';
+import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
+import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
 import {
   DEFAULT_REGISTRY_URL,
@@ -190,6 +191,33 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
+/** Any adapter form the `adapters` option and `registerAdapter` accept. */
+type AdapterInput = NonNullable<PartyLayerConfig['adapters']>[number];
+
+/** Known Canton networks by their short name, the form the catalog uses. */
+const SHORT_NETWORKS = ['devnet', 'testnet', 'mainnet', 'local'] as const;
+
+/**
+ * A known Canton network in any accepted form (`devnet`, `canton:da-devnet`,
+ * `canton:devnet`) as its short name. Anything else is returned unchanged.
+ */
+function shortNetworkId(network: NetworkId): NetworkId {
+  if (typeof network !== 'string' || !network.includes(':')) return network;
+  const short = SHORT_NETWORKS.find((name) => detectNetworkMismatch(name, network) === null);
+  return (short ?? network) as NetworkId;
+}
+
+/**
+ * The command id a submission carries: the CIP-0103 payload's `commandId`,
+ * read from `signedTx` (or from the params themselves for legacy untyped
+ * callers, as `submitViaPrepareExecute` accepts).
+ */
+function submittedCommandIdOf(params: unknown): string | undefined {
+  const outer = record(params);
+  const payload = outer && Object.prototype.hasOwnProperty.call(outer, 'signedTx') ? record(outer.signedTx) : outer;
+  return text(payload?.commandId);
+}
+
 /** A Canton update id (`1220` multihash), never a command id, UUID or other value. */
 function ledgerUpdateId(value: unknown, commandId?: string): string | undefined {
   const id = text(value);
@@ -203,10 +231,12 @@ function ledgerUpdateId(value: unknown, commandId?: string): string | undefined 
  * accompanies one. Any other value the wallet called an update id stays
  * available as `reportedUpdateId`. Every other field is kept as returned.
  * An explicit failure or contradictory ids throw as `normalizeWalletReceipt`
- * defines.
+ * defines. With the submitted command id, a receipt naming another command is
+ * SUBMISSION_OUTCOME_UNKNOWN, and a receipt naming none is reported under the
+ * submitted one.
  */
-function enforceReceipt(result: TxReceipt, walletId: string): TxReceipt & { reportedUpdateId?: string } {
-  const normalized = normalizeWalletReceipt(result, { walletId });
+function enforceReceipt(result: TxReceipt, walletId: string, commandId?: string): TxReceipt & { reportedUpdateId?: string } {
+  const normalized = normalizeWalletReceipt(result, { walletId, ...(commandId ? { commandId } : {}) });
   const receipt: TxReceipt & { reportedUpdateId?: string } = { ...result };
   delete receipt.updateId;
   delete receipt.completionOffset;
@@ -442,7 +472,10 @@ export class PartyLayerClientBase {
   private sessionProvider?: ReturnType<typeof createSessionProvider>;
 
   constructor(config: PartyLayerConfig, private readonly runtime: ClientRuntime = {}) {
-    this.config = config;
+    // The catalog, its network hosts and every adapter use short names
+    // (`devnet`). A CAIP-2 id for a known Canton network (`canton:da-devnet`,
+    // `canton:devnet`) used to match nothing and empty the wallet list.
+    this.config = { ...config, network: shortNetworkId(config.network) };
 
     // Determine origin
     if (config.app.origin) {
@@ -476,42 +509,7 @@ export class PartyLayerClientBase {
     const defaults = config.adapters ?? this.builtinAdapters;
     const adaptersToRegister = [...defaults, ...(config.additionalAdapters ?? [])];
 
-    for (const adapterOrClass of adaptersToRegister) {
-      let adapter: import('@partylayer/core').WalletAdapter;
-
-      // Check if it's a class (function), an official ProviderAdapter, or a
-      // WalletAdapter instance.
-      if (typeof adapterOrClass === 'function') {
-        // It's a class - instantiate it
-        adapter = new (adapterOrClass as new () => import('@partylayer/core').WalletAdapter)();
-        this.ownedAdapters.add(adapter);
-      } else if (isOfficialAdapterFactory(adapterOrClass)) {
-        // Generic bridge, FACTORY form: the app supplies `create(host)` instead
-        // of a pre-built instance, so the bridge constructs the official adapter
-        // with a host resolved from the registry's `adapter.networkHosts` for
-        // the active network (no wallet URL in app/SDK code). networkHosts is
-        // injected during the warm phase (see resolveConnectPlan). Checked
-        // before the instance form: a factory has `create` (no `provider`).
-        adapter = new GenericDiscoveryAdapter({ factory: adapterOrClass });
-      } else if (isOfficialProviderAdapter(adapterOrClass)) {
-        // Generic bridge, INSTANCE form: an app-supplied official @canton-network
-        // core-wallet-discovery ProviderAdapter (e.g. `new WalleyAdapter()`).
-        // Wrapped into our WalletAdapter contract with NO wallet-specific
-        // package. Disjoint from WalletAdapter (which has no providerId/detect/
-        // provider), so this never misclassifies an existing adapter.
-        adapter = new GenericDiscoveryAdapter({ official: adapterOrClass });
-      } else {
-        // It's already a WalletAdapter instance
-        adapter = adapterOrClass;
-      }
-
-      this.registerAdapter(adapter);
-      this.log('debug', 'adapter:registered', 'Registered wallet adapter', {
-        walletId: adapter.walletId,
-        name: adapter.name,
-        capabilities: adapter.getCapabilities(),
-      });
-    }
+    for (const adapterOrClass of adaptersToRegister) this.addAdapter(adapterOrClass);
 
     // Initialize registry client with signature verification
     this.registryClient = new RegistryClient({
@@ -563,14 +561,63 @@ export class PartyLayerClientBase {
     return provider;
   }
 
+  /** Turn any accepted adapter form into a registered WalletAdapter. */
+  private addAdapter(adapterOrClass: AdapterInput): WalletAdapter {
+    let adapter: import('@partylayer/core').WalletAdapter;
+
+    // Check if it's a class (function), an official ProviderAdapter, or a
+    // WalletAdapter instance.
+    if (typeof adapterOrClass === 'function') {
+      // It's a class - instantiate it
+      adapter = new (adapterOrClass as new () => import('@partylayer/core').WalletAdapter)();
+      this.ownedAdapters.add(adapter);
+    } else if (isOfficialAdapterFactory(adapterOrClass)) {
+      // Generic bridge, FACTORY form: the app supplies `create(host)` instead
+      // of a pre-built instance, so the bridge constructs the official adapter
+      // with a host resolved from the registry's `adapter.networkHosts` for
+      // the active network (no wallet URL in app/SDK code). networkHosts is
+      // injected during the warm phase (see resolveConnectPlan). Checked
+      // before the instance form: a factory has `create` (no `provider`).
+      adapter = new GenericDiscoveryAdapter({ factory: adapterOrClass });
+    } else if (isOfficialProviderAdapter(adapterOrClass)) {
+      // Generic bridge, INSTANCE form: an app-supplied official @canton-network
+      // core-wallet-discovery ProviderAdapter (e.g. `new WalleyAdapter()`).
+      // Wrapped into our WalletAdapter contract with NO wallet-specific
+      // package. Disjoint from WalletAdapter (which has no providerId/detect/
+      // provider), so this never misclassifies an existing adapter.
+      adapter = new GenericDiscoveryAdapter({ official: adapterOrClass });
+    } else {
+      // It's already a WalletAdapter instance
+      adapter = adapterOrClass;
+    }
+
+    this.installAdapter(adapter);
+    this.log('debug', 'adapter:registered', 'Registered wallet adapter', {
+      walletId: adapter.walletId,
+      name: adapter.name,
+      capabilities: adapter.getCapabilities(),
+    });
+    return adapter;
+  }
+
   /**
-   * Register a wallet adapter
-   *
-   * @internal
-   * This is used internally by the SDK to register adapters.
-   * In production, adapters would be auto-registered via registry.
+   * Add a wallet adapter at runtime, for example a remote wallet created with
+   * `createRemoteWalletAdapter` for a URL the user saved during the session.
+   * Accepts the same forms as the `adapters` option. An adapter with the id of
+   * one already registered replaces it. Emits `wallets:changed`
+   * (`reason: 'registered'`), so a picker that re-lists on that event (the
+   * React provider does) shows the wallet without rebuilding the client.
+   * Adapters known at startup can still be passed as `additionalAdapters`.
    */
-  registerAdapter(adapter: WalletAdapter): void {
+  registerAdapter(adapter: AdapterInput): void {
+    if (this.destroyed) throw new Error('PartyLayer client was destroyed');
+    this.addAdapter(adapter);
+    this.announceEntriesCache = null;
+    this.emit('wallets:changed', { type: 'wallets:changed', reason: 'registered' });
+  }
+
+  /** Register an adapter instance without announcing it (construction, catalog, announce). */
+  private installAdapter(adapter: WalletAdapter): void {
     // A shared app configuration must not move another client's live wrapper
     // to this owner (including a discarded framework render).
     const boundOwner = nativeOwnerBindings.get(adapter);
@@ -808,7 +855,7 @@ export class PartyLayerClientBase {
         ? { ...wallet, capabilities: adapter.getCapabilities() }
         : wallet;
     }).filter((wallet) =>
-      wallet.networks.includes(this.config.network) &&
+      this.listsNetwork(wallet.networks) &&
       (filter?.includeExperimental || wallet.channel === (this.config.channel || 'stable')) &&
       (!filter?.requiredCapabilities || filter.requiredCapabilities.every((cap) =>
         wallet.capabilities.includes(cap as CapabilityKey)))
@@ -834,7 +881,7 @@ export class PartyLayerClientBase {
       const id = toWalletId(entry.id);
       const network = this.config.network;
       if (this.adapters.has(id) || this.walletRegistryRevision(id) > revision ||
-          (!entry.supportedNetworks.includes(network) && !entry.additionalNetworks?.includes(network)) ||
+          (!this.listsNetwork(entry.supportedNetworks) && !this.listsNetwork(entry.additionalNetworks)) ||
           (entry.adapter?.transport === 'discovery-adapter' &&
            !entry.adapter.networkHosts?.[network])) return;
       let pending = this.defaultLoads.get(entry.id);
@@ -860,7 +907,7 @@ export class PartyLayerClientBase {
             if (typeof window !== 'undefined' && adapter instanceof GenericDiscoveryAdapter) {
               adapter.resolveOfficial(network);
             }
-            this.registerAdapter(adapter);
+            this.installAdapter(adapter);
             this.registryManagedIds.add(id);
             this.ownedAdapters.add(adapter);
           } catch (error) {
@@ -879,8 +926,13 @@ export class PartyLayerClientBase {
 
   private registryNetworkSupported(entry: RegistryWalletEntry, adapter?: WalletAdapter): boolean {
     const network = this.config.network;
-    return entry.supportedNetworks.includes(network) ||
-      (entry.additionalNetworks?.includes(network) === true && adapter?.supportsNetwork?.(network) === true);
+    return this.listsNetwork(entry.supportedNetworks) ||
+      (this.listsNetwork(entry.additionalNetworks) && adapter?.supportsNetwork?.(network) === true);
+  }
+
+  /** Whether a catalog network list names the client's network, in any accepted form. */
+  private listsNetwork(networks: readonly string[] | undefined): boolean {
+    return networks?.some((network) => shortNetworkId(network as NetworkId) === this.config.network) === true;
   }
 
   /**
@@ -1086,8 +1138,14 @@ export class PartyLayerClientBase {
           // the status() probe timing.
           if (d.identityResolved === false) continue;
           // Identity bridge: does a known wallet claim this provider id?
-          const known = matchDiscoveredWallet(d.id, base) ??
+          const matched = matchDiscoveredWallet(d.id, base) ??
             (d.announcementId ? matchDiscoveredWallet(d.announcementId, base) : undefined);
+          // A catalog entry that does not list this network is filtered out of
+          // the picker below. It must not hide an extension that is live on the
+          // page: that wallet gets the same dynamic row it gets when the catalog
+          // does not know it (as on the stable channel), and the session's
+          // network check reports a real mismatch.
+          const known = matched && this.listsNetwork(matched.networks) ? matched : undefined;
           if (known) {
             // A bespoke/registered adapter already represents this wallet (e.g.
             // Send) → unchanged: its existing entry + adapter serve it.
@@ -1110,7 +1168,7 @@ export class PartyLayerClientBase {
                   provider: d.provider,
                   config: deriveAnnounceConfig(entry),
                 });
-                this.registerAdapter(configured);
+                this.installAdapter(configured);
                 this.registryManagedIds.add(configured.walletId);
                 this.ownedAdapters.add(configured);
                 // Restore hardening: if the active session was revived AS-IS (no
@@ -1197,7 +1255,7 @@ export class PartyLayerClientBase {
               icon: d.icon,
               provider: d.provider,
             });
-            this.registerAdapter(adapter);
+            this.installAdapter(adapter);
             this.ownedAdapters.add(adapter);
             this.dynamicAnnounce.set(d.id, { provider: d.provider, name: d.name, icon: d.icon, adapter });
           }
@@ -1260,7 +1318,14 @@ export class PartyLayerClientBase {
   async connect(options?: ConnectOptions): Promise<Session> {
     if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.initialize();
-    this.nativeOwner?.assertAvailable();
+    // Refused before anything else changes: a second click must not
+    // supersede the connect that is already opening the wallet.
+    if (this.nativeOwner?.busy && [...this.connectingAdapters.keys()].some((adapter) => nativeOwnerBindings.has(adapter))) {
+      const error = new TransportError('Another wallet connection is still in progress. Finish or close it, then try again.',
+        undefined, { phase: 'connect', busy: true, ...(options?.walletId ? { walletId: String(options.walletId) } : {}) });
+      this.emit('error', { type: 'error', error });
+      throw error;
+    }
     this.restorationBlocked = true;
     const attempt = ++this.connectionAttempt;
     ++this.sessionRevision;
@@ -1272,6 +1337,8 @@ export class PartyLayerClientBase {
     this.log('debug', 'connect:start', 'connect', {}, correlationId);
 
     try {
+      if (this.nativeOwner?.busy) await this.waitForNativeOwner(options);
+      this.nativeOwner?.assertAvailable();
       // Popup-safe fast-path: a pre-warmed plan for a popup/remote
       // (GenericDiscoveryAdapter) wallet lets us reach adapter.connect() with
       // ZERO awaits, so the wallet's window.open survives the user gesture.
@@ -1301,6 +1368,31 @@ export class PartyLayerClientBase {
       });
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
+    }
+  }
+
+  /**
+   * A click that lands while the native owner restores the saved session (on
+   * every page load) or disconnects (every wallet switch) waits for it instead
+   * of failing with an uncoded error. The wallet window may then open after
+   * the gesture: a browser that blocks it reports POPUP_BLOCKED, which the
+   * modal retries inside a fresh click. (A second connect while one is
+   * already opening the wallet is refused in `connect` before this.)
+   */
+  private async waitForNativeOwner(options?: ConnectOptions): Promise<void> {
+    const owner = this.nativeOwner!;
+    const signal = options?.signal;
+    let onAbort: (() => void) | undefined;
+    try {
+      await Promise.race([
+        owner.idle(),
+        new Promise<never>((_resolve, reject) => {
+          onAbort = () => reject(new UserRejectedError('connection'));
+          signal?.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]);
+    } finally {
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -1833,6 +1925,10 @@ export class PartyLayerClientBase {
    * statement (no await precedes it) so a popup/remote wallet's `window.open`
    * survives the gesture. For consumers driving such a wallet outside the modal
    * (the modal gets this for free via the `listWallets` warm-up + `connect()`).
+   * The returned `connect()` can be called again after a disconnect or a
+   * wallet switch: once the wallet's prepared connection was released it
+   * connects through `client.connect`, which prepares it again. After a
+   * registry change to the wallet's configuration it refuses; prepare again.
    */
   async prepareConnect(
     options?: ConnectOptions,
@@ -1849,6 +1945,13 @@ export class PartyLayerClientBase {
         }
         if (next.requiredCapabilities) {
           capabilityGuard(plan.adapter, next.requiredCapabilities as CapabilityKey[]);
+        }
+        // A disconnect, a wallet switch or a committed failure releases the
+        // native client the plan was prepared with. Connect again through the
+        // normal path, which prepares it again, instead of failing every later
+        // use. (A plan whose wallet configuration changed still refuses.)
+        if (this.isCurrentPlan(plan) && !this.isPlanReady(plan)) {
+          return this.connect({ ...next, walletId });
         }
         try {
           return await this.completeConnect(plan, next);
@@ -1965,8 +2068,12 @@ export class PartyLayerClientBase {
   private tryFastConnect(options?: ConnectOptions, correlationId?: string, attempt?: number): Promise<Session> | null {
     const walletId = options?.walletId;
     if (!walletId) return null;
-    // Plan-affecting options must re-resolve (guards) → no fast-path.
-    if (options?.requiredCapabilities || options?.allowWallets) return null;
+    // Checked synchronously, exactly as the normal path and
+    // `prepareConnect().connect` do, so these options keep the fast path: a
+    // custom picker that passes them still opens the wallet inside the click.
+    if (options?.allowWallets && !options.allowWallets.includes(walletId)) {
+      throw new WalletNotFoundError(String(walletId));
+    }
     const plan = this.warmPlans.get(walletId);
     if (!plan) return null;
     if (!this.isCurrentPlan(plan)) {
@@ -1979,6 +2086,9 @@ export class PartyLayerClientBase {
     if (!this.isPlanReady(plan)) {
       this.scheduleRewarm();
       return null;
+    }
+    if (options?.requiredCapabilities) {
+      capabilityGuard(plan.adapter, options.requiredCapabilities as CapabilityKey[]);
     }
     // Used plans are replaced in the background once this attempt settles.
     this.warmPlans.delete(walletId);
@@ -2164,7 +2274,9 @@ export class PartyLayerClientBase {
    * Submit a transaction
    */
   async submitTransaction(params: SubmitTransactionParams, options?: SessionCallOptions): Promise<TxReceipt> {
-    this.forgetTx(text(record(params?.signedTx)?.commandId), text(options?.requestCommandId));
+    const submittedCommandId = submittedCommandIdOf(params);
+    const requestCommandId = text(options?.requestCommandId);
+    this.forgetTx(submittedCommandId, requestCommandId);
     const session = await this.getActiveSession();
     if (!session) {
       throw new Error('No active session');
@@ -2172,7 +2284,6 @@ export class PartyLayerClientBase {
     // Checked before the wallet is asked only. Once the wallet accepted the
     // submission its receipt is returned whatever happens to the session.
     this.assertExpectedSession(session, options);
-    const requestCommandId = text(options?.requestCommandId);
 
     const adapter = this.adapters.get(session.walletId);
     if (!adapter || !adapter.submitTransaction) {
@@ -2187,60 +2298,139 @@ export class PartyLayerClientBase {
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
+      // The receipt is checked against the command id this call submitted, so
+      // a receipt for another command is never reported as this one's.
       const result = enforceReceipt(
         await adapter.submitTransaction(ctx, session, params),
         String(session.walletId),
+        submittedCommandId,
       );
-
-      // Emit transaction status
-      // A receipt that names a real Canton update id proves the command
-      // committed; anything less is only an acknowledgement. Only that id is
-      // ever reported as txId / updateId.
-      const receiptCommandId = text(result.commandId);
-      const receiptUpdateId = ledgerUpdateId(result.updateId, receiptCommandId);
-      const receiptStatus = receiptUpdateId ? 'committed' : 'submitted';
-      if (this.shouldReportTx(receiptCommandId, receiptStatus)) {
-        this.emit('tx:status', {
-          type: 'tx:status',
-          sessionId: session.sessionId,
-          ...(receiptUpdateId ? { txId: receiptUpdateId as TxReceipt['transactionHash'] } : {}),
-          status: receiptStatus,
-          ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
-          ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
-          ...(requestCommandId ? { requestCommandId } : {}),
-          raw: result,
-        }, correlationId);
-      }
-
+      this.reportSubmitReceipt(session.sessionId, result, { submittedCommandId, requestCommandId }, correlationId);
       return result;
     } catch (err) {
       const error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
-      const transactionStatus = error.details?.transactionStatus;
-      // A wallet-reported failure, or an error that proves nothing was
-      // submitted. An unknown outcome (SUBMISSION_OUTCOME_UNKNOWN) is neither.
-      // The user refusing before anything was submitted is a rejection.
-      const unknown = error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
-      const notSubmitted = error.details?.submitted === false && !unknown;
-      const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
-      // Mapping a raw wallet error drops its details; the wallet's command id
-      // is what keeps the terminal report single.
-      const commandId = text(error.details?.commandId) ?? text(record(record(err)?.details)?.commandId);
-      const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
-      if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused) &&
-          this.shouldReportTx(commandId, status)) {
-        this.emit('tx:status', {
-          type: 'tx:status', sessionId: session.sessionId, status,
-          ...(commandId ? { commandId } : {}),
-          ...(requestCommandId ? { requestCommandId } : {}),
-          raw: { commandId, status: transactionStatus ?? status },
-        }, correlationId);
-      }
+      this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
+  }
+
+  /**
+   * The `tx:status` a submission's receipt proves. A receipt that names a real
+   * Canton update id proves the command committed; anything less is only an
+   * acknowledgement. Only that id is ever reported as txId / updateId.
+   *
+   * The command id that keeps the report single is the receipt's, else the
+   * one this call submitted, else the caller's `requestCommandId`: a wallet
+   * that already pushed a terminal status for the command (Console reports
+   * `executed` before returning `{ submittedAt }`) is never followed by
+   * `submitted`.
+   */
+  private reportSubmitReceipt(
+    sessionId: SessionId,
+    result: TxReceipt,
+    ids: { submittedCommandId?: string; requestCommandId?: string },
+    correlationId?: string,
+    raw: unknown = result,
+  ): void {
+    const commandId = text(result.commandId) ?? ids.submittedCommandId;
+    const updateId = ledgerUpdateId(result.updateId, commandId);
+    const status = updateId ? 'committed' : 'submitted';
+    if (!this.shouldReportTx(commandId ?? ids.requestCommandId, status)) return;
+    this.emit('tx:status', {
+      type: 'tx:status',
+      sessionId,
+      ...(updateId ? { txId: updateId as TxReceipt['transactionHash'] } : {}),
+      status,
+      ...(commandId ? { commandId } : {}),
+      ...(updateId ? { updateId } : {}),
+      ...(ids.requestCommandId ? { requestCommandId: ids.requestCommandId } : {}),
+      raw,
+    }, correlationId);
+  }
+
+  /**
+   * `tx:status` for a `prepareExecute` / `prepareExecuteAndWait` that
+   * `asProvider()` sends straight to a native wallet (Vala, Walley, Cauri,
+   * Supanova, OneSwap, remote wallets, announced extensions). Reported by the
+   * same rules as `client.submitTransaction`, so an app that waits on
+   * `tx:status` gets an answer whichever surface it submitted through. Only
+   * reports; never retries or resubmits.
+   */
+  private beginNativeSubmission(params: unknown): NativeSubmissionReport | undefined {
+    const session = this.activeSession;
+    if (!session || this.destroyed) return undefined;
+    const sessionId = session.sessionId;
+    const walletId = String(session.walletId);
+    const submittedCommandId = text(record(params)?.commandId);
+    this.forgetTx(submittedCommandId);
+    const correlationId = newCorrelationId();
+    const ids = { submittedCommandId };
+    const failed = (err: unknown) => {
+      const code = record(err)?.code;
+      const error = err instanceof PartyLayerError ? err
+        : isTransactionRejected(err)
+          ? new TransportError('Wallet reported transaction failed', err, {
+            transactionStatus: 'failed', walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}),
+          })
+          : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
+            : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
+      this.reportSubmitFailure(sessionId, error, err, ids, correlationId);
+    };
+    return {
+      settled: (result) => {
+        let receipt: TxReceipt;
+        try {
+          // The wallet's raw result, read by the receipt contract: an explicit
+          // failed/rejected result is terminal; a null acknowledgement (plain
+          // prepareExecute) is only `submitted`.
+          receipt = normalizeWalletReceipt(result, { walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}) });
+        } catch (err) {
+          failed(err);
+          return;
+        }
+        this.reportSubmitReceipt(sessionId, receipt, ids, correlationId, result);
+      },
+      failed,
+    };
+  }
+
+  /**
+   * The terminal `tx:status` a failed submission proves, if any: a
+   * wallet-reported failure, or an error that proves nothing was submitted. An
+   * unknown outcome (SUBMISSION_OUTCOME_UNKNOWN) is neither. The user refusing
+   * before anything was submitted is a rejection.
+   *
+   * Mapping a raw wallet error drops its details, and many wallet errors carry
+   * no command id at all (Loop pushes `failed` for the command, then throws a
+   * bare 4001). The command id this call submitted, then the caller's
+   * `requestCommandId`, keep the terminal report single.
+   */
+  private reportSubmitFailure(
+    sessionId: SessionId,
+    error: PartyLayerError,
+    raw: unknown,
+    ids: { submittedCommandId?: string; requestCommandId?: string },
+    correlationId?: string,
+  ): void {
+    const transactionStatus = error.details?.transactionStatus;
+    const unknown = error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+    const notSubmitted = error.details?.submitted === false && !unknown;
+    const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
+    if (!(transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused)) return;
+    const commandId = text(error.details?.commandId) ?? text(record(record(raw)?.details)?.commandId) ??
+      ids.submittedCommandId;
+    const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
+    if (!this.shouldReportTx(commandId ?? ids.requestCommandId, status)) return;
+    this.emit('tx:status', {
+      type: 'tx:status', sessionId, status,
+      ...(commandId ? { commandId } : {}),
+      ...(ids.requestCommandId ? { requestCommandId: ids.requestCommandId } : {}),
+      raw: { commandId, status: transactionStatus ?? status },
+    }, correlationId);
   }
 
   /**
@@ -2447,6 +2637,9 @@ export class PartyLayerClientBase {
    * checked against the receipt contract; use `normalizeWalletReceipt` or
    * `isCantonUpdateId` from `@partylayer/core` before treating it as a Canton
    * update id, or submit through `client.submitTransaction`, which applies it.
+   * Native submissions are reported on `tx:status` by the same rules as
+   * `client.submitTransaction`, and a failure after the request may have
+   * reached the wallet is SUBMISSION_OUTCOME_UNKNOWN, as on the bridge path.
    *
    * @returns Stable CIP-0103 provider facade
    */
@@ -2467,6 +2660,7 @@ export class PartyLayerClientBase {
         },
         ensureSession: () => this.getActiveSession(),
         walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
+        beginSubmission: (params) => this.beginNativeSubmission(params),
         guardNetwork: () => { if (this.activeSession) this.assertNetworkOk(this.activeSession); },
         subscribe: (changed) => {
           const connected = this.on('session:connected', changed);

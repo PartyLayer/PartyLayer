@@ -101,7 +101,11 @@ export interface PartyLayerBaseConfig {
   registryUrl?: string;
   /** Registry channel */
   channel?: 'stable' | 'beta';
-  /** Default network */
+  /**
+   * Default network: `devnet`, `testnet`, `mainnet` or `local`. A CAIP-2 id of
+   * a known Canton network (`canton:da-devnet`, `canton:devnet`) is accepted
+   * and read as its short name; any other value is used as given.
+   */
   network: NetworkId;
   /**
    * Network-mismatch enforcement policy (default: `'guard'`).

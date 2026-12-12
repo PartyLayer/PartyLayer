@@ -116,7 +116,10 @@ await flow.reconcile(result.id);`}</CodeBlock>
       <Code>{'{ commandId: payload.commandId }'}</Code>, plus <Code>beginExclusive</Code>, the ledger end
       read before submitting (or return it from a reviewed <Code>prepare</Code>), so a check after a
       reload still searches only after the submission. The helper compares that command id and
-      real update id against the ledger; missing correlation stays unknown. See the
+      real update id against the ledger; missing correlation stays unknown. When the wallet only
+      acknowledged (no update id), it finds the command{"'"}s completion after{' '}
+      <Code>{'beginExclusive'}</Code> and confirms the update it names; it reports{' '}
+      <Code>{'failed'}</Code> only when the completions prove the command did not commit. See the
       <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md">reader contract</A>.</P>
     <H2 id="transfers-swaps-and-holdings">Transfers, swaps and holdings</H2>
     <P>Acceptance requires a valid operation, supported wallet/network, required preapprovals and

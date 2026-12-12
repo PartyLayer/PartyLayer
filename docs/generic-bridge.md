@@ -73,7 +73,9 @@ Discovery follows the same pattern as EIP-6963 in Ethereum, adapted to Canton.
 2. Each installed wallet replies with a `canton:announceProvider` event carrying its
    metadata.
 3. PartyLayer collects the replies, deduplicates by stable id, and registers one adapter
-   per wallet under the provider id `browser:ext:<id>`.
+   per wallet under the provider id `browser:ext:<id>`. A wallet the catalog knows is
+   listed under its catalog entry instead, unless that entry does not list the dApp's
+   network: an installed extension is never hidden by the catalog.
 
 The announce payload is:
 
@@ -424,7 +426,10 @@ const client = createPartyLayer({
 ```
 
 A URL a user saved works the same way: create one adapter per saved URL, each with its own
-`id`. What the adapter guarantees:
+`id`. Pass the URLs saved before startup in `additionalAdapters`, and add one the user saves
+during the session with `client.registerAdapter(createRemoteWalletAdapter({ ... }))`. That
+call emits `wallets:changed`, so the picker lists the wallet without a new client. What the
+adapter guarantees:
 
 - **The login window opens inside the click.** It opens synchronously, before the
   `connect` request is answered, and navigates to the login page the wallet names, so

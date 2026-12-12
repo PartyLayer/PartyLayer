@@ -70,12 +70,18 @@ export function ledgerFor(client: PartyLayerClient, holdingInterfaceId: string) 
 Pass `reader.confirmTransaction` to `useTransactionFlow({ confirm })`. Capture
 the command id **before** submission and pass the same id in the payload and
 `flow.submitTransaction({ signedTx: payload }, { commandId: payload.commandId })`.
-The reader requires both that original id and a real update id, reads the
-ledger transaction for the current party, and compares both ids. A null wallet
-acknowledgement or missing/private command id stays `unknown`; it is never
-replaced by a local UI id. OneSwap's hosted protocol does not carry the app's
-command id to the wallet, so `resolveCommand` cannot find a OneSwap command by
-that id; rely on the receipt's update id or a business reference there. An app-owned status service can additionally reconcile
+The reader requires that original id and a real update id, reads the
+ledger transaction for the current party, and compares both ids. When the wallet
+only acknowledged the submission (`{ submittedAt }`, a command id, or a null
+`prepareExecute` result), pass `beginExclusive`, the ledger end read with
+`readLedgerEnd()` before submitting: the reader looks the command id up in the
+completions after that offset (as `resolveCommand` does) and confirms the update
+id it finds. It returns `failed` only when the completions prove the command did
+not commit. Without `beginExclusive`, or with a missing/private command id, the
+answer stays `unknown`; it is never replaced by a local UI id. OneSwap's hosted
+protocol does not carry the app's command id to the wallet, so `resolveCommand`
+cannot find a OneSwap command by that id; rely on the receipt's update id or a
+business reference there. An app-owned status service can additionally reconcile
 its authenticated, server-stored business intent when the wallet loses its reply.
 
 Wallet gateways that require concrete filters can use

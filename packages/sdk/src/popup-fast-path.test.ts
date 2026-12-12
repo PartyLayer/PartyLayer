@@ -159,6 +159,42 @@ describe('popup-safe connect fast-path', () => {
     expect(getWallets).not.toHaveBeenCalled(); // fast-path consumed the warm plan
   });
 
+  it('keeps the fast path when a custom picker passes requiredCapabilities or allowWallets', async () => {
+    const { client, official, getWallets } = makeClient();
+    try {
+      await client.listWallets({ includeExperimental: true });
+      for (const options of [{ requiredCapabilities: ['connect'] }, { allowWallets: [WALLEY] }]) {
+        await client.listWallets({ includeExperimental: true });
+        const req = vi.mocked(official.provider().request);
+        req.mockClear();
+        getWallets.mockClear();
+        const connection = client.connect({ walletId: WALLEY, ...options });
+        // The wallet is asked inside the click, before any await.
+        expect(req).toHaveBeenCalledWith({ method: 'connect' });
+        await connection;
+        expect(getWallets).not.toHaveBeenCalled();
+        await client.disconnect();
+      }
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('still refuses a warm wallet outside allowWallets or without a required capability, without opening it', async () => {
+    const { client, official } = makeClient();
+    try {
+      await client.listWallets({ includeExperimental: true });
+      vi.mocked(official.provider().request).mockClear();
+      await expect(client.connect({ walletId: WALLEY, allowWallets: [toWalletId('normal')] }))
+        .rejects.toBeInstanceOf(WalletNotFoundError);
+      await expect(client.connect({ walletId: WALLEY, requiredCapabilities: ['signTransaction'] }))
+        .rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+      expect(vi.mocked(official.provider().request)).not.toHaveBeenCalledWith({ method: 'connect' });
+    } finally {
+      client.destroy();
+    }
+  });
+
   it('PARITY: a normal (non-discovery) wallet always takes the slow path (re-lists)', async () => {
     const { client, getWallets } = makeClient();
 

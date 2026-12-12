@@ -192,7 +192,10 @@ The reader never infers that id from the wallet receipt. Also pass the ledger en
 read before submitting, `{ commandId, beginExclusive: await reader.readLedgerEnd() }`
 (or return `beginExclusive` from a `useReviewedTransaction` / `TransferForm`
 `prepare`). The record and the journal keep it, so a check after a reload still
-searches only after the submission. See the
+searches only after the submission. When the wallet only acknowledged (no update
+id), the reader finds the command's completion after `beginExclusive` and confirms
+the update it names, and reports `failed` only when the completions prove the
+command did not commit. See the
 [wire contract and limitations](./wallet-ledger-reader.md).
 
 ## Transfers, swaps and holdings

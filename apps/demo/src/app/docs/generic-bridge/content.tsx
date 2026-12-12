@@ -124,7 +124,9 @@ export default function GenericBridgeContent() {
         </LI>
         <LI>
           PartyLayer collects the replies, deduplicates by stable id, and registers one adapter per
-          wallet under the provider id <Code>{'browser:ext:<id>'}</Code>.
+          wallet under the provider id <Code>{'browser:ext:<id>'}</Code>. A wallet the catalog knows
+          is listed under its catalog entry instead, unless that entry does not list the dApp{"'"}s
+          network: an installed extension is never hidden by the catalog.
         </LI>
       </OL>
       <P>The announce payload is:</P>
@@ -547,7 +549,11 @@ const client = createPartyLayer({
 });`}</CodeBlock>
       <P>
         A URL a user saved works the same way: create one adapter per saved URL, each with its own{' '}
-        <Code>{'id'}</Code>. What the adapter guarantees:
+        <Code>{'id'}</Code>. Pass the URLs saved before startup in <Code>{'additionalAdapters'}</Code>,
+        and add one the user saves during the session with{' '}
+        <Code>{'client.registerAdapter(createRemoteWalletAdapter({ ... }))'}</Code>. That call emits{' '}
+        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. What the
+        adapter guarantees:
       </P>
       <UL>
         <LI>

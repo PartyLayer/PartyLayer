@@ -167,10 +167,14 @@ ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
 
 #### registerAdapter
 
-Register a custom wallet adapter at runtime.
+Add a wallet adapter at runtime, for example a remote wallet created with
+`createRemoteWalletAdapter` for a URL the user saved. Accepts the same forms as the
+`adapters` option. An adapter with an existing id replaces it. Emits `wallets:changed`
+(`reason: 'registered'`), so a picker that re-lists on it (the React provider does)
+shows the wallet without a new client.
 
 ```typescript
-registerAdapter(adapter: WalletAdapter): void
+registerAdapter(adapter: WalletAdapter | AdapterClass | OfficialProviderAdapter | OfficialAdapterFactory): void
 ```
 
 #### asProvider
@@ -190,6 +194,10 @@ one-party/`{ response: string }` behavior. `client.ledgerApi()` is unchanged.
 Migrate native `asProvider` ledger consumers to use raw JSON instead of parsing
 `result.response`. Genuine native events pass through; the compatibility bridge
 requires real signature or ledger update/offset evidence for signed/executed events.
+Native `prepareExecute` / `prepareExecuteAndWait` calls are reported on `tx:status`
+like `client.submitTransaction`, and a failure after the request may have reached
+the wallet (timeout, transport or internal error) is `SUBMISSION_OUTCOME_UNKNOWN`
+(-32603 with `data.originalCode`), as on the bridge path. Never resubmit it.
 See [CIP-0103 alignment and limits](./CIP-0103-ALIGNMENT.md) and
 [Protocol ownership](./protocol-ownership.md).
 
@@ -246,7 +254,7 @@ import { PartyLayerKit } from '@partylayer/react';
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `network` | `'devnet' \| 'testnet' \| 'mainnet'` |, | Target network (required) |
+| `network` | `'devnet' \| 'testnet' \| 'mainnet'` |, | Target network (required). A CAIP-2 id of a known Canton network (`canton:da-devnet`, `canton:devnet`) is accepted and read as its short name. |
 | `appName` | `string` |, | App name shown to wallets (required) |
 | `children` | `ReactNode` |, | Child components (required) |
 | `registryUrl` | `string` | `https://registry.partylayer.xyz` | Registry URL override |

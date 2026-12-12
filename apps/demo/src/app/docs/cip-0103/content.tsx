@@ -211,7 +211,9 @@ export default function CIP0103Page() {
         exposes real account/key metadata and forwards raw Ledger API JSON plus path/query/header
         fields. Existing compatibility integrations and explicit createProviderBridge keep the
         older one-party and response-string wrapper. Native callers migrating from that wrapper
-        must consume raw JSON directly. See the <a href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md#storage-and-api-migration">storage and API migration guide</a>.</P>
+        must consume raw JSON directly. Native prepareExecute and prepareExecuteAndWait calls are
+        reported on tx:status like client.submitTransaction, and a failure after the request may
+        have reached the wallet is SUBMISSION_OUTCOME_UNKNOWN, as on the bridge path. See the <a href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md#storage-and-api-migration">storage and API migration guide</a>.</P>
       <P>Combined-only wallets submit directly. A transaction hash is never a signature, a command
         ID is never a ledger update ID, and missing completion offsets are never filled with zero.
         Signed/executed events require actual complete evidence; lost submit responses remain

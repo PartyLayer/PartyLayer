@@ -438,3 +438,65 @@ describe('resolveCommand: command id to update id through completions', () => {
     await expect(createWalletLedgerReader(client, options).readLedgerEnd()).resolves.toBe(77);
   });
 });
+
+describe('confirmTransaction for acknowledgement-only receipts (no update id)', () => {
+  const UPDATE = `1220${'31'.padStart(64, '0')}`;
+  const completion = (commandId: string, offset: number, extra: Record<string, unknown> = {}) =>
+    ({ completionResponse: { Completion: { value: { commandId, offset, updateId: UPDATE, status: { code: 0, message: '' }, ...extra } } } });
+  const acknowledged = (extra: Record<string, unknown> = {}) => ({
+    walletId: 'vala', partyId: 'alice', networkId: options.networkId, commandId: 'original-command',
+    receipt: { submittedAt: 1 }, ...extra,
+  });
+  const route = (completions: unknown[], tx: Record<string, unknown> = { updateId: UPDATE, offset: 31, commandId: 'original-command', events: [] }) =>
+    request.mockReset().mockImplementation(async ({ params }) => params.resource === '/v2/commands/completions'
+      ? completions : { update: { Transaction: { value: tx } } });
+
+  it('finds the update id through the completions after beginExclusive and confirms it', async () => {
+    route([completion('other', 30), completion('original-command', 31)]);
+    const reader = createWalletLedgerReader(client, options);
+    await expect(reader.confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
+      .resolves.toEqual({ status: 'confirmed', updateId: UPDATE });
+    expect(request.mock.calls.map(([args]) => args.params.resource)).toEqual(['/v2/commands/completions', '/v2/updates/update-by-id']);
+    expect(request.mock.calls[0][0].params.body).toEqual({ parties: ['alice'], beginExclusive: 29 });
+    expect(request.mock.calls[1][0].params.body.updateId).toBe(UPDATE);
+  });
+
+  it('works as a detached `confirm` callback, as the docs pass it', async () => {
+    route([completion('original-command', 31)]);
+    const { confirmTransaction } = createWalletLedgerReader(client, options);
+    await expect(confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
+      .resolves.toMatchObject({ status: 'confirmed' });
+  });
+
+  it('reports failed only when the completions prove the command did not commit', async () => {
+    route([completion('original-command', 31, { updateId: undefined, status: { code: 9, message: 'INSUFFICIENT_FUNDS' } })]);
+    await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
+      .resolves.toEqual({ status: 'failed', reason: 'INSUFFICIENT_FUNDS', code: 9 });
+    route([completion('original-command', 31, { updateId: undefined, status: { code: 6, message: 'DUPLICATE_COMMAND' } })]);
+    await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
+      .resolves.toMatchObject({ status: 'unknown' });
+    route([]);
+    await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
+      .resolves.toMatchObject({ status: 'unknown' });
+  });
+
+  it('stays unknown without beginExclusive, and never searches from offset 0', async () => {
+    await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged() }))
+      .resolves.toMatchObject({ status: 'unknown', reason: expect.stringMatching(/beginExclusive/) });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('never searches another account\'s completions', async () => {
+    route([completion('original-command', 31)]);
+    await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29, partyId: 'bob' }) }))
+      .rejects.toThrow(/belong/);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('still requires the ledger transaction to match the command and be newer than beginExclusive', async () => {
+    route([completion('original-command', 31)], { updateId: UPDATE, offset: 31, commandId: 'unrelated', events: [] });
+    await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
+      .resolves.toMatchObject({ status: 'unknown' });
+  });
+});
+

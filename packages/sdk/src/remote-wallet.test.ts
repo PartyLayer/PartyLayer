@@ -420,6 +420,25 @@ describe('createRemoteWalletAdapter: connect', () => {
   });
 });
 
+describe('createRemoteWalletAdapter: a URL the user saves during the session', () => {
+  it('is added with client.registerAdapter, announced with wallets:changed, listed and connected without a new client', async () => {
+    const gw = gateway();
+    const client = makeClient([]);
+    expect((await client.listWallets()).map((wallet) => String(wallet.walletId))).not.toContain('gateway');
+    const changed = vi.fn();
+    client.on('wallets:changed', changed);
+
+    client.registerAdapter(createRemoteWalletAdapter(OPTIONS));
+    expect(changed).toHaveBeenCalledWith({ type: 'wallets:changed', reason: 'registered' });
+    expect((await client.listWallets()).map((wallet) => String(wallet.walletId))).toContain('gateway');
+
+    const session = await connectWithLogin(client, gw);
+    expect(session).toMatchObject({ walletId: 'gateway', partyId: PARTY });
+    // The listing warmed it: the login window opened inside the click.
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('createRemoteWalletAdapter: session storage and restore', () => {
   it('restores after a reload from its own scoped session, and never clears the page-global discovery key', async () => {
     const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
