@@ -98,15 +98,22 @@ describe('Loop native provider boundary', () => {
     account.networkId = 'canton:mainnet';
     await expect(new Adapter().connect(context())).rejects.toThrow(/network/i);
   });
-  it.each(['isConnected', 'isNetworkConnected'] as const)('does not accept %s:false', async key => {
-    connection[key] = false;
+  it('does not accept isConnected:false', async () => {
+    connection.isConnected = false;
     await expect(new Adapter().connect(context())).rejects.toThrow();
   });
-  it.each(['party', 'network', 'disconnected', 'unavailable'])('restore refuses stale %s without opening connect', async mismatch => {
+  // Changed: isNetworkConnected:false is Loop's ledger health check failing or
+  // being slow, not a sign that the session is invalid.
+  it('accepts isNetworkConnected:false and logs it', async () => {
+    connection.isNetworkConnected = false;
+    const ctx = context();
+    await expect(new Adapter().connect(ctx)).resolves.toMatchObject({ partyId: account.partyId });
+    expect(ctx.logger.warn).toHaveBeenCalledWith(expect.stringMatching(/ledger network/), expect.any(Object));
+  });
+  it.each(['party', 'network', 'disconnected'])('restore refuses stale %s without opening connect', async mismatch => {
     if (mismatch === 'party') account.partyId = 'bob::namespace';
     if (mismatch === 'network') account.networkId = 'canton:mainnet';
     if (mismatch === 'disconnected') connection.isConnected = false;
-    if (mismatch === 'unavailable') connection.isNetworkConnected = false;
     expect(await new Adapter().restore(context(), saved())).toBeNull();
     expect(request).not.toHaveBeenCalledWith({ method: 'connect' });
   });
@@ -340,10 +347,16 @@ describe('Loop native provider boundary', () => {
     request.mockImplementation(working);
     expect(await new Adapter().restore(context(), saved())).toMatchObject({ partyId: account.partyId });
   });
-  it.each(['unavailable', 'status-error'])('restore with a transient %s keeps the Loop authorization', async kind => {
-    if (kind === 'unavailable') connection.isNetworkConnected = false;
-    else request.mockRejectedValueOnce(Object.assign(new Error('Ledger request failed or timed out'), { code: -32002 }));
+  it('restore with a transient status error keeps the Loop authorization', async () => {
+    request.mockRejectedValueOnce(Object.assign(new Error('Ledger request failed or timed out'), { code: -32002 }));
     expect(await new Adapter().restore(context(), saved())).toBeNull();
+    expect(revoked()).toBe(false);
+  });
+  // Changed: this restore returned null, and the client then deleted the saved
+  // session and reported it expired over a health-check blip.
+  it('restore keeps the session while Loop reports its ledger network unreachable', async () => {
+    connection.isNetworkConnected = false;
+    expect(await new Adapter().restore(context(), saved())).toMatchObject({ partyId: account.partyId });
     expect(revoked()).toBe(false);
   });
   it('restore revokes only on a definite party mismatch', async () => {
@@ -351,12 +364,10 @@ describe('Loop native provider boundary', () => {
     expect(await new Adapter().restore(context(), saved())).toBeNull();
     await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ method: 'disconnect' }));
   });
-  it('a connect approved while the ledger check is failing keeps the approval', async () => {
+  it('a connect approved while the ledger check is failing completes without revoking', async () => {
     connection.isNetworkConnected = false;
-    await expect(new Adapter().connect(context())).rejects.toThrow(/ledger network is not reachable/);
-    expect(revoked()).toBe(false);
-    connection.isNetworkConnected = true;
     await expect(new Adapter().connect(context())).resolves.toMatchObject({ partyId: account.partyId });
+    expect(revoked()).toBe(false);
   });
   it('a connect approved on the wrong network is revoked', async () => {
     account.networkId = 'canton:mainnet';
@@ -520,7 +531,7 @@ describe('Loop native provider boundary', () => {
       return executed(params.commandId);
     });
     await adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId: 'cmd-2' } });
-    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['pending', 'submitted', 'committed']);
+    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['pending', 'signed', 'committed']);
   });
   it('generates a command id when the caller did not supply one', async () => {
     const adapter = new Adapter(); await adapter.connect(context());
@@ -537,7 +548,9 @@ describe('Loop native provider boundary', () => {
     ['a lost session before sending', 4100, 'No authorized account', { code: 'SESSION_EXPIRED', details: { stage: 'prepare', submitted: false } }],
     ['an unknown outcome after signing', -32002, 'Transaction outcome is unknown after signing', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
     ['a session change after sending', 4100, 'Session changed during transaction', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
-    ['an uncoded internal failure', -32603, 'Not connected.', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
+    ['an uncoded internal failure', -32603, 'Internal provider error', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
+    // Loop raises this only before the WebSocket send (dist/index.js:2308, :2351).
+    ['a dead connection before sending', -32603, 'Not connected.', { code: 'TRANSPORT_ERROR', details: { stage: 'prepare', submitted: false } }],
   ])('maps %s without resubmitting', async (_name, code, message, expected) => {
     const adapter = new Adapter(); await adapter.connect(context());
     request.mockRejectedValueOnce(Object.assign(new Error(message), { code }));
@@ -699,8 +712,11 @@ describe('Loop native provider boundary', () => {
   });
   it('legacy transfer without a Canton update id is an unknown outcome, not a failure', async () => {
     const adapter = new Adapter();
-    const transfer = vi.fn().mockResolvedValue({ command_id: 'cmd-transfer', update_id: 'not-an-update', status: 'succeeded' });
-    (adapter as unknown as { currentProvider: unknown }).currentProvider = { transfer };
+    const submitCip103Transaction = vi.fn().mockResolvedValue({ command_id: 'cmd-transfer', update_id: 'not-an-update', status: 'succeeded' });
+    (adapter as unknown as { currentProvider: unknown }).currentProvider = {
+      connection: { prepareTransfer: vi.fn().mockResolvedValue({ commands: [{}], disclosedContracts: [] }) },
+      getAuthToken: () => 'token', submitCip103Transaction,
+    };
     await expect(adapter.requestTransfer(context(), saved(), {
       receiver: 'bob::namespace', amount: '1', instrumentId: { id: 'Amulet', admin: 'dso::namespace' },
     } as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-transfer' } });

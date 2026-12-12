@@ -118,10 +118,12 @@ async function mapLoopStructuredError(
  *   `txChanged` stream (pending, signed, executed, failed) and the legacy
  *   `onTransactionUpdate` hook fixed at `loop.init()`. Both can report the same
  *   transaction, so each status is emitted once per command or update id.
- *   Payload: `{ status, commandId?, txId?, updateId?, completionOffset?, raw? }`
- *   where `status` is core's {@link TransactionStatus}. A refusal before signing
- *   is `rejected`, a ledger rejection `failed`. An unknown outcome emits
- *   nothing: it is reported only as `SUBMISSION_OUTCOME_UNKNOWN` on the call.
+ *   Payload: `{ status, commandId?, txId?, updateId?, completionOffset?, payload?, raw? }`
+ *   where `status` is core's {@link TransactionStatus} or `signed`. `signed`
+ *   carries Loop's `{ signature, signedBy, party }` as `payload`. A refusal
+ *   before signing is `rejected`, a ledger rejection `failed`. An unknown
+ *   outcome emits nothing: it is reported only as `SUBMISSION_OUTCOME_UNKNOWN`
+ *   on the call.
  * - `sessionExpired`: the established Loop session ended outside PartyLayer
  *   (ticket revoked, authorization lost, account or network changed), observed
  *   through the native provider's `accountsChanged` and `statusChanged` events.
@@ -129,9 +131,23 @@ async function mapLoopStructuredError(
  */
 export type LoopAdapterEvent = 'txStatus' | 'sessionExpired';
 
+/** The signature in a `signed` {@link LoopTxStatusEvent}. */
+export interface LoopSignedPayload {
+  signature: string;
+  signedBy: string;
+  party: string;
+}
+
 /** Payload of the adapter's `txStatus` event. */
 export interface LoopTxStatusEvent {
-  status: TransactionStatus;
+  /**
+   * Core's transaction status, or `signed`: the wallet signed the command and
+   * it is on its way to the ledger. PartyLayer's client reports `signed` as
+   * `submitted`.
+   */
+  status: TransactionStatus | 'signed';
+  /** For `signed`: the signature Loop reported, as in CIP-0103's `txChanged`. */
+  payload?: LoopSignedPayload;
   txId?: string;
   updateId?: string;
   completionOffset?: number;
@@ -165,14 +181,35 @@ const NATIVE_TRANSACTION_KEYS = [
 const NATIVE_PRESUBMIT_CODES = new Set([-32600, -32601, -32602, -32004, 4200, 4900]);
 /**
  * Loop 0.18 (`createTransactionHandlers`, code -32602) refuses a command id that
- * an earlier call in this page already sent. That earlier command may have
- * committed, so this is an unknown outcome, never a preparation failure.
+ * an earlier call in this page already used. The vendor records the id before
+ * it asks the wallet (dist/index.js:3891-3893) and refuses the repeat at that
+ * point, so the repeated call itself is never sent. The EARLIER call may have
+ * committed, so this is an unknown outcome unless this page knows that every
+ * earlier call with the id ended without committing (see `LoopRuntime.commands`).
  */
 const NATIVE_COMMAND_REUSED = 'Command ID was already used in this provider session';
 /** Bound on the vendor's ticket revocation, whose fetch has no timeout of its own. */
 const RELEASE_TIMEOUT_MS = 10_000;
-/** Pre-flight messages from Loop 0.18 `createTransactionHandlers` and its account check. */
+/**
+ * `Provider.ensureConnected` (dist/index.js:2295-2308) and `Connection.reconnect`
+ * (:2786-2805). `Provider.sendRequest` awaits them (:2316) before `ws.send`
+ * (:2351), so these mean the request was not sent.
+ */
+const SEND_PRESUBMIT_MESSAGES: readonly string[] = [
+  'Not connected.',
+  'Failed to reconnect to ticket server.',
+  'Cannot reconnect without a known ticket.',
+];
+/**
+ * Messages Loop 0.18 raises only before a transaction is written to its
+ * WebSocket. The vendor's `toCip103Error` keeps the text and assigns a code
+ * (dist/index.js:2517-2541), so the exact message identifies the throw site.
+ * Line numbers are in @fivenorth/loop-sdk 0.18.0 dist/index.js, the file the
+ * package ships as its entry point.
+ */
 const NATIVE_PRESUBMIT_MESSAGES = new Set([
+  // createTransactionHandlers and its account check (the bridge's `account`,
+  // which runs at :3876, before the command id is recorded at :3893).
   'Another transaction is awaiting completion',
   'Account is not allocated',
   'Transaction parties must match the authorized account',
@@ -182,7 +219,34 @@ const NATIVE_PRESUBMIT_MESSAGES = new Set([
   'Account metadata unavailable; the wallet backend requires CIP-0103 support',
   'Invalid account metadata',
   'Account and provider deployment metadata do not match',
+  // The bridge's `account` (:4508, :4511) and Loop's session check behind it,
+  // `Connection.verifySession` (:2756).
+  'Session changed during account verification',
+  'Account identity changed; reconnect required',
+  'Invalid session verification response.',
+  // `LoopSDK.requireProvider` (:4854), called by the bridge's `submitTransaction`
+  // (:4524) before `Provider.sendRequest` starts.
+  'SDK not connected. Call connect() and wait for acceptance first.',
+  ...SEND_PRESUBMIT_MESSAGES,
+  // A failed `fetch` (Chromium, WebKit, Firefox, Node). On this path the only
+  // fetches are `verifySession` (:2740) and the provider status check (:2728,
+  // whose failure the vendor catches at :4163-4165). `sendRequest` uses the
+  // WebSocket only, so a fetch failure means nothing was sent.
+  'Failed to fetch',
+  'Load failed',
+  'NetworkError when attempting to fetch resource.',
+  'fetch failed',
 ]);
+/** `Connection.verifySession` (:2749, :2751), reached through the bridge's `account`. */
+const NATIVE_PRESUBMIT_PATTERN = /^Session verification failed with status \d{3}\.$/;
+
+/** Loop's request timeout, which its own `transfer` uses (dist/index.js:2115). */
+const TRANSFER_TIMEOUT_MS = 300_000;
+/** Loop's default transfer expiry when the intent sets none (dist/index.js:2262). */
+const TRANSFER_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+/** Command ids remembered per page, for {@link NATIVE_COMMAND_REUSED}. */
+const COMMAND_MEMORY = 512;
 
 // Loop 0.18 caches its CIP provider over the first Connection. Re-initializing
 // the SDK replaces that connection without replacing the provider. Share this
@@ -197,6 +261,13 @@ interface LoopRuntime {
   emitted: Set<string>;
   /** Command ids this page is currently submitting through `prepareExecuteAndWait`. */
   inflight: Set<string>;
+  /**
+   * What this page knows about each command id it passed to Loop.
+   * `not-committed`: every call with the id was refused before signing, failed
+   * on the ledger, or failed before it was sent. `maybe`: some call may have
+   * committed. Bounded; a forgotten id is treated as `maybe`.
+   */
+  commands: Map<string, 'not-committed' | 'maybe'>;
   logout: () => void;
   route: (deliver: (owner: LoopAdapter) => void) => void;
   accept: (provider: LoopProvider) => void;
@@ -312,6 +383,8 @@ export class LoopAdapter implements WalletAdapter {
   /** The party of the established session, while this adapter owns it. */
   private live: { partyId: string } | null = null;
   private cancelPending: (() => void) | null = null;
+  /** The restore in progress, which a second restore of the same session joins. */
+  private restoring: { partyId: string; network: LoopNetwork; result: Promise<Session | null> } | null = null;
 
   private async acquire(ctx: AdapterContext, revision: number): Promise<LoopRuntime> {
     const network = this.mapNetworkToLoop(ctx.network);
@@ -362,7 +435,7 @@ export class LoopAdapter implements WalletAdapter {
       onTransactionUpdate: payload => current.runtime?.route(owner => owner.emitTransaction(owner.mapTransactionUpdate(payload))),
     });
     const runtime: LoopRuntime = {
-      network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null, emitted: new Set(), inflight: new Set(),
+      network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null, emitted: new Set(), inflight: new Set(), commands: new Map(),
       logout: () => loop.logout(),
       route: deliver => {
         const owner = runtime.owner;
@@ -420,11 +493,20 @@ export class LoopAdapter implements WalletAdapter {
     }
   }
 
-  private async liveAccount(runtime: LoopRuntime, revision: number) {
+  private async liveAccount(runtime: LoopRuntime, revision: number, ctx: AdapterContext) {
     const status = await runtime.native.request({ method: 'status' });
     this.checkRevision(revision);
-    if (!status.connection.isConnected || !status.connection.isNetworkConnected) {
-      throw new Error('Loop wallet session or ledger network is not connected');
+    if (!status.connection.isConnected) throw new Error('Loop wallet session is not connected');
+    if (!status.connection.isNetworkConnected) {
+      // Loop reports false when its backend says the ledger is unreachable, and
+      // also whenever its 5-second provider health check fails or is slow
+      // (dist/index.js:2727-2729, :4163-4165, :4169-4172). Neither means the
+      // session is invalid, and the network checked below comes from the
+      // account, not from that check (:4181). So this does not refuse the
+      // session: a ledger request made during the outage fails on its own.
+      ctx.logger.warn('Loop reports its ledger network as unreachable; keeping the session', {
+        reason: (status.connection as { networkReason?: unknown }).networkReason,
+      });
     }
     const account = await runtime.native.request({ method: 'getPrimaryAccount' });
     this.checkRevision(revision);
@@ -502,8 +584,13 @@ export class LoopAdapter implements WalletAdapter {
     switch (tx.status) {
       case 'pending':
         return this.emitTransaction({ status: 'pending', commandId: tx.commandId, raw: event });
-      case 'signed':
-        return this.emitTransaction({ status: 'submitted', commandId: tx.commandId, raw: event });
+      case 'signed': {
+        // Loop 0.18 sends `{ signature, signedBy, party }` (dist/index.js:3942-3946).
+        const signed = nonempty(payload?.signature) && nonempty(payload?.signedBy) && nonempty(payload?.party)
+          ? { signature: payload.signature, signedBy: payload.signedBy, party: payload.party }
+          : undefined;
+        return this.emitTransaction({ status: 'signed', commandId: tx.commandId, ...(signed ? { payload: signed } : {}), raw: event });
+      }
       case 'executed': {
         // Only a Canton update id (1220 multihash) proves a commit.
         if (!isCantonUpdateId(payload?.updateId)) return;
@@ -752,15 +839,11 @@ export class LoopAdapter implements WalletAdapter {
       attempt.stored = stored;
       const active = runtime;
       return await this.bounded(async () => {
-        const connected = await this.nativeConnect(active, revision, stored, ctx);
+        // Loop's ledger health flag on the result is advisory; see liveAccount.
+        await this.nativeConnect(active, revision, stored, ctx);
         this.checkRevision(revision);
         attempt.approved = true;
-        if (!connected.isNetworkConnected) {
-          // The wallet approved; only Loop's ledger connectivity check failed.
-          // Keep the approval so the next attempt connects without a new QR.
-          throw new Error('Loop wallet connected, but its ledger network is not reachable. Try again shortly.');
-        }
-        const account = await this.liveAccount(active, revision);
+        const account = await this.liveAccount(active, revision, ctx);
         if (opts?.partyId && account.partyId !== opts.partyId) {
           throw new LoopIdentityMismatchError('Loop connected account does not match the requested party');
         }
@@ -891,15 +974,35 @@ export class LoopAdapter implements WalletAdapter {
   /**
    * Restore by inspecting the saved authorization without opening a connect UI.
    *
-   * A failure that may be transient (timeout, Loop's ledger check reporting
-   * `isNetworkConnected: false`, a status error) only releases ownership: the
-   * Loop authorization survives and the next click reconnects silently. Only a
-   * definite party or network mismatch revokes it.
+   * Loop's ledger health flag (`isNetworkConnected: false`) does not refuse the
+   * session; only a disconnected session, a missing account or a mismatch does.
+   * A failure that may be transient (timeout, a status error) only releases
+   * ownership: the Loop authorization survives and the next click reconnects
+   * silently. Only a definite party or network mismatch revokes it.
    */
   async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
-    if (typeof window === 'undefined' || this.attempt) return null;
+    if (typeof window === 'undefined') return null;
     if (persisted.expiresAt !== undefined && Date.now() >= persisted.expiresAt) return null;
-    if (!loopNetwork(ctx.network) || loopNetwork(persisted.network) !== loopNetwork(ctx.network)) return null;
+    const network = loopNetwork(ctx.network);
+    if (!network || loopNetwork(persisted.network) !== network) return null;
+    // An app can pass one adapter instance to several clients, for example
+    // across a React StrictMode remount. A second client's restore joins the
+    // first one for the same party and network. Answering null would make that
+    // client delete the saved session and report it expired.
+    const pending = this.restoring;
+    if (pending && this.attempt?.kind === 'restore' && pending.partyId === persisted.partyId && pending.network === network) {
+      const restored = await pending.result;
+      return restored ? { ...persisted, walletId: this.walletId, network: ctx.network } : null;
+    }
+    if (this.attempt) return null;
+    const result = this.restoreNow(ctx, persisted);
+    const entry = { partyId: persisted.partyId as string, network, result };
+    this.restoring = entry;
+    try { return await result; }
+    finally { if (this.restoring === entry) this.restoring = null; }
+  }
+
+  private async restoreNow(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
     const revision = ++this.revision;
     const attempt: LoopAttempt = { kind: 'restore', revision, approved: false };
     this.attempt = attempt;
@@ -909,7 +1012,7 @@ export class LoopAdapter implements WalletAdapter {
       this.checkRevision(revision);
       const active = runtime;
       const account = await this.bounded(async () => {
-        const live = await this.liveAccount(active, revision);
+        const live = await this.liveAccount(active, revision, ctx);
         if (live.partyId !== persisted.partyId) {
           throw new LoopIdentityMismatchError('Stored Loop account does not match the live account');
         }
@@ -949,7 +1052,15 @@ export class LoopAdapter implements WalletAdapter {
         messageLength: params.message.length,
       });
 
-      const signature = await this.currentProvider.signMessage(params.message);
+      // Loop types this result as `any`. Its own CIP-0103 handler accepts a string
+      // or `{ signature }` (dist/index.js:4281), so this does too. The native
+      // handler is not used: it checks the account and provider status before
+      // opening the signing window, which can cost the click's popup permission.
+      const result: unknown = await this.currentProvider.signMessage(params.message);
+      const signature = typeof result === 'string' ? result : record(result)?.signature;
+      if (!nonempty(signature)) {
+        throw new Error(`Loop returned an invalid message signature: ${safePreview(result)}`);
+      }
 
       return {
         signature: toSignature(signature),
@@ -1111,11 +1222,19 @@ export class LoopAdapter implements WalletAdapter {
       );
     }
     let result: unknown;
+    const earlier = runtime.commands.get(commandId);
+    // Until this call ends with a definite "not committed", it may commit.
+    this.rememberCommand(runtime, commandId, 'maybe');
     runtime.inflight.add(commandId);
     try {
       result = await runtime.native.request({ method: 'prepareExecuteAndWait', params: payload as never });
     } catch (err) {
-      const error = this.nativeSubmitError(err, base);
+      const error = this.nativeSubmitError(err, base, earlier === 'not-committed');
+      // Every outcome other than SUBMISSION_OUTCOME_UNKNOWN is definite: refused
+      // before signing, rejected by the ledger, or never sent.
+      if (error.code !== 'SUBMISSION_OUTCOME_UNKNOWN' && earlier !== 'maybe') {
+        this.rememberCommand(runtime, commandId, 'not-committed');
+      }
       // Only a command Loop actually received has a terminal status. A
       // preparation error must not mark (or suppress later events for) an id.
       // A refusal before signing is `rejected`, matching the client's report.
@@ -1187,8 +1306,22 @@ export class LoopAdapter implements WalletAdapter {
     });
   }
 
-  /** Map a native `prepareExecuteAndWait` failure without ever guessing a failure. */
-  private nativeSubmitError(err: unknown, base: { walletId: string; sessionId: string; commandId: string }): PartyLayerError {
+  private rememberCommand(runtime: LoopRuntime, commandId: string, state: 'not-committed' | 'maybe'): void {
+    runtime.commands.delete(commandId);
+    runtime.commands.set(commandId, state);
+    while (runtime.commands.size > COMMAND_MEMORY) runtime.commands.delete(runtime.commands.keys().next().value as string);
+  }
+
+  /**
+   * Map a native `prepareExecuteAndWait` failure without ever guessing a failure.
+   * `earlierNotCommitted`: every earlier call with this command id ended without
+   * committing, so Loop's refusal of the reused id leaves nothing pending.
+   */
+  private nativeSubmitError(
+    err: unknown,
+    base: { walletId: string; sessionId: string; commandId: string },
+    earlierNotCommitted = false,
+  ): PartyLayerError {
     const source = err as { code?: unknown; message?: unknown; data?: unknown } | null;
     const code = source?.code;
     const message = typeof source?.message === 'string' ? source.message : String(err);
@@ -1203,13 +1336,27 @@ export class LoopAdapter implements WalletAdapter {
       });
     }
     if (code === -32602 && message === NATIVE_COMMAND_REUSED) {
+      if (earlierNotCommitted) {
+        // This call was refused before it was sent (dist/index.js:3891-3892),
+        // and no earlier call with the id committed. Nothing is pending.
+        const unsent: Record<string, unknown> = { ...details, reusedCommandId: base.commandId };
+        delete unsent.commandId;
+        return this.preparationError(
+          `Loop does not accept command id ${base.commandId} again on this page. The earlier attempt did not commit; `
+          + 'retry with a new command id.',
+          unsent,
+          err,
+        );
+      }
       return new SubmissionOutcomeUnknownError(
         `Loop already received command ${base.commandId} on this page. It may have committed; confirm it on the ledger and do not resubmit under a new id.`,
         details,
         err,
       );
     }
-    if (typeof code === 'number' && (NATIVE_PRESUBMIT_CODES.has(code) || NATIVE_PRESUBMIT_MESSAGES.has(message))) {
+    if (typeof code === 'number' && (
+      NATIVE_PRESUBMIT_CODES.has(code) || NATIVE_PRESUBMIT_MESSAGES.has(message) || NATIVE_PRESUBMIT_PATTERN.test(message)
+    )) {
       // Nothing was sent, so no command id is reported: the caller may still
       // send this id, and it must not be read as a failed command.
       const unsent: Record<string, unknown> = { ...details };
@@ -1226,15 +1373,25 @@ export class LoopAdapter implements WalletAdapter {
   /**
    * Request a typed transfer.
    *
-   * Uses the Loop SDK's own `transfer(recipient, amount, instrument, options)`,
-   * which is a typed transfer end to end: the WALLET builds the command, shows
-   * it in its popup for the user to approve, signs and submits. PartyLayer
-   * builds no command and sees no prepared transaction.
+   * The wallet owns the transfer: Loop's backend builds the command from the
+   * intent, and the wallet shows it for approval, signs and submits it.
+   * PartyLayer builds no command. This runs the two steps of Loop's own
+   * `Provider.transfer` (dist/index.js:2245-2291) separately, so the result says
+   * which step failed:
    *
-   * Runs in `executionMode: 'wait'` because that is the mode in which Loop's
-   * `RunTransactionResponse` carries `update_id`. The `submitTransaction` path
-   * on this adapter reports `submission_id ?? command_id` as its `updateId`;
-   * neither is an update id, and this method reads the real field instead.
+   * 1. `Connection.prepareTransfer` asks Loop's backend for the command
+   *    (one fetch, :2689-2726). A failure here sent nothing to the wallet and is
+   *    a preparation failure (`details.stage: 'prepare'`, `submitted: false`).
+   * 2. `Provider.submitCip103Transaction` sends it in wait mode with a command id
+   *    and a progress listener (:2235-2244), the call Loop's CIP-0103 provider
+   *    uses. The wallet's refusal before a `signed` progress frame is
+   *    `USER_REJECTED`; a reported failure is `details.transactionStatus:
+   *    'failed'`; anything else, such as a timeout, a closed window or a lost
+   *    session, is `SUBMISSION_OUTCOME_UNKNOWN` with the command id. It is
+   *    never resubmitted.
+   *
+   * Success requires a Canton update id (`update_id`); a submission or command
+   * id is never reported in its place.
    */
   async requestTransfer(
     ctx: AdapterContext,
@@ -1246,76 +1403,132 @@ export class LoopAdapter implements WalletAdapter {
     // from the wallet.
     const safe = toTransferIntent(intent);
     const memo = this.loopMemoFor(safe);
-
-    try {
-      if (!this.currentProvider) {
-        throw new Error('Not connected to Loop Wallet');
-      }
-
-      ctx.logger.debug('Requesting transfer via Loop Wallet', {
-        sessionId: session.sessionId,
-      });
-
-      const result = await this.currentProvider.transfer(
-        safe.receiver,
-        safe.amount,
-        {
-          instrument_id: safe.instrumentId.id,
-          instrument_admin: safe.instrumentId.admin,
-        },
-        {
-          // 'wait' is required: in 'async' mode the response returns before the
-          // ledger has committed and carries no update_id.
-          executionMode: 'wait',
-          message: 'Transfer via PartyLayer',
-          ...(memo === undefined ? {} : { memo }),
-          ...(safe.executeBefore === undefined ? {} : { executeBefore: safe.executeBefore }),
-        },
-      );
-
-      const r = result as
-        | {
-            command_id?: string;
-            update_id?: string;
-            status?: 'succeeded' | 'failed';
-            error?: { error_message?: string };
-          }
-        | null
-        | undefined;
-
-      if (!r) {
-        throw new Error(
-          'Loop Wallet returned no response for the transfer. Likely the popup closed before confirmation.',
-        );
-      }
-      if (r.status === 'failed') {
-        throw new Error(
-          `Loop Wallet reported the transfer failed: ${r.error?.error_message ?? 'no reason given'}`,
-        );
-      }
-      if (!isCantonUpdateId(r.update_id)) {
-        // Never substitute submission_id or command_id: neither is an update id.
-        // The wallet already submitted, so the outcome is unknown, not failed.
-        throw new SubmissionOutcomeUnknownError(
-          'Loop Wallet did not return an update_id for the transfer, so it cannot be reported as committed. '
-          + 'It may still commit; confirm it on the ledger and do not resubmit.',
-          { walletId: this.walletId, sessionId: session.sessionId, ...(r.command_id ? { commandId: r.command_id } : {}) },
-        );
-      }
-
-      return {
-        updateId: r.update_id,
-        commandId: r.command_id,
-        partyId: session.partyId,
-      };
-    } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
-        walletId: this.walletId,
-        phase: 'requestTransfer',
-        transport: 'popup',
-        details: { sessionId: session.sessionId },
-      });
+    const provider = this.currentProvider;
+    const base = { walletId: this.walletId, sessionId: session.sessionId };
+    if (!provider) {
+      throw this.preparationError('Not connected to Loop Wallet', base);
     }
+    ctx.logger.debug('Requesting transfer via Loop Wallet', { sessionId: session.sessionId });
+
+    let prepared: Awaited<ReturnType<LoopProvider['connection']['prepareTransfer']>>;
+    try {
+      // The same request Loop's `transfer` builds (dist/index.js:2246-2275).
+      prepared = await provider.connection.prepareTransfer(provider.getAuthToken(), {
+        recipient: safe.receiver,
+        amount: safe.amount,
+        instrument: { instrument_id: safe.instrumentId.id, instrument_admin: safe.instrumentId.admin },
+        requested_at: new Date().toISOString(),
+        execute_before: safe.executeBefore ?? new Date(Date.now() + TRANSFER_EXPIRY_MS).toISOString(),
+        ...(memo === undefined ? {} : { memo }),
+      });
+    } catch (err) {
+      throw this.preparationError(err instanceof Error ? err.message : String(err), base, err);
+    }
+
+    const commandId = newCommandId();
+    const details = { ...base, commandId };
+    let signed = false;
+    let result: unknown;
+    try {
+      result = await provider.submitCip103Transaction(
+        {
+          commands: prepared.commands,
+          commandId,
+          actAs: prepared.actAs,
+          readAs: prepared.readAs,
+          disclosedContracts: prepared.disclosedContracts,
+          synchronizerId: prepared.synchronizerId,
+          packageIdSelectionPreference: prepared.packageIdSelectionPreference,
+        } as Parameters<LoopProvider['submitCip103Transaction']>[0],
+        progress => {
+          const status = record(progress)?.status;
+          if (status === 'signed') signed = true;
+          // True ends the observation (dist/index.js:2172-2175).
+          return status === 'succeeded' || status === 'failed';
+        },
+        TRANSFER_TIMEOUT_MS,
+      );
+    } catch (err) {
+      const error = await this.transferSubmitError(err, details, signed);
+      if (error.code === 'USER_REJECTED') this.emitTransaction({ status: 'rejected', commandId, raw: { error: error.message } });
+      throw error;
+    }
+
+    const r = record(result) as {
+      command_id?: unknown;
+      update_id?: unknown;
+      update_data?: unknown;
+      status?: unknown;
+      error?: { error_message?: string };
+    } | null;
+    const reportedId = nonempty(r?.command_id) ? r.command_id : commandId;
+    if (r?.status === 'failed') {
+      // Loop's CIP-0103 provider reads this result as a ledger rejection (-32003,
+      // dist/index.js:3960-3961).
+      this.emitTransaction({ status: 'failed', commandId: reportedId, raw: result });
+      throw new TransportError(
+        `Loop Wallet reported the transfer failed: ${r.error?.error_message ?? 'no reason given'}`,
+        undefined,
+        { ...details, commandId: reportedId, transactionStatus: 'failed' },
+      );
+    }
+    if (!r || !isCantonUpdateId(r.update_id)) {
+      // Never substitute submission_id or command_id: neither is an update id.
+      // The wallet already received the transfer, so the outcome is unknown.
+      throw new SubmissionOutcomeUnknownError(
+        (r
+          ? 'Loop Wallet did not return an update_id for the transfer, so it cannot be reported as committed. '
+          : 'Loop Wallet returned no response for the transfer. ')
+        + 'It may still commit; confirm it on the ledger and do not resubmit.',
+        { ...details, commandId: reportedId },
+      );
+    }
+    const offset = record(r.update_data)?.offset;
+    return {
+      updateId: r.update_id,
+      commandId: reportedId,
+      ...(validOffset(offset) ? { completionOffset: offset } : {}),
+      partyId: session.partyId,
+    };
+  }
+
+  /**
+   * Classify a failure of the transfer's send step. Only proof that nothing was
+   * sent, or that the wallet refused before signing, is definite.
+   */
+  private async transferSubmitError(
+    err: unknown,
+    details: { walletId: string; sessionId: string; commandId: string },
+    signed: boolean,
+  ): Promise<PartyLayerError> {
+    const message = err instanceof Error ? err.message : String(err);
+    if (SEND_PRESUBMIT_MESSAGES.includes(message)) {
+      const unsent: Record<string, unknown> = { ...details, originalMessage: message };
+      delete unsent.commandId;
+      return this.preparationError(message, unsent, err);
+    }
+    const vendor = await import('@fivenorth/loop-sdk').catch(() => null);
+    const Reject = vendor?.RejectRequestError;
+    if (typeof Reject === 'function' && err instanceof Reject && !signed) {
+      const code = (err as { code?: unknown }).code;
+      // The wallet's own `reject_request` answer (dist/index.js:2387-2398). It
+      // arrives on the same WebSocket as the `signed` progress frame and after it,
+      // and Loop's CIP-0103 provider reads it as a definite refusal only when no
+      // `signed` frame came first (:3980-3983). Loop also rejects pending
+      // requests itself, with code SESSION_EXPIRED, when its session ends
+      // (:4725, :4831); the wallet may have the request then, so that stays unknown.
+      if (code !== 'SESSION_EXPIRED') {
+        return new UserRejectedError('requestTransfer', {
+          ...details, loopCode: code, originalMessage: message, submitted: false, transactionStatus: 'rejected',
+        });
+      }
+    }
+    return new SubmissionOutcomeUnknownError(
+      `Loop did not report the outcome of transfer command ${details.commandId} (${message}). `
+      + 'It may still commit; confirm it on the ledger and do not resubmit.',
+      { ...details, originalMessage: message },
+      err,
+    );
   }
 
   /**

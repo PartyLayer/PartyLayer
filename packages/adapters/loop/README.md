@@ -62,8 +62,11 @@ export async function connectWallet() {
 
 The adapter uses Loop's native CIP-0103 provider for connection verification,
 restoration and Ledger API requests. A session is accepted only when the wallet
-and ledger network are connected and its live party and network match the
-requested session. `canton:devnet` and `canton:da-devnet` identify the same Loop
+session is connected and its live party and network match the requested session.
+Loop's ledger health flag (`isNetworkConnected`) is advisory: Loop sets it to
+false whenever its five-second health check fails or is slow, so connect and
+restore log it and keep the session, and a ledger request made during the outage
+fails with its own error. `canton:devnet` and `canton:da-devnet` identify the same Loop
 network; equivalent Testnet, Mainnet and local names are normalized as well.
 
 Loop SDK 0.18 caches its provider against its first initialization. PartyLayer
@@ -71,7 +74,10 @@ initializes that singleton once per page, even if this package is loaded twice
 (CommonJS and ES module builds), and reuses it across disconnects and recreated
 clients. A new adapter instance, for example from a client rebuilt with
 `getBuiltinAdapters()`, takes the connection over from an older one unless that
-older one is still waiting for the user to approve a connect. The network is
+older one is still waiting for the user to approve a connect. One adapter
+instance can also be passed to several clients: a restore that starts while the
+same instance is restoring the same party and network waits for that restore and
+returns its result, instead of reporting no session. The network is
 bound per page: changing Loop networks on the same page requires a reload,
 because reinitializing the singleton would leave the provider bound to the old
 connection. Avoid independently calling `loop.init()` while PartyLayer owns this
@@ -82,9 +88,8 @@ local Loop session is still cleared, the failure is logged and disconnect
 completes. `dispose()` releases an established adapter owner and subscriptions
 while retaining its ticket for a new client's silent restoration; disposing or
 aborting an unfinished connect cancels its approval flow instead. A restore that
-times out (after 15 seconds) or meets a transient condition, such as Loop's ledger
-check reporting `isNetworkConnected: false`, returns no session but keeps the
-Loop authorization, so the next connect is silent. Only a definite party or
+times out (after 15 seconds) or meets a transient error returns no session but
+keeps the Loop authorization, so the next connect is silent. Only a definite party or
 network mismatch revokes it. A connect that the user already approved, or a
 silent reconnect from a saved authorization, is never revoked because of a
 timeout, an abort, `dispose()` or a transient error. Ticket revocation is bounded
@@ -115,16 +120,31 @@ missing. The receipt carries the ledger `updateId`, `completionOffset` and
 |---|---|
 | executed with a Canton update id (`1220` multihash) | receipt with `updateId` and `completionOffset` |
 | executed with any other id (a UUID, a submission id) | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
-| failed before reaching the wallet | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'`, and no `commandId` (that id was not sent) |
-| command id already sent on this page, or still in flight | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
+| failed before reaching the wallet (Loop's own checks, its session check failing, a dead WebSocket that cannot reconnect) | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'`, and no `commandId` (that id was not sent) |
+| command id already used on this page, where every earlier attempt was refused before signing, rejected by the ledger or never sent | error with `details.stage: 'prepare'`, `submitted: false` and `details.reusedCommandId`: Loop refuses an id it has seen, so retry with a new command id |
+| command id already used on this page by an attempt that may have committed, or still in flight | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
 | 4001 (rejected before signing) | `USER_REJECTED`, `details.transactionStatus: 'rejected'` |
 | -32003 (ledger rejection) | `TRANSPORT_ERROR`, `details.transactionStatus: 'failed'` |
-| anything else, such as a timeout or -32002 | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
+| anything else, such as a timeout, -32002 or a signing window closed before the signature reached the page | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
 
-The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
-(signed), `committed` (with `updateId` and `completionOffset`), `rejected` (refused
+Loop keeps every command id it has seen for the transaction timeout plus ten
+minutes. To retry a command that was refused, prepare it with a new command id.
+
+The adapter never resubmits. Its `txStatus` events report `pending`, `signed`
+(with Loop's `{ signature, signedBy, party }` as `payload`; PartyLayer's client
+reports it as `submitted`), `committed` (with `updateId` and `completionOffset`), `rejected` (refused
 before signing) and `failed` (ledger rejection), once per transaction. `sessionExpired` fires when the Loop session ends after connect
 (ticket revoked, authorization lost, or the account or network changed).
+
+`requestTransfer` runs the two steps of Loop's own `transfer` separately. Loop's
+backend first prepares the transfer command from the intent; a failure there
+sent nothing and is reported with `details.stage: 'prepare'` and
+`submitted: false`. The prepared command is then sent once, in wait mode, under a
+generated command id. A refusal before the wallet signs is `USER_REJECTED`. A
+failure the wallet reports has `details.transactionStatus: 'failed'`. A timeout,
+a closed window, a lost session or a refusal after signing is
+`SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm it on the ledger
+and do not resubmit.
 
 Only a Canton update id (`1220` followed by 64 hex digits) is reported as
 `updateId` or in a `committed` event, on every path including the legacy submit
