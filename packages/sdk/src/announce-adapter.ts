@@ -16,13 +16,15 @@
  * KNOWN wallets (Console, Send, …) never use this class — the SDK's identity
  * bridge maps their announce id to their existing adapter via `providerDetection`.
  *
- * OPTIONAL CAPABILITIES (additive; wagmi's optional-method model): a registry
- * announce entry (`adapter.transport: 'announce'`) can opt a wallet into the
- * optional CIP-0103 surface via {@link AnnounceAdapterConfig}. Each optional
- * method is assigned in the constructor ONLY when configured, so it stays
- * `undefined` otherwise (feature-detection honest) and `getCapabilities()`
- * derives from what is actually present. With NO config the behavior is exactly
- * the baseline: 3 capabilities + a minimal session.
+ * CAPABILITIES: `restore`, `ledgerApi` and `events` build on `status`,
+ * `getPrimaryAccount`, `ledgerApi` and `txChanged`, which CIP-0103 makes
+ * mandatory for every wallet (core/src/cip0103-types.ts CIP0103_MANDATORY_METHODS
+ * and CIP0103_EVENTS). So they are ON by default, for a wallet the catalog does
+ * not know as much as for one it does. A registry announce entry
+ * (`adapter.transport: 'announce'`) can only switch one OFF, via
+ * {@link AnnounceAdapterConfig}, for a wallet that does not honor it. A method
+ * switched off stays `undefined` (feature detection honest) and
+ * `getCapabilities()` derives from what is actually present.
  */
 import type {
   AdapterConnectResult,
@@ -46,7 +48,8 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, isRecognizedNetwork, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
+import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
+import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
@@ -57,10 +60,44 @@ export function getAnnounceCapabilities(config: AnnounceAdapterConfig = {}): Cap
   const caps: CapabilityKey[] = ['connect'];
   if (config.signMessage !== false) caps.push('signMessage');
   caps.push('submitTransaction');
-  if (config.restore) caps.push('restore');
-  if (config.ledgerApi) caps.push('ledgerApi');
-  if (config.events) caps.push('events');
+  if (config.restore !== false) caps.push('restore');
+  if (config.ledgerApi !== false) caps.push('ledgerApi');
+  if (config.events !== false) caps.push('events');
   return caps;
+}
+
+/**
+ * Map a registry announce entry (`adapter.transport: 'announce'`) to the
+ * adapter config. The CIP-0103 baseline (`restore`, `ledgerApi`, `events`,
+ * `signMessage`) is on unless the entry sets the flag to `false`: registry data
+ * can only switch a capability off, never be required to switch it on. `events`
+ * and `signMessage` come from `capabilities`, the rest from `adapter.config`.
+ * (The programmatic `mapError` hook is supplied at construction: JSON registry
+ * data cannot carry a function.)
+ */
+export function announceConfigFromRegistry(entry: {
+  capabilities?: { events?: boolean; signMessage?: boolean };
+  adapter?: { config?: Record<string, unknown> };
+}): AnnounceAdapterConfig {
+  const cfg = entry.adapter?.config ?? {};
+  const config: AnnounceAdapterConfig = {
+    events: entry.capabilities?.events !== false && cfg.events !== false,
+    signMessage: entry.capabilities?.signMessage !== false,
+    restore: cfg.restore !== false,
+    ledgerApi: cfg.ledgerApi !== false,
+    metadata: cfg.metadata === true,
+    signMessageBase64: cfg.signMessageBase64 === true,
+  };
+  // staticMetadata: declarative string to string only. Non-string values are dropped.
+  const sm = cfg.staticMetadata;
+  if (sm && typeof sm === 'object') {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(sm as Record<string, unknown>)) {
+      if (typeof v === 'string') out[k] = v;
+    }
+    if (Object.keys(out).length > 0) config.staticMetadata = out;
+  }
+  return config;
 }
 
 /** Canonical providerId prefix for an announced extension (provider.md: `browser:ext:<id>`). */
@@ -72,13 +109,17 @@ export function announcedWalletId(announceId: string): WalletId {
 }
 
 /**
- * Opt-in configuration for an announced wallet's OPTIONAL capabilities. Sourced
- * from its registry entry (`adapter.transport: 'announce'`): `events` from
- * `capabilities.events`, the rest from `adapter.config`. Every field is opt-in;
- * an absent config is byte-identical to the baseline 3-capability adapter.
+ * Configuration for an announced wallet. Sourced from its registry entry
+ * (`adapter.transport: 'announce'`, see {@link announceConfigFromRegistry}).
+ * `restore`, `ledgerApi`, `events` and `signMessage` are the CIP-0103 baseline
+ * and default to on; set one to `false` to switch it off for a wallet that does
+ * not honor it. `metadata` and `signMessageBase64` are opt-in.
  */
 export interface AnnounceAdapterConfig {
-  /** Enable `on()` — bridge the provider's CIP-0103 `txChanged` → adapter `txStatus`. */
+  /**
+   * `on()`: bridge the provider's CIP-0103 `txChanged` to adapter `txStatus`.
+   * Defaults to true; false switches it off.
+   */
   events?: boolean;
   /**
    * Whether the wallet supports signMessage. Defaults to true, the CIP-0103
@@ -89,9 +130,15 @@ export interface AnnounceAdapterConfig {
    * permissive.
    */
   signMessage?: boolean;
-  /** Enable `restore()` — silent `status()`/`getPrimaryAccount()` probe + party-match. */
+  /**
+   * `restore()`: silent `status()`/`getPrimaryAccount()` probe and party match.
+   * Defaults to true; false switches it off.
+   */
   restore?: boolean;
-  /** Enable `ledgerApi()` — proxy the standard CIP-0103 `ledgerApi` call. */
+  /**
+   * `ledgerApi()`: proxy the standard CIP-0103 `ledgerApi` call. Defaults to
+   * true; false switches it off.
+   */
   ledgerApi?: boolean;
   /** Populate the richer `session.metadata` on connect when the provider returns it. */
   metadata?: boolean;
@@ -136,7 +183,7 @@ export interface GenericAnnounceAdapterArgs {
    * walletId so the adapter registers under the id its picker entry resolves by.
    */
   walletId?: WalletId;
-  /** Optional opt-in capabilities (registry-driven). Absent ⇒ baseline behavior. */
+  /** Registry-driven configuration. Absent means the full CIP-0103 baseline. */
   config?: AnnounceAdapterConfig;
 }
 
@@ -153,7 +200,7 @@ interface AnnounceStatus {
 /** Translate a CIP-0103 `txChanged` status to PartyLayer's adapter `txStatus` taxonomy. */
 function mapTxStatus(
   status: unknown,
-): 'pending' | 'submitted' | 'committed' | 'failed' | undefined {
+): 'pending' | 'submitted' | 'committed' | 'rejected' | 'failed' | undefined {
   switch (status) {
     case 'pending':
       return 'pending';
@@ -161,8 +208,11 @@ function mapTxStatus(
       return 'submitted';
     case 'executed':
       return 'committed';
-    case 'failed':
+    // A rejection stays a rejection: the dApp tells "the user declined" apart
+    // from "the ledger failed it". Both are terminal; neither invites a resubmit.
     case 'rejected':
+      return 'rejected';
+    case 'failed':
       return 'failed';
     default:
       return undefined;
@@ -200,8 +250,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
    */
   private readonly executeVerb: ExecuteVerbState = {};
 
-  // Optional WalletAdapter surface — assigned in the ctor ONLY when configured,
-  // so `getCapabilities()` and `'x' in adapter` feature-detection stay honest.
+  // Optional WalletAdapter surface: assigned in the ctor unless switched off, so
+  // `getCapabilities()` and `'x' in adapter` feature detection stay honest.
   restore?: WalletAdapter['restore'];
   on?: WalletAdapter['on'];
   ledgerApi?: WalletAdapter['ledgerApi'];
@@ -227,11 +277,10 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     this.staticMetadata = config?.staticMetadata;
     this.mapError = config?.mapError;
     this.signMessageBase64 = config?.signMessageBase64 === true;
-    if (config?.events) this.on = this.makeOn();
-    if (config?.restore) this.restore = this.makeRestore();
-    if (config?.ledgerApi) this.ledgerApi = this.makeLedgerApi();
-    // signMessage defaults ON (the CIP-0103 baseline); omitted only on an
-    // explicit false, so behavior is unchanged unless an entry declares it.
+    // The CIP-0103 baseline defaults ON and is omitted only on an explicit false.
+    if (config?.events !== false) this.on = this.makeOn();
+    if (config?.restore !== false) this.restore = this.makeRestore();
+    if (config?.ledgerApi !== false) this.ledgerApi = this.makeLedgerApi();
     if (config?.signMessage !== false) this.signMessage = this.signMessageImpl.bind(this);
   }
 
@@ -297,17 +346,15 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       const reportedNetwork = status?.network?.networkId;
 
       const partyId = toPartyId(account.partyId);
-      // Network capture: trust the FIRST RECOGNIZED of [wallet-reported, account,
-      // dApp ctx]. Mirrors the discovery-adapter bridge (discovery-adapter.ts:243-246)
-      // and isRecognizedNetwork's own doc (core/src/network.ts): an UNRECOGNIZED
-      // value (e.g. Console's account.networkId "CANTON_NETWORK", which normalizes
-      // to "canton:CANTON_NETWORK" ∉ KNOWN_CAIP2) must NOT override the dApp's
-      // configured ctx.network — otherwise detectNetworkMismatch (client.ts:631)
-      // sees a non-CAIP2 value and emits a FALSE-POSITIVE session:networkMismatch.
-      const network =
-        [reportedNetwork, account.networkId, ctx.network].find(
-          (n): n is string => typeof n === 'string' && isRecognizedNetwork(n),
-        ) ?? ctx.network;
+      // The wallet's own network: status, then the account, then getActiveNetwork
+      // (a mandatory CIP-0103 method). An unrecognized report is kept as is, so the
+      // client reports the mismatch instead of the session silently claiming the
+      // dApp's network. Only a wallet that reports nothing gets ctx.network.
+      const reading = native
+        ? { network: native.network, reported: native.networkReported !== false }
+        : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
+      if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+      const network = reading.network;
       const session: Partial<Session> = {
         walletId: this.walletId,
         partyId,
@@ -385,14 +432,19 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         if (!status) return;
         handler({ status, commandId: tx.commandId, raw: tx });
       };
+      // Resolve the provider once and remove the listener from that same object.
+      // Resolving it again at unsubscribe time finds another wallet's projection
+      // (or none) after a switch, and the listener leaked on this wallet.
+      let provider: CIP0103Provider;
       try {
-        this.provider.on('txChanged', listener);
+        provider = this.provider;
+        provider.on('txChanged', listener);
       } catch {
         return () => {
           /* provider unavailable — nothing to unsubscribe */
         };
       }
-      return () => this.provider.removeListener('txChanged', listener);
+      return () => provider.removeListener('txChanged', listener);
     };
   }
 
@@ -423,10 +475,10 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         });
         if (account.partyId !== persisted.partyId) return null;
 
-        const network = [status?.network?.networkId, account.networkId].find(
-          (value): value is string => typeof value === 'string' && isRecognizedNetwork(value),
+        const reading = await readWalletNetwork(
+          this.provider, [status?.network?.networkId, account.networkId], persisted.network,
         );
-        if (network && detectNetworkMismatch(persisted.network, network)) return null;
+        if (reading.reported && detectNetworkMismatch(persisted.network, reading.network)) return null;
 
         return {
           ...persisted,

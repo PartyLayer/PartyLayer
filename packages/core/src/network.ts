@@ -80,15 +80,26 @@ export function isValidCAIP2(networkId: string): boolean {
 /** The recognized, well-known Canton CAIP-2 ids (e.g. canton:da-mainnet). */
 const KNOWN_CAIP2 = new Set(Object.values(CANTON_NETWORKS));
 
-// Send Connect reports these CAIP-2 references for the same Canton environments.
-// Compare the equivalents locally while preserving the wallet's wire identifier.
+// Other names wallets report for the same Canton environments. Compare the
+// equivalents locally while preserving the wallet's wire identifier.
 const CANTON_NETWORK_ALIASES = new Map([
+  // CAIP-2 references reported by Send Connect, the official dApp SDK's
+  // WalletConnect default and other CIP-0103 wallets.
   ['canton:devnet', CANTON_NETWORKS.devnet],
   ['canton:testnet', CANTON_NETWORKS.testnet],
   ['canton:mainnet', CANTON_NETWORKS.mainnet],
+  // Console's environment labels (account.networkId / getActiveNetwork().id).
+  // @console-wallet/dapp-sdk 2.2.8 dist/esm/types/token.types.js:6-14 maps
+  // CANTON_NETWORK_DEV -> canton:devnet, CANTON_NETWORK_TEST -> canton:testnet and
+  // CANTON_NETWORK -> canton:mainnet. CANTON_NETWORK is mainnet, not a neutral label.
+  ['CANTON_NETWORK_DEV', CANTON_NETWORKS.devnet],
+  ['CANTON_NETWORK_TEST', CANTON_NETWORKS.testnet],
+  ['CANTON_NETWORK', CANTON_NETWORKS.mainnet],
 ]);
 
 function comparableNetworkId(networkId: string): string {
+  const alias = CANTON_NETWORK_ALIASES.get(networkId);
+  if (alias) return alias;
   const id = toCAIP2Network(networkId).networkId;
   return CANTON_NETWORK_ALIASES.get(id) ?? id;
 }
@@ -150,4 +161,52 @@ export function detectNetworkMismatch(
   const ne = normalize(expected);
   const na = normalize(actual);
   return ne === na ? null : { expected: ne, actual: na };
+}
+
+// ─── Reading the network a wallet reports ───────────────────────────────────
+
+/**
+ * Whether a wallet's network report says only that the wallet does not know its
+ * network (`canton:unknown`, or an empty value). Such a report carries no
+ * information: it neither confirms nor contradicts the dApp's network.
+ */
+export function isUnknownNetworkReport(networkId: unknown): boolean {
+  if (typeof networkId !== 'string') return true;
+  const value = networkId.trim().toLowerCase();
+  return value === '' || value === 'unknown' || value === 'canton:unknown';
+}
+
+/** The network to record for a wallet session, and whether the wallet reported it. */
+export interface WalletNetworkReading {
+  /**
+   * The wallet's own network whenever it reported one: the first recognized
+   * report, else the first unrecognized one, verbatim. `fallback` only when the
+   * wallet reported nothing usable.
+   */
+  network: string;
+  /** False when nothing usable was reported and `network` is the fallback. */
+  reported: boolean;
+}
+
+/**
+ * Pick the network a wallet session is on from the wallet's own reports (for
+ * example `status().network.networkId`, `getPrimaryAccount().networkId`,
+ * `getActiveNetwork()`), in order of preference.
+ *
+ * A recognized report wins. Failing that, an UNRECOGNIZED report is returned as
+ * is, never replaced by `fallback`: a wallet that names a network the SDK cannot
+ * map is not on the dApp's network as far as anyone can tell, and
+ * `detectNetworkMismatch` then reports it instead of the session silently
+ * claiming the dApp's network. Only when the wallet reported nothing usable
+ * (no value, or `canton:unknown`) is `fallback` used, with `reported: false`.
+ */
+export function resolveReportedNetwork(
+  reports: readonly unknown[],
+  fallback: string,
+): WalletNetworkReading {
+  const values = reports.filter(
+    (value): value is string => typeof value === 'string' && !isUnknownNetworkReport(value),
+  );
+  const network = values.find(isRecognizedNetwork) ?? values[0];
+  return network === undefined ? { network: fallback, reported: false } : { network, reported: true };
 }

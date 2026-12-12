@@ -109,8 +109,9 @@ With just these, the wallet exposes three capabilities through PartyLayer: `conn
 `signMessage`, and `submitTransaction`. That is a complete connect-and-transact surface,
 adapterless.
 
-Each of the following is feature-detected. Implement it and the matching capability
-turns on; leave it out and the baseline is unaffected.
+CIP-0103 also makes the following mandatory, so every announced wallet gets them too,
+including one the catalog does not know. A registry entry can switch one off for a
+wallet that does not honor it; it is never needed to switch one on.
 
 - `ledgerApi`: proxy Canton Ledger API reads and writes through the wallet. Adds the
   `ledgerApi` capability.
@@ -119,6 +120,10 @@ turns on; leave it out and the baseline is unaffected.
 - `txChanged` event: lets the dApp observe transaction status transitions. Adds the
   `events` capability.
 
+The session's network is the wallet's own: from `status`, the primary account, or
+`getActiveNetwork`. A network the SDK cannot map is kept as reported, so the client
+raises `session:networkMismatch` instead of assuming the dApp's network.
+
 ### Capability mapping reference
 
 | PartyLayer capability | CIP-0103 method(s) it calls | Baseline |
@@ -126,15 +131,15 @@ turns on; leave it out and the baseline is unaffected.
 | `connect`           | `connect` (plus `getPrimaryAccount`, `status`) | yes |
 | `signMessage`       | `signMessage`        | yes |
 | `submitTransaction` | `prepareExecute`     | yes |
-| `ledgerApi`         | `ledgerApi`          | no  |
-| `restore`           | `status`, `getPrimaryAccount` | no |
-| `events`            | `txChanged`          | no  |
+| `ledgerApi`         | `ledgerApi`          | yes, can be switched off |
+| `restore`           | `status`, `getPrimaryAccount` | yes, can be switched off |
+| `events`            | `txChanged`          | yes, can be switched off |
 
 ### Optional registry entry
 
 A Path A wallet works with no registry presence at all. A small entry is additive: it
-adds the wallet's name and icon to the picker and can opt the wallet into optional
-capabilities declaratively, still with no code.
+adds the wallet's name and icon to the picker and can switch off a capability the
+wallet does not honor, declaratively, still with no code.
 
 ```jsonc
 {
@@ -148,7 +153,9 @@ capabilities declaratively, still with no code.
 
 - `adapter.transport: "announce"` routes the entry through the generic announce path.
 - `cip0103.native: true` is the canonical marker that the wallet speaks CIP-0103.
-- `capabilities` and any `adapter.config` flags enable the optional surface above.
+- `capabilities.events: false`, `capabilities.signMessage: false`,
+  `adapter.config.restore: false` or `adapter.config.ledgerApi: false` switch that
+  capability off. Leaving a flag out keeps it on.
 
 ---
 

@@ -1,19 +1,20 @@
 /**
- * GenericAnnounceAdapter — opt-in capability config (Phase 1, additive).
+ * GenericAnnounceAdapter — capability config.
  *
- * Proves: (a) NO config → byte-identical baseline (3 caps, minimal session, no
- * optional methods); (b) events → on()/off() bridges txChanged→txStatus + 'events'
+ * Proves: (a) NO config → the CIP-0103 baseline (restore, ledgerApi and events on,
+ * minimal session), and each can be switched off; (b) events → on()/off() bridges txChanged→txStatus + 'events'
  * cap; (c) restore → silent probe + party-match (+ expiry/mismatch → null);
  * (d) ledgerApi → standard call + 'ledgerApi' cap; (e) metadata populated when the
  * provider returns it, minimal when not; (f) mapError translates a configured
  * error, falls through otherwise; (g) signMessage:false → the capability is omitted
- * and the method is absent (default true keeps the baseline). The optional methods
- * are instance-assigned only when configured, so feature-detection (`'x' in adapter`)
- * stays honest.
+ * and the method is absent (default true keeps the baseline). A method switched
+ * off is not assigned, so feature detection (`'x' in adapter`) stays honest.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { toPartyId, toWalletId, type CIP0103Provider } from '@partylayer/core';
 import { GenericAnnounceAdapter, type AnnounceAdapterConfig } from './announce-adapter';
+import { nativeOwnerBindings } from './native-owner-bindings';
+import type { NativeConnectionOwner } from './native-owner';
 
 type Handlers = Record<string, unknown>;
 
@@ -77,16 +78,26 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     const { adapter } = make(undefined, { getPrimaryAccount: { ...ACCOUNT, partyId: '' } });
     await expect(adapter.connect(ctx)).rejects.toThrow(/primary party/);
   });
-  it('(a) NO config → byte-identical baseline (3 caps, minimal session, no optional methods)', async () => {
+  it('(a) NO config → the CIP-0103 baseline: restore, ledgerApi and events on, minimal session', async () => {
+    // status, getPrimaryAccount, ledgerApi and txChanged are mandatory in CIP-0103,
+    // so a wallet the catalog does not know still restores and reads the ledger.
     const { adapter } = make();
-    expect(adapter.getCapabilities()).toEqual(['connect', 'signMessage', 'submitTransaction']);
-    expect(adapter.restore).toBeUndefined();
-    expect(adapter.on).toBeUndefined();
-    expect(adapter.ledgerApi).toBeUndefined();
+    expect(adapter.getCapabilities()).toEqual(['connect', 'signMessage', 'submitTransaction', 'restore', 'ledgerApi', 'events']);
+    expect(typeof adapter.restore).toBe('function');
+    expect(typeof adapter.on).toBe('function');
+    expect(typeof adapter.ledgerApi).toBe('function');
     const res = await adapter.connect(ctx);
     expect(res.partyId).toEqual(toPartyId('party::gen-1'));
     expect(res.session.metadata).toBeUndefined(); // minimal session
     expect(res.session.walletId).toEqual(toWalletId('browser:ext:genid'));
+  });
+
+  it('(a-off) registry config can only switch the baseline off', () => {
+    const { adapter } = make({ restore: false, ledgerApi: false, events: false });
+    expect(adapter.getCapabilities()).toEqual(['connect', 'signMessage', 'submitTransaction']);
+    expect(adapter.restore).toBeUndefined();
+    expect(adapter.on).toBeUndefined();
+    expect(adapter.ledgerApi).toBeUndefined();
   });
 
   it('(b) events → on()/off() bridges txChanged→txStatus, and "events" is a capability', async () => {
@@ -110,7 +121,29 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     adapter.on!('txStatus', p => seen.push(p));
     provider.emit('txChanged', { status: 'processing', commandId: 'c1' });
     provider.emit('txChanged', { status: 'rejected', commandId: 'c2' });
-    expect(seen).toEqual([{ status: 'failed', commandId: 'c2', raw: { status: 'rejected', commandId: 'c2' } }]);
+    // A user rejection reaches tx:status as rejected, not as a ledger failure.
+    expect(seen).toEqual([{ status: 'rejected', commandId: 'c2', raw: { status: 'rejected', commandId: 'c2' } }]);
+  });
+
+  it('unsubscribes txChanged from the provider it subscribed to, even after a wallet switch', () => {
+    // A native owner projects the provider only while this wallet is the active
+    // one; after a switch getProvider throws. The unsubscribe must still reach the
+    // provider the listener was added to, or each connect cycle leaks a listener.
+    const { adapter, provider } = make({ events: true });
+    let active = true;
+    nativeOwnerBindings.set(adapter, {
+      getProvider: () => {
+        if (!active) throw new Error('Native wallet connection is no longer active');
+        return provider;
+      },
+    } as unknown as NativeConnectionOwner);
+    const seen: unknown[] = [];
+    const off = adapter.on!('txStatus', p => seen.push(p));
+    active = false; // another wallet is connected now
+    expect(() => off()).not.toThrow();
+    expect(provider.removeListener).toHaveBeenCalledWith('txChanged', expect.any(Function));
+    provider.emit('txChanged', { status: 'executed', commandId: 'late' });
+    expect(seen).toEqual([]);
   });
 
   it('(c) restore → silent probe + party-match; mismatch and expiry → null', async () => {
@@ -179,7 +212,6 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     );
     const res = await adapter.connect(ctx);
     expect(res.session.metadata).toBeUndefined(); // metadataEnabled false ⇒ never built
-    expect(adapter.getCapabilities()).toEqual(['connect', 'signMessage', 'submitTransaction']);
   });
 
   it('(static-a) staticMetadata fills the gap: signingMethod present + RPC fields present', async () => {
@@ -210,10 +242,9 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     expect('signingMethod' in (res.session.metadata as object)).toBe(false);
   });
 
-  it('(static-d) no-config → exactly 3 caps + session.metadata undefined (byte-identical)', async () => {
+  it('(static-d) no-config → session.metadata undefined (metadata stays opt-in)', async () => {
     const { adapter } = make(undefined, { status: { isConnected: true, network: { networkId: 'canton:devnet' } } });
     const res = await adapter.connect(ctx);
-    expect(adapter.getCapabilities()).toEqual(['connect', 'signMessage', 'submitTransaction']);
     expect(res.session.metadata).toBeUndefined();
   });
 
@@ -252,7 +283,7 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
   });
 
   it('(g) signMessage:false → capability omitted and the method absent (honest, not permissive)', () => {
-    const { adapter } = make({ signMessage: false });
+    const { adapter } = make({ signMessage: false, restore: false, ledgerApi: false, events: false });
     expect(adapter.getCapabilities()).not.toContain('signMessage');
     expect(adapter.getCapabilities()).toEqual(['connect', 'submitTransaction']);
     expect(adapter.signMessage).toBeUndefined();

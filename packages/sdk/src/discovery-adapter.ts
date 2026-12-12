@@ -53,11 +53,12 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, isRecognizedNetwork, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch } from '@partylayer/core';
+import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch } from '@partylayer/core';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 
 /** Upper bound on a hosted wallet's silent session check during preparation. */
 const PREPARE_SESSION_TIMEOUT_MS = 3_000;
@@ -321,18 +322,18 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       // status is optional for some wallets — fall through.
     }
 
-    // Network capture: trust the FIRST RECOGNIZED of [wallet-reported, account,
-    // dApp ctx]. A wallet may report an UNRECOGNIZED network (e.g. Walley's
-    // `canton:unknown` on devnet); an unrecognized value must NOT override the
-    // dApp's configured `ctx.network` — otherwise the persisted session.network
-    // is uninterpretable and the network-mismatch gate can't protect it. Falls
-    // back to ctx.network (the dApp's authoritative network) when nothing
-    // recognized is reported.
+    // The wallet's own network: status, then the account, then getActiveNetwork
+    // (a mandatory CIP-0103 method). A recognized report wins. An unrecognized one
+    // (e.g. `canton:splice-mainnet`) is kept as is, so the client reports the
+    // mismatch instead of the session silently claiming the dApp's network. Only
+    // a wallet that reports nothing usable (Walley's `canton:unknown`) records
+    // ctx.network, with a warning.
     const partyId = toPartyId(account.partyId);
-    const network =
-      [reportedNetwork, account.networkId, ctx.network].find(
-        (n): n is string => typeof n === 'string' && isRecognizedNetwork(n),
-      ) ?? ctx.network;
+    const reading = native
+      ? { network: native.network, reported: native.networkReported !== false }
+      : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
+    if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+    const network = reading.network;
     const session: Partial<Session> = {
       walletId: this.walletId,
       partyId,
@@ -367,10 +368,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       let status: { connection?: { isConnected?: boolean }; network?: { networkId?: string } } | undefined;
       try { status = await this.provider.request({ method: 'status' }); } catch { /* Use the account network if status is unavailable. */ }
       if (status?.connection?.isConnected === false) return null;
-      const network = [status?.network?.networkId, account.networkId].find(
-        (value): value is string => typeof value === 'string' && isRecognizedNetwork(value),
+      const reading = await readWalletNetwork(
+        this.provider, [status?.network?.networkId, account.networkId], persisted.network,
       );
-      if (network && detectNetworkMismatch(persisted.network, network)) return null;
+      if (reading.reported && detectNetworkMismatch(persisted.network, reading.network)) return null;
       return { ...persisted, walletId: this.walletId, capabilitiesSnapshot: this.getCapabilities() } as Session;
     } catch {
       return null;

@@ -205,6 +205,41 @@ describe('GenericDiscoveryAdapter', () => {
     expect(result.session.network).toBe('devnet'); // recognized ctx wins, NOT canton:unknown
   });
 
+  it('connect keeps an unrecognized wallet network instead of substituting ctx.network', async () => {
+    // A remote wallet on a network the SDK cannot map is not on the dApp's network
+    // as far as anyone can tell: the client must report the mismatch.
+    const { official } = makeOfficial({}, {
+      getPrimaryAccount: { partyId: 'party::remote', networkId: 'canton:splice-mainnet' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:splice-mainnet' } },
+    });
+    const a = new GenericDiscoveryAdapter({ official });
+    const result = await a.connect({ network: 'devnet' } as unknown as AdapterContext);
+    expect(result.session.network).toBe('canton:splice-mainnet');
+  });
+
+  it('connect asks getActiveNetwork when status and the account name no recognized network', async () => {
+    const { official, providerFactory } = makeOfficial({}, {
+      getPrimaryAccount: { partyId: 'party::remote' },
+      status: { connection: { isConnected: true } },
+      getActiveNetwork: { networkId: 'canton:mainnet' },
+    });
+    const a = new GenericDiscoveryAdapter({ official });
+    const result = await a.connect({ network: 'devnet' } as unknown as AdapterContext);
+    const provider = providerFactory.mock.results[0].value as CIP0103Provider;
+    expect(vi.mocked(provider.request).mock.calls.map(c => c[0].method)).toContain('getActiveNetwork');
+    expect(result.session.network).toBe('canton:mainnet');
+  });
+
+  it('restore refuses a session whose wallet now reports an unrecognized other network', async () => {
+    const { official } = makeOfficial({}, {
+      getPrimaryAccount: { partyId: 'party::demo-1', networkId: 'canton:splice-mainnet' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:splice-mainnet' } },
+    });
+    const a = new GenericDiscoveryAdapter({ official });
+    const persisted = { partyId: 'party::demo-1', network: 'devnet' } as never;
+    expect(await a.restore({ network: 'devnet' } as unknown as AdapterContext, persisted)).toBeNull();
+  });
+
   it('signMessage and submitTransaction delegate to the provider', async () => {
     const { official, providerFactory } = makeOfficial();
     const a = new GenericDiscoveryAdapter({ official });

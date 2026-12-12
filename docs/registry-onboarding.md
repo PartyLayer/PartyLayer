@@ -84,7 +84,7 @@ website so users on other platforms can find their installation options.
 
 ### Example: announce (adapterless CIP-0103) wallet
 
-CIP-0103 wallets that announce themselves over `canton:announceProvider` do not need a bespoke adapter package. Set `adapter.transport: "announce"` and use `adapter.config` to enable optional capabilities. See the [Generic Bridge guide](./generic-bridge.md).
+CIP-0103 wallets that announce themselves over `canton:announceProvider` do not need a bespoke adapter package. Set `adapter.transport: "announce"`. Restore, `ledgerApi` and events are on by default because CIP-0103 makes their methods mandatory; set `adapter.config.restore`, `adapter.config.ledgerApi` or `capabilities.events` to `false` only to switch one off for a wallet that does not honor it. See the [Generic Bridge guide](./generic-bridge.md).
 
 ```json
 {
