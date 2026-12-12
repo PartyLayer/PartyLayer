@@ -250,7 +250,7 @@ import { PartyLayerKit } from '@partylayer/react';
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `network` | `'devnet' \| 'testnet' \| 'mainnet'` |, | Target network (required) |
+| `network` | `'devnet' \| 'testnet' \| 'mainnet'` |, | Target network (required). A CAIP-2 id of a known Canton network (`canton:da-devnet`, `canton:devnet`) is accepted and read as its short name. |
 | `appName` | `string` |, | App name shown to wallets (required) |
 | `children` | `ReactNode` |, | Child components (required) |
 | `registryUrl` | `string` | `https://registry.partylayer.xyz` | Registry URL override |

@@ -191,6 +191,19 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
+/** Known Canton networks by their short name, the form the catalog uses. */
+const SHORT_NETWORKS = ['devnet', 'testnet', 'mainnet', 'local'] as const;
+
+/**
+ * A known Canton network in any accepted form (`devnet`, `canton:da-devnet`,
+ * `canton:devnet`) as its short name. Anything else is returned unchanged.
+ */
+function shortNetworkId(network: NetworkId): NetworkId {
+  if (typeof network !== 'string' || !network.includes(':')) return network;
+  const short = SHORT_NETWORKS.find((name) => detectNetworkMismatch(name, network) === null);
+  return (short ?? network) as NetworkId;
+}
+
 /**
  * The command id a submission carries: the CIP-0103 payload's `commandId`,
  * read from `signedTx` (or from the params themselves for legacy untyped
@@ -456,7 +469,10 @@ export class PartyLayerClientBase {
   private sessionProvider?: ReturnType<typeof createSessionProvider>;
 
   constructor(config: PartyLayerConfig, private readonly runtime: ClientRuntime = {}) {
-    this.config = config;
+    // The catalog, its network hosts and every adapter use short names
+    // (`devnet`). A CAIP-2 id for a known Canton network (`canton:da-devnet`,
+    // `canton:devnet`) used to match nothing and empty the wallet list.
+    this.config = { ...config, network: shortNetworkId(config.network) };
 
     // Determine origin
     if (config.app.origin) {
@@ -822,7 +838,7 @@ export class PartyLayerClientBase {
         ? { ...wallet, capabilities: adapter.getCapabilities() }
         : wallet;
     }).filter((wallet) =>
-      wallet.networks.includes(this.config.network) &&
+      this.listsNetwork(wallet.networks) &&
       (filter?.includeExperimental || wallet.channel === (this.config.channel || 'stable')) &&
       (!filter?.requiredCapabilities || filter.requiredCapabilities.every((cap) =>
         wallet.capabilities.includes(cap as CapabilityKey)))
@@ -848,7 +864,7 @@ export class PartyLayerClientBase {
       const id = toWalletId(entry.id);
       const network = this.config.network;
       if (this.adapters.has(id) || this.walletRegistryRevision(id) > revision ||
-          (!entry.supportedNetworks.includes(network) && !entry.additionalNetworks?.includes(network)) ||
+          (!this.listsNetwork(entry.supportedNetworks) && !this.listsNetwork(entry.additionalNetworks)) ||
           (entry.adapter?.transport === 'discovery-adapter' &&
            !entry.adapter.networkHosts?.[network])) return;
       let pending = this.defaultLoads.get(entry.id);
@@ -893,8 +909,13 @@ export class PartyLayerClientBase {
 
   private registryNetworkSupported(entry: RegistryWalletEntry, adapter?: WalletAdapter): boolean {
     const network = this.config.network;
-    return entry.supportedNetworks.includes(network) ||
-      (entry.additionalNetworks?.includes(network) === true && adapter?.supportsNetwork?.(network) === true);
+    return this.listsNetwork(entry.supportedNetworks) ||
+      (this.listsNetwork(entry.additionalNetworks) && adapter?.supportsNetwork?.(network) === true);
+  }
+
+  /** Whether a catalog network list names the client's network, in any accepted form. */
+  private listsNetwork(networks: readonly string[] | undefined): boolean {
+    return networks?.some((network) => shortNetworkId(network as NetworkId) === this.config.network) === true;
   }
 
   /**
