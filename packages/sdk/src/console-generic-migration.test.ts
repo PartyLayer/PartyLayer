@@ -11,10 +11,10 @@
  * Source touched by this migration:
  *   - registry console entry: adapter.transport:'announce' + config.restore.
  *   - builtin-adapters.ts: ConsoleAdapter removed from defaults (still exported).
- *   - announce-adapter.ts: network capture now filters by isRecognizedNetwork
- *     (mirrors discovery-adapter.ts:243-246), so Console's account.networkId
- *     "CANTON_NETWORK" (unrecognized) no longer becomes session.network and no
- *     longer trips a false-positive detectNetworkMismatch (client.ts:631).
+ *   - announce-adapter.ts: network capture reads Console's environment labels.
+ *     "CANTON_NETWORK" is Console's MAINNET label (CANTON_NETWORK_DEV and
+ *     CANTON_NETWORK_TEST are devnet and testnet), so a Console on mainnet is
+ *     reported as a mismatch to a devnet dApp instead of silently accepted.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -36,6 +36,9 @@ import {
 } from '@partylayer/core';
 import { createPartyLayer } from './client';
 import { GenericAnnounceAdapter } from './announce-adapter';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const SEND_UPDATE = '1220' + '5e'.repeat(32);
+const CONSOLE_UPDATE = '1220' + 'c0'.repeat(32);
 
 const CONSOLE_ID = 'lpnfhpbpmlobjlgkdmnjieeihjmihhjd';
 const SEND_ID = 'ldmohiccoioolenadmogclhoklmanpgi';
@@ -45,10 +48,11 @@ type Rec = CIP0103Provider & { calls: Array<{ method: string; params?: unknown }
 /**
  * Console-shaped provider per the VERIFIED real extension:
  *  - status() has NO network field; status().provider.id == CONSOLE_ID
- *  - getPrimaryAccount().networkId == "CANTON_NETWORK" (no devnet/testnet/mainnet)
+ *  - getPrimaryAccount().networkId is Console's environment label:
+ *    CANTON_NETWORK_DEV / CANTON_NETWORK_TEST / CANTON_NETWORK (mainnet)
  *  - prepareExecute EXISTS (generic submit is viable)
  */
-function consoleRecorder(): Rec {
+function consoleRecorder(label = 'CANTON_NETWORK_DEV', activeNetwork?: unknown): Rec {
   const calls: Array<{ method: string; params?: unknown }> = [];
   const p = {
     calls,
@@ -56,14 +60,15 @@ function consoleRecorder(): Rec {
       calls.push({ method, params });
       if (method === 'status') return { provider: { id: CONSOLE_ID } }; // NO network
       if (method === 'getPrimaryAccount')
-        return { partyId: 'party::console', publicKey: 'pk', networkId: 'CANTON_NETWORK' };
+        return { partyId: 'party::console', publicKey: 'pk', ...(label ? { networkId: label } : {}) };
+      if (method === 'getActiveNetwork') return activeNetwork;
       if (method === 'connect') return { isConnected: true };
-      // Was: `if (method === 'prepareExecute') return { transactionHash: '0xupdate', submittedAt: 1 }`
+      // Was: `if (method === 'prepareExecute') return { transactionHash: CONSOLE_UPDATE, submittedAt: 1 }`
       // — the fire-and-forget verb pretending to return a receipt. Console
       // implements the awaited verb, so the fixture answers that one with what
       // the standard says it returns.
       if (method === 'prepareExecuteAndWait')
-        return { tx: { commandId: 'cmd-console', payload: { updateId: '0xupdate', completionOffset: 1 } } };
+        return { tx: { commandId: 'cmd-console', payload: { updateId: CONSOLE_UPDATE, completionOffset: 1 } } };
       return {};
     },
     on() {
@@ -93,7 +98,7 @@ function sendRecorder(opts: { statusNetwork?: string } = {}): Rec {
       if (method === 'connect') return { isConnected: true };
       if (method === 'signMessage') return { signature: 'fixture-signature' };
       if (method === 'prepareExecuteAndWait')
-        return { tx: { commandId: 'send-test', payload: { updateId: 'send-update' } } };
+        return { tx: { commandId: 'send-test', payload: { updateId: SEND_UPDATE } } };
       return {};
     },
     on() {
@@ -117,25 +122,59 @@ afterEach(() => {
 });
 
 // ── networkId fix: Console ────────────────────────────────────────────────────
-describe('networkId resolution (Console): unrecognized account network -> ctx.network', () => {
-  it('BEFORE (old resolution) would false-positive; AFTER resolves to ctx.network, no mismatch', async () => {
-    // BEFORE: `reportedNetwork ?? account.networkId ?? ctx.network`. With Console:
-    // reportedNetwork undefined, account.networkId "CANTON_NETWORK" => session.network
-    // would be "CANTON_NETWORK".
-    const oldResolved = (undefined as string | undefined) ?? 'CANTON_NETWORK' ?? 'devnet';
-    expect(oldResolved).toBe('CANTON_NETWORK');
-    // That trips a FALSE-POSITIVE mismatch (CANTON_NETWORK normalizes outside KNOWN_CAIP2):
-    expect(detectNetworkMismatch('devnet', oldResolved)).not.toBeNull();
+describe("networkId resolution (Console): its environment labels name the network", () => {
+  const consoleAdapter = (provider: Rec) => new GenericAnnounceAdapter({
+    announceId: CONSOLE_ID,
+    walletId: toWalletId('console'),
+    provider,
+  });
 
-    // AFTER: the fixed GenericAnnounceAdapter falls back to ctx.network.
-    const adapter = new GenericAnnounceAdapter({
-      announceId: CONSOLE_ID,
-      walletId: toWalletId('console'),
-      provider: consoleRecorder(),
+  it.each([
+    ['devnet', 'CANTON_NETWORK_DEV'],
+    ['testnet', 'CANTON_NETWORK_TEST'],
+    ['mainnet', 'CANTON_NETWORK'],
+  ])('a %s dApp with Console on %s sees no mismatch', async (network, label) => {
+    const res = await consoleAdapter(consoleRecorder(label)).connect(ctx(network));
+    expect(res.session.network).toBe(label);
+    expect(detectNetworkMismatch(network, res.session.network!)).toBeNull();
+  });
+
+  it('a devnet dApp with Console on mainnet (CANTON_NETWORK) gets a mismatch, not its own network', async () => {
+    const res = await consoleAdapter(consoleRecorder('CANTON_NETWORK')).connect(ctx('devnet'));
+    expect(res.session.network).toBe('CANTON_NETWORK');
+    expect(detectNetworkMismatch('devnet', res.session.network!)).toEqual({
+      expected: 'canton:da-devnet', actual: 'canton:da-mainnet',
     });
-    const res = await adapter.connect(ctx('devnet'));
-    expect(res.session.network).toBe('devnet'); // NOT "CANTON_NETWORK"
-    expect(detectNetworkMismatch('devnet', res.session.network!)).toBeNull(); // no false positive
+  });
+
+  it('asks getActiveNetwork when status and the account name no network', async () => {
+    const provider = consoleRecorder('', { id: 'CANTON_NETWORK', networkId: 'canton:mainnet' });
+    const res = await consoleAdapter(provider).connect(ctx('devnet'));
+    expect(provider.calls.map(c => c.method)).toContain('getActiveNetwork');
+    expect(res.session.network).toBe('canton:mainnet');
+    expect(detectNetworkMismatch('devnet', res.session.network!)).not.toBeNull();
+  });
+
+  it('restore refuses a session when the live wallet reports another network', async () => {
+    const adapter = consoleAdapter(consoleRecorder('CANTON_NETWORK'));
+    const persisted = { partyId: 'party::console', network: 'devnet', walletId: toWalletId('console') };
+    expect(await adapter.restore!(ctx('devnet'), persisted as never)).toBeNull();
+    const same = consoleAdapter(consoleRecorder('CANTON_NETWORK_DEV'));
+    expect(await same.restore!(ctx('devnet'), persisted as never)).not.toBeNull();
+  });
+
+  it('keeps a network it cannot map instead of substituting the dApp network', async () => {
+    const res = await consoleAdapter(consoleRecorder('canton:splice-mainnet')).connect(ctx('devnet'));
+    expect(res.session.network).toBe('canton:splice-mainnet');
+    expect(detectNetworkMismatch('devnet', res.session.network!)).not.toBeNull();
+  });
+
+  it('records the dApp network only when the wallet reports none at all', async () => {
+    const warn = vi.fn();
+    const provider = consoleRecorder('', { networkId: 'canton:unknown' });
+    const res = await consoleAdapter(provider).connect({ network: 'devnet', logger: { warn } } as never);
+    expect(res.session.network).toBe('devnet');
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/reported no network/), expect.anything());
   });
 });
 
@@ -157,23 +196,19 @@ describe('networkId resolution (Send): recognized report preserved; latent false
     expect((await adapter.signMessage!(context, connected, { message: 'test message' })).signature)
       .toBe('fixture-signature');
     const signedTx = { commandId: 'send-test', commands: [] };
-    expect((await adapter.submitTransaction(context, connected, { signedTx })).updateId).toBe('send-update');
+    expect((await adapter.submitTransaction(context, connected, { signedTx })).updateId).toBe(SEND_UPDATE);
     expect(provider.calls).toContainEqual({ method: 'signMessage', params: { message: 'test message' } });
     expect(provider.calls).toContainEqual({ method: 'prepareExecuteAndWait', params: signedTx });
   });
 
-  it('Send reporting NO network (account "CANTON_NETWORK") -> ctx.network (latent fix)', async () => {
-    // BEFORE: would be "CANTON_NETWORK" (false positive). AFTER: ctx.network.
-    const oldResolved = (undefined as string | undefined) ?? 'CANTON_NETWORK' ?? 'mainnet';
-    expect(detectNetworkMismatch('mainnet', oldResolved)).not.toBeNull();
-
+  it('Send reporting only the account label "CANTON_NETWORK" is on mainnet: no mismatch for a mainnet dApp', async () => {
     const adapter = new GenericAnnounceAdapter({
       announceId: SEND_ID,
       walletId: toWalletId('send'),
       provider: sendRecorder(), // no status network
     });
     const res = await adapter.connect(ctx('mainnet'));
-    expect(res.session.network).toBe('mainnet');
+    expect(res.session.network).toBe('CANTON_NETWORK');
     expect(detectNetworkMismatch('mainnet', res.session.network!)).toBeNull();
   });
 });

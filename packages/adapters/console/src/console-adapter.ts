@@ -40,6 +40,7 @@ import type {
   TransferResult,
 } from '@partylayer/core';
 import {
+  detectNetworkMismatch,
   normalizeLedgerMethodLower,
   ledgerApiBodyToObject,
   isRecognizedNetwork,
@@ -52,6 +53,7 @@ import {
   WalletNotInstalledError,
   CapabilityNotSupportedError,
   TransportError,
+  UserRejectedError,
   mapUnknownErrorToPartyLayerError,
 } from '@partylayer/core';
 // Lazy, browser-only access to the Console Wallet SDK. A static VALUE import
@@ -61,6 +63,13 @@ import {
 // The `typeof import(...)` below is a TYPE position only (erased at build) and
 // does not trigger the eager load.
 type ConsoleWalletApi = (typeof import('@console-wallet/dapp-sdk'))['consoleWallet'];
+
+const CONSOLE_LEDGER_NETWORKS = [
+  ['devnet', 'CANTON_NETWORK_DEV'],
+  ['testnet', 'CANTON_NETWORK_TEST'],
+  ['mainnet', 'CANTON_NETWORK'],
+] as const;
+
 /**
  * Our own timer won the race against `status()`.
  *
@@ -277,12 +286,22 @@ export class ConsoleAdapter implements WalletAdapter {
    * - null       — not connected
    */
   private activeTransport: 'injected' | 'remote' | null = null;
+  private connectionRevision = 0;
 
   /** In-flight transfer waiters fed by the single shared txChanged subscription. */
   private readonly transferWaiters = new Set<ConsoleTransferWaiter>();
 
   /** Whether the shared txChanged subscription has been installed (once only). */
   private txStreamAttached = false;
+
+  /** `on('txStatus')` handlers fed by the same shared txChanged subscription. */
+  private readonly txHandlers = new Set<(payload: unknown) => void>();
+
+  /** `on('connect' | 'disconnect')` handlers fed by one shared status subscription. */
+  private readonly statusHandlers = new Set<(payload: unknown) => void>();
+
+  /** Whether the shared connection-status subscription has been installed. */
+  private statusStreamAttached = false;
 
   constructor(config: ConsoleAdapterConfig = {}) {
     this.target = config.target ?? 'combined';
@@ -372,11 +391,19 @@ export class ConsoleAdapter implements WalletAdapter {
    */
   async connect(
     ctx: AdapterContext,
-    _opts?: { timeoutMs?: number; partyId?: PartyId; preferInstalled?: boolean },
+    options?: { timeoutMs?: number; partyId?: PartyId; preferInstalled?: boolean; signal?: AbortSignal },
   ): Promise<AdapterConnectResult> {
+    if (options?.signal?.aborted) throw new UserRejectedError('connection');
+    const revision = ++this.connectionRevision;
+    const isCurrent = () => revision === this.connectionRevision && !options?.signal?.aborted;
+    const assertCurrent = () => {
+      if (!isCurrent()) throw new UserRejectedError('connection');
+    };
     const transportLabel = resolveTransportLabel(this.target, null);
 
     try {
+      const wallet = await getConsoleWallet();
+      assertCurrent();
       // Resolve the effective SDK target.
       // We never pass 'combined' to the SDK because its combined mode shows
       // a connector-selection UI inside #console-wallet-connect-placeholder
@@ -385,8 +412,7 @@ export class ConsoleAdapter implements WalletAdapter {
       let effectiveTarget: 'local' | 'remote';
 
       if (this.target === 'local') {
-        const availability =
-          await (await getConsoleWallet()).checkExtensionAvailability();
+        const availability = await wallet.checkExtensionAvailability();
         if (availability.status !== 'installed') {
           throw new WalletNotInstalledError(
             this.walletId,
@@ -400,13 +426,12 @@ export class ConsoleAdapter implements WalletAdapter {
         // Combined: detect extension and pick the right path.
         // If preferInstalled is explicitly false (e.g. "Try mobile" fallback),
         // force remote mode regardless of extension availability.
-        if (_opts?.preferInstalled === false) {
+        if (options?.preferInstalled === false) {
           effectiveTarget = 'remote';
         } else {
           let extensionAvailable = false;
           try {
-            const availability =
-              await (await getConsoleWallet()).checkExtensionAvailability();
+            const availability = await wallet.checkExtensionAvailability();
             extensionAvailable = availability.status === 'installed';
           } catch {
             extensionAvailable = false;
@@ -424,11 +449,13 @@ export class ConsoleAdapter implements WalletAdapter {
       });
 
       // Connect with the resolved target — always 'local' or 'remote', never 'combined'
-      const connectResult = await (await getConsoleWallet()).connect({
+      assertCurrent();
+      const connectResult = await wallet.connect({
         name: ctx.appName,
         icon: ctx.origin ? `${ctx.origin}/favicon.ico` : undefined,
         target: effectiveTarget,
       });
+      assertCurrent();
 
       ctx.logger.debug('Console Wallet connect result', connectResult);
 
@@ -438,16 +465,9 @@ export class ConsoleAdapter implements WalletAdapter {
         );
       }
 
-      // Transport is known from the effective target
-      this.activeTransport = effectiveTarget === 'local' ? 'injected' : 'remote';
-
-      ctx.logger.debug('Console Wallet active transport', {
-        target: this.target,
-        activeTransport: this.activeTransport,
-      });
-
       // Get primary account for party ID
-      const account = await (await getConsoleWallet()).getPrimaryAccount();
+      const account = await wallet.getPrimaryAccount();
+      assertCurrent();
       // Never invent a party id. A session carrying a fabricated party is not a
       // degraded session, it is a broken one: every later call acts as a party
       // that does not exist, and the failure surfaces far from its cause.
@@ -468,7 +488,7 @@ export class ConsoleAdapter implements WalletAdapter {
       // false NetworkMismatchError in the SDK's network guard.
       let networkId = ctx.network;
       try {
-        const network = await (await getConsoleWallet()).getActiveNetwork();
+        const network = await wallet.getActiveNetwork();
         const reported = network?.id;
         networkId =
           [reported, ctx.network].find(
@@ -477,17 +497,28 @@ export class ConsoleAdapter implements WalletAdapter {
       } catch {
         // Network query failed — use context network
       }
+      assertCurrent();
 
       // Get status for provider info
       let providerId: string | undefined;
       let providerType: string | undefined;
       try {
-        const status = await (await getConsoleWallet()).status();
+        const status = await wallet.status();
         providerId = status.provider?.id;
         providerType = status.provider?.providerType;
       } catch {
         // Status query optional
       }
+
+      // The vendor SDK has no per-request cancellation API. Once an attempt
+      // is retired, its eventual result cannot replace the active transport.
+      assertCurrent();
+      const transport = effectiveTarget === 'local' ? 'injected' : 'remote';
+      this.activeTransport = transport;
+      ctx.logger.debug('Console Wallet active transport', {
+        target: this.target,
+        activeTransport: transport,
+      });
 
       return {
         partyId: toPartyId(partyIdStr),
@@ -496,7 +527,7 @@ export class ConsoleAdapter implements WalletAdapter {
           network: networkId,
           createdAt: Date.now(),
           metadata: {
-            transport: this.activeTransport,
+            transport,
             ...(providerId ? { providerId } : {}),
             ...(providerType ? { providerType } : {}),
           },
@@ -504,7 +535,7 @@ export class ConsoleAdapter implements WalletAdapter {
         capabilities: this.getCapabilities(),
       };
     } catch (err) {
-      this.activeTransport = null;
+      assertCurrent();
       throw mapUnknownErrorToPartyLayerError(err, {
         walletId: this.walletId,
         phase: 'connect',
@@ -521,6 +552,7 @@ export class ConsoleAdapter implements WalletAdapter {
    * including clearing any persisted relay session from IndexedDB.
    */
   async disconnect(ctx: AdapterContext, session: Session): Promise<void> {
+    const revision = ++this.connectionRevision;
     try {
       await (await getConsoleWallet()).disconnect();
       ctx.logger.debug('Disconnected from Console Wallet', {
@@ -530,7 +562,7 @@ export class ConsoleAdapter implements WalletAdapter {
     } catch (err) {
       ctx.logger.warn('Error during Console Wallet disconnect', err);
     } finally {
-      this.activeTransport = null;
+      if (this.connectionRevision === revision) this.activeTransport = null;
     }
   }
 
@@ -545,6 +577,7 @@ export class ConsoleAdapter implements WalletAdapter {
     ctx: AdapterContext,
     persisted: PersistedSession,
   ): Promise<Session | null> {
+    const revision = this.connectionRevision;
     try {
       if (persisted.expiresAt && Date.now() >= persisted.expiresAt) {
         return null;
@@ -570,28 +603,30 @@ export class ConsoleAdapter implements WalletAdapter {
       }
 
       // Restore active transport from session metadata
+      let transport: 'injected' | 'remote';
       if (transportFromSession === 'injected' || transportFromSession === 'remote') {
-        this.activeTransport = transportFromSession;
+        transport = transportFromSession;
       } else if (this.target === 'local') {
-        this.activeTransport = 'injected';
+        transport = 'injected';
       } else if (this.target === 'remote') {
-        this.activeTransport = 'remote';
+        transport = 'remote';
       } else {
         // Combined: infer from extension availability
         try {
           const availability =
             await (await getConsoleWallet()).checkExtensionAvailability();
-          this.activeTransport =
-            availability.status === 'installed' ? 'injected' : 'remote';
+          transport = availability.status === 'installed' ? 'injected' : 'remote';
         } catch {
-          this.activeTransport = 'remote';
+          transport = 'remote';
         }
       }
 
+      if (this.connectionRevision !== revision) return null;
+      this.activeTransport = transport;
       ctx.logger.debug('Restored Console Wallet session', {
         sessionId: persisted.sessionId,
         partyId: persisted.partyId,
-        transport: this.activeTransport,
+        transport,
       });
 
       return { ...persisted, walletId: this.walletId };
@@ -726,9 +761,8 @@ export class ConsoleAdapter implements WalletAdapter {
     const transport = resolveTransportLabel(this.target, this.activeTransport);
 
     try {
-      // Console is a CIP-0103 RPC wallet — canonical dApp API shape: lower-case
-      // verb + an OBJECT body. The SDK boundary accepts both cases + a string
-      // body, so normalize here.
+      // The generic CIP-0103 request uses a lowercase verb and structured
+      // arguments. The pinned SDK's direct method uses the wallet proxy DTO.
       const requestMethod = normalizeLedgerMethodLower(params.requestMethod);
       const body = ledgerApiBodyToObject(params.body);
 
@@ -743,9 +777,12 @@ export class ConsoleAdapter implements WalletAdapter {
       // request() method (CIP-0103 standard).
       const wallet = (await getConsoleWallet()) as unknown as {
         ledgerApi?: (p: {
-          requestMethod: string;
+          requestMethod: 'GET' | 'POST';
           resource: string;
-          body?: string | Record<string, unknown>;
+          network: typeof CONSOLE_LEDGER_NETWORKS[number][1];
+          body?: string;
+          query?: string;
+          path?: string;
         }) => Promise<unknown>;
         request?: (args: {
           method: string;
@@ -753,11 +790,16 @@ export class ConsoleAdapter implements WalletAdapter {
         }) => Promise<unknown>;
       };
 
-      if (typeof wallet.ledgerApi === 'function') {
+      if (typeof wallet.ledgerApi === 'function' && (requestMethod === 'get' || requestMethod === 'post')) {
+        const network = CONSOLE_LEDGER_NETWORKS.find(([id]) => !detectNetworkMismatch(id, session.network))?.[1];
+        if (!network) throw new CapabilityNotSupportedError(this.walletId, 'ledgerApi on this network');
         const result = await wallet.ledgerApi({
-          requestMethod,
+          requestMethod: requestMethod === 'get' ? 'GET' : 'POST',
           resource: params.resource,
-          body,
+          network,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(params.query === undefined ? {} : { query: JSON.stringify(params.query) }),
+          ...(params.path === undefined ? {} : { path: JSON.stringify(params.path) }),
         });
         const response = result as { response?: string } | string;
         return {
@@ -774,7 +816,9 @@ export class ConsoleAdapter implements WalletAdapter {
           params: {
             requestMethod,
             resource: params.resource,
-            body,
+            ...(body === undefined ? {} : { body }),
+            ...(params.query === undefined ? {} : { query: params.query }),
+            ...(params.path === undefined ? {} : { path: params.path }),
           },
         });
         const response = result as { response?: string } | string;
@@ -786,6 +830,9 @@ export class ConsoleAdapter implements WalletAdapter {
         };
       }
 
+      if (typeof wallet.ledgerApi === 'function') {
+        throw new CapabilityNotSupportedError(this.walletId, `ledgerApi HTTP method ${params.requestMethod}`);
+      }
       throw new CapabilityNotSupportedError(
         this.walletId,
         'ledgerApi — update Console Wallet extension to a version that supports CIP-0103 ledgerApi',
@@ -933,21 +980,41 @@ export class ConsoleAdapter implements WalletAdapter {
    */
   private attachTransferWaiter(waiter: ConsoleTransferWaiter): () => void {
     this.transferWaiters.add(waiter);
-    if (!this.txStreamAttached) {
-      this.txStreamAttached = true;
-      void getConsoleWallet().then((cw) =>
-        cw.onTxStatusChanged((txEvent) => {
-          for (const w of this.transferWaiters) w.accept(txEvent as unknown as ConsoleTxEvent);
-        }),
-      );
-    }
+    this.attachTxStream();
     return () => this.transferWaiters.delete(waiter);
+  }
+
+  /** Install the single vendor txChanged subscription; it cannot be removed. */
+  private attachTxStream(): void {
+    if (this.txStreamAttached) return;
+    this.txStreamAttached = true;
+    void getConsoleWallet().then((cw) =>
+      cw.onTxStatusChanged((txEvent) => {
+        for (const w of [...this.transferWaiters]) w.accept(txEvent as unknown as ConsoleTxEvent);
+        for (const h of [...this.txHandlers]) h(txEvent);
+      }),
+    );
+  }
+
+  /** Install the single vendor connection-status subscription; it cannot be removed. */
+  private attachStatusStream(): void {
+    if (this.statusStreamAttached) return;
+    this.statusStreamAttached = true;
+    void getConsoleWallet().then((cw) =>
+      cw.onConnectionStatusChanged((status) => {
+        for (const h of [...this.statusHandlers]) h(status);
+      }),
+    );
   }
 
   /**
    * Subscribe to wallet events.
    *
-   * The SDK's event callbacks work for both local and remote transports.
+   * The vendor's `onConnectionStatusChanged` / `onTxStatusChanged` add a
+   * `window` listener and return no way to remove it. So each stream is
+   * subscribed once per adapter and fanned out to a local handler set; the
+   * returned unsubscribe removes the handler from that set, which is what stops
+   * delivery (and the retention of the handler) when a session unbinds.
    */
   on(
     event: 'connect' | 'disconnect' | 'sessionExpired' | 'txStatus' | 'error',
@@ -957,23 +1024,20 @@ export class ConsoleAdapter implements WalletAdapter {
 
     switch (event) {
       case 'connect':
-      case 'disconnect':
-        // Defer the subscription via the cached SDK import (browser-only). The
-        // unsubscribe stays a synchronous no-op — signature unchanged.
-        void getConsoleWallet().then((cw) =>
-          cw.onConnectionStatusChanged((status) => {
-            handler(status);
-          }),
-        );
-        return () => {};
+      case 'disconnect': {
+        // Wrap so the same handler subscribed twice is removed independently.
+        const entry = (payload: unknown) => handler(payload);
+        this.statusHandlers.add(entry);
+        this.attachStatusStream();
+        return () => { this.statusHandlers.delete(entry); };
+      }
 
-      case 'txStatus':
-        void getConsoleWallet().then((cw) =>
-          cw.onTxStatusChanged((txEvent) => {
-            handler(txEvent);
-          }),
-        );
-        return () => {};
+      case 'txStatus': {
+        const entry = (payload: unknown) => handler(payload);
+        this.txHandlers.add(entry);
+        this.attachTxStream();
+        return () => { this.txHandlers.delete(entry); };
+      }
 
       default:
         return () => {};

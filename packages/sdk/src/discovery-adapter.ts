@@ -27,13 +27,15 @@
  * request after reload works. A silent primary-account probe validates the persisted party;
  * an expired or unavailable provider requires reconnection.
  *
- * Eventless note: the official provider exposes `on`/`emit`/`removeListener`
- * but popup/remote wallets typically never emit, so `getCapabilities()` NEVER
+ * Events: the official provider exposes `on`/`emit`/`removeListener`. Its
+ * CIP-0103 `txChanged` events become `txStatus` (see {@link GenericDiscoveryAdapter.on}),
+ * but many popup/remote wallets never emit, so `getCapabilities()` NEVER
  * returns `'events'`.
  */
 import type {
   AdapterConnectResult,
   AdapterContext,
+  AdapterEventName,
   AdapterDetectResult,
   CapabilityKey,
   CIP0103Account,
@@ -53,11 +55,15 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, isRecognizedNetwork, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch } from '@partylayer/core';
+import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch } from '@partylayer/core';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
+
+/** Upper bound on a hosted wallet's silent session check during preparation. */
+const PREPARE_SESSION_TIMEOUT_MS = 3_000;
 
 export interface GenericDiscoveryAdapterArgs {
   /**
@@ -93,6 +99,18 @@ export interface GenericDiscoveryAdapterArgs {
   name?: string;
   /** Icon override (falls back to the official adapter's / factory's icon). */
   icon?: string;
+}
+
+/** A CIP-0103 `txChanged` status in PartyLayer's adapter `txStatus` vocabulary. */
+function txStatusOf(status: unknown): 'pending' | 'submitted' | 'committed' | 'failed' | 'rejected' | undefined {
+  switch (status) {
+    case 'pending': return 'pending';
+    case 'signed': return 'submitted';
+    case 'executed': return 'committed';
+    case 'failed': return 'failed';
+    case 'rejected': return 'rejected';
+    default: return undefined;
+  }
 }
 
 /** The generic bridge's implemented methods, constrained by registry declarations. */
@@ -142,7 +160,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
         const result = await this.provider.request<{ response?: string }>({
           method: 'ledgerApi', params: {
             requestMethod: normalizeLedgerMethodLower(params.requestMethod),
-            resource: params.resource, body: ledgerApiBodyToObject(params.body),
+            resource: params.resource,
+            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
+            ...(params.query !== undefined ? { query: params.query } : {}),
+            ...(params.path !== undefined ? { path: params.path } : {}),
           },
         });
         return { response: typeof result?.response === 'string' ? result.response : JSON.stringify(result ?? null) };
@@ -216,6 +237,16 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     if (!owner) return;
     this.resolveOfficial(network);
     await owner.prepare(String(this.walletId), this.official!, network);
+    // Hosted wallets may check a stored session silently here, before the click,
+    // so a token the wallet no longer accepts never costs the user a click.
+    const prepareSession = (this.official as { prepareSession?: () => Promise<void> }).prepareSession;
+    if (typeof prepareSession === 'function') {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        prepareSession.call(this.official).catch(() => {}),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, PREPARE_SESSION_TIMEOUT_MS); }),
+      ]).finally(() => clearTimeout(timer));
+    }
   }
 
   /** Lazily obtain (and cache) the official provider — deferred off the init/SSR path.
@@ -297,7 +328,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     // Wallet-reported network (truthful) → fall back to account, then dApp config.
     let reportedNetwork: string | undefined;
     try {
-      const status = native?.status ?? await this.provider.request<{ network?: { networkId?: string } }>({
+      const status = native ? native.status : await this.provider.request<{ network?: { networkId?: string } }>({
         method: 'status',
       });
       reportedNetwork = status?.network?.networkId;
@@ -305,18 +336,18 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       // status is optional for some wallets — fall through.
     }
 
-    // Network capture: trust the FIRST RECOGNIZED of [wallet-reported, account,
-    // dApp ctx]. A wallet may report an UNRECOGNIZED network (e.g. Walley's
-    // `canton:unknown` on devnet); an unrecognized value must NOT override the
-    // dApp's configured `ctx.network` — otherwise the persisted session.network
-    // is uninterpretable and the network-mismatch gate can't protect it. Falls
-    // back to ctx.network (the dApp's authoritative network) when nothing
-    // recognized is reported.
+    // The wallet's own network: status, then the account, then getActiveNetwork
+    // (a mandatory CIP-0103 method). A recognized report wins. An unrecognized one
+    // (e.g. `canton:splice-mainnet`) is kept as is, so the client reports the
+    // mismatch instead of the session silently claiming the dApp's network. Only
+    // a wallet that reports nothing usable (Walley's `canton:unknown`) records
+    // ctx.network, with a warning.
     const partyId = toPartyId(account.partyId);
-    const network =
-      [reportedNetwork, account.networkId, ctx.network].find(
-        (n): n is string => typeof n === 'string' && isRecognizedNetwork(n),
-      ) ?? ctx.network;
+    const reading = native
+      ? { network: native.network, reported: native.networkReported !== false }
+      : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
+    if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+    const network = reading.network;
     const session: Partial<Session> = {
       walletId: this.walletId,
       partyId,
@@ -351,14 +382,49 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       let status: { connection?: { isConnected?: boolean }; network?: { networkId?: string } } | undefined;
       try { status = await this.provider.request({ method: 'status' }); } catch { /* Use the account network if status is unavailable. */ }
       if (status?.connection?.isConnected === false) return null;
-      const network = [status?.network?.networkId, account.networkId].find(
-        (value): value is string => typeof value === 'string' && isRecognizedNetwork(value),
+      const reading = await readWalletNetwork(
+        this.provider, [status?.network?.networkId, account.networkId], persisted.network,
       );
-      if (network && detectNetworkMismatch(persisted.network, network)) return null;
+      if (reading.reported && detectNetworkMismatch(persisted.network, reading.network)) return null;
       return { ...persisted, walletId: this.walletId, capabilitiesSnapshot: this.getCapabilities() } as Session;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Forward the wallet's CIP-0103 `txChanged` events as `txStatus`, like the
+   * announce bridge. `txChanged` is session-wide, so only an event that names a
+   * command is forwarded: one without a command id cannot be attributed to any
+   * submission and would let another command's outcome look like this one's.
+   * The client then reports each command at most once per terminal status.
+   * Hosted providers that assign their own command id report the
+   * application's id once it is proven to be the same command.
+   */
+  on(event: AdapterEventName, handler: (payload: unknown) => void): () => void {
+    if (event !== 'txStatus') return () => {};
+    let provider: CIP0103Provider;
+    try {
+      provider = this.provider;
+    } catch {
+      return () => {};
+    }
+    const listener = (...args: unknown[]) => {
+      const tx = args[0];
+      if (!tx || typeof tx !== 'object' || Array.isArray(tx)) return;
+      const { status, commandId } = tx as { status?: unknown; commandId?: unknown };
+      const mapped = txStatusOf(status);
+      if (!mapped || typeof commandId !== 'string' || !commandId) return;
+      handler({ status: mapped, commandId, raw: tx });
+    };
+    try {
+      provider.on('txChanged', listener);
+    } catch {
+      return () => {};
+    }
+    return () => {
+      try { provider.removeListener('txChanged', listener); } catch { /* The provider is gone. */ }
+    };
   }
 
   async disconnect(): Promise<void> {

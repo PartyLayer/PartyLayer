@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CapabilityNotSupportedError,
+  detectNetworkMismatch,
   toPartyId,
   toSessionId,
   toWalletId,
@@ -42,6 +43,8 @@ vi.mock('@canton-network/dapp-sdk', () => {
 });
 
 import { WalletConnectAdapter } from '../walletconnect-adapter';
+// A Canton update id is a SHA-256 multihash: 1220 + 64 hex.
+const UPDATE_2 = '1220' + '22'.repeat(32);
 
 // ── Harness ──────────────────────────────────────────────────────────────────
 
@@ -111,11 +114,12 @@ function makeMockOfficial(cfg: { onUri?: (u: string) => void }, opts: MockOffici
           };
         case 'status':
           return {
+            connection: { isConnected: true },
             network: { networkId: 'canton:da-mainnet', ledgerApi: { baseUrl: 'https://wc.example' } },
             session: { userId: 'wc-user', expiresAt: 9_999_999_999_999 },
           };
         case 'prepareExecuteAndWait':
-          return { tx: { commandId: 'cmd-2', payload: { updateId: 'update-2', completionOffset: 42 } } };
+          return { tx: { commandId: 'cmd-2', payload: { updateId: UPDATE_2, completionOffset: 42 } } };
         case 'signMessage':
           return { signature: 'wc-signature-deadbeef' };
         case 'ledgerApi':
@@ -237,7 +241,7 @@ describe('WalletConnectAdapter — connect', () => {
     expect(captured?.metadata).toMatchObject({ name: 'My dApp' });
     expect(typeof captured?.onUri).toBe('function');
     // no explicit config.chainId → derived from ctx.network ('mainnet')
-    expect(captured?.chainId).toBe('canton:da-mainnet');
+    expect(captured?.chainId).toBe('canton:mainnet');
   });
 
   it('delivers the pairing URI to connect opts.onDisplayUri (modal QR plumbing)', async () => {
@@ -299,6 +303,20 @@ describe('WalletConnectAdapter — connect', () => {
 });
 
 describe('WalletConnectAdapter — events (delegation + buffering)', () => {
+  it('keeps a rejection as rejected and drops statuses it does not know', async () => {
+    const official = makeMockOfficial({});
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    await adapter.connect(createMockContext());
+    const handler = vi.fn();
+    adapter.on('txStatus', handler);
+    handler.mockClear(); // the buffered connect-time event
+    official.__emit('txChanged', { status: 'rejected', commandId: 'cmd-r' });
+    official.__emit('txChanged', { status: 'processing', commandId: 'cmd-p' });
+    expect(handler.mock.calls.map(call => call[0])).toEqual([
+      { status: 'rejected', commandId: 'cmd-r', raw: { status: 'rejected', commandId: 'cmd-r' } },
+    ]);
+  });
+
   it('delivers a buffered txChanged to a late-attached txStatus listener (translated)', async () => {
     const official = makeMockOfficial({});
     const adapter = new WalletConnectAdapter(
@@ -348,6 +366,9 @@ describe('WalletConnectAdapter — disconnect / restore / submit', () => {
     { account: { partyId: 'party::wc-1' }, status: { network: { networkId: 'canton:da-devnet' } } },
     { account: { partyId: '' }, status: {} },
     { account: { partyId: 'party::wc-1' }, status: { isConnected: false } },
+    { account: { partyId: 'party::wc-1' }, status: { connection: { isConnected: false } } },
+    { account: { partyId: 'party::wc-1', networkId: 'canton:da-devnet' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } } },
     { account: { partyId: 'party::wc-1' }, status: { session: { expiresAt: 1 } } },
   ])('does not restore a stale identity/network or inactive session: %j', async ({ account, status }) => {
     const official = makeMockOfficial({}, { restoreReturns: true });
@@ -408,7 +429,7 @@ describe('WalletConnectAdapter — disconnect / restore / submit', () => {
     const receipt = await adapter.submitTransaction(createMockContext(), createMockSession(), {
       signedTx: { commands: [] },
     });
-    expect(String(receipt.transactionHash)).toBe('update-2');
+    expect(String(receipt.transactionHash)).toBe(UPDATE_2);
     expect(receipt.completionOffset).toBe(42);
   });
 
@@ -451,6 +472,45 @@ describe('WalletConnectAdapter — disconnect / restore / submit', () => {
     });
     expect(typeof res.response).toBe('string');
     expect(res.response).toContain('canton_ledgerApi');
+  });
+
+  it('relays ledger query and path parameters through the official WalletConnect request', async () => {
+    const official = makeMockOfficial({});
+    const adapter = new WalletConnectAdapter(
+      { projectId: 'p' },
+      { createOfficialAdapter: () => official },
+    );
+    const context = createMockContext();
+    const session = createMockSession();
+    await adapter.ledgerApi(context, session, {
+      requestMethod: 'POST',
+      resource: '/v2/state/active-contracts',
+      body: { activeAtOffset: 42 },
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+    });
+    await adapter.ledgerApi(context, session, {
+      requestMethod: 'GET',
+      resource: '/v2/packages/{packageId}',
+      path: { packageId: 'package-id' },
+    });
+
+    expect(official.request).toHaveBeenNthCalledWith(1, {
+      method: 'ledgerApi',
+      params: {
+        requestMethod: 'post',
+        resource: '/v2/state/active-contracts',
+        body: { activeAtOffset: 42 },
+        query: { limit: 100, stream_idle_timeout_ms: 500 },
+      },
+    });
+    expect(official.request).toHaveBeenNthCalledWith(2, {
+      method: 'ledgerApi',
+      params: {
+        requestMethod: 'get',
+        resource: '/v2/packages/{packageId}',
+        path: { packageId: 'package-id' },
+      },
+    });
   });
 
   it('ledgerApi() normalizes to CIP-0103: lower-case verb + OBJECT body', async () => {
@@ -549,16 +609,17 @@ describe('WalletConnectAdapter — CAIP-2 chain derivation (A1)', () => {
     return captured?.chainId;
   }
 
-  it("derives 'canton:da-devnet' from ctx.network='devnet'", async () => {
-    expect(await capturedChainFor('devnet')).toBe('canton:da-devnet');
-  });
-
-  it("derives 'canton:da-mainnet' from ctx.network='mainnet'", async () => {
-    expect(await capturedChainFor('mainnet')).toBe('canton:da-mainnet');
-  });
-
-  it("derives 'canton:da-testnet' from ctx.network='testnet'", async () => {
-    expect(await capturedChainFor('testnet')).toBe('canton:da-testnet');
+  // Canton WalletConnect chain ids are wallet-defined; wallets and the official
+  // dApp SDK use canton:devnet / canton:testnet / canton:mainnet. No Canton wallet
+  // registers PartyLayer's canton:da-* ids, so proposing those failed to pair.
+  it.each([
+    ['devnet', 'canton:devnet'],
+    ['testnet', 'canton:testnet'],
+    ['mainnet', 'canton:mainnet'],
+    ['canton:da-devnet', 'canton:devnet'],
+    ['canton:mainnet', 'canton:mainnet'],
+  ])("proposes the wallet chain id for ctx.network=%s", async (network, chain) => {
+    expect(await capturedChainFor(network)).toBe(chain);
   });
 
   it('explicit config.chainId overrides the derived network chain', async () => {
@@ -581,7 +642,7 @@ describe('WalletConnectAdapter — CAIP-2 chain derivation (A1)', () => {
     await adapter.connect(withNetwork('devnet'));
     await adapter.connect(withNetwork('mainnet'));
     expect(calls).toBe(2);
-    expect(chains).toEqual(['canton:da-devnet', 'canton:da-mainnet']);
+    expect(chains).toEqual(['canton:devnet', 'canton:mainnet']);
   });
 
   it('reports the wallet effective network in session.network (not ctx.network)', async () => {
@@ -592,6 +653,61 @@ describe('WalletConnectAdapter — CAIP-2 chain derivation (A1)', () => {
     );
     const result = await adapter.connect({ ...createMockContext(), network: 'devnet' });
     expect(result.session.network).toBe('canton:da-mainnet'); // wallet-reported wins
+  });
+
+  /** An official adapter whose wallet reports the given network data. */
+  function reporting(reports: { status?: unknown; account?: unknown; active?: unknown }) {
+    const official = makeMockOfficial({});
+    const original = official.request.getMockImplementation()!;
+    official.request.mockImplementation(async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'status' && 'status' in reports) return reports.status as never;
+      if (args.method === 'getPrimaryAccount' && 'account' in reports) return reports.account as never;
+      if (args.method === 'getActiveNetwork') return reports.active as never;
+      return original(args);
+    });
+    return official;
+  }
+
+  it('records canton:devnet for a devnet dApp with no mismatch', async () => {
+    const official = reporting({ status: {}, account: { partyId: 'party::wc-1', networkId: 'canton:devnet' } });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const result = await adapter.connect(withNetwork('devnet'));
+    expect(result.session.network).toBe('canton:devnet');
+    expect(detectNetworkMismatch('devnet', String(result.session.network))).toBeNull();
+  });
+
+  it('asks getActiveNetwork when status and the account report no network', async () => {
+    const official = reporting({ status: {}, account: { partyId: 'party::wc-1' }, active: { networkId: 'canton:mainnet' } });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const result = await adapter.connect(withNetwork('devnet'));
+    expect(official.request).toHaveBeenCalledWith({ method: 'getActiveNetwork' });
+    expect(result.session.network).toBe('canton:mainnet');
+    expect(detectNetworkMismatch('devnet', String(result.session.network))).not.toBeNull();
+  });
+
+  it('records ctx.network only when the wallet reports no network at all', async () => {
+    const official = reporting({ status: {}, account: { partyId: 'party::wc-1', networkId: 'canton:unknown' } });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    expect((await adapter.connect(withNetwork('devnet'))).session.network).toBe('devnet');
+  });
+
+  it('a wallet reporting the configured chainId override is on the configured network', async () => {
+    const official = reporting({ status: {}, account: { partyId: 'party::wc-1', networkId: 'canton:production' } });
+    const adapter = new WalletConnectAdapter(
+      { projectId: 'p', chainId: 'canton:production' }, { createOfficialAdapter: () => official },
+    );
+    const result = await adapter.connect(withNetwork('mainnet'));
+    expect(result.session.network).toBe('mainnet');
+  });
+
+  it('a wallet reporting an unrecognized chain other than the override is a mismatch', async () => {
+    const official = reporting({ status: {}, account: { partyId: 'party::wc-1', networkId: 'canton:staging' } });
+    const adapter = new WalletConnectAdapter(
+      { projectId: 'p', chainId: 'canton:production' }, { createOfficialAdapter: () => official },
+    );
+    const result = await adapter.connect(withNetwork('mainnet'));
+    expect(result.session.network).toBe('canton:staging');
+    expect(detectNetworkMismatch('mainnet', String(result.session.network))).not.toBeNull();
   });
 
   it('reuses the official adapter when the network is unchanged', async () => {
@@ -624,15 +740,15 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
 
     const receipt = await adapter.submitTransaction(ctx, {} as never, { signedTx: {} });
 
-    expect(receipt.updateId).toBe('update-2');
-    expect(String(receipt.transactionHash)).toBe('update-2');
+    expect(receipt.updateId).toBe(UPDATE_2);
+    expect(String(receipt.transactionHash)).toBe(UPDATE_2);
     expect(receipt.commandId).toBe('cmd-2');
   });
 
-  it('fails when the response carries no updateId, rather than reporting "pending"', async () => {
-    // Was `updateId ?? commandId ?? 'pending'` — the literal string "pending"
-    // returned as a transactionHash. Matches the Send adapter, which reaches the
-    // same response and already throws.
+  it('returns an acknowledgement without inventing an id when the response carries no updateId', async () => {
+    // Was: expected a /no updateId/ failure. The wallet had already accepted the
+    // command, so a failure invited a resubmit; before that the adapter invented
+    // "pending". The shared receipt contract invents nothing and fails nothing.
     const official = makeMockOfficial({});
     official.request.mockImplementation(async (args: { method: string }) => {
       if (args.method === 'connect') return { isConnected: true };
@@ -647,8 +763,30 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
     const ctx = createMockContext();
     await adapter.connect(ctx);
 
-    await expect(
-      adapter.submitTransaction(ctx, {} as never, { signedTx: {} }),
-    ).rejects.toThrow(/no updateId/);
+    await expect(adapter.submitTransaction(ctx, {} as never, { signedTx: {} }))
+      .resolves.toEqual({ commandId: 'cmd-3', submittedAt: expect.any(Number) });
+  });
+
+  it.each([
+    [{ tx: { status: 'FAILED', commandId: 'cmd-9' } }, 'TRANSPORT_ERROR'],
+    [{ error: { message: 'insufficient funds' } }, 'TRANSPORT_ERROR'],
+    [{ tx: { commandId: 'cmd-other', payload: { updateId: UPDATE_2 } } }, 'SUBMISSION_OUTCOME_UNKNOWN'],
+  ])('reads %j through the shared receipt contract as %s', async (response, code) => {
+    const official = makeMockOfficial({});
+    official.request.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'connect') return { isConnected: true };
+      if (args.method === 'getPrimaryAccount') return { partyId: 'party::wc-1' };
+      if (args.method === 'prepareExecuteAndWait') return response;
+      return {};
+    });
+    const adapter = new WalletConnectAdapter(
+      { projectId: 'p' },
+      { createOfficialAdapter: () => official },
+    );
+    const ctx = createMockContext();
+    await adapter.connect(ctx);
+
+    await expect(adapter.submitTransaction(ctx, {} as never, { signedTx: { commandId: 'cmd-9', commands: [] } }))
+      .rejects.toMatchObject({ code, details: expect.objectContaining({ commandId: 'cmd-9' }) });
   });
 });

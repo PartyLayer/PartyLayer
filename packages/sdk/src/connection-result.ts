@@ -1,8 +1,28 @@
 import { TransportError } from '@partylayer/core';
 
+interface ConnectionState {
+  isConnected?: boolean;
+  isNetworkConnected?: boolean;
+}
+
+type ProviderStatus = ConnectionState & { connection?: ConnectionState };
+
+export function explicitlyDisconnected(result: unknown): boolean {
+  const status = result as ProviderStatus | null;
+  return result === false || status?.isConnected === false || status?.connection?.isConnected === false;
+}
+
+/** A stale popup acknowledgement can be recovered only with positive live status. */
+export function liveConnection(status: unknown): ConnectionState | undefined {
+  if (explicitlyDisconnected(status)) return undefined;
+  const result = status as ProviderStatus | null;
+  const connection = result?.connection ?? result;
+  return connection?.isConnected === true && connection.isNetworkConnected !== false ? connection : undefined;
+}
+
 /** A cached account must never turn an explicitly declined handshake into a connection. */
 export function assertConnectionAccepted(result: unknown): void {
-  if (result === false || (result && typeof result === 'object' && (result as { isConnected?: unknown }).isConnected === false)) {
+  if (explicitlyDisconnected(result)) {
     throw new TransportError('The wallet did not establish a connection');
   }
 }

@@ -67,9 +67,15 @@ package, so they never bundle dapp-sdk or sign-client.
 
 ## Notes
 
-- The requested chain is derived from the configured PartyLayer network unless
-  explicitly overridden with `chainId`. The connected session reports the wallet's
-  actual network; incompatible restored networks require reconnection.
+- Canton WalletConnect chain ids are defined by each wallet (`canton:<network-id>`).
+  The adapter proposes `canton:devnet`, `canton:testnet` or `canton:mainnet` for
+  the configured PartyLayer network, the ids the official dApp SDK uses. If your
+  wallet registers another id (for example `canton:production`), set `chainId`; a
+  wallet reporting that chain then counts as being on the configured network.
+- The connected session reports the wallet's actual network, read from `status`,
+  the primary account or `getActiveNetwork`. A network the SDK cannot map is kept
+  as reported, so the client raises `session:networkMismatch` instead of assuming
+  the dApp's network. Incompatible restored networks require reconnection.
 - The official SDK is pinned to reviewed version **1.8.0**. A matching persisted
   party, live recognized network and active, unexpired session are required for restore.
 - Capabilities: `connect, disconnect, restore, signMessage, submitTransaction,

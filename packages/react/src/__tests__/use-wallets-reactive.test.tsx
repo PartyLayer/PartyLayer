@@ -114,3 +114,31 @@ it('exposes a fresh snapshot as soon as the client changes', async () => {
   expect(screen.getByRole('status')).toBe(snapshot);
   expect(snapshot.textContent).toBe('|0|true');
 });
+
+it('keeps the newest discovery result when initial and event reads finish out of order', async () => {
+  const client = makeFakeClient();
+  const reads: Array<(wallets: WalletInfo[]) => void> = [];
+  client.listWallets.mockImplementation(() => new Promise(resolve => { reads.push(resolve); }));
+  render(<PartyLayerProvider client={client}><Probe /></PartyLayerProvider>);
+  act(() => {
+    client.__emit('wallets:changed', { type: 'wallets:changed' });
+    client.__emit('wallets:changed', { type: 'wallets:changed' });
+  });
+  expect(reads).toHaveLength(3);
+  await act(async () => { reads[2]([wallet('newest')]); });
+  expect(screen.getByTestId('ids').textContent).toBe('newest');
+  await act(async () => { reads[1]([wallet('older')]); reads[0]([]); });
+  expect(screen.getByTestId('ids').textContent).toBe('newest');
+});
+
+it('does not clear a refreshed picker when the initial read fails late', async () => {
+  const client = makeFakeClient();
+  let failInitial!: (error: Error) => void;
+  client.listWallets.mockReturnValueOnce(new Promise((_resolve, reject) => { failInitial = reject; }))
+    .mockResolvedValue([wallet('fresh')]);
+  render(<PartyLayerProvider client={client}><Probe /></PartyLayerProvider>);
+  await act(async () => { client.__emit('wallets:changed', { type: 'wallets:changed' }); });
+  expect(screen.getByTestId('ids').textContent).toBe('fresh');
+  await act(async () => { failInitial(new Error('obsolete read')); });
+  expect(screen.getByTestId('ids').textContent).toBe('fresh');
+});

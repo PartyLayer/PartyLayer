@@ -70,7 +70,9 @@ it('restores pending activity after remount and reconciles it without another wa
   state.session = { ...original!, partyId: toPartyId('other') }; restored.rerender();
   expect(restored.result.current.transactions).toEqual([]);
   await expect(restored.result.current.reconcile(id)).rejects.toThrow(/belong/);
-  state.session = original; restored.rerender();
+  state.session = { ...original!, network: 'canton:devnet' as Session['network'] };
+  restored.rerender();
+  expect(restored.result.current.transaction?.commandId).toBe('original-command');
   await act(async () => { await restored.result.current.reconcile(id); });
   expect(restored.result.current.transaction?.status).toBe('confirmed');
   expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { availableTokenTransferV2Actions, parseTokenAccount, toCAIP2Network, type TokenTransferInstructionV1Ref, type TokenTransferInstructionV2Ref } from '@partylayer/core';
+import { availableTokenTransferV2Actions, detectNetworkMismatch, parseTokenAccount, type TokenTransferInstructionV1Ref, type TokenTransferInstructionV2Ref } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 import { useTheme } from './theme';
 import { useOperationLocale } from './operation-messages';
@@ -87,8 +87,8 @@ export function TransferInbox({ snapshot, loading, error, ...parameters }: Trans
   const theme = useTheme();
   const ui = operationUI(theme);
   const current = session && !session.networkMismatch && snapshot?.walletId === String(session.walletId) &&
-    snapshot.partyId === String(session.partyId) && snapshot.networkId === parameters.networkId &&
-    toCAIP2Network(session.network).networkId === parameters.networkId;
+    snapshot.partyId === String(session.partyId) && !detectNetworkMismatch(parameters.networkId, snapshot.networkId) &&
+    !detectNetworkMismatch(parameters.networkId, session.network);
   const entries = current && Array.isArray(snapshot.entries) ? snapshot.entries : [];
   const invalid = Boolean(current && !Array.isArray(snapshot.entries)) || entries.length > 1000 || entries.some(entry => !validEntry(entry));
   const duplicate = !invalid && new Set(entries.map(entry => entry.reference.cid)).size !== entries.length;

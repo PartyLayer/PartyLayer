@@ -211,7 +211,9 @@ export default function CIP0103Page() {
         exposes real account/key metadata and forwards raw Ledger API JSON plus path/query/header
         fields. Existing compatibility integrations and explicit createProviderBridge keep the
         older one-party and response-string wrapper. Native callers migrating from that wrapper
-        must consume raw JSON directly. See the <a href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md#storage-and-api-migration">storage and API migration guide</a>.</P>
+        must consume raw JSON directly. Native prepareExecute and prepareExecuteAndWait calls are
+        reported on tx:status like client.submitTransaction, and a failure after the request may
+        have reached the wallet is SUBMISSION_OUTCOME_UNKNOWN, as on the bridge path. See the <a href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md#storage-and-api-migration">storage and API migration guide</a>.</P>
       <P>Combined-only wallets submit directly. A transaction hash is never a signature, a command
         ID is never a ledger update ID, and missing completion offsets are never filled with zero.
         Signed/executed events require actual complete evidence; lost submit responses remain
@@ -435,6 +437,20 @@ toCAIP2Network('mainnet');           // → { networkId: 'canton:da-mainnet' }
 fromCAIP2Network('canton:da-testnet'); // → 'testnet'
 isValidCAIP2('canton:da-mainnet');  // → true
 isValidCAIP2('not-a-network');      // → false (no colon separator)`}</CodeBlock>
+      <P>
+        Wallets name the same network in several ways: <Code>{'canton:devnet'}</Code>,{' '}
+        <Code>{'canton:da-devnet'}</Code>, or Console&apos;s <Code>{'CANTON_NETWORK_DEV'}</Code> (and{' '}
+        <Code>{'CANTON_NETWORK'}</Code>, which is mainnet). <Code>{'resolveReportedNetwork'}</Code> picks the
+        network a wallet reported, keeping one it cannot map instead of assuming yours, so{' '}
+        <Code>{'detectNetworkMismatch'}</Code> reports it:
+      </P>
+      <CodeBlock language="typescript">{`import { resolveReportedNetwork, detectNetworkMismatch } from '@partylayer/core';
+
+const reading = resolveReportedNetwork([status.network?.networkId, account.networkId], 'devnet');
+// → { network: 'CANTON_NETWORK', reported: true }
+detectNetworkMismatch('devnet', reading.network);
+// → { expected: 'canton:da-devnet', actual: 'canton:da-mainnet' }
+// reported: false means the wallet named no network and 'devnet' is unverified.`}</CodeBlock>
 
       <H2 id="error-model">Error Model</H2>
       <P>
@@ -455,10 +471,18 @@ isValidCAIP2('not-a-network');      // → false (no colon separator)`}</CodeBlo
 // -32602, Invalid Params
 // -32603, Internal Error
 // -32000, Invalid Input
-// -32003, Transaction Rejected
+// -32002, Resource Unavailable (also an unknown submission outcome)
+// -32003, Transaction Rejected (the wallet or ledger refused it)
 // -32005, Limit Exceeded`}</CodeBlock>
 
       <H3>Error Mapping</H3>
+      <P>
+        The PartyLayer code stays in <Code>{'data.originalCode'}</Code>. A submission whose outcome is
+        unknown is <Code>{'-32002'}</Code> with <Code>{"originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'"}</Code>: it may
+        still commit, so confirm it on the ledger and never send it again. Other <Code>{'-32002'}</Code> causes
+        (a blocked approval window, a missing wallet) sent nothing. A transaction the wallet or ledger
+        reported failed is <Code>{'-32003'}</Code>; a user rejection before submission stays <Code>{'4001'}</Code>.
+      </P>
       <P>
         Convert between PartyLayer errors and CIP-0103 RPC errors:
       </P>
@@ -468,9 +492,13 @@ isValidCAIP2('not-a-network');      // → false (no colon separator)`}</CodeBlo
 const rpcError = toProviderRpcError(new UserRejectedError('connect'));
 // → ProviderRpcError { code: 4001, message: 'User Rejected' }
 
-// CIP-0103 → PartyLayer
-const plError = toPartyLayerError(rpcError);
-// → UserRejectedError { code: 'USER_REJECTED' }`}</CodeBlock>
+// CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
+// prepareExecute / prepareExecuteAndWait (or an unknown method) stays
+// SUBMISSION_OUTCOME_UNKNOWN; only other methods map it to WALLET_NOT_INSTALLED.
+// For those methods a bare -32000 is also unknown (not TIMEOUT), and a bare
+// -32003 is a ledger/wallet failure (transactionStatus 'failed'), not USER_REJECTED.
+const plError = toPartyLayerError(rpcError, { method: 'connect' });
+// → PartyLayerError { code: 'USER_REJECTED' }`}</CodeBlock>
 
       <PrevNext />
     </>

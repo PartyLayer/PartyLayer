@@ -17,12 +17,13 @@
 
 import {
   CapabilityNotSupportedError,
+  PartyLayerError,
   TransportError,
+  normalizeWalletReceipt,
   normalizeLedgerMethodLower,
   ledgerApiBodyToObject,
   toPartyId,
   toSignature,
-  toTransactionHash,
   toWalletId,
   type ProviderDetection,
   type AdapterConnectResult,
@@ -305,25 +306,19 @@ export class SendAdapter implements WalletAdapter {
         commandId: payload.commandId,
       });
 
-      const { tx } = await this.provider.prepareExecuteAndWait(payload);
+      const result = await this.provider.prepareExecuteAndWait(payload);
 
-      if (!tx || typeof tx !== 'object' || !tx.payload?.updateId) {
-        throw new Error(
-          'Send returned an unexpected shape from prepareExecuteAndWait. ' +
-            `Expected { tx: { commandId, status:'executed', payload: { updateId, completionOffset } } } ` +
-            `but received ${safePreview(tx)}.`,
-        );
-      }
-
-      return {
-        transactionHash: toTransactionHash(tx.payload.updateId),
-        submittedAt: Date.now(),
-        commandId: tx.commandId,
-        updateId: tx.payload.updateId,
-        ...(typeof tx.payload.completionOffset === 'number' && Number.isSafeInteger(tx.payload.completionOffset) && tx.payload.completionOffset >= 0
-          ? { completionOffset: tx.payload.completionOffset } : {}),
-      };
+      // The wallet has accepted the command: from here on nothing may be
+      // reported as a plain failure or retried. The shared contract turns any
+      // shape into a receipt (no invented ids), a terminal failure the wallet
+      // stated explicitly, or an unknown outcome on contradiction.
+      return normalizeWalletReceipt(result, {
+        commandId: typeof payload.commandId === 'string' ? payload.commandId : undefined,
+        walletId: this.walletId,
+      });
     } catch (err) {
+      // Receipt-contract errors (terminal failure, unknown outcome) are final.
+      if (err instanceof PartyLayerError) throw err;
       const baseHint = templateIdHint(payload);
       // For structured Sigilry RPC errors (e.g. user pressed cancel in
       // the passkey popup → code 4001) we want the canonical mapping
@@ -374,6 +369,8 @@ export class SendAdapter implements WalletAdapter {
         requestMethod: normalizeLedgerMethodLower(params.requestMethod),
         resource: params.resource,
         body: ledgerApiBodyToObject(params.body),
+        ...(params.query === undefined ? {} : { query: params.query }),
+        ...(params.path === undefined ? {} : { path: params.path }),
       });
 
       // Send's contract is `{ response: string }` — preserve raw to match

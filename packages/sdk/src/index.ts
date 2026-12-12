@@ -14,11 +14,13 @@
 // Public API
 export { createPartyLayer, PartyLayerClient } from './client';
 export { createWalletLedgerReader } from './wallet-ledger-reader';
+export { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
 export { createApplicationLedgerReader } from './application-ledger-reader';
 export type { ApplicationLedgerReaderOptions } from './application-ledger-reader';
 export type {
   WalletLedgerClient, WalletLedgerReader, WalletLedgerReaderOptions, WalletHoldingsSnapshot, WalletHoldingsV2Snapshot,
   WalletTransactionReference, WalletTransactionConfirmation,
+  ConfirmTransactionOptions, LedgerTransactionView, ResolveCommandOptions, CommandResolution,
 } from './wallet-ledger-reader';
 // A2 — announce discovery: dynamic adapter for announce-only wallets without a
 // first-party adapter (canonical providerId `browser:ext:<id>`, provider.md).
@@ -35,6 +37,9 @@ export {
   getDiscoveryCapabilities,
   type GenericDiscoveryAdapterArgs,
 } from './discovery-adapter';
+// Remote CIP-0103 wallets reached by URL (a Splice Wallet Gateway, a saved wallet
+// URL), with no second discovery client beside PartyLayer.
+export { createRemoteWalletAdapter, type RemoteWalletAdapterOptions } from './remote-wallet';
 // Backward compatibility aliases
 export { createPartyLayer as createCantonConnect, PartyLayerClient as CantonConnectClient } from './client';
 // Internal API (for adapter registration - will be hidden in future)
@@ -86,8 +91,14 @@ export {
   RegistrySchemaInvalidError,
   InternalError,
   TimeoutError,
+  PopupBlockedError,
+  SubmissionOutcomeUnknownError,
 } from '@partylayer/core';
 export type { ErrorCode } from '@partylayer/core';
+// One receipt contract for every wallet result, so apps that import only the
+// SDK can read receipts and Canton update ids the same way the adapters do.
+export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } from '@partylayer/core';
+export type { NormalizedTxReceipt, WalletReceiptOptions } from '@partylayer/core';
 
 // Re-export adapter types (for adapter developers)
 export type {
@@ -154,6 +165,7 @@ export type {
 
 // Telemetry and metrics (0.3.0+)
 export type { TelemetryConfig } from './config';
+export type { SessionCallOptions } from './config';
 export {
   MetricsTelemetryAdapter,
   createTelemetryAdapter,

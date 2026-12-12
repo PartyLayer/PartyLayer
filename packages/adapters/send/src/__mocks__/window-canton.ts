@@ -133,8 +133,9 @@ export interface MockCantonProvider {
 const DEFAULT_PREPARE_EXECUTE_AND_WAIT: SendPrepareExecuteAndWaitResult = {
   tx: {
     status: 'executed',
-    commandId: 'cmd-123',
-    payload: { updateId: 'update-abc', completionOffset: 12345 },
+    commandId: 'cmd-1',
+    // A Canton update id is a SHA-256 multihash: 1220 + 64 hex.
+    payload: { updateId: '1220' + 'ab'.repeat(32), completionOffset: 12345 },
   },
 };
 

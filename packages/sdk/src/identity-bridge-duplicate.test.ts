@@ -139,4 +139,36 @@ describe('D5: the identity bridge must not mint a twin', () => {
 
     window.removeEventListener('canton:requestProvider', announce);
   });
+
+  it('lists an announced extension whose catalog entry is for another network instead of hiding it', async () => {
+    // A beta catalog entry that lists only mainnet, on a devnet dApp: the
+    // registry row is filtered out, so the live extension needs its own row,
+    // exactly as on the stable channel where the catalog does not know it.
+    const announce = () =>
+      window.dispatchEvent(
+        new CustomEvent('canton:announceProvider', {
+          detail: { id: 'grofty-wallet', name: 'Grofty', target: 'grofty-wallet' },
+        }),
+      );
+    window.addEventListener('canton:requestProvider', announce);
+    const client = createPartyLayer({ network: 'devnet', app: { name: 'test' }, adapters: [] as never } as never);
+    try {
+      vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([
+        {
+          walletId: toWalletId('grofty'), name: 'Grofty', website: '', icons: {},
+          capabilities: ['connect', 'disconnect'],
+          adapter: { packageName: 'x', versionRange: '*' }, docs: [],
+          networks: ['mainnet'], channel: 'beta',
+          installHints: { injectedKey: 'grofty-wallet' },
+        },
+      ] as never);
+      vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue({ wallets: [] } as never);
+
+      const ids = (await client.listWallets({ includeExperimental: true })).map((w) => String(w.walletId));
+      expect(ids).toEqual(['browser:ext:grofty-wallet']);
+    } finally {
+      client.destroy();
+      window.removeEventListener('canton:requestProvider', announce);
+    }
+  });
 });

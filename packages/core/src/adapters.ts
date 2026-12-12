@@ -171,6 +171,10 @@ export interface LedgerApiParams {
   requestMethod: LedgerApiMethod;
   /** Resource path (e.g., "/v2/state/active-contracts"). */
   resource: string;
+  /** Query parameters, kept separate from the resource path. */
+  query?: Record<string, unknown>;
+  /** Substitutions for resource path parameters. */
+  path?: Record<string, unknown>;
   /** Optional JSON body — a JSON string OR a plain object (coerced per-adapter). */
   body?: string | Record<string, unknown>;
 }
@@ -375,6 +379,8 @@ export interface WalletAdapter {
   readonly name: string;
   /** Report network support when the registry requires an explicit adapter match. */
   supportsNetwork?(network: NetworkId): boolean;
+  /** Release client-owned resources without revoking a restorable wallet session. */
+  dispose?(): void;
 
   /**
    * Get supported capabilities

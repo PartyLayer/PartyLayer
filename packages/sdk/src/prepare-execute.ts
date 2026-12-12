@@ -36,7 +36,12 @@ import type {
   SubmitTransactionParams,
   TxReceipt,
 } from '@partylayer/core';
-import { toTransactionHash, TransportError } from '@partylayer/core';
+import {
+  assertReceiptCorrelation,
+  normalizeWalletReceipt,
+  SubmissionOutcomeUnknownError,
+  TransportError,
+} from '@partylayer/core';
 
 /**
  * The two codes that mean "this wallet does not have that method": CIP-0103's
@@ -52,6 +57,56 @@ import { toTransactionHash, TransportError } from '@partylayer/core';
  */
 const UNSUPPORTED_METHOD = 4200;
 const METHOD_NOT_FOUND = -32601;
+
+/**
+ * CIP-0103 `TRANSACTION_REJECTED`: the wallet's definite answer that the
+ * transaction did not commit. The CIP-0103 error table names it "Transaction
+ * rejected." (`@canton-network/core-rpc-errors@1.19.0`, via
+ * `@metamask/rpc-errors` dist/error-constants.cjs:9,60-63). Wallets raise it
+ * only once the outcome is known to be a failure:
+ *
+ * - the official dApp SDK, when the wallet's `txChanged` reports `failed` for
+ *   this command id (`@canton-network/dapp-sdk@1.8.0` dist/index.js:381-385);
+ * - Loop, when the ledger rejects the command
+ *   (`@fivenorth/loop-sdk@0.18.0` dist/cip103/transactions.js:98-99), while it
+ *   reports a lost or unconfirmed outcome as -32002 (same file, :109,119).
+ *
+ * So it is reported as a terminal failure, never as an unknown outcome.
+ */
+const TRANSACTION_REJECTED = -32003;
+
+/**
+ * Whether a failure of the submit request leaves the outcome unknown.
+ *
+ * Dispatch happens inside `provider.request`: the payload is validated before
+ * it, and a session owner refuses an inactive session synchronously (no code,
+ * nothing sent). Once the wallet has the request, a timeout, a transport
+ * failure, an internal or server JSON-RPC error, an abort, or an error marked
+ * `delivered` says nothing about the ledger. Definite answers stay definite:
+ * user rejection (4001), unauthorized (4100), method not found (4200/-32601),
+ * invalid request/params (-32600/-32602), transaction rejected (-32003),
+ * disconnected before sending (4900/4901 without `delivered`), and typed
+ * refusals.
+ */
+function outcomeUnknownAfterDispatch(err: unknown): boolean {
+  const e = err as { code?: unknown; name?: unknown; data?: { delivered?: unknown }; details?: { delivered?: unknown; submitted?: unknown } } | null;
+  const code = e?.code;
+  // A wallet or transport that states nothing was submitted has proven it.
+  if (e?.details?.submitted === false && e.details.delivered !== true) return false;
+  // -32003 is the wallet's own definite answer that the transaction did not
+  // commit (see TRANSACTION_REJECTED below), not a lost reply.
+  if (code === TRANSACTION_REJECTED) return false;
+  // Every other code in the server-error range stays unknown. -32000 in
+  // particular proves nothing: PartyLayer's own provider surface reports a
+  // TIMEOUT as -32000 (`@partylayer/provider` src/error-map.ts:33), and a wallet
+  // that timed out waiting for the ledger may still commit. -32603 also stays
+  // unknown: Walley wraps every wallet answer in it, the user's refusal and a
+  // ledger timeout alike (`@k2flabs/walley-dapp-sdk@1.2.0`
+  // dist/walley-dapp-sdk.js:733-740), so the code alone cannot tell them apart.
+  return !!e && (e.data?.delivered === true || e.details?.delivered === true ||
+    code === 'TIMEOUT' || code === 'TRANSPORT_ERROR' || e.name === 'TimeoutError' || e.name === 'AbortError' ||
+    (typeof code === 'number' && code <= -32000 && code >= -32603 && (code === -32603 || code >= -32099)));
+}
 
 function isUnsupportedMethod(err: unknown): boolean {
   const code = (err as { code?: unknown } | null | undefined)?.code;
@@ -70,74 +125,18 @@ export interface ExecuteVerbState {
   logged?: boolean;
 }
 
-/**
- * The awaited verb's result, per the standard's `PrepareExecuteAndWaitResult`.
- *
- * Preserve actual completion offsets so provider bridges can emit a complete
- * executed event without manufacturing an offset or using a command as an update id.
- */
-interface ExecutedTxResponse {
-  tx?: { commandId?: unknown; payload?: { updateId?: unknown; completionOffset?: unknown } };
-}
-
 /** Reject contradictory wallet receipts; never retry an already accepted write. */
-export function assertExecuteCorrelation(result: unknown, request: unknown): void {
-  const expected = (request as { commandId?: unknown } | null)?.commandId;
-  if (typeof expected !== 'string' || !expected) return;
-  const value = result as (ExecutedTxResponse & { commandId?: unknown }) | null;
-  for (const actual of [value?.commandId, value?.tx?.commandId]) {
-    if (typeof actual === 'string' && actual && actual !== expected) {
-      throw new TransportError('Wallet returned a different commandId; transaction outcome is unknown. Reconcile before retrying.');
-    }
-  }
-}
-
-/**
- * Build a receipt from an executed-transaction response, or `null` when the
- * response does not carry a real update id.
- *
- * `transactionHash` is set to the update id, following the Send adapter, which
- * reaches the same response and does the same
- * (`@partylayer/adapter-send`, `src/send-adapter.ts:308`). A real ledger
- * identifier in that field is what the placeholder values were standing in for.
- */
-function receiptFromExecutedTx(result: unknown): TxReceipt | null {
-  const tx = (result as ExecutedTxResponse | null | undefined)?.tx;
-  const updateId = tx?.payload?.updateId;
-  if (typeof updateId !== 'string' || updateId.length === 0) return null;
-  return {
-    transactionHash: toTransactionHash(updateId),
-    submittedAt: Date.now(),
-    commandId: typeof tx?.commandId === 'string' ? tx.commandId : undefined,
-    updateId,
-    ...(validOffset(tx?.payload?.completionOffset) ? { completionOffset: tx.payload!.completionOffset as number } : {}),
-  };
+export function assertExecuteCorrelation(result: unknown, request: unknown, walletId?: string): void {
+  const commandId = (request as { commandId?: unknown } | null)?.commandId;
+  assertReceiptCorrelation(result, { commandId: typeof commandId === 'string' ? commandId : undefined, walletId });
 }
 
 /** Acknowledgement is not confirmation: missing identifiers remain absent. */
-function normalizeReceipt(result: unknown, request: Record<string, unknown>): TxReceipt {
-  assertExecuteCorrelation(result, request);
-  const executed = receiptFromExecutedTx(result);
-  if (executed) return executed;
-  const value = result && typeof result === 'object' ? result as Record<string, unknown> : {};
-  const timestamp = typeof value.submittedAt === 'number'
-    ? value.submittedAt : typeof value.submittedAt === 'string' ? Date.parse(value.submittedAt) : NaN;
-  const tx = value.tx && typeof value.tx === 'object' ? value.tx as Record<string, unknown> : {};
-  const commandId = typeof value.commandId === 'string' ? value.commandId
-    : typeof tx.commandId === 'string' ? tx.commandId
-    : typeof request.commandId === 'string' ? request.commandId : undefined;
-  return {
-    submittedAt: Number.isFinite(timestamp) ? timestamp : Date.now(),
-    ...(typeof value.transactionHash === 'string' && value.transactionHash.length > 0
-      ? { transactionHash: toTransactionHash(value.transactionHash) } : {}),
-    ...(typeof value.updateId === 'string' && value.updateId.length > 0 ? { updateId: value.updateId } : {}),
-    ...(validOffset(value.completionOffset) ? { completionOffset: value.completionOffset as number } : {}),
-    ...(commandId ? { commandId } : {}),
-  };
-}
-
-function validOffset(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+function normalizeReceipt(result: unknown, request: Record<string, unknown>, walletId: string): TxReceipt {
+  return normalizeWalletReceipt(result, {
+    commandId: typeof request.commandId === 'string' ? request.commandId : undefined,
+    walletId,
+  });
 }
 
 function reportOnce(
@@ -178,14 +177,31 @@ export async function submitViaPrepareExecute(
   const { walletId, state, logger } = opts;
 
   if (state.verb !== 'plain') {
+    let result: unknown;
+    let answered = false;
     try {
-      const result = await provider.request<unknown>({
+      result = await provider.request<unknown>({
         method: 'prepareExecuteAndWait',
         params: rpcParams,
       });
+      answered = true;
+    } catch (err) {
+      if (!isUnsupportedMethod(err)) throw submitFailure(err, rpcParams, walletId);
+      // The wallet rejected the METHOD, so nothing was submitted and falling
+      // through to the other verb cannot double-submit.
+      state.verb = 'plain';
+      reportOnce(
+        state,
+        walletId,
+        'has no prepareExecuteAndWait; using prepareExecute, which the CIP-0103 types return as null.',
+        logger,
+      );
+    }
+    if (answered) {
       state.verb = 'awaited';
-
-      const receipt = normalizeReceipt(result, rpcParams);
+      // Outside the request's try: an explicit failed/rejected receipt is the
+      // wallet's definite answer, never an unknown dispatch outcome.
+      const receipt = normalizeReceipt(result, rpcParams, walletId);
       if (receipt.updateId) return receipt;
 
       // The wallet accepted the awaited verb but did not return an update id.
@@ -198,22 +214,57 @@ export async function submitViaPrepareExecute(
         logger,
       );
       return receipt;
-    } catch (err) {
-      if (!isUnsupportedMethod(err)) throw err;
-      // The wallet rejected the METHOD, so nothing was submitted and falling
-      // through to the other verb cannot double-submit.
-      state.verb = 'plain';
-      reportOnce(
-        state,
-        walletId,
-        'has no prepareExecuteAndWait; using prepareExecute, which the CIP-0103 types return as null.',
-        logger,
-      );
     }
   }
 
   // A wallet without the awaited verb still gets one submission, followed by
   // a truthful receipt; an acknowledgement never invents a ledger identifier.
-  const result = await provider.request<unknown>({ method: 'prepareExecute', params: rpcParams });
-  return normalizeReceipt(result, rpcParams);
+  let result: unknown;
+  try {
+    result = await provider.request<unknown>({ method: 'prepareExecute', params: rpcParams });
+  } catch (err) {
+    throw submitFailure(err, rpcParams, walletId);
+  }
+  return normalizeReceipt(result, rpcParams, walletId);
+}
+
+/**
+ * The error a failed submit request should surface: SUBMISSION_OUTCOME_UNKNOWN
+ * when the request may have reached the wallet and its answer proves nothing,
+ * otherwise the wallet's own error unchanged. Never retries.
+ */
+export function unknownIfDispatched(err: unknown, request: unknown, walletId: string | undefined): unknown {
+  if (err instanceof SubmissionOutcomeUnknownError || !outcomeUnknownAfterDispatch(err)) return err;
+  const commandId = commandIdOf(request);
+  // The cause keeps the wallet's own error; do not submit again.
+  return new SubmissionOutcomeUnknownError('Submission outcome unknown; confirm on the ledger before retrying.',
+    { ...(walletId ? { walletId } : {}), ...(commandId ? { commandId } : {}) }, err instanceof Error ? err : undefined);
+}
+
+/** Whether a wallet error is CIP-0103 -32003, a definite "did not commit". */
+export function isTransactionRejected(err: unknown): boolean {
+  return (err as { code?: unknown } | null | undefined)?.code === TRANSACTION_REJECTED;
+}
+
+function commandIdOf(request: unknown): string | undefined {
+  const value = request && typeof request === 'object' && !Array.isArray(request)
+    ? (request as { commandId?: unknown }).commandId : undefined;
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/**
+ * The error `submitViaPrepareExecute` throws: -32003 becomes the receipt
+ * contract's terminal failure (`TransportError` with
+ * `details.transactionStatus: 'failed'`, as `normalizeWalletReceipt` throws for
+ * an explicit `failed` result), so the client reports `tx:status failed` and
+ * an app can return to review. Anything else goes through
+ * {@link unknownIfDispatched}.
+ */
+function submitFailure(err: unknown, request: Record<string, unknown>, walletId: string): unknown {
+  if (!isTransactionRejected(err)) return unknownIfDispatched(err, request, walletId);
+  const commandId = commandIdOf(request);
+  const message = err instanceof Error && err.message ? err.message : 'Transaction rejected';
+  return new TransportError(`Wallet reported transaction failed: ${message}`, err, {
+    transactionStatus: 'failed', rpcCode: TRANSACTION_REJECTED, walletId, ...(commandId ? { commandId } : {}),
+  });
 }

@@ -11,29 +11,31 @@ declare function OperationStatus({ transaction, outcome }: { transaction: Transa
 declare function TransferForm({ instrumentId, tokenName, outcome, ...parameters }: TransferFormProps): react_jsx_runtime.JSX.Element;
 declare function TransferInbox({ snapshot, loading, error, ...parameters }: TransferInboxProps): react_jsx_runtime.JSX.Element;
 declare function getTransferInboxActions(entry: TransferInboxEntry, partyId: string, now?: number): TransferInboxActionKind[];
-declare function useReviewedTransaction<Input>(parameters: UseReviewedTransactionParameters<Input>): { transaction: TransactionFlowRecord | null; transactions: readonly TransactionFlowRecord[]; isPending: boolean; reconcile: (id: string) => Promise<TransactionFlowRecord>; review: OperationReview<Input> | null; error: Error | null; preparing: boolean; supported: boolean; prepare: (input: Input) => Promise<OperationReview<Input>>; submit: () => Promise<TransactionFlowRecord>; discard: () => void; };
+declare function useReviewedTransaction<Input>(parameters: UseReviewedTransactionParameters<Input>): { transaction: TransactionFlowRecord | null; transactions: readonly TransactionFlowRecord[]; isPending: boolean; reconcile: (id: string) => Promise<TransactionFlowRecord>; hasUnresolved: boolean; acknowledgeUnknown: (id: string) => TransactionFlowRecord; review: OperationReview<Input> | null; error: Error | null; preparing: boolean; supported: boolean; prepare: (input: Input) => Promise<OperationReview<Input>>; submit: () => Promise<TransactionFlowRecord>; discard: () => void; };
 export { type OperationOutcome, type OperationPreparationContext, type OperationReview, OperationStatus, type PreparedOperation, TransferForm, type TransferFormProps, TransferInbox, type TransferInboxAction, type TransferInboxActionKind, type TransferInboxEntry, type TransferInboxProps, type TransferInboxSnapshot, type UseReviewedTransactionParameters, getTransferInboxActions, useReviewedTransaction };
 import * as react_jsx_runtime from 'react/jsx-runtime';
 import { SubmitTransactionParams, TransferIntent, TokenInstrumentId, TokenTransferInstructionV1Ref, TokenTransferInstructionV2Ref } from '@partylayer/core';
-import { U as UseTransactionFlowParameters, T as TransactionFlowRecord } from './use-transaction-flow-DUgGBdR4.js';
+import { U as UseTransactionFlowParameters, T as TransactionFlowRecord } from './use-transaction-flow-mpxw_w_o.js';
 interface OperationOutcome { sourceId: string; walletId: string; partyId: string; networkId: string; commandId: string; updateId: string; status: 'pendingReceiverAcceptance' | 'pendingWorkflow' | 'completed' | 'failed'; }
 interface OperationPreparationContext { walletId: string; partyId: string; networkId: string; commandId: string; signal: AbortSignal; }
 interface OperationReview<Input> { readonly input: Readonly<Input>; readonly expiresAt: number; }
-interface PreparedOperation { parameters: SubmitTransactionParams; expiresAt: number; }
+interface PreparedOperation { parameters: SubmitTransactionParams; expiresAt: number; beginExclusive?: number; }
 interface TransferFormProps extends UseReviewedTransactionParameters<TransferIntent> { instrumentId: TokenInstrumentId; tokenName?: string; outcome?: OperationOutcome | null; }
 interface TransferInboxAction { entry: TransferInboxEntry; action: TransferInboxActionKind; }
 interface TransferInboxProps extends Omit<UseReviewedTransactionParameters<TransferInboxAction>, 'prepare'> { snapshot?: TransferInboxSnapshot; loading?: boolean; error?: Error | null; prepareAction?: (input: TransferInboxAction, context: OperationPreparationContext) => Promise<PreparedOperation>; outcomes?: readonly OperationOutcome[]; }
 interface TransferInboxSnapshot { walletId: string; partyId: string; networkId: string; entries: readonly TransferInboxEntry[]; }
-interface UseReviewedTransactionParameters<Input> extends UseTransactionFlowParameters { networkId: string; prepare?: (input: Input, context: OperationPreparationContext) => Promise<PreparedOperation>; preparationTimeoutMs?: number; }
+interface UseReviewedTransactionParameters<Input> extends UseTransactionFlowParameters { networkId: string; prepare?: (input: Input, context: OperationPreparationContext) => Promise<PreparedOperation>; preparationTimeoutMs?: number; verifyBeforeSubmit?: (signal: AbortSignal) => Promise<void>; }
 type TransferInboxActionKind = 'accept' | 'reject' | 'withdraw';
 type TransferInboxEntry = { standard: 'v1'; reference: TokenTransferInstructionV1Ref; } | { standard: 'v2'; reference: TokenTransferInstructionV2Ref; };
 
-// Local declaration: "use-transaction-flow-DUgGBdR4.d.ts"
+// Local declaration: "use-transaction-flow-mpxw_w_o.d.ts"
+declare class UnresolvedTransactionError extends Error { readonly transactionId: string; readonly code = "UNRESOLVED_TRANSACTION"; constructor(transactionId: string); }
 declare function useTransactionFlow(parameters?: UseTransactionFlowParameters): UseTransactionFlowReturn;
-export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowStatus as b, type UseTransactionFlowReturn as c, useTransactionFlow as u };
+export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowMetadata as b, type TransactionFlowStatus as c, UnresolvedTransactionError as d, type UseTransactionFlowReturn as e, useTransactionFlow as u };
 import { TxReceipt, SubmitTransactionParams } from '@partylayer/core';
-interface TransactionFlowRecord { readonly id: string; readonly walletId: string; readonly partyId: string; readonly networkId: string; readonly status: TransactionFlowStatus; readonly createdAt: number; readonly updatedAt: number; readonly commandId?: string; readonly restored?: boolean; readonly receipt?: TxReceipt; readonly updateId?: string; readonly error?: Error; }
-interface UseTransactionFlowParameters { confirm?(parameters: { transaction: TransactionFlowRecord; signal: AbortSignal; }): Promise<TransactionConfirmation>; confirmationTimeoutMs?: number; }
-interface UseTransactionFlowReturn { transaction: TransactionFlowRecord | null; transactions: readonly TransactionFlowRecord[]; isPending: boolean; submitTransaction(parameters: SubmitTransactionParams, metadata?: { commandId: string; }): Promise<TransactionFlowRecord>; reconcile(id: string): Promise<TransactionFlowRecord>; }
+interface TransactionFlowMetadata { commandId: string; beginExclusive?: number; }
+interface TransactionFlowRecord { readonly id: string; readonly walletId: string; readonly partyId: string; readonly networkId: string; readonly status: TransactionFlowStatus; readonly createdAt: number; readonly updatedAt: number; readonly commandId?: string; readonly beginExclusive?: number; readonly restored?: boolean; readonly receipt?: TxReceipt; readonly updateId?: string; readonly error?: Error; readonly acknowledged?: boolean; }
+interface UseTransactionFlowParameters { confirm?(parameters: { transaction: TransactionFlowRecord; signal: AbortSignal; }): Promise<TransactionConfirmation>; confirmationTimeoutMs?: number; submitTimeoutMs?: number; blockWhileUnknown?: boolean; }
+interface UseTransactionFlowReturn { transaction: TransactionFlowRecord | null; transactions: readonly TransactionFlowRecord[]; isPending: boolean; submitTransaction(parameters: SubmitTransactionParams, metadata?: TransactionFlowMetadata): Promise<TransactionFlowRecord>; reconcile(id: string): Promise<TransactionFlowRecord>; hasUnresolved: boolean; acknowledgeUnknown(id: string): TransactionFlowRecord; }
 type TransactionConfirmation = { status: 'confirmed'; updateId: string; } | { status: 'failed'; reason: string; } | { status: 'unknown'; reason?: string; };
 type TransactionFlowStatus = 'awaitingApproval' | 'submitted' | 'confirmed' | 'rejected' | 'failed' | 'unknown';

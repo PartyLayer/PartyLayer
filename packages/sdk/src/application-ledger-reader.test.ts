@@ -45,3 +45,12 @@ it('discards an otherwise valid response when the connected wallet identity chan
   fetcher.mockImplementation(async (...args) => { const response = await original(...args); session = { ...session!, partyId: 'bob' as Session['partyId'] }; return response; });
   await expect(createApplicationLedgerReader(client, options).readHoldings()).rejects.toThrow(/changed/);
 });
+
+it('sends the application network after matching an equivalent wallet network ID', async () => {
+  session = { ...session!, network: 'canton:devnet' as Session['network'] };
+  const snapshot = await createApplicationLedgerReader(client, options).readHoldings();
+  expect(snapshot.networkId).toBe(options.networkId);
+  for (const [, init] of fetcher.mock.calls) {
+    expect(JSON.parse(init.body).networkId).toBe(options.networkId);
+  }
+});

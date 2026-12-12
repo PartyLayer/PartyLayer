@@ -9,4 +9,6 @@ export interface PartyLayerConfig extends PartyLayerBaseConfig {
   walletConnect?: WalletConnectAdapterConfig;
   /** Enable the Bron remote signer with your application's OAuth/API configuration. */
   bron?: BronAdapterConfig;
+  /** Optional public Supanova project ID for the dApp identity shown during approval. */
+  supanova?: { projectId: string };
 }

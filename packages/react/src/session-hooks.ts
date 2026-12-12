@@ -187,13 +187,16 @@ export interface UseAccountEffectParameters {
 /**
  * Fire side-effects on session status transitions, no render churn.
  *
- * - `onConnect` runs once when status becomes `connected`.
+ * - `onConnect` runs once per wallet session when status becomes `connected`,
+ *   including a direct switch from wallet A to wallet B: the store can stay
+ *   `connected` across a switch (no `disconnected` edge), so the SDK session id
+ *   is tracked and a new id re-arms `onConnect`.
  * - `onDisconnect` runs once on `connected → disconnected`.
  */
 export function useAccountEffect(
   parameters: UseAccountEffectParameters = {},
 ): void {
-  const { store } = usePartyLayerContext();
+  const { store, client } = usePartyLayerContext();
 
   // Keep the latest callbacks without re-subscribing on every render.
   const paramsRef = useRef(parameters);
@@ -201,13 +204,27 @@ export function useAccountEffect(
 
   useEffect(() => {
     if (!store) return;
+    let active = true;
 
     let prev: SessionStatus = store.getSnapshot().status;
     // The provider emits `statusChanged` (connected) BEFORE `accountsChanged`,
     // so the first "connected" tick has no account yet. We fire `onConnect`
     // exactly once per session, deferred to the tick where the account is
-    // available, and reset on disconnect.
+    // available, and reset on disconnect or when the SDK session changes.
     let firedConnect = false;
+    // Last SDK session id this hook has seen; null while unknown/disconnected.
+    let sessionId: string | null = null;
+
+    const fireConnect = () => {
+      const next = store.getSnapshot();
+      if (next.status !== 'connected' || firedConnect || !next.account) return;
+      firedConnect = true;
+      paramsRef.current.onConnect?.({
+        account: next.account,
+        accounts: next.accounts,
+        networkId: next.networkId,
+      });
+    };
 
     const unsubscribe = store.subscribe(() => {
       const next = store.getSnapshot();
@@ -216,14 +233,7 @@ export function useAccountEffect(
       prev = now;
 
       if (now === 'connected') {
-        if (!firedConnect && next.account) {
-          firedConnect = true;
-          paramsRef.current.onConnect?.({
-            account: next.account,
-            accounts: next.accounts,
-            networkId: next.networkId,
-          });
-        }
+        fireConnect();
       } else if (now === 'disconnected' && (was === 'connected' || firedConnect)) {
         firedConnect = false;
         paramsRef.current.onDisconnect?.();
@@ -237,9 +247,35 @@ export function useAccountEffect(
       }
     });
 
+    // Session identity from the SDK. A switch A → B emits `session:connected`
+    // for B without a disconnected edge in between, so re-arm `onConnect` and
+    // fire it once the store reflects B (now or on its next tick).
+    const unsubscribers: Array<() => void> = [];
+    if (client) {
+      unsubscribers.push(client.on('session:connected', (event) => {
+        if (!active || event.type !== 'session:connected') return;
+        const next = String(event.session.sessionId);
+        const switched = sessionId !== null && sessionId !== next;
+        sessionId = next;
+        if (!switched) return;
+        firedConnect = false;
+        // Let the store apply B's status/accounts first when this listener
+        // runs before the provider bridge; a store tick in between fires it.
+        queueMicrotask(() => { if (active) fireConnect(); });
+      }));
+      const clear = () => { sessionId = null; };
+      unsubscribers.push(client.on('session:disconnected', clear));
+      unsubscribers.push(client.on('session:expired', clear));
+      void client.getActiveSession().then((session) => {
+        if (active && sessionId === null && session) sessionId = String(session.sessionId);
+      }, () => { /* identity stays unknown until the next session event */ });
+    }
+
     return () => {
+      active = false;
       unsubscribe();
       unsubscribeParty();
+      for (const off of unsubscribers) off();
     };
-  }, [store]);
+  }, [store, client]);
 }

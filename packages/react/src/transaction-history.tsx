@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { toCAIP2Network, type Session } from '@partylayer/core';
+import { detectNetworkMismatch, type Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from './use-transaction-flow';
 import { useLocale } from './localization';
 import { useTheme } from './theme';
@@ -71,7 +71,7 @@ export function useRecentTransactions(): readonly TransactionFlowRecord[] {
   const session = context?.session;
   const records = useSyncExternalStore(store?.subscribe ?? noop, store?.getSnapshot ?? getEmpty, getEmpty);
   return useMemo(() => session ? records.filter(record => record.walletId === String(session.walletId) &&
-    record.partyId === String(session.partyId) && record.networkId === toCAIP2Network(session.network).networkId).slice(0, 20) : EMPTY,
+    record.partyId === String(session.partyId) && !detectNetworkMismatch(record.networkId, session.network)).slice(0, 20) : EMPTY,
   [records, session]);
 }
 

@@ -72,11 +72,32 @@
     "@walletconnect/types": "^2.26.0"
   },
   "devDependencies": {
+    "@edel-finance/supanova-connect": "0.9.0",
     "@oneswap/wallet-cip0103-adapter": "0.2.0",
     "@types/node": "^20.11.0",
     "typescript": "^5.3.3"
   },
   "imports": {
+    "#partylayer-hosted-supanova": {
+      "types": "./dist/internal/hosted-supanova.d.ts",
+      "import": "./dist/internal/hosted-supanova.mjs",
+      "require": "./dist/internal/hosted-supanova.js"
+    },
+    "#partylayer-hosted-cauri": {
+      "types": "./dist/internal/hosted-cauri.d.ts",
+      "import": "./dist/internal/hosted-cauri.mjs",
+      "require": "./dist/internal/hosted-cauri.js"
+    },
+    "#partylayer-hosted-vala": {
+      "types": "./dist/internal/hosted-vala.d.ts",
+      "import": "./dist/internal/hosted-vala.mjs",
+      "require": "./dist/internal/hosted-vala.js"
+    },
+    "#partylayer-hosted-walley": {
+      "types": "./dist/internal/hosted-walley.d.ts",
+      "import": "./dist/internal/hosted-walley.mjs",
+      "require": "./dist/internal/hosted-walley.js"
+    },
     "#partylayer-hosted-wallet-profiles": {
       "types": "./dist/internal/hosted-wallet-profiles.d.ts",
       "import": "./dist/internal/hosted-wallet-profiles.mjs",

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * (e) deriveAnnounceConfig maps a registry announce entry → AnnounceAdapterConfig.
+ * (e) announceConfigFromRegistry maps a registry announce entry → AnnounceAdapterConfig.
  *
  * Isolated by mocking ONLY the GenericAnnounceAdapter class with a recording stub
  * (the real announcedWalletId/prefix are kept via importActual), so we can capture
@@ -60,7 +60,7 @@ const genericWalletInfo = (): WalletInfo =>
     providerDetection: { matchers: [{ field: 'provider.id', match: 'exact', values: ['genid'] }] },
   }) as unknown as WalletInfo;
 
-describe('(e) deriveAnnounceConfig — registry → config mapping', () => {
+describe('(e) announceConfigFromRegistry — registry → config mapping', () => {
   it('maps capabilities.events + adapter.config.{restore,ledgerApi,metadata,staticMetadata}; drops non-string static values', async () => {
     captured.length = 0;
     const client = createPartyLayer({
@@ -101,5 +101,42 @@ describe('(e) deriveAnnounceConfig — registry → config mapping', () => {
     // staticMetadata: string value kept, non-string dropped.
     expect(rec!.config!.staticMetadata).toEqual({ signingMethod: 'webauthn-prf' });
     client.destroy();
+  });
+  async function configFor(entry: Record<string, unknown>) {
+    captured.length = 0;
+    const client = createPartyLayer({
+      network: 'devnet',
+      app: { name: 'derive', origin: 'https://test.example.com' },
+      discovery: { announceTimeoutMs: 0 },
+      adapters: [],
+    });
+    vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([genericWalletInfo()]);
+    vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue({ wallets: [] } as never);
+    vi.spyOn(client.registryClient, 'getWalletEntry').mockImplementation(async (id: string) => {
+      if (id === 'genericw') return { id, ...entry } as never;
+      throw new WalletNotFoundError(id);
+    });
+    announce('genid');
+    await new Promise((r) => setTimeout(r, 40));
+    await client.listWallets({ includeExperimental: true });
+    const rec = captured.find((c) => c.walletId === 'genericw');
+    client.destroy();
+    return rec?.config;
+  }
+
+  it('gives a catalog entry with no flags the CIP-0103 baseline: restore, ledgerApi and events', async () => {
+    // A registry entry that names only its transport (as beta Ekiden does) must
+    // still restore after a reload and read the ledger: both are mandatory
+    // CIP-0103 methods, so the catalog can only switch them off.
+    const config = await configFor({ adapter: { transport: 'announce' } });
+    expect(config).toMatchObject({ restore: true, ledgerApi: true, events: true });
+  });
+
+  it('lets a catalog entry switch the baseline off explicitly', async () => {
+    const config = await configFor({
+      adapter: { transport: 'announce', config: { restore: false, ledgerApi: false } },
+      capabilities: { events: false },
+    });
+    expect(config).toMatchObject({ restore: false, ledgerApi: false, events: false });
   });
 });

@@ -25,7 +25,7 @@ const v1 = (): TransferInboxEntry => ({ standard: 'v1', reference: { cid: 'offer
   status: { kind: 'pendingReceiverAcceptance' },
 } } });
 beforeEach(() => {
-  state.session = { sessionId: 's1', walletId: 'vala', partyId: 'alice', network: 'devnet', capabilitiesSnapshot: ['submitTransaction'] } as Session;
+  state.session = { sessionId: 's1', walletId: 'vala', partyId: 'alice', network: 'canton:devnet', capabilitiesSnapshot: ['submitTransaction'] } as Session;
   state.client.getActiveSession.mockReset().mockImplementation(async () => state.session);
   state.client.submitTransaction.mockReset().mockResolvedValue({ submittedAt: 1, updateId: 'actual-update' });
   prepare.mockClear();
@@ -45,6 +45,32 @@ it('reviews a precise amount and issuer before one explicit wallet submission', 
   await waitFor(() => expect(state.client.submitTransaction).toHaveBeenCalledOnce());
   expect(screen.queryByRole('button', { name: 'Review transfer' })).toBeNull();
   expect(screen.queryByText('Transfer completed')).toBeNull();
+});
+
+it('stops a reviewed transfer if the pre-approval check rejects', async () => {
+  const verifyBeforeSubmit = vi.fn(async () => { throw new Error('The selected wallet changed networks'); });
+  render(<TransferForm {...options} instrumentId={instrumentId} verifyBeforeSubmit={verifyBeforeSubmit} />);
+  fireEvent.change(screen.getByLabelText('Recipient'), { target: { value: 'bob' } });
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '0.01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  const approve = await screen.findByRole('button', { name: 'Approve in wallet' });
+  expect(verifyBeforeSubmit).not.toHaveBeenCalled();
+  fireEvent.click(approve);
+  expect((await screen.findByRole('alert')).textContent).toContain('The selected wallet changed networks');
+  expect(verifyBeforeSubmit).toHaveBeenCalledOnce();
+  expect(state.client.submitTransaction).not.toHaveBeenCalled();
+});
+
+it('requires a new review if its pre-approval check is removed', async () => {
+  const verifyBeforeSubmit = vi.fn(async () => {});
+  const view = render(<TransferForm {...options} instrumentId={instrumentId} verifyBeforeSubmit={verifyBeforeSubmit} />);
+  fireEvent.change(screen.getByLabelText('Recipient'), { target: { value: 'bob' } });
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '0.01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  await screen.findByRole('button', { name: 'Approve in wallet' });
+  view.rerender(<TransferForm {...options} instrumentId={instrumentId} />);
+  expect(screen.queryByRole('button', { name: 'Approve in wallet' })).toBeNull();
+  expect(state.client.submitTransaction).not.toHaveBeenCalled();
 });
 
 it.each(['0', '-1', '1e4', '0.12345678901'])('rejects invalid transfer amount %s before preparation', async amount => {
@@ -117,7 +143,7 @@ it('requires correlated business evidence for completion and preserves pending a
   }
   view.rerender(<OperationStatus transaction={transaction} outcome={{ ...outcome, status: 'pendingReceiverAcceptance' }} />);
   expect(screen.getByText('Waiting for recipient acceptance')).not.toBeNull();
-  view.rerender(<OperationStatus transaction={transaction} outcome={outcome} />);
+  view.rerender(<OperationStatus transaction={transaction} outcome={{ ...outcome, networkId: 'canton:devnet' }} />);
   expect(screen.getByText('Transfer completed')).not.toBeNull();
 });
 

@@ -255,8 +255,13 @@ const client = createPartyLayer({ network: 'mainnet', app: { name: 'My dApp' } }
 // Register your custom adapter
 client.registerAdapter(new MyWalletAdapter());
 
-// Now it appears in listWallets()
+// Now it appears in listWallets(); the client emits 'wallets:changed'
 const wallets = await client.listWallets();`}</CodeBlock>
+      <P>
+        It accepts the same forms as the <Code>{'adapters'}</Code> option, including a remote wallet from{' '}
+        <Code>{'createRemoteWalletAdapter'}</Code> for a URL the user saved. The client emits{' '}
+        <Code>{'wallets:changed'}</Code>, so the React provider re-lists without a new client.
+      </P>
 
       <H2 id="adapter-interface">WalletAdapter Interface</H2>
       <PropsTable data={[

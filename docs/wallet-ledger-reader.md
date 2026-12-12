@@ -45,6 +45,14 @@ reuse another account's result. Previous-account placeholder data and custom
 query functions are not exposed in this hook. Existing `useTokenHoldings({read,
 key})` remains available unchanged for application-owned transports.
 
+Some wallet gateways accept a query by package name. Set
+`holdingQueryInterfaceId` to a selector such as
+`#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding` while keeping
+`holdingInterfaceId` pinned to the deployed package ID. The query selector and
+response pin must have the same module and entity. V2 has the parallel
+`holdingV2QueryInterfaceId` option. Applications that read through their own
+backend keep the server's authorized package-ID filter.
+
 ## TypeScript and independent transaction confirmation
 
 ```ts
@@ -62,11 +70,30 @@ export function ledgerFor(client: PartyLayerClient, holdingInterfaceId: string) 
 Pass `reader.confirmTransaction` to `useTransactionFlow({ confirm })`. Capture
 the command id **before** submission and pass the same id in the payload and
 `flow.submitTransaction({ signedTx: payload }, { commandId: payload.commandId })`.
-The reader requires both that original id and a real update id, reads the
-ledger transaction for the current party, and compares both ids. A null wallet
-acknowledgement or missing/private command id stays `unknown`; it is never
-replaced by a local UI id. An app-owned status service can additionally reconcile
+The reader requires that original id and a real update id, reads the
+ledger transaction for the current party, and compares both ids. When the wallet
+only acknowledged the submission (`{ submittedAt }`, a command id, or a null
+`prepareExecute` result), pass `beginExclusive`, the ledger end read with
+`readLedgerEnd()` before submitting: the reader looks the command id up in the
+completions after that offset (as `resolveCommand` does) and confirms the update
+id it finds. A rejected completion stays `unknown`, with the ledger's reason:
+found by command id alone, it may belong to an earlier attempt of the same id
+while this one can still commit. `resolveCommand` with a submission id can prove
+it. Without `beginExclusive`, or with a missing/private command id, the
+answer stays `unknown`; it is never replaced by a local UI id. OneSwap's hosted
+protocol does not carry the app's command id to the wallet, so `resolveCommand`
+cannot find a OneSwap command by that id; rely on the receipt's update id or a
+business reference there. An app-owned status service can additionally reconcile
 its authenticated, server-stored business intent when the wallet loses its reply.
+
+Wallet gateways that require concrete filters can use
+`transactionFilter: { interfaceId }` or `transactionFilter: { templateId }`.
+The reader then requests ledger effects for that identifier and the current
+party. It requires a matching original command ID and a matching update ID.
+An application that verifies the exact reviewed operation through an
+authorized ledger can also correlate a missing or rewritten ledger command ID
+with its own operation reference. A contradictory wallet execution receipt
+always stays uncertain.
 
 `confirmed` here means correlated **ledger transaction inclusion**. A transfer
 instruction can still await acceptance, and a swap deposit can still await output
@@ -101,16 +128,18 @@ the application, independently of these client-side guards.
 ## Wire contract and limits
 
 The reader implements JSON Ledger API v2 `eventFormat` and the tagged JSON update
-format documented by [Digital Asset](https://docs.digitalasset.com/build/3.5/reference/json-api/openapi.html)
+format documented by [Canton Ledger API](https://docs.canton.network/reference/json-api-reference/post-v2updatesupdate-by-id)
 and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob/37b1b011fc52e3dc369f4bd72e334a011e31c079/community/ledger/ledger-json-api/src/test/resources/json-api-docs/openapi.yaml):
 
 - `GET /v2/state/ledger-end`, then `POST /v2/state/active-contracts` at that offset,
   filtered to the party and exact HoldingV1 interface with interface views.
 - `POST /v2/updates/update-by-id` with the current party's transaction event format.
   It does not use the deprecated `transaction-by-id` endpoint.
-- Native JSON responses and the existing compatibility `{ response: string }`
-  envelope are supported. Unsupported schemas, pagination envelopes, failed views,
-  unsafe numeric offsets, duplicates and incomplete reassignments fail closed.
+- The wallet transport accepts direct JSON and bounded nesting in `response`,
+  `body`, or `result` envelopes. It also reads safe decimal-string offsets and
+  common camel-case and snake-case wallet event fields. Conflicting or unsafe
+  offsets, incomplete pages, failed views, duplicate contracts and incomplete
+  reassignments still cause the read to fail.
 - Amounts remain exact nonnegative Daml Decimal strings. Locks and instrument
   admin/id are retained. Unexpected owners are rejected rather than counted.
 - The default snapshot boundary is 1000 contracts; reaching it is an error, not a
@@ -125,3 +154,11 @@ and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob
 Wallet authorization policy, deployed JSON API version and token package support
 remain prerequisites. Automated fixtures prove parsing, isolation and lifecycle
 behavior; they do not certify every vendor deployment.
+
+For an application-managed completion lookup, pass the versioned resource
+`/v2/commands/completions` and its query parameters separately to
+`client.ledgerApi` or the CIP-0103 provider. For example, send
+`query: { limit: 100, stream_idle_timeout_ms: 500 }` alongside the body required by
+your ledger. Match the completion against the original command or submission ID
+and scope the read to the authorized party and network. Keep a missing result
+pending until it can be reconciled.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createProviderBridge, type BridgeableClient } from '../bridge';
+import { TransportError } from '@partylayer/core';
 
 const session = { sessionId: 'session', walletId: 'wallet', partyId: 'alice', network: 'devnet',
   capabilitiesSnapshot: ['connect', 'submitTransaction'] };
@@ -26,7 +27,9 @@ describe('provider transaction truth and combined-wallet routing', () => {
     await provider.request({ method: 'prepareExecute', params });
     expect(client.signTransaction).not.toHaveBeenCalled();
     expect(client.submitTransaction).toHaveBeenCalledTimes(1);
-    expect(client.submitTransaction).toHaveBeenCalledWith({ signedTx: params });
+    // The bridge also binds the submission to the session it checked and names its own command id.
+    expect(client.submitTransaction).toHaveBeenCalledWith({ signedTx: params },
+      { expectedSessionId: session.sessionId, requestCommandId: params.commandId });
     expect(events).toEqual([{ status: 'pending', commandId: params.commandId }]);
   });
 
@@ -88,12 +91,21 @@ describe('provider transaction truth and combined-wallet routing', () => {
     fire({ status: 'committed', raw: { updateId: 'update', completionOffset: 5 } });
     expect(events).toEqual([]);
     const payload = { signature: 'real-signature', signedBy: 'reported-key', party: 'alice' };
-    fire({ status: 'signed', txId: 'command', raw: { payload } });
-    fire({ status: 'committed', txId: 'command', raw: { payload: { updateId: 'update', completionOffset: 5 } } });
+    fire({ status: 'signed', commandId: 'command', raw: { payload } });
+    fire({ status: 'committed', commandId: 'command', txId: 'update', raw: { payload: { updateId: 'update', completionOffset: 5 } } });
     expect(events).toEqual([
       { status: 'signed', commandId: 'command', payload },
       { status: 'executed', commandId: 'command', payload: { updateId: 'update', completionOffset: 5 } },
     ]);
+  });
+
+  it('never reports an update id as the command id of an event that names no command', () => {
+    const { events, fire } = setup();
+    const update = `1220${'ab'.repeat(32)}`;
+    fire({ status: 'committed', txId: update, updateId: update, raw: { payload: { updateId: update, completionOffset: 7 } } });
+    fire({ status: 'failed', txId: update });
+    fire({ status: 'pending', txId: update });
+    expect(events).toEqual([]);
   });
 
   it('rejects duplicate in-flight command ids and keeps a single wallet write', async () => {
@@ -112,4 +124,42 @@ describe('provider transaction truth and combined-wallet routing', () => {
     const { provider } = setup({ getActiveSession: vi.fn(async () => null) });
     await expect(provider.request({ method: 'getActiveNetwork' })).rejects.toMatchObject({ code: 4900 });
   });
+});
+
+
+it('preserves structured ledger query and path parameters without rewriting the resource', async () => {
+  const ledgerApi = vi.fn(async () => ({ response: '[]' }));
+  const { provider } = setup({ ledgerApi });
+  const params = { requestMethod: 'post', resource: '/v2/commands/completions',
+    body: { beginExclusive: 3 }, query: { limit: 100, stream_idle_timeout_ms: 500 }, path: { party: 'alice' } };
+  await provider.request({ method: 'ledgerApi', params });
+  expect(ledgerApi).toHaveBeenCalledWith(params);
+});
+
+it('does not promote a UUID acknowledgement to an executed event even with an offset', async () => {
+  const { provider, events } = setup({ submitTransaction: vi.fn(async () => ({
+    updateId: '9beaf047-87ad-422e-a4f7-487010432af7', completionOffset: 10,
+  })) });
+  await provider.request({ method: 'prepareExecute', params });
+  expect(events.map(event => event.status)).toEqual(['pending']);
+});
+
+
+it.each(['failed', 'rejected'])('emits only one definitive %s event when the SDK reports the same failure before throwing', async transactionStatus => {
+  const { client, provider, events, fire } = setup();
+  vi.mocked(client.submitTransaction).mockImplementation(async () => {
+    fire({ status: 'failed', raw: { commandId: params.commandId } });
+    throw new TransportError('Wallet reported transaction ' + transactionStatus, undefined, { transactionStatus, commandId: params.commandId });
+  });
+  await expect(provider.request({ method: 'prepareExecute', params })).rejects.toThrow(/Wallet reported/);
+  expect(events).toEqual([{ status: 'pending', commandId: params.commandId }, { status: 'failed', commandId: params.commandId }]);
+  expect(client.submitTransaction).toHaveBeenCalledTimes(1);
+});
+
+it.each(['failed', 'rejected'])('emits definitive %s when a client throws the structured wallet result without a status push', async transactionStatus => {
+  const { provider, events } = setup({ submitTransaction: vi.fn(async () => {
+    throw new TransportError('Wallet reported transaction ' + transactionStatus, undefined, { transactionStatus, commandId: params.commandId });
+  }) });
+  await expect(provider.request({ method: 'prepareExecute', params })).rejects.toThrow(/Wallet reported/);
+  expect(events.map(event => event.status)).toEqual(['pending', 'failed']);
 });

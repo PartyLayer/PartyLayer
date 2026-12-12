@@ -315,3 +315,258 @@ describe('native owner with the installed official DiscoveryClient', () => {
     }
   });
 });
+
+
+const authLosses = [
+  { code: 401 }, { code: 403 }, { code: 4100 }, { code: 4900 },
+  { error: { code: 4100, message: 'Unauthorized' } },
+];
+function rejectStatus(request: ReturnType<typeof fixture>['request'], error: unknown) {
+  const original = request.getMockImplementation()!;
+  request.mockImplementation(async args => {
+    if (args.method === 'status') throw error;
+    return original(args);
+  });
+}
+
+describe('explicit native authentication loss', () => {
+  it('does not trust an account when the live status explicitly returns false', async () => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    request.mockResolvedValueOnce(true).mockResolvedValueOnce({ partyId: 'party::alice' }).mockResolvedValueOnce(false);
+    await expect(owner.connect('native-fixture')).rejects.toThrow(/no longer active/);
+    expect(owner.getSession()).toBeNull();
+  });
+
+  it.each([false, { connection: { isConnected: false } }, { error: { code: 4100 } }])(
+    'does not invalidate a new same-wallet connection when an old probe returns %j',
+    async (result) => {
+      const { owner, source, request, listeners } = fixture();
+      await owner.prepare('native-fixture', source, 'devnet');
+      await owner.connect('native-fixture');
+      const oldProvider = owner.getProvider();
+      const oldStatusListener = [...listeners.get('statusChanged')!][0];
+      const status = deferred<unknown>();
+      request.mockReturnValueOnce(status.promise);
+      const oldProbe = oldProvider.request({ method: 'status' }).catch(error => error);
+
+      await owner.disconnect();
+      await owner.prepare('native-fixture', source, 'devnet');
+      await owner.connect('native-fixture');
+      const activeProvider = owner.getProvider();
+      expect(activeProvider).not.toBe(oldProvider);
+
+      oldStatusListener({ isConnected: false });
+      status.resolve(result && 'error' in result ? Promise.reject(result) : result);
+      await expect(oldProbe).resolves.toEqual(result);
+      expect(owner.getProvider()).toBe(activeProvider);
+      expect(owner.getSession()?.id).toBe('native-fixture');
+    },
+  );
+
+  it.each(authLosses)('does not commit a cached account after an unauthorized status: %j', async error => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    rejectStatus(request, error);
+    await expect(owner.connect('native-fixture')).rejects.toMatchObject(error);
+    expect(owner.getSession()).toBeNull();
+    expect(request.mock.calls.map(([args]) => args.method)).toEqual(['connect', 'getPrimaryAccount', 'status']);
+  });
+  it.each(authLosses)('does not restore a cached account after explicit authentication loss: %j', async error => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    owner.destroy();
+    const restored = new NativeConnectionOwner(); owners.push(restored);
+    await restored.prepare('native-fixture', source, 'devnet');
+    rejectStatus(request, error);
+    expect(await restored.restore({ id: 'native-fixture', partyId: 'party::alice', network: 'devnet' })).toBeNull();
+    expect(restored.getSession()).toBeNull();
+  });
+  it.each(authLosses)('invalidates identity revalidation after an explicit status refusal: %j', async error => {
+    const { owner, source, request, changed } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet'); await owner.connect('native-fixture');
+    rejectStatus(request, error);
+    await expect(owner.validateIdentity('native-fixture', 'party::alice', 'devnet')).rejects.toThrow(/no longer active/);
+    expect(owner.getSession()).toBeNull(); expect(changed).toHaveBeenCalledWith('native-fixture', null);
+  });
+  it.each([{ code: 4900 }, { error: { code: 4900 } }])('retires a provider after explicit disconnection without replaying its write: %j', async error => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet'); await owner.connect('native-fixture');
+    const provider = owner.getProvider(); request.mockClear(); request.mockRejectedValueOnce(error);
+    await expect(provider.request({ method: 'prepareExecute', params: { commandId: 'original-command' } })).rejects.toMatchObject(error);
+    expect(owner.getSession()).toBeNull();
+    await expect(provider.request({ method: 'prepareExecute', params: { commandId: 'original-command' } })).rejects.toThrow(/no longer active/);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it.each(authLosses.filter(error => error.code !== 4900))('keeps a healthy session after a method-scoped ledger denial: %j', async error => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet'); await owner.connect('native-fixture');
+    const provider = owner.getProvider(); request.mockRejectedValueOnce(error);
+    await expect(provider.request({ method: 'ledgerApi' })).rejects.toMatchObject(error);
+    expect(owner.getSession()).not.toBeNull();
+    await expect(provider.request({ method: 'status' })).resolves.toMatchObject({ connection: { isConnected: true } });
+  });
+  it.each(authLosses)('invalidates a direct status probe on explicit authentication loss: %j', async error => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet'); await owner.connect('native-fixture');
+    const provider = owner.getProvider(); request.mockRejectedValueOnce(error);
+    await expect(provider.request({ method: 'status' })).rejects.toMatchObject(error);
+    expect(owner.getSession()).toBeNull();
+  });
+  it.each([{ code: -32601 }, { code: 4200 }, new Error('Status unavailable')])('retains account-only compatibility for a missing optional status: %j', async error => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet'); rejectStatus(request, error);
+    await expect(owner.connect('native-fixture')).resolves.toMatchObject({ account: { partyId: 'party::alice' } });
+  });
+});
+
+describe('a second DiscoveryClient on the page', () => {
+  const HINT = 'splice_discovery_client_session';
+  const foreign = JSON.stringify({ providerId: 'https://gateway.example/api' });
+
+  it('restores PartyLayer\'s wallet after another client overwrote the shared hint, and leaves that hint alone', async () => {
+    const { owner, source } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    owner.destroy();
+    localStorage.setItem(HINT, foreign);
+    const restored = new NativeConnectionOwner();
+    owners.push(restored);
+    await restored.prepare('native-fixture', source, 'devnet');
+    expect(
+      await restored.restore({ id: 'native-fixture', partyId: 'party::alice', network: 'devnet' })
+    ).toMatchObject({ id: 'native-fixture' });
+    await expect(restored.getProvider('native-fixture').request({ method: 'status' })).resolves.toMatchObject({
+      connection: { isConnected: true },
+    });
+    await restored.disconnect();
+    expect(restored.getSession()).toBeNull();
+    expect(localStorage.getItem(HINT)).toBe(foreign);
+  });
+
+  it('does not clear another client\'s hint when a restore finds no session', async () => {
+    const { owner, source } = fixture();
+    source.restore = vi.fn(async () => null);
+    localStorage.setItem(HINT, foreign);
+    await owner.prepare('native-fixture', source, 'devnet');
+    expect(await owner.restore({ id: 'native-fixture', partyId: 'party::alice', network: 'devnet' })).toBeNull();
+    expect(localStorage.getItem(HINT)).toBe(foreign);
+  });
+
+  it('does not restore from the shared hint without PartyLayer\'s own saved wallet', async () => {
+    const { owner, source } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    localStorage.setItem(HINT, JSON.stringify({ providerId: 'native-fixture' }));
+    expect(await owner.restore()).toBeNull();
+    expect(source.restore).not.toHaveBeenCalled();
+  });
+});
+
+describe('switching native wallets', () => {
+  function second() {
+    const other = fixture();
+    return { ...other, source: { ...other.source, providerId: 'native-other' } };
+  }
+
+  it('keeps wallet A connected when the switch to B is refused', async () => {
+    const a = fixture();
+    const b = second();
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    await owner.prepare('native-other', b.source, 'devnet');
+    await owner.connect('native-fixture');
+    b.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(owner.connect('native-other')).rejects.toMatchObject({ code: 4001 });
+    expect(owner.getSession()?.id).toBe('native-fixture');
+    expect(a.changed).not.toHaveBeenCalledWith('native-fixture', null);
+    expect(a.source.teardown).not.toHaveBeenCalled();
+    expect(owner.isPrepared('native-other')).toBe(true);
+    await expect(owner.getProvider('native-fixture').request({ method: 'status' })).resolves.toBeTruthy();
+  });
+
+  it('ends wallet A in the background once B connects', async () => {
+    const a = fixture();
+    const b = second();
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    await owner.prepare('native-other', b.source, 'devnet');
+    await owner.connect('native-fixture');
+    a.request.mockImplementation(async () => new Promise(() => {}));
+    await owner.connect('native-other');
+    expect(owner.getSession()?.id).toBe('native-other');
+    expect(a.changed).toHaveBeenCalledWith('native-fixture', null, 'switched');
+    await vi.waitFor(() => expect(a.request).toHaveBeenCalledWith({ method: 'disconnect' }));
+  });
+});
+
+describe('releasing a hosted wallet session on retirement', () => {
+  function withRelease(base: ReturnType<typeof fixture>, providerId: string) {
+    const order: string[] = [];
+    const release = vi.fn(() => { order.push(`release:${providerId}`); });
+    const source = {
+      ...base.source, providerId, release,
+      teardown: vi.fn(() => { order.push(`teardown:${providerId}`); }),
+    };
+    return { ...base, source, release, order };
+  }
+
+  it('releases only the retired wallet, before its teardown, when a switch succeeds', async () => {
+    const a = withRelease(fixture(), 'native-fixture');
+    const b = withRelease(fixture(), 'native-other');
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    await owner.prepare('native-other', b.source, 'devnet');
+    await owner.connect('native-fixture');
+    await owner.connect('native-other');
+    await vi.waitFor(() => expect(a.release).toHaveBeenCalledTimes(1));
+    expect(a.order.indexOf('release:native-fixture')).toBeLessThan(a.order.indexOf('teardown:native-fixture'));
+    expect(b.release).not.toHaveBeenCalled();
+  });
+
+  it('releases the wallet on owner.release(), and survives a throwing release', async () => {
+    const a = withRelease(fixture(), 'native-fixture');
+    a.release.mockImplementation(() => { throw new Error('storage unavailable'); });
+    await a.owner.prepare('native-fixture', a.source, 'devnet');
+    await a.owner.connect('native-fixture');
+    a.owner.release();
+    await vi.waitFor(() => expect(a.source.teardown).toHaveBeenCalled());
+    expect(a.release).toHaveBeenCalledTimes(1);
+    expect(a.owner.getSession()).toBeNull();
+  });
+
+  it('does not release the connected wallet when a switch is refused', async () => {
+    const a = withRelease(fixture(), 'native-fixture');
+    const b = withRelease(fixture(), 'native-other');
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    await owner.prepare('native-other', b.source, 'devnet');
+    await owner.connect('native-fixture');
+    b.request.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }));
+    await expect(owner.connect('native-other')).rejects.toMatchObject({ code: 4001 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(a.release).not.toHaveBeenCalled();
+  });
+});
+
+describe('waiting for the owner to settle', () => {
+  it('idle() resolves only after a running connect settles, and release then succeeds', async () => {
+    const a = fixture();
+    const owner = a.owner;
+    await owner.prepare('native-fixture', a.source, 'devnet');
+    const approval = deferred<unknown>();
+    a.request.mockImplementationOnce(async () => approval.promise);
+    const connecting = owner.connect('native-fixture');
+    expect(() => owner.release()).toThrow('already in progress');
+    let idle = false;
+    const waiting = owner.idle().then(() => { idle = true; });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    approval.resolve({ isConnected: true });
+    await connecting;
+    await waiting;
+    expect(owner.busy).toBe(false);
+    owner.release();
+    expect(owner.getSession()).toBeNull();
+  });
+});

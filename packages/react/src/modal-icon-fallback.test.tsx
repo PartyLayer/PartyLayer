@@ -30,10 +30,11 @@ const WALLET = {
   networks: ['devnet'],
   metadata: { transport: 'extension' },
 };
+const resetConnect = () => {};
 
 vi.mock('./hooks', () => ({
   useWallets: () => ({ wallets: [WALLET], isLoading: false }),
-  useConnect: () => ({ connect: async () => null, error: null, reset: () => {} }),
+  useConnect: () => ({ connect: async () => null, error: null, reset: resetConnect }),
   useRegistryStatus: () => ({ status: { verified: true }, refresh: vi.fn() }),
 }));
 vi.mock('./theme', () => ({
