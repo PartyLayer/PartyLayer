@@ -277,7 +277,7 @@ describe('generic hosted transport cancellation safeguards', () => {
       expect(completed).toMatchObject({ updateId: receipt.updateId, commandId: 'completed-command' });
       fixture.setAutomatic(false);
       const uncertain = bridge.request({ method: 'prepareExecute', params: { commands, commandId: 'uncertain-command' } });
-      const rejected = expect(uncertain).rejects.toMatchObject({ code: -32603, message: expect.stringMatching(/may have submitted/) });
+      const rejected = expect(uncertain).rejects.toMatchObject({ code: -32002, message: expect.stringMatching(/may have submitted/) });
       await vi.waitFor(() => expect(fixture.requests.filter(request => request.method === 'canton_prepareSignExecute')).toHaveLength(2));
       const dispatched = fixture.requests.at(-1)!; const popup = fixture.windows.at(-1)!;
       if (mode === 'popup close') popup.close();

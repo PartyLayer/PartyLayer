@@ -394,7 +394,7 @@ describe('native asProvider submissions: tx:status and unknown outcomes', () => 
   ])('turns %s after dispatch into SUBMISSION_OUTCOME_UNKNOWN, as the bridge path does', async (_name, make) => {
     const { c, events, submits } = await connected(() => { throw make(); });
     const error = await c.asProvider().request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-4' } }).catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: -32603, data: { originalCode: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-4' } } });
+    expect(error).toMatchObject({ code: -32002, data: { originalCode: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-4' } } });
     expect(events).toEqual([]);
     expect(submits()).toBe(1);
   });
