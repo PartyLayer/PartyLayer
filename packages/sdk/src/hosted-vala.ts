@@ -44,16 +44,32 @@ interface Login {
 interface Submission {
   /** The command id the application sent, if any. */
   requested?: string;
-  /** Vala answered `prepareExecute` without an error: the command exists in the wallet. */
+  /** Vala answered `prepareExecute` without an error: the command may exist in the wallet. */
   created: boolean;
+  /**
+   * The wallet's own id for this submission's command. Set only from a
+   * `prepareExecute` answer proven to be this request's: the only submission
+   * waiting for one, or the only one whose application command id the request
+   * carried.
+   */
   createdCommandId?: string;
   /** The latest txChanged event that names THIS submission's command. */
-  last?: { status?: unknown; commandId?: unknown };
+  last?: { status?: unknown; commandId?: unknown; payload?: unknown };
 }
 
 /** The command a submission is known by: the wallet's id, else the app's. */
 function commandOf(submission: Submission): string | undefined {
   return submission.createdCommandId ?? submission.requested;
+}
+
+/**
+ * Report the application's id with the wallet's own id beside it. Called only
+ * with the wallet id proven to be this submission's.
+ */
+function withWalletId(submission: Submission, walletCommandId: string | undefined): { commandId?: string; walletCommandId?: string } {
+  const requested = submission.requested;
+  if (!requested || !walletCommandId || walletCommandId === requested) return {};
+  return { commandId: requested, walletCommandId };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -64,14 +80,19 @@ function isSessionLoss(error: unknown): boolean {
   return error instanceof ValaRpcError && SESSION_LOSS_CODES.includes(error.code);
 }
 
-function rpcMethod(body: unknown): string | undefined {
-  if (typeof body !== 'string') return undefined;
+/** The JSON-RPC method and the application command id a Vala request carried. */
+function rpcRequest(body: unknown): { method?: string; commandId?: string } {
+  if (typeof body !== 'string') return {};
   try {
-    const method = (JSON.parse(body) as { method?: unknown }).method;
-    return typeof method === 'string' ? method : undefined;
+    const { method, params } = JSON.parse(body) as { method?: unknown; params?: unknown };
+    return { method: typeof method === 'string' ? method : undefined, commandId: commandIdOf(params) };
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+function updateIdOf(event: unknown): unknown {
+  return (event as { payload?: { updateId?: unknown } } | null | undefined)?.payload?.updateId;
 }
 
 function createConnection(host: string) {
@@ -113,19 +134,35 @@ function createConnection(host: string) {
 
   /** Observe the wallet's answers without changing them, to learn when a command exists. */
   async function observedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const response = await fetch(input, { ...init, signal: lifetime.signal });
-    const method = submissions.size ? rpcMethod(init?.body) : undefined;
+    const { method, commandId: sent } = submissions.size ? rpcRequest(init?.body) : {};
+    let response: Response;
+    try {
+      response = await fetch(input, { ...init, signal: lifetime.signal });
+    } catch (error) {
+      // A request that failed in transit may still have reached Vala, and its
+      // answer is lost. Every waiting submission errs toward "created", so the
+      // failure is an unknown outcome, never a refusal.
+      if (method === 'prepareExecute') for (const submission of submissions) submission.created = true;
+      throw error;
+    }
     if (method === 'prepareExecute' || method === 'txChanged') {
       try {
         const payload = await response.clone().json() as { result?: unknown; error?: unknown } | null;
         if (payload && typeof payload === 'object' && !payload.error) {
           const result = payload.result as Submission['last'] & { commandId?: unknown } | null;
+          const waiting = [...submissions].filter((submission) => !submission.created);
+          const named = sent ? waiting.filter((submission) => submission.requested === sent) : [];
+          const owner = waiting.length === 1 ? waiting[0] : named.length === 1 ? named[0] : undefined;
+          const owned = !!owner && (!sent || !owner.requested || owner.requested === sent);
           for (const submission of submissions) {
             if (method === 'prepareExecute' && !submission.created) {
-              // Attribution across concurrent submissions errs toward "created",
-              // which can only turn a rejection into an unknown outcome.
+              // A submission this answer is proven to belong to learns the
+              // wallet's command id. When the answer cannot be attributed,
+              // every waiting submission errs toward "created", which can only
+              // turn a rejection into an unknown outcome.
+              if (owned && submission !== owner) continue;
               submission.created = true;
-              if (typeof result?.commandId === 'string') submission.createdCommandId = result.commandId;
+              if (owned && typeof result?.commandId === 'string') submission.createdCommandId = result.commandId;
             } else if (method === 'txChanged' && submission.created && result && typeof result === 'object') {
               // txChanged is session-wide. Only an event naming this
               // submission's command may decide its outcome; an event for
@@ -332,10 +369,31 @@ function createConnection(host: string) {
       // command's success. A result for a different command proves nothing
       // about this one.
       const known = commandOf(submission);
-      const answered = (result as { tx?: { commandId?: unknown } } | null)?.tx?.commandId;
+      const tx = (result as { tx?: { commandId?: unknown; payload?: unknown } } | null)?.tx;
+      const answered = tx?.commandId;
       if (known && typeof answered === 'string' && answered !== known) {
         throw outcomeUnknown(WALLET_ID, submission.requested ?? known,
           new ValaRpcError(-32603, 'Vala reported a different command'), { reportedCommandId: answered });
+      }
+      if (args.method === 'prepareExecuteAndWait' && typeof answered !== 'string') {
+        // The vendor's poll ends on the first executed event that names no
+        // command (provider.js prepareAndWait). txChanged is session-wide, so
+        // such an event may be another command's. Accept it only when this
+        // submission's own last event was the same execution.
+        const last = submission.last;
+        const updateId = updateIdOf(tx);
+        if (!known || last?.commandId !== known || last.status !== 'executed' || updateIdOf(last) !== updateId) {
+          throw outcomeUnknown(WALLET_ID, submission.requested ?? known,
+            new ValaRpcError(-32603, 'Vala reported an execution that names no command'),
+            typeof updateId === 'string' ? { reportedUpdateId: updateId } : {});
+        }
+        return { ...(result as object), tx: { ...tx, commandId: known, ...withWalletId(submission, known) } };
+      }
+      // A wallet-assigned id proven to be this request's is reported under the
+      // application's id, so the receipt correlates; the wallet's id is kept.
+      if (typeof answered === 'string' && submission.requested && answered !== submission.requested &&
+          answered === submission.createdCommandId) {
+        return { ...(result as object), tx: { ...tx, commandId: submission.requested, walletCommandId: answered } };
       }
       return result;
     } catch (error) {
@@ -346,10 +404,12 @@ function createConnection(host: string) {
       if (status === 'failed') throw error;
       const reported = typeof submission.last?.commandId === 'string' ? submission.last.commandId : submission.createdCommandId;
       if (status === 'executed') {
-        // Committed, but the wallet sent no update id. Report what is known.
+        // Committed, but the wallet sent no update id. Report what is known;
+        // `last` names this submission's own (proven) command.
+        const commandId = submission.requested ?? reported;
         return args.method === 'prepareExecute'
           ? null
-          : { tx: { status: 'executed', commandId: reported ?? commandIdOf(args.params) } };
+          : { tx: { status: 'executed', commandId, ...(commandId ? withWalletId(submission, reported) : {}) } };
       }
       const requested = commandIdOf(args.params);
       throw outcomeUnknown(WALLET_ID, requested ?? reported, error,
