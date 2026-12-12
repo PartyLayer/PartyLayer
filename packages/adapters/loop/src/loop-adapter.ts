@@ -175,6 +175,16 @@ const NATIVE_COMMAND_REUSED = 'Command ID was already used in this provider sess
 /** Bound on the vendor's ticket revocation, whose fetch has no timeout of its own. */
 const RELEASE_TIMEOUT_MS = 10_000;
 /**
+ * `Provider.ensureConnected` (dist/index.js:2295-2308) and `Connection.reconnect`
+ * (:2786-2805). `Provider.sendRequest` awaits them (:2316) before `ws.send`
+ * (:2351), so these mean the request was not sent.
+ */
+const SEND_PRESUBMIT_MESSAGES: readonly string[] = [
+  'Not connected.',
+  'Failed to reconnect to ticket server.',
+  'Cannot reconnect without a known ticket.',
+];
+/**
  * Messages Loop 0.18 raises only before a transaction is written to its
  * WebSocket. The vendor's `toCip103Error` keeps the text and assigns a code
  * (dist/index.js:2517-2541), so the exact message identifies the throw site.
@@ -201,11 +211,7 @@ const NATIVE_PRESUBMIT_MESSAGES = new Set([
   // `LoopSDK.requireProvider` (:4854), called by the bridge's `submitTransaction`
   // (:4524) before `Provider.sendRequest` starts.
   'SDK not connected. Call connect() and wait for acceptance first.',
-  // `Provider.ensureConnected` (:2295-2308) and `Connection.reconnect`
-  // (:2786-2805). `sendRequest` awaits them (:2316) before `ws.send` (:2351).
-  'Not connected.',
-  'Failed to reconnect to ticket server.',
-  'Cannot reconnect without a known ticket.',
+  ...SEND_PRESUBMIT_MESSAGES,
   // A failed `fetch` (Chromium, WebKit, Firefox, Node). On this path the only
   // fetches are `verifySession` (:2740) and the provider status check (:2728,
   // whose failure the vendor catches at :4163-4165). `sendRequest` uses the
@@ -217,6 +223,11 @@ const NATIVE_PRESUBMIT_MESSAGES = new Set([
 ]);
 /** `Connection.verifySession` (:2749, :2751), reached through the bridge's `account`. */
 const NATIVE_PRESUBMIT_PATTERN = /^Session verification failed with status \d{3}\.$/;
+
+/** Loop's request timeout, which its own `transfer` uses (dist/index.js:2115). */
+const TRANSFER_TIMEOUT_MS = 300_000;
+/** Loop's default transfer expiry when the intent sets none (dist/index.js:2262). */
+const TRANSFER_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 /** Command ids remembered per page, for {@link NATIVE_COMMAND_REUSED}. */
 const COMMAND_MEMORY = 512;
@@ -1312,15 +1323,25 @@ export class LoopAdapter implements WalletAdapter {
   /**
    * Request a typed transfer.
    *
-   * Uses the Loop SDK's own `transfer(recipient, amount, instrument, options)`,
-   * which is a typed transfer end to end: the WALLET builds the command, shows
-   * it in its popup for the user to approve, signs and submits. PartyLayer
-   * builds no command and sees no prepared transaction.
+   * The wallet owns the transfer: Loop's backend builds the command from the
+   * intent, and the wallet shows it for approval, signs and submits it.
+   * PartyLayer builds no command. This runs the two steps of Loop's own
+   * `Provider.transfer` (dist/index.js:2245-2291) separately, so the result says
+   * which step failed:
    *
-   * Runs in `executionMode: 'wait'` because that is the mode in which Loop's
-   * `RunTransactionResponse` carries `update_id`. The `submitTransaction` path
-   * on this adapter reports `submission_id ?? command_id` as its `updateId`;
-   * neither is an update id, and this method reads the real field instead.
+   * 1. `Connection.prepareTransfer` asks Loop's backend for the command
+   *    (one fetch, :2689-2726). A failure here sent nothing to the wallet and is
+   *    a preparation failure (`details.stage: 'prepare'`, `submitted: false`).
+   * 2. `Provider.submitCip103Transaction` sends it in wait mode with a command id
+   *    and a progress listener (:2235-2244), the call Loop's CIP-0103 provider
+   *    uses. The wallet's refusal before a `signed` progress frame is
+   *    `USER_REJECTED`; a reported failure is `details.transactionStatus:
+   *    'failed'`; anything else, such as a timeout, a closed window or a lost
+   *    session, is `SUBMISSION_OUTCOME_UNKNOWN` with the command id. It is
+   *    never resubmitted.
+   *
+   * Success requires a Canton update id (`update_id`); a submission or command
+   * id is never reported in its place.
    */
   async requestTransfer(
     ctx: AdapterContext,
@@ -1332,76 +1353,132 @@ export class LoopAdapter implements WalletAdapter {
     // from the wallet.
     const safe = toTransferIntent(intent);
     const memo = this.loopMemoFor(safe);
-
-    try {
-      if (!this.currentProvider) {
-        throw new Error('Not connected to Loop Wallet');
-      }
-
-      ctx.logger.debug('Requesting transfer via Loop Wallet', {
-        sessionId: session.sessionId,
-      });
-
-      const result = await this.currentProvider.transfer(
-        safe.receiver,
-        safe.amount,
-        {
-          instrument_id: safe.instrumentId.id,
-          instrument_admin: safe.instrumentId.admin,
-        },
-        {
-          // 'wait' is required: in 'async' mode the response returns before the
-          // ledger has committed and carries no update_id.
-          executionMode: 'wait',
-          message: 'Transfer via PartyLayer',
-          ...(memo === undefined ? {} : { memo }),
-          ...(safe.executeBefore === undefined ? {} : { executeBefore: safe.executeBefore }),
-        },
-      );
-
-      const r = result as
-        | {
-            command_id?: string;
-            update_id?: string;
-            status?: 'succeeded' | 'failed';
-            error?: { error_message?: string };
-          }
-        | null
-        | undefined;
-
-      if (!r) {
-        throw new Error(
-          'Loop Wallet returned no response for the transfer. Likely the popup closed before confirmation.',
-        );
-      }
-      if (r.status === 'failed') {
-        throw new Error(
-          `Loop Wallet reported the transfer failed: ${r.error?.error_message ?? 'no reason given'}`,
-        );
-      }
-      if (!isCantonUpdateId(r.update_id)) {
-        // Never substitute submission_id or command_id: neither is an update id.
-        // The wallet already submitted, so the outcome is unknown, not failed.
-        throw new SubmissionOutcomeUnknownError(
-          'Loop Wallet did not return an update_id for the transfer, so it cannot be reported as committed. '
-          + 'It may still commit; confirm it on the ledger and do not resubmit.',
-          { walletId: this.walletId, sessionId: session.sessionId, ...(r.command_id ? { commandId: r.command_id } : {}) },
-        );
-      }
-
-      return {
-        updateId: r.update_id,
-        commandId: r.command_id,
-        partyId: session.partyId,
-      };
-    } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
-        walletId: this.walletId,
-        phase: 'requestTransfer',
-        transport: 'popup',
-        details: { sessionId: session.sessionId },
-      });
+    const provider = this.currentProvider;
+    const base = { walletId: this.walletId, sessionId: session.sessionId };
+    if (!provider) {
+      throw this.preparationError('Not connected to Loop Wallet', base);
     }
+    ctx.logger.debug('Requesting transfer via Loop Wallet', { sessionId: session.sessionId });
+
+    let prepared: Awaited<ReturnType<LoopProvider['connection']['prepareTransfer']>>;
+    try {
+      // The same request Loop's `transfer` builds (dist/index.js:2246-2275).
+      prepared = await provider.connection.prepareTransfer(provider.getAuthToken(), {
+        recipient: safe.receiver,
+        amount: safe.amount,
+        instrument: { instrument_id: safe.instrumentId.id, instrument_admin: safe.instrumentId.admin },
+        requested_at: new Date().toISOString(),
+        execute_before: safe.executeBefore ?? new Date(Date.now() + TRANSFER_EXPIRY_MS).toISOString(),
+        ...(memo === undefined ? {} : { memo }),
+      });
+    } catch (err) {
+      throw this.preparationError(err instanceof Error ? err.message : String(err), base, err);
+    }
+
+    const commandId = newCommandId();
+    const details = { ...base, commandId };
+    let signed = false;
+    let result: unknown;
+    try {
+      result = await provider.submitCip103Transaction(
+        {
+          commands: prepared.commands,
+          commandId,
+          actAs: prepared.actAs,
+          readAs: prepared.readAs,
+          disclosedContracts: prepared.disclosedContracts,
+          synchronizerId: prepared.synchronizerId,
+          packageIdSelectionPreference: prepared.packageIdSelectionPreference,
+        } as Parameters<LoopProvider['submitCip103Transaction']>[0],
+        progress => {
+          const status = record(progress)?.status;
+          if (status === 'signed') signed = true;
+          // True ends the observation (dist/index.js:2172-2175).
+          return status === 'succeeded' || status === 'failed';
+        },
+        TRANSFER_TIMEOUT_MS,
+      );
+    } catch (err) {
+      const error = await this.transferSubmitError(err, details, signed);
+      if (error.code === 'USER_REJECTED') this.emitTransaction({ status: 'rejected', commandId, raw: { error: error.message } });
+      throw error;
+    }
+
+    const r = record(result) as {
+      command_id?: unknown;
+      update_id?: unknown;
+      update_data?: unknown;
+      status?: unknown;
+      error?: { error_message?: string };
+    } | null;
+    const reportedId = nonempty(r?.command_id) ? r.command_id : commandId;
+    if (r?.status === 'failed') {
+      // Loop's CIP-0103 provider reads this result as a ledger rejection (-32003,
+      // dist/index.js:3960-3961).
+      this.emitTransaction({ status: 'failed', commandId: reportedId, raw: result });
+      throw new TransportError(
+        `Loop Wallet reported the transfer failed: ${r.error?.error_message ?? 'no reason given'}`,
+        undefined,
+        { ...details, commandId: reportedId, transactionStatus: 'failed' },
+      );
+    }
+    if (!r || !isCantonUpdateId(r.update_id)) {
+      // Never substitute submission_id or command_id: neither is an update id.
+      // The wallet already received the transfer, so the outcome is unknown.
+      throw new SubmissionOutcomeUnknownError(
+        (r
+          ? 'Loop Wallet did not return an update_id for the transfer, so it cannot be reported as committed. '
+          : 'Loop Wallet returned no response for the transfer. ')
+        + 'It may still commit; confirm it on the ledger and do not resubmit.',
+        { ...details, commandId: reportedId },
+      );
+    }
+    const offset = record(r.update_data)?.offset;
+    return {
+      updateId: r.update_id,
+      commandId: reportedId,
+      ...(validOffset(offset) ? { completionOffset: offset } : {}),
+      partyId: session.partyId,
+    };
+  }
+
+  /**
+   * Classify a failure of the transfer's send step. Only proof that nothing was
+   * sent, or that the wallet refused before signing, is definite.
+   */
+  private async transferSubmitError(
+    err: unknown,
+    details: { walletId: string; sessionId: string; commandId: string },
+    signed: boolean,
+  ): Promise<PartyLayerError> {
+    const message = err instanceof Error ? err.message : String(err);
+    if (SEND_PRESUBMIT_MESSAGES.includes(message)) {
+      const unsent: Record<string, unknown> = { ...details, originalMessage: message };
+      delete unsent.commandId;
+      return this.preparationError(message, unsent, err);
+    }
+    const vendor = await import('@fivenorth/loop-sdk').catch(() => null);
+    const Reject = vendor?.RejectRequestError;
+    if (typeof Reject === 'function' && err instanceof Reject && !signed) {
+      const code = (err as { code?: unknown }).code;
+      // The wallet's own `reject_request` answer (dist/index.js:2387-2398). It
+      // arrives on the same WebSocket as the `signed` progress frame and after it,
+      // and Loop's CIP-0103 provider reads it as a definite refusal only when no
+      // `signed` frame came first (:3980-3983). Loop also rejects pending
+      // requests itself, with code SESSION_EXPIRED, when its session ends
+      // (:4725, :4831); the wallet may have the request then, so that stays unknown.
+      if (code !== 'SESSION_EXPIRED') {
+        return new UserRejectedError('requestTransfer', {
+          ...details, loopCode: code, originalMessage: message, submitted: false, transactionStatus: 'rejected',
+        });
+      }
+    }
+    return new SubmissionOutcomeUnknownError(
+      `Loop did not report the outcome of transfer command ${details.commandId} (${message}). `
+      + 'It may still commit; confirm it on the ledger and do not resubmit.',
+      { ...details, originalMessage: message },
+      err,
+    );
   }
 
   /**

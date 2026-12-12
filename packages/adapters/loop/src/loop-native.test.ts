@@ -712,8 +712,11 @@ describe('Loop native provider boundary', () => {
   });
   it('legacy transfer without a Canton update id is an unknown outcome, not a failure', async () => {
     const adapter = new Adapter();
-    const transfer = vi.fn().mockResolvedValue({ command_id: 'cmd-transfer', update_id: 'not-an-update', status: 'succeeded' });
-    (adapter as unknown as { currentProvider: unknown }).currentProvider = { transfer };
+    const submitCip103Transaction = vi.fn().mockResolvedValue({ command_id: 'cmd-transfer', update_id: 'not-an-update', status: 'succeeded' });
+    (adapter as unknown as { currentProvider: unknown }).currentProvider = {
+      connection: { prepareTransfer: vi.fn().mockResolvedValue({ commands: [{}], disclosedContracts: [] }) },
+      getAuthToken: () => 'token', submitCip103Transaction,
+    };
     await expect(adapter.requestTransfer(context(), saved(), {
       receiver: 'bob::namespace', amount: '1', instrumentId: { id: 'Amulet', admin: 'dso::namespace' },
     } as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-transfer' } });

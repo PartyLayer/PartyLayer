@@ -132,6 +132,16 @@ The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
 before signing) and `failed` (ledger rejection), once per transaction. `sessionExpired` fires when the Loop session ends after connect
 (ticket revoked, authorization lost, or the account or network changed).
 
+`requestTransfer` runs the two steps of Loop's own `transfer` separately. Loop's
+backend first prepares the transfer command from the intent; a failure there
+sent nothing and is reported with `details.stage: 'prepare'` and
+`submitted: false`. The prepared command is then sent once, in wait mode, under a
+generated command id. A refusal before the wallet signs is `USER_REJECTED`. A
+failure the wallet reports has `details.transactionStatus: 'failed'`. A timeout,
+a closed window, a lost session or a refusal after signing is
+`SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm it on the ledger
+and do not resubmit.
+
 Only a Canton update id (`1220` followed by 64 hex digits) is reported as
 `updateId` or in a `committed` event, on every path including the legacy submit
 and `requestTransfer`; a submit or transfer that returns any other value is

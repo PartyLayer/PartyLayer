@@ -7,7 +7,7 @@
  * these tests check the adapter's reading of errors against what the vendor
  * actually raises, and where.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { AdapterContext, PersistedSession, Session } from '@partylayer/core';
@@ -15,13 +15,14 @@ import type { AdapterContext, PersistedSession, Session } from '@partylayer/core
 const vendor = vi.hoisted(() => ({
   init: vi.fn(), connect: vi.fn(), autoConnect: vi.fn(), logout: vi.fn(), getCip103Provider: vi.fn(),
 }));
-vi.mock('@fivenorth/loop-sdk', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('@fivenorth/loop-sdk');
-  return { ...actual, loop: vendor };
-});
-
 const dist = dirname(createRequire(import.meta.url).resolve('@fivenorth/loop-sdk'));
 const fromVendor = (file: string) => import(/* @vite-ignore */ join(dist, file));
+// The adapter's error classes must be the ones the unbundled vendor modules
+// throw, as they are in the shipped bundle.
+vi.mock('@fivenorth/loop-sdk', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('@fivenorth/loop-sdk');
+  return { ...actual, ...(await fromVendor('errors.js')), loop: vendor };
+});
 
 const context = (): AdapterContext => ({
   network: 'devnet', appName: 'Test application', origin: 'https://dapp.example',
@@ -55,7 +56,10 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId } }).catch(error => error);
 
   beforeEach(async () => {
-    vi.resetModules(); vi.resetAllMocks();
+    // No vi.resetModules(): the mocked SDK must keep exporting the same error
+    // classes the vendor modules throw. The adapter's page state is the global
+    // runtime, cleared here.
+    vi.resetAllMocks();
     delete (globalThis as Record<symbol, unknown>)[Symbol.for('@partylayer/adapter-loop/runtimes@1')];
     localStorage.clear();
     legacy = { party_id: 'alice::ns', public_key: 'pk', getAccount: vi.fn().mockResolvedValue({}) };
@@ -190,5 +194,113 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     });
     expect(await submit('cmd-signed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
     expect(await submit('cmd-signed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+  });
+  // ── Typed transfer, through Loop's own legacy Provider ──
+
+  describe('requestTransfer', () => {
+    const PREPARED = {
+      actAs: ['alice::ns'], readAs: ['alice::ns'], synchronizerId: 'sync::1',
+      commands: [{ ExerciseCommand: { templateId: '#t:M:T', choice: 'TransferFactory_Transfer' } }],
+      disclosedContracts: [], packageIdSelectionPreference: [],
+    };
+    const UPDATE_ID = `1220${'d'.repeat(64)}`;
+    const intent = { receiver: 'bob::ns', amount: '1', instrumentId: { id: 'Amulet', admin: 'dso::ns' } };
+    let ws: { readyState: number; send: ReturnType<typeof vi.fn> };
+    let connection: { ws: typeof ws | null; prepareTransfer: ReturnType<typeof vi.fn>; reconnect: ReturnType<typeof vi.fn> };
+    let popup: { closed: boolean };
+    let provider: { handleResponse: (message: unknown) => void; rejectPendingRequests: (code: string, message: string) => void };
+    let quiet: Array<{ mockRestore: () => void }>;
+
+    beforeEach(async () => {
+      const { Provider } = await fromVendor('provider.js');
+      ws = { readyState: WebSocket.OPEN, send: vi.fn() };
+      connection = { ws, prepareTransfer: vi.fn().mockResolvedValue(PREPARED), reconnect: vi.fn() };
+      popup = { closed: false };
+      provider = new Provider({
+        connection, party_id: 'alice::ns', public_key: 'pk', auth_token: 'token', hooks: { onRequestStart: () => popup },
+      });
+      (adapter as unknown as { currentProvider: unknown }).currentProvider = provider;
+      // Loop's Provider logs every frame and failure to the console.
+      quiet = [vi.spyOn(console, 'log').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})];
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      for (const spy of quiet) spy.mockRestore();
+    });
+
+    /** Start a transfer and wait until Loop has written it to the WebSocket. */
+    const start = async () => {
+      const outcome = adapter.requestTransfer(context(), saved() as Session, intent as never).catch(error => error);
+      for (let i = 0; i < 20 && ws.send.mock.calls.length === 0; i++) await vi.advanceTimersByTimeAsync(0);
+      const request = ws.send.mock.calls.length ? JSON.parse(ws.send.mock.calls[0][0]) : undefined;
+      return { outcome, request };
+    };
+    const reply = async (message: Record<string, unknown>) => {
+      provider.handleResponse(message);
+      await vi.advanceTimersByTimeAsync(300);
+    };
+
+    it('returns the update id once the wallet commits, and sends the prepared command with a command id', async () => {
+      const { outcome, request } = await start();
+      expect(request).toMatchObject({ type: 'run_transaction', payload: { ...PREPARED, execution_mode: 'wait', commandId: expect.any(String) } });
+      const commandId = request.payload.commandId;
+      await reply({ request_id: request.request_id, type: 'transaction_completed', payload: {
+        command_id: commandId, update_id: UPDATE_ID, update_data: { updateId: UPDATE_ID, offset: 9 }, status: 'succeeded',
+      } });
+      expect(await outcome).toEqual({ updateId: UPDATE_ID, commandId, completionOffset: 9, partyId: 'alice::ns' });
+      expect(ws.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a timeout after the wallet received the transfer as an unknown outcome, never TIMEOUT', async () => {
+      const { outcome, request } = await start();
+      await vi.advanceTimersByTimeAsync(300_000);
+      const error = await outcome;
+      expect(error).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: request.payload.commandId } });
+      expect(ws.send).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['the signing window is closed', async () => { popup.closed = true; await vi.advanceTimersByTimeAsync(300); }],
+      ['Loop ends the session', async () => { provider.rejectPendingRequests('SESSION_EXPIRED', 'Wallet session ended'); await vi.advanceTimersByTimeAsync(300); }],
+    ])('reports an unknown outcome when %s after sending', async (_name, end) => {
+      const { outcome, request } = await start();
+      await end();
+      expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: request.payload.commandId } });
+    });
+
+    it('reports the wallet refusing before signing as USER_REJECTED', async () => {
+      const events = vi.fn(); adapter.on('txStatus', events);
+      const { outcome, request } = await start();
+      await reply({ request_id: request.request_id, type: 'reject_request', payload: { message: 'User rejected the request' } });
+      expect(await outcome).toMatchObject({
+        code: 'USER_REJECTED', details: { submitted: false, transactionStatus: 'rejected', commandId: request.payload.commandId },
+      });
+      expect(events).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected', commandId: request.payload.commandId }));
+    });
+
+    it('reports a refusal after a signed frame as an unknown outcome', async () => {
+      const { outcome, request } = await start();
+      provider.handleResponse({ type: 'transaction_progress', payload: { request_id: request.request_id, status: 'signed' } });
+      await reply({ request_id: request.request_id, type: 'reject_request', payload: { message: 'Submission failed' } });
+      expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: request.payload.commandId } });
+    });
+
+    it('reports a failed preparation as a preparation failure, without contacting the wallet', async () => {
+      connection.prepareTransfer.mockRejectedValueOnce(new Error('Insufficient balance'));
+      const { outcome } = await start();
+      expect(await outcome).toMatchObject({ details: { stage: 'prepare', submitted: false }, message: expect.stringMatching(/Insufficient balance/) });
+      expect(ws.send).not.toHaveBeenCalled();
+    });
+
+    it('reports a WebSocket that cannot reconnect as a preparation failure', async () => {
+      ws.readyState = WebSocket.CLOSED;
+      connection.reconnect.mockRejectedValueOnce(new Error('Failed to reconnect to ticket server.'));
+      const { outcome } = await start();
+      const error = await outcome;
+      expect(error).toMatchObject({ details: { stage: 'prepare', submitted: false } });
+      expect(error.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+      expect(ws.send).not.toHaveBeenCalled();
+    });
   });
 });
