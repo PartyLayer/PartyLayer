@@ -39,8 +39,27 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
   // click, not refused. Not 4001, which would tell the dApp the user said no.
   POPUP_BLOCKED: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
   // The command may still commit. Never collapse this into a rejection.
-  SUBMISSION_OUTCOME_UNKNOWN: JSON_RPC_ERRORS.INTERNAL_ERROR,
+  // -32002, as CIP-0103 wallets (Loop's native provider among them) report an
+  // unconfirmed outcome; `data.originalCode` keeps it apart from the other
+  // -32002 causes (POPUP_BLOCKED, WALLET_NOT_INSTALLED), which sent nothing.
+  SUBMISSION_OUTCOME_UNKNOWN: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
 };
+
+/**
+ * CIP-0103 code for a PartyLayerError. An unknown outcome is always -32002.
+ * A transaction the wallet or ledger reported failed, or rejected for a reason
+ * other than the user, is -32003 TRANSACTION_REJECTED: the code CIP-0103 adopts
+ * "when the signing provider or the ledger rejected it"
+ * (@canton-network/core-wallet-dapp-rpc-client 1.20.0, dist/index.d.ts:464).
+ */
+function rpcCodeFor(err: PartyLayerError): number {
+  if (err.code === 'SUBMISSION_OUTCOME_UNKNOWN') return JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE;
+  const status = err.details?.transactionStatus;
+  if (status === 'failed' || (status === 'rejected' && err.code !== 'USER_REJECTED')) {
+    return JSON_RPC_ERRORS.TRANSACTION_REJECTED;
+  }
+  return ERROR_CODE_TO_RPC[err.code] ?? JSON_RPC_ERRORS.INTERNAL_ERROR;
+}
 
 // ─── CIP-0103 numeric code → PartyLayer ErrorCode (best-effort reverse) ────
 
@@ -73,8 +92,7 @@ export function toProviderRpcError(err: unknown): ProviderRpcError {
 
   // PartyLayerError — map code
   if (err instanceof PartyLayerError) {
-    const code = ERROR_CODE_TO_RPC[err.code] ?? JSON_RPC_ERRORS.INTERNAL_ERROR;
-    return new ProviderRpcError(err.message, code, {
+    return new ProviderRpcError(err.message, rpcCodeFor(err), {
       originalCode: err.code,
       details: err.details,
     });
@@ -101,7 +119,10 @@ export function toProviderRpcError(err: unknown): ProviderRpcError {
  * need to flow back into the PartyLayerClient world.
  */
 export function toPartyLayerError(err: ProviderRpcError): PartyLayerError {
-  const code = RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
+  // A round trip of an unknown outcome must stay unknown, never become the
+  // definite WALLET_NOT_INSTALLED that -32002 otherwise reverses to.
+  const original = (err.data as { originalCode?: unknown } | null | undefined)?.originalCode;
+  const code = original === 'SUBMISSION_OUTCOME_UNKNOWN' ? original : RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
   return new PartyLayerError(err.message, code, {
     details: { rpcCode: err.code, data: err.data },
   });

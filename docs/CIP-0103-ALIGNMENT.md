@@ -50,6 +50,15 @@ to raw native account/ledger passthrough.
 | `prepareExecute` | Wallet execution flow | Uses combined submission when sign-only is absent; separate signing only for that capability, with the same-session check before submission |
 | `ledgerApi` | Forwards the attached wallet's response | Existing SDK contract returns `{ response: string }` and supports its documented method/resource/body fields |
 
+Errors from the compatibility bridge are `ProviderRpcError`s with the PartyLayer
+code kept in `data.originalCode`. A submission whose outcome is unknown is
+`-32002` with `originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'`: it may still commit,
+so confirm on the ledger and never send it again. A transaction the wallet or
+ledger reported failed (`details.transactionStatus: 'failed'`) is `-32003`
+Transaction Rejected. A user rejection before submission stays `4001`. Other
+`-32002` causes (a blocked approval window, a missing wallet) sent nothing; tell
+them apart by `data.originalCode`.
+
 The current legacy Ledger API response wrapper is different from the standard's
 raw JSON Ledger API response. Its shared request type also does not yet model all
 standard path/query/header fields. The SDK 0.20 native `asProvider()` facade returns raw JSON and forwards path,

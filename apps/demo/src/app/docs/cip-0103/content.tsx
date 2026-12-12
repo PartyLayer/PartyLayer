@@ -455,10 +455,18 @@ isValidCAIP2('not-a-network');      // → false (no colon separator)`}</CodeBlo
 // -32602, Invalid Params
 // -32603, Internal Error
 // -32000, Invalid Input
-// -32003, Transaction Rejected
+// -32002, Resource Unavailable (also an unknown submission outcome)
+// -32003, Transaction Rejected (the wallet or ledger refused it)
 // -32005, Limit Exceeded`}</CodeBlock>
 
       <H3>Error Mapping</H3>
+      <P>
+        The PartyLayer code stays in <Code>{'data.originalCode'}</Code>. A submission whose outcome is
+        unknown is <Code>{'-32002'}</Code> with <Code>{"originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'"}</Code>: it may
+        still commit, so confirm it on the ledger and never send it again. Other <Code>{'-32002'}</Code> causes
+        (a blocked approval window, a missing wallet) sent nothing. A transaction the wallet or ledger
+        reported failed is <Code>{'-32003'}</Code>; a user rejection before submission stays <Code>{'4001'}</Code>.
+      </P>
       <P>
         Convert between PartyLayer errors and CIP-0103 RPC errors:
       </P>
