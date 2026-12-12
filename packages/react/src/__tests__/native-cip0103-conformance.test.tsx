@@ -179,12 +179,60 @@ describe('React CIP-0103 conformance: NativeCIP0103Adapter drives the provider p
     expect(signed.partyId).toBe(mockSession.partyId);
   });
 
-  it('signTransaction() and submitTransaction() call "prepareExecute" (CIP-0103 has no sign-only)', async () => {
-    const { adapter, methods } = setup();
-    await adapter.signTransaction(mockCtx, mockSession, { tx: { commands: [] } } as unknown as SignTransactionParams);
-    await adapter.submitTransaction(mockCtx, mockSession, { signedTx: { commands: [] } } as unknown as SubmitTransactionParams);
-    const used = methods();
-    expect(used.filter((m) => m === 'prepareExecute')).toHaveLength(2);
+  it('does not advertise signTransaction, and refuses it without contacting the wallet', async () => {
+    const { adapter, requestSpy } = setup();
+    expect(adapter.getCapabilities()).not.toContain('signTransaction');
+    await expect(
+      adapter.signTransaction(mockCtx, mockSession, { tx: { commands: [] } } as unknown as SignTransactionParams),
+    ).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+    // Sending prepareExecute here would hand the command to the wallet before
+    // the submit step sends it again.
+    expect(requestSpy).not.toHaveBeenCalled();
+  });
+
+  it('submitTransaction() sends the CIP-0103 command payload once, as PrepareExecuteParams', async () => {
+    const { adapter, requestSpy, methods } = setup();
+    const payload = { commands: [{ ExerciseCommand: {} }], commandId: 'cmd-1', actAs: ['party::mock-1'] };
+    const receipt = await adapter.submitTransaction(
+      mockCtx, mockSession, { signedTx: payload } as unknown as SubmitTransactionParams,
+    );
+    // The conformant mock has no prepareExecuteAndWait (4200), so exactly one
+    // prepareExecute carries the command.
+    expect(methods().filter((m) => m === 'prepareExecute')).toHaveLength(1);
+    expect(requestSpy).toHaveBeenCalledWith({ method: 'prepareExecute', params: payload });
+    expect(receipt.commandId).toBe('cmd-1');
+  });
+
+  it('a null prepareExecute result is an acknowledgement, never a crash or an invented id', async () => {
+    const provider = createConformantProvider();
+    const request = provider.request.bind(provider);
+    const spy = vi.spyOn(provider, 'request').mockImplementation(async (args: CIP0103RequestPayload) => {
+      if (args.method === 'prepareExecuteAndWait') throw Object.assign(new Error('nope'), { code: 4200 });
+      if (args.method === 'prepareExecute') return null as never;
+      return request(args);
+    });
+    const adapter = new NativeCIP0103Adapter('cip0103:mock', 'Mock Wallet', provider);
+    const receipt = await adapter.submitTransaction(
+      mockCtx, mockSession, { signedTx: { commands: [], commandId: 'cmd-null' } } as unknown as SubmitTransactionParams,
+    );
+    expect(receipt.commandId).toBe('cmd-null');
+    expect(receipt.updateId).toBeUndefined();
+    expect(receipt.transactionHash).toBeUndefined();
+    expect(spy.mock.calls.filter(([a]) => (a as CIP0103RequestPayload).method === 'prepareExecute')).toHaveLength(1);
+  });
+
+  it('a lost answer after dispatch is SUBMISSION_OUTCOME_UNKNOWN and is not retried', async () => {
+    const provider = createConformantProvider();
+    const spy = vi.spyOn(provider, 'request').mockImplementation(async () => {
+      throw Object.assign(new Error('internal'), { code: -32603 });
+    });
+    const adapter = new NativeCIP0103Adapter('cip0103:mock', 'Mock Wallet', provider);
+    await expect(
+      adapter.submitTransaction(
+        mockCtx, mockSession, { signedTx: { commands: [], commandId: 'cmd-lost' } } as unknown as SubmitTransactionParams,
+      ),
+    ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it('only ever speaks CIP-0103 method names (no PartyLayer client involved)', async () => {
@@ -192,7 +240,7 @@ describe('React CIP-0103 conformance: NativeCIP0103Adapter drives the provider p
     await adapter.connect(mockCtx);
     await adapter.disconnect(mockCtx, mockSession);
     await adapter.signMessage(mockCtx, mockSession, { message: 'm' } as unknown as SignMessageParams);
-    const allowed = new Set(['connect', 'getPrimaryAccount', 'status', 'disconnect', 'signMessage', 'prepareExecute']);
+    const allowed = new Set(['connect', 'getPrimaryAccount', 'status', 'disconnect', 'signMessage', 'prepareExecute', 'prepareExecuteAndWait']);
     for (const m of methods()) {
       expect(allowed.has(m)).toBe(true);
     }

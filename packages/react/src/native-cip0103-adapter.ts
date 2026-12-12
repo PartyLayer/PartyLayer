@@ -17,8 +17,10 @@
  */
 
 import {
+  CapabilityNotSupportedError,
   deriveGenericWalletName,
   findMatchingWalletInfo,
+  GenericAnnounceAdapter,
   type Cip0103StatusForDetection,
 } from '@partylayer/sdk';
 import type {
@@ -72,19 +74,37 @@ export class NativeCIP0103Adapter implements WalletAdapter {
   readonly walletId: WalletId;
   readonly name: string;
   private provider: CIP0103Provider;
+  /**
+   * Submission goes through the SDK's generic CIP-0103 path, which sends the
+   * standard PrepareExecuteParams, negotiates prepareExecuteAndWait against
+   * prepareExecute once per provider, normalizes a null acknowledgement into a
+   * receipt without invented identifiers, and reports a lost answer after
+   * dispatch as SUBMISSION_OUTCOME_UNKNOWN. It never submits twice.
+   */
+  private readonly submitter: GenericAnnounceAdapter;
 
   constructor(id: string, name: string, provider: CIP0103Provider) {
     this.walletId = id as WalletId;
     this.name = name;
     this.provider = provider;
+    this.submitter = new GenericAnnounceAdapter({
+      announceId: id,
+      name,
+      provider,
+      walletId: this.walletId,
+    });
   }
 
+  /**
+   * CIP-0103 has no sign-only method: `prepareExecute` hands the command to the
+   * wallet, which signs and executes it. So this adapter does not advertise
+   * `signTransaction`; the submit path performs the one and only write.
+   */
   getCapabilities(): CapabilityKey[] {
     return [
       'connect',
       'disconnect',
       'signMessage',
-      'signTransaction',
       'submitTransaction',
       'injected',
     ];
@@ -162,49 +182,29 @@ export class NativeCIP0103Adapter implements WalletAdapter {
     };
   }
 
+  /**
+   * Refused without contacting the wallet. A CIP-0103 wallet has no sign-only
+   * call, and sending `prepareExecute` here would submit the command, so a
+   * later submit would send it a second time. Use `submitTransaction`.
+   */
   async signTransaction(
     _ctx: AdapterContext,
     _session: Session,
-    params: SignTransactionParams,
+    _params: SignTransactionParams,
   ): Promise<SignedTransaction> {
-    // CIP-0103 doesn't have a separate "sign only", we use prepareExecute
-    // but only capture the signed stage
-    const result = await this.provider.request<{
-      transactionHash?: string;
-      signedTx?: unknown;
-      commandId?: string;
-    }>({
-      method: 'prepareExecute',
-      params: { tx: params.tx },
-    });
-
-    return {
-      signedTx: result.signedTx ?? result,
-      transactionHash: (result.transactionHash ?? result.commandId ?? '') as unknown as SignedTransaction['transactionHash'],
-      partyId: _session.partyId,
-    };
+    throw new CapabilityNotSupportedError(String(this.walletId), 'signTransaction');
   }
 
+  /**
+   * Submit once through CIP-0103 `prepareExecuteAndWait` (or `prepareExecute`
+   * when the wallet lacks it), with the command payload as the request params.
+   */
   async submitTransaction(
-    _ctx: AdapterContext,
-    _session: Session,
+    ctx: AdapterContext,
+    session: Session,
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
-    const result = await this.provider.request<{
-      transactionHash?: string;
-      commandId?: string;
-      updateId?: string;
-    }>({
-      method: 'prepareExecute',
-      params: { tx: params.signedTx },
-    });
-
-    return {
-      transactionHash: (result.transactionHash ?? result.commandId ?? '') as unknown as TxReceipt['transactionHash'],
-      submittedAt: Date.now(),
-      commandId: result.commandId,
-      updateId: result.updateId,
-    };
+    return this.submitter.submitTransaction(ctx, session, params);
   }
 }
 
@@ -260,7 +260,6 @@ export function createSyntheticWalletInfo(
       'connect',
       'disconnect',
       'signMessage',
-      'signTransaction',
       'submitTransaction',
       'injected',
     ],
