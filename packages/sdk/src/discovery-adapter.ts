@@ -27,13 +27,15 @@
  * request after reload works. A silent primary-account probe validates the persisted party;
  * an expired or unavailable provider requires reconnection.
  *
- * Eventless note: the official provider exposes `on`/`emit`/`removeListener`
- * but popup/remote wallets typically never emit, so `getCapabilities()` NEVER
+ * Events: the official provider exposes `on`/`emit`/`removeListener`. Its
+ * CIP-0103 `txChanged` events become `txStatus` (see {@link GenericDiscoveryAdapter.on}),
+ * but many popup/remote wallets never emit, so `getCapabilities()` NEVER
  * returns `'events'`.
  */
 import type {
   AdapterConnectResult,
   AdapterContext,
+  AdapterEventName,
   AdapterDetectResult,
   CapabilityKey,
   CIP0103Account,
@@ -96,6 +98,18 @@ export interface GenericDiscoveryAdapterArgs {
   name?: string;
   /** Icon override (falls back to the official adapter's / factory's icon). */
   icon?: string;
+}
+
+/** A CIP-0103 `txChanged` status in PartyLayer's adapter `txStatus` vocabulary. */
+function txStatusOf(status: unknown): 'pending' | 'submitted' | 'committed' | 'failed' | 'rejected' | undefined {
+  switch (status) {
+    case 'pending': return 'pending';
+    case 'signed': return 'submitted';
+    case 'executed': return 'committed';
+    case 'failed': return 'failed';
+    case 'rejected': return 'rejected';
+    default: return undefined;
+  }
 }
 
 /** The generic bridge's implemented methods, constrained by registry declarations. */
@@ -375,6 +389,41 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Forward the wallet's CIP-0103 `txChanged` events as `txStatus`, like the
+   * announce bridge. `txChanged` is session-wide, so only an event that names a
+   * command is forwarded: one without a command id cannot be attributed to any
+   * submission and would let another command's outcome look like this one's.
+   * The client then reports each command at most once per terminal status.
+   * Hosted providers that assign their own command id report the
+   * application's id once it is proven to be the same command.
+   */
+  on(event: AdapterEventName, handler: (payload: unknown) => void): () => void {
+    if (event !== 'txStatus') return () => {};
+    let provider: CIP0103Provider;
+    try {
+      provider = this.provider;
+    } catch {
+      return () => {};
+    }
+    const listener = (...args: unknown[]) => {
+      const tx = args[0];
+      if (!tx || typeof tx !== 'object' || Array.isArray(tx)) return;
+      const { status, commandId } = tx as { status?: unknown; commandId?: unknown };
+      const mapped = txStatusOf(status);
+      if (!mapped || typeof commandId !== 'string' || !commandId) return;
+      handler({ status: mapped, commandId, raw: tx });
+    };
+    try {
+      provider.on('txChanged', listener);
+    } catch {
+      return () => {};
+    }
+    return () => {
+      try { provider.removeListener('txChanged', listener); } catch { /* The provider is gone. */ }
+    };
   }
 
   async disconnect(): Promise<void> {

@@ -371,6 +371,15 @@ bridge does not depend on a wallet emitting events at all; it never reports the 
 capability for a discovery-adapter wallet, and it re-probes state rather than trusting
 continuity.
 
+When a discovery-adapter wallet does emit `txChanged`, the bridge forwards each event
+that names a command to the client's `tx:status`. `txChanged` is session-wide, so an
+event without a command id is dropped: it could belong to any command. A wallet that
+assigns its own command id is reported under the application's `commandId` once the
+bridge has proven both name the same command. A dropped stream is not a disconnect: the
+session ends only when the wallet confirms it. If a wallet approves a transaction and
+its outcome event never arrives, the request ends as `SUBMISSION_OUTCOME_UNKNOWN` after
+60 seconds instead of waiting forever.
+
 ### Origin validation
 
 A popup that returns its result to the opener by `postMessage` must validate both the

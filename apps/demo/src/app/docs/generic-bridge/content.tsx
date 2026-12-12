@@ -492,6 +492,16 @@ const pl = createPartyLayer({
         on a wallet emitting events at all; it never reports the <Code>{'events'}</Code> capability for a
         discovery-adapter wallet, and it re-probes state rather than trusting continuity.
       </P>
+      <P>
+        When a discovery-adapter wallet does emit <Code>{'txChanged'}</Code>, the bridge forwards each
+        event that names a command to the client&apos;s <Code>{'tx:status'}</Code>.{' '}
+        <Code>{'txChanged'}</Code> is session-wide, so an event without a command id is dropped: it could
+        belong to any command. A wallet that assigns its own command id is reported under the
+        application&apos;s <Code>{'commandId'}</Code> once the bridge has proven both name the same command.
+        A dropped stream is not a disconnect: the session ends only when the wallet confirms it. If a
+        wallet approves a transaction and its outcome event never arrives, the request ends as{' '}
+        <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> after 60 seconds instead of waiting forever.
+      </P>
 
       <H3 id="origin-validation">Origin validation</H3>
       <P>
