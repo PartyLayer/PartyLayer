@@ -6,6 +6,7 @@ import { cauriHostedAdapterFactory } from './hosted-cauri';
 import { createSupanovaHostedAdapter } from './hosted-supanova';
 import { createOneSwapHostedAdapter } from './hosted-wallet-profiles';
 import { NativeConnectionOwner } from './native-owner';
+import { submitViaPrepareExecute } from './prepare-execute';
 
 vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 
@@ -182,5 +183,64 @@ describe('Supanova', () => {
     expect(popup.closed).toBe(true);
     await expect(connecting).rejects.toBeDefined();
     expect(adapter.provider()).not.toBe(provider);
+  });
+});
+
+describe('Walley: an expired session', () => {
+  const origin = 'https://dev.walley.cc';
+  const params = { commandId: 'cmd-app', commands: [{ CreateCommand: {} }] };
+
+  async function restoredOwner(expiresAt: number) {
+    localStorage.setItem('walley:dapp:session', JSON.stringify({
+      partyId: 'walley::party', publicKeyBase64: 'key', networkId: 'canton:devnet', accessToken: 'token', expiresAt,
+    }));
+    const owner = new NativeConnectionOwner();
+    await owner.prepare('walley', walleyHostedAdapterFactory.create(origin), 'devnet');
+    await owner.restore({ id: 'walley', partyId: 'walley::party', network: 'devnet' });
+    expect(owner.getSession()?.id).toBe('walley');
+    return owner;
+  }
+
+  it('is a definite "not sent" with no window, never an unknown outcome, and ends the session', async () => {
+    const now = Date.now();
+    const owner = await restoredOwner(Math.floor(now / 1000) + 3600);
+    try {
+      const provider = owner.getProvider('walley');
+      vi.useFakeTimers({ now: now + 3_601_000, toFake: ['Date'] });
+      const error = await submitViaPrepareExecute(provider, { signedTx: params }, { walletId: 'walley', state: {} })
+        .then(() => undefined, (e: unknown) => e);
+      expect(error).toMatchObject({ code: 4100, details: { submitted: false, reason: 'session_expired' } });
+      expect(error).not.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+      expect(open).not.toHaveBeenCalled();
+      expect(owner.getSession()).toBeNull();
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('keeps a wallet answer of "Not connected" from an opened window as the wallet\'s own error', async () => {
+    const owner = await restoredOwner(Math.floor(Date.now() / 1000) + 3600);
+    try {
+      const pending = owner.getProvider('walley').request({ method: 'prepareExecuteAndWait', params });
+      post(popup, origin, { ready: true });
+      const sent = popup.postMessage.mock.calls[0][0] as { id: string };
+      post(popup, origin, { jsonrpc: '2.0', id: sent.id, error: { code: -32603, message: 'Not connected' } });
+      const error = await pending.then(() => undefined, (e: unknown) => e);
+      expect(error).toMatchObject({ code: -32603 });
+      expect(owner.getSession()?.id).toBe('walley');
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('tells the session owner when the session expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const owner = await restoredOwner(Math.floor(Date.now() / 1000) + 60);
+    try {
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(owner.getSession()).toBeNull();
+    } finally {
+      owner.destroy();
+    }
   });
 });
