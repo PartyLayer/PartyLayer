@@ -410,7 +410,10 @@ const client = createPartyLayer({
 ```
 
 A URL a user saved works the same way: create one adapter per saved URL, each with its own
-`id`. What the adapter guarantees:
+`id`. Pass the URLs saved before startup in `additionalAdapters`, and add one the user saves
+during the session with `client.registerAdapter(createRemoteWalletAdapter({ ... }))`. That
+call emits `wallets:changed`, so the picker lists the wallet without a new client. What the
+adapter guarantees:
 
 - **The login window opens inside the click.** It opens synchronously, before the
   `connect` request is answered, and navigates to the login page the wallet names, so

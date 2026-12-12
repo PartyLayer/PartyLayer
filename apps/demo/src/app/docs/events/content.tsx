@@ -199,16 +199,17 @@ interface PartyLayerError extends Error {
 
       <H3>wallets:changed</H3>
       <P>
-        Emitted when the available wallet list changes, currently only from late or inject-time
-        announce discovery.
+        Emitted when the available wallet list changes: late or inject-time announce discovery, or an
+        adapter added at runtime.
       </P>
       <CodeBlock language="ts">{`interface WalletsChangedEvent {
   type: 'wallets:changed';
-  reason: 'announced';
+  reason: 'announced' | 'registered';
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI>A <Code>{'canton:announceProvider'}</Code> wallet appearing after the initial list was built</LI>
+        <LI>A <Code>{'canton:announceProvider'}</Code> wallet appearing after the initial list was built ({"'"}announced{"'"})</LI>
+        <LI><Code>{'client.registerAdapter(...)'}</Code>, for example a remote wallet URL the user saved ({"'"}registered{"'"})</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>

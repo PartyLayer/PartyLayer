@@ -167,10 +167,14 @@ ledgerApi(params: LedgerApiParams): Promise<LedgerApiResult>
 
 #### registerAdapter
 
-Register a custom wallet adapter at runtime.
+Add a wallet adapter at runtime, for example a remote wallet created with
+`createRemoteWalletAdapter` for a URL the user saved. Accepts the same forms as the
+`adapters` option. An adapter with an existing id replaces it. Emits `wallets:changed`
+(`reason: 'registered'`), so a picker that re-lists on it (the React provider does)
+shows the wallet without a new client.
 
 ```typescript
-registerAdapter(adapter: WalletAdapter): void
+registerAdapter(adapter: WalletAdapter | AdapterClass | OfficialProviderAdapter | OfficialAdapterFactory): void
 ```
 
 #### asProvider

@@ -531,7 +531,11 @@ const client = createPartyLayer({
 });`}</CodeBlock>
       <P>
         A URL a user saved works the same way: create one adapter per saved URL, each with its own{' '}
-        <Code>{'id'}</Code>. What the adapter guarantees:
+        <Code>{'id'}</Code>. Pass the URLs saved before startup in <Code>{'additionalAdapters'}</Code>,
+        and add one the user saves during the session with{' '}
+        <Code>{'client.registerAdapter(createRemoteWalletAdapter({ ... }))'}</Code>. That call emits{' '}
+        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. What the
+        adapter guarantees:
       </P>
       <UL>
         <LI>

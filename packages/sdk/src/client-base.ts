@@ -191,6 +191,9 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
+/** Any adapter form the `adapters` option and `registerAdapter` accept. */
+type AdapterInput = NonNullable<PartyLayerConfig['adapters']>[number];
+
 /** Known Canton networks by their short name, the form the catalog uses. */
 const SHORT_NETWORKS = ['devnet', 'testnet', 'mainnet', 'local'] as const;
 
@@ -506,42 +509,7 @@ export class PartyLayerClientBase {
     const defaults = config.adapters ?? this.builtinAdapters;
     const adaptersToRegister = [...defaults, ...(config.additionalAdapters ?? [])];
 
-    for (const adapterOrClass of adaptersToRegister) {
-      let adapter: import('@partylayer/core').WalletAdapter;
-
-      // Check if it's a class (function), an official ProviderAdapter, or a
-      // WalletAdapter instance.
-      if (typeof adapterOrClass === 'function') {
-        // It's a class - instantiate it
-        adapter = new (adapterOrClass as new () => import('@partylayer/core').WalletAdapter)();
-        this.ownedAdapters.add(adapter);
-      } else if (isOfficialAdapterFactory(adapterOrClass)) {
-        // Generic bridge, FACTORY form: the app supplies `create(host)` instead
-        // of a pre-built instance, so the bridge constructs the official adapter
-        // with a host resolved from the registry's `adapter.networkHosts` for
-        // the active network (no wallet URL in app/SDK code). networkHosts is
-        // injected during the warm phase (see resolveConnectPlan). Checked
-        // before the instance form: a factory has `create` (no `provider`).
-        adapter = new GenericDiscoveryAdapter({ factory: adapterOrClass });
-      } else if (isOfficialProviderAdapter(adapterOrClass)) {
-        // Generic bridge, INSTANCE form: an app-supplied official @canton-network
-        // core-wallet-discovery ProviderAdapter (e.g. `new WalleyAdapter()`).
-        // Wrapped into our WalletAdapter contract with NO wallet-specific
-        // package. Disjoint from WalletAdapter (which has no providerId/detect/
-        // provider), so this never misclassifies an existing adapter.
-        adapter = new GenericDiscoveryAdapter({ official: adapterOrClass });
-      } else {
-        // It's already a WalletAdapter instance
-        adapter = adapterOrClass;
-      }
-
-      this.registerAdapter(adapter);
-      this.log('debug', 'adapter:registered', 'Registered wallet adapter', {
-        walletId: adapter.walletId,
-        name: adapter.name,
-        capabilities: adapter.getCapabilities(),
-      });
-    }
+    for (const adapterOrClass of adaptersToRegister) this.addAdapter(adapterOrClass);
 
     // Initialize registry client with signature verification
     this.registryClient = new RegistryClient({
@@ -593,14 +561,63 @@ export class PartyLayerClientBase {
     return provider;
   }
 
+  /** Turn any accepted adapter form into a registered WalletAdapter. */
+  private addAdapter(adapterOrClass: AdapterInput): WalletAdapter {
+    let adapter: import('@partylayer/core').WalletAdapter;
+
+    // Check if it's a class (function), an official ProviderAdapter, or a
+    // WalletAdapter instance.
+    if (typeof adapterOrClass === 'function') {
+      // It's a class - instantiate it
+      adapter = new (adapterOrClass as new () => import('@partylayer/core').WalletAdapter)();
+      this.ownedAdapters.add(adapter);
+    } else if (isOfficialAdapterFactory(adapterOrClass)) {
+      // Generic bridge, FACTORY form: the app supplies `create(host)` instead
+      // of a pre-built instance, so the bridge constructs the official adapter
+      // with a host resolved from the registry's `adapter.networkHosts` for
+      // the active network (no wallet URL in app/SDK code). networkHosts is
+      // injected during the warm phase (see resolveConnectPlan). Checked
+      // before the instance form: a factory has `create` (no `provider`).
+      adapter = new GenericDiscoveryAdapter({ factory: adapterOrClass });
+    } else if (isOfficialProviderAdapter(adapterOrClass)) {
+      // Generic bridge, INSTANCE form: an app-supplied official @canton-network
+      // core-wallet-discovery ProviderAdapter (e.g. `new WalleyAdapter()`).
+      // Wrapped into our WalletAdapter contract with NO wallet-specific
+      // package. Disjoint from WalletAdapter (which has no providerId/detect/
+      // provider), so this never misclassifies an existing adapter.
+      adapter = new GenericDiscoveryAdapter({ official: adapterOrClass });
+    } else {
+      // It's already a WalletAdapter instance
+      adapter = adapterOrClass;
+    }
+
+    this.installAdapter(adapter);
+    this.log('debug', 'adapter:registered', 'Registered wallet adapter', {
+      walletId: adapter.walletId,
+      name: adapter.name,
+      capabilities: adapter.getCapabilities(),
+    });
+    return adapter;
+  }
+
   /**
-   * Register a wallet adapter
-   *
-   * @internal
-   * This is used internally by the SDK to register adapters.
-   * In production, adapters would be auto-registered via registry.
+   * Add a wallet adapter at runtime, for example a remote wallet created with
+   * `createRemoteWalletAdapter` for a URL the user saved during the session.
+   * Accepts the same forms as the `adapters` option. An adapter with the id of
+   * one already registered replaces it. Emits `wallets:changed`
+   * (`reason: 'registered'`), so a picker that re-lists on that event (the
+   * React provider does) shows the wallet without rebuilding the client.
+   * Adapters known at startup can still be passed as `additionalAdapters`.
    */
-  registerAdapter(adapter: WalletAdapter): void {
+  registerAdapter(adapter: AdapterInput): void {
+    if (this.destroyed) throw new Error('PartyLayer client was destroyed');
+    this.addAdapter(adapter);
+    this.announceEntriesCache = null;
+    this.emit('wallets:changed', { type: 'wallets:changed', reason: 'registered' });
+  }
+
+  /** Register an adapter instance without announcing it (construction, catalog, announce). */
+  private installAdapter(adapter: WalletAdapter): void {
     // A shared app configuration must not move another client's live wrapper
     // to this owner (including a discarded framework render).
     const boundOwner = nativeOwnerBindings.get(adapter);
@@ -890,7 +907,7 @@ export class PartyLayerClientBase {
             if (typeof window !== 'undefined' && adapter instanceof GenericDiscoveryAdapter) {
               adapter.resolveOfficial(network);
             }
-            this.registerAdapter(adapter);
+            this.installAdapter(adapter);
             this.registryManagedIds.add(id);
             this.ownedAdapters.add(adapter);
           } catch (error) {
@@ -1151,7 +1168,7 @@ export class PartyLayerClientBase {
                   provider: d.provider,
                   config: deriveAnnounceConfig(entry),
                 });
-                this.registerAdapter(configured);
+                this.installAdapter(configured);
                 this.registryManagedIds.add(configured.walletId);
                 this.ownedAdapters.add(configured);
                 // Restore hardening: if the active session was revived AS-IS (no
@@ -1238,7 +1255,7 @@ export class PartyLayerClientBase {
               icon: d.icon,
               provider: d.provider,
             });
-            this.registerAdapter(adapter);
+            this.installAdapter(adapter);
             this.ownedAdapters.add(adapter);
             this.dynamicAnnounce.set(d.id, { provider: d.provider, name: d.name, icon: d.icon, adapter });
           }

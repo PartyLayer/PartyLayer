@@ -131,8 +131,12 @@ export interface ErrorEvent {
  */
 export interface WalletsChangedEvent {
   type: 'wallets:changed';
-  /** Why the list changed. Currently only late/inject-time announce discovery. */
-  reason: 'announced';
+  /**
+   * Why the list changed: `'announced'` for late/inject-time announce
+   * discovery, `'registered'` for an adapter added with
+   * `client.registerAdapter`.
+   */
+  reason: 'announced' | 'registered';
 }
 
 /**

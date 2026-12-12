@@ -208,17 +208,18 @@ interface SessionNetworkMismatchEvent {
 
 ### wallets:changed
 
-Emitted when the available wallet list changes, currently only from late or inject-time announce discovery.
+Emitted when the available wallet list changes: late or inject-time announce discovery, or an adapter added at runtime.
 
 ```typescript
 interface WalletsChangedEvent {
   type: 'wallets:changed';
-  reason: 'announced';
+  reason: 'announced' | 'registered';
 }
 ```
 
 **Triggered by:**
-- A `canton:announceProvider` wallet appearing after the initial list was built
+- A `canton:announceProvider` wallet appearing after the initial list was built (`'announced'`)
+- `client.registerAdapter(...)`, for example a remote wallet URL the user saved (`'registered'`)
 
 **Metrics mapping:**
 - No direct metric
