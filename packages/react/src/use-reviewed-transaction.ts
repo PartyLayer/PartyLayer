@@ -19,6 +19,12 @@ export interface PreparedOperation {
   parameters: SubmitTransactionParams;
   /** Epoch milliseconds, at most five minutes in the future. */
   expiresAt: number;
+  /**
+   * Optional ledger end read during preparation, before anything is submitted.
+   * It is kept on the transaction record and in the transaction journal, so a
+   * read-only confirmation after a reload searches only after it.
+   */
+  beginExclusive?: number;
 }
 
 export interface OperationReview<Input> {
@@ -39,6 +45,7 @@ interface Review<Input> {
   input: Input;
   commandId: string;
   expiresAt: number;
+  beginExclusive?: number;
   parameters: SubmitTransactionParams;
   identity: string;
   client: object;
@@ -161,7 +168,12 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
         !Number.isSafeInteger(normalized.expiresAt) || normalized.expiresAt <= Date.now() || normalized.expiresAt > Date.now() + 300_000) {
         throw new Error('Preparation returned an unbound command or invalid expiry');
       }
+      const begin = normalized.beginExclusive;
+      if (begin !== undefined && (!Number.isSafeInteger(begin) || begin < 0)) {
+        throw new Error('Preparation returned an invalid beginExclusive ledger offset');
+      }
       const next: Review<Input> = { input: snapshot, commandId, expiresAt: normalized.expiresAt,
+        ...(begin !== undefined ? { beginExclusive: begin } : {}),
         parameters: normalized.parameters, identity: capturedIdentity,
         client: captured.client, preparer: captured.parameters.prepare, verifier: captured.parameters.verifyBeforeSubmit, networkId: captured.parameters.networkId };
       reviewRef.current = next;
@@ -220,7 +232,8 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
           throw new Error('The operation changed during the pre-approval check. Review it again.');
         }
       }
-      return await flow.submitTransaction(prepared.parameters, { commandId: prepared.commandId });
+      return await flow.submitTransaction(prepared.parameters, { commandId: prepared.commandId,
+        ...(prepared.beginExclusive !== undefined ? { beginExclusive: prepared.beginExclusive } : {}) });
     } catch (reason) { if (mounted.current) setError(errorOf(reason)); throw reason; }
     finally { submitting.current = false; if (mounted.current) setVerifying(false); }
   }

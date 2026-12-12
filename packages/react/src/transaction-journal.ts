@@ -12,6 +12,7 @@ export interface TransactionJournalOptions {
 const LIMIT = 100;
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const identifier = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 2048 && !/\p{Cc}/u.test(v);
+const offset = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const pending = (r: TransactionFlowRecord) => ['awaitingApproval', 'submitted', 'unknown'].includes(r.status);
 
 /** Versioned minimal metadata only: no transaction payload, signature, error text or credentials. */
@@ -42,6 +43,8 @@ export function createTransactionJournal(options: TransactionJournalOptions): Tr
             id: r.id as string, walletId: r.walletId as string, partyId: r.partyId as string, networkId: r.networkId as string,
             createdAt: r.createdAt as number, updatedAt: now, status: 'unknown', restored: true,
             ...(r.commandId ? { commandId: r.commandId as string } : {}),
+            // An unreadable offset only loses the search floor, never the record.
+            ...(offset(r.beginExclusive) ? { beginExclusive: r.beginExclusive } : {}),
             ...(r.updateId ? { receipt: { submittedAt: r.createdAt as number, updateId: r.updateId as string } } : {}),
           };
         });
@@ -53,6 +56,7 @@ export function createTransactionJournal(options: TransactionJournalOptions): Tr
         const minimal = records.filter(r => pending(r) && r.createdAt >= now - MAX_AGE).slice(0, LIMIT).map(r => ({
           id: r.id, walletId: r.walletId, partyId: r.partyId, networkId: r.networkId, createdAt: r.createdAt,
           ...(r.commandId ? { commandId: r.commandId } : {}),
+          ...(offset(r.beginExclusive) ? { beginExclusive: r.beginExclusive } : {}),
           ...(r.receipt?.updateId ? { updateId: r.receipt.updateId } : {}),
         }));
         if (minimal.length) options.storage.setItem(key, JSON.stringify({ version: 1, records: minimal }));

@@ -10,17 +10,18 @@
 declare function createTransactionJournal(options: TransactionJournalOptions): TransactionJournal;
 export { type TransactionJournal, type TransactionJournalOptions, createTransactionJournal };
 import '@partylayer/core';
-import { T as TransactionFlowRecord } from './use-transaction-flow-CqDkYMom.js';
+import { T as TransactionFlowRecord } from './use-transaction-flow-mpxw_w_o.js';
 interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; }
 interface TransactionJournalOptions { namespace: string; storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; onError?(error: Error): void; }
 
-// Local declaration: "use-transaction-flow-CqDkYMom.d.ts"
+// Local declaration: "use-transaction-flow-mpxw_w_o.d.ts"
 declare class UnresolvedTransactionError extends Error { readonly transactionId: string; readonly code = "UNRESOLVED_TRANSACTION"; constructor(transactionId: string); }
 declare function useTransactionFlow(parameters?: UseTransactionFlowParameters): UseTransactionFlowReturn;
-export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowStatus as b, UnresolvedTransactionError as c, type UseTransactionFlowReturn as d, useTransactionFlow as u };
+export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowMetadata as b, type TransactionFlowStatus as c, UnresolvedTransactionError as d, type UseTransactionFlowReturn as e, useTransactionFlow as u };
 import { TxReceipt, SubmitTransactionParams } from '@partylayer/core';
-interface TransactionFlowRecord { readonly id: string; readonly walletId: string; readonly partyId: string; readonly networkId: string; readonly status: TransactionFlowStatus; readonly createdAt: number; readonly updatedAt: number; readonly commandId?: string; readonly restored?: boolean; readonly receipt?: TxReceipt; readonly updateId?: string; readonly error?: Error; readonly acknowledged?: boolean; }
+interface TransactionFlowMetadata { commandId: string; beginExclusive?: number; }
+interface TransactionFlowRecord { readonly id: string; readonly walletId: string; readonly partyId: string; readonly networkId: string; readonly status: TransactionFlowStatus; readonly createdAt: number; readonly updatedAt: number; readonly commandId?: string; readonly beginExclusive?: number; readonly restored?: boolean; readonly receipt?: TxReceipt; readonly updateId?: string; readonly error?: Error; readonly acknowledged?: boolean; }
 interface UseTransactionFlowParameters { confirm?(parameters: { transaction: TransactionFlowRecord; signal: AbortSignal; }): Promise<TransactionConfirmation>; confirmationTimeoutMs?: number; submitTimeoutMs?: number; blockWhileUnknown?: boolean; }
-interface UseTransactionFlowReturn { transaction: TransactionFlowRecord | null; transactions: readonly TransactionFlowRecord[]; isPending: boolean; submitTransaction(parameters: SubmitTransactionParams, metadata?: { commandId: string; }): Promise<TransactionFlowRecord>; reconcile(id: string): Promise<TransactionFlowRecord>; hasUnresolved: boolean; acknowledgeUnknown(id: string): TransactionFlowRecord; }
+interface UseTransactionFlowReturn { transaction: TransactionFlowRecord | null; transactions: readonly TransactionFlowRecord[]; isPending: boolean; submitTransaction(parameters: SubmitTransactionParams, metadata?: TransactionFlowMetadata): Promise<TransactionFlowRecord>; reconcile(id: string): Promise<TransactionFlowRecord>; hasUnresolved: boolean; acknowledgeUnknown(id: string): TransactionFlowRecord; }
 type TransactionConfirmation = { status: 'confirmed'; updateId: string; } | { status: 'failed'; reason: string; } | { status: 'unknown'; reason?: string; };
 type TransactionFlowStatus = 'awaitingApproval' | 'submitted' | 'confirmed' | 'rejected' | 'failed' | 'unknown';

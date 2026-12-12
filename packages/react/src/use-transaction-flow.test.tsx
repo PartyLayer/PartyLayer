@@ -9,7 +9,8 @@ import type { Session } from '@partylayer/core';
 
 const state = vi.hoisted(() => ({
   session: { walletId: 'vala', partyId: 'alice::party', network: 'devnet', networkMismatch: undefined as unknown } as { sessionId?: string; walletId: string; partyId: string; network: string; networkMismatch?: unknown } | null,
-  client: { submitTransaction: vi.fn(), getActiveSession: vi.fn() },
+  client: { submitTransaction: vi.fn(), getActiveSession: vi.fn(), on: vi.fn() },
+  listeners: new Set<(event: unknown) => void>(),
 }));
 vi.mock('./context', () => ({ usePartyLayerContext: () => state }));
 const input: SubmitTransactionParams = { signedTx: { commandId: 'app-command', commands: [] } };
@@ -23,7 +24,14 @@ beforeEach(() => {
   state.session = { walletId: 'vala', partyId: 'alice::party', network: 'devnet' };
   state.client.submitTransaction.mockReset().mockResolvedValue(receipt);
   state.client.getActiveSession.mockReset().mockImplementation(async () => state.session);
+  state.listeners.clear();
+  state.client.on.mockReset().mockImplementation((_name: string, listener: (event: unknown) => void) => {
+    state.listeners.add(listener);
+    return () => state.listeners.delete(listener);
+  });
 });
+const emitTx = (event: Record<string, unknown>) => act(async () => { for (const listener of [...state.listeners]) listener({ type: 'tx:status', ...event }); });
+const UPDATE = `1220${'ab'.repeat(32)}`;
 afterEach(cleanup);
 
 describe('transaction lifecycle', () => {
@@ -167,7 +175,7 @@ describe('transaction lifecycle', () => {
     let result!: Promise<TransactionFlowRecord>;
     act(() => { result = view.result.current.submitTransaction(input); });
     await waitFor(() => expect(original.submitTransaction).toHaveBeenCalled());
-    state.client = { getActiveSession: vi.fn(async () => state.session), submitTransaction: vi.fn() };
+    state.client = { getActiveSession: vi.fn(async () => state.session), submitTransaction: vi.fn(), on: vi.fn(() => () => {}) };
     try {
       view.rerender();
       expect(view.result.current.transaction).toBeNull();
@@ -412,6 +420,117 @@ describe('blockWhileUnknown', () => {
     view.rerender();
     expect(view.result.current.hasUnresolved).toBe(false);
     await act(async () => { await view.result.current.submitTransaction(input); });
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('session pin and command correlation', () => {
+  it('pins the wallet call to the checked session and tags it with the app command id', async () => {
+    state.session = { ...state.session!, sessionId: 'session-1' };
+    const view = renderHook(() => useTransactionFlow());
+    await act(async () => { await view.result.current.submitTransaction(input, { commandId: 'app-command' }); });
+    expect(state.client.submitTransaction).toHaveBeenCalledWith(input, { expectedSessionId: 'session-1', requestCommandId: 'app-command' });
+  });
+
+  it('keeps the pre-submit ledger end on the record and refuses an invalid one before the wallet call', async () => {
+    const view = renderHook(() => useTransactionFlow());
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input, { commandId: 'app-command', beginExclusive: 77 }); });
+    expect(result.beginExclusive).toBe(77);
+    await expect(view.result.current.submitTransaction(input, { commandId: 'app-command', beginExclusive: -1 })).rejects.toThrow(/beginExclusive/);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('refining from the wallet\'s tx:status', () => {
+  const unknownOutcome = () => state.client.submitTransaction.mockRejectedValue(
+    new SubmissionOutcomeUnknownError('lost', { commandId: 'app-command' }));
+  async function unknownRecord(parameters: Parameters<typeof useTransactionFlow>[0] = {}) {
+    state.session = { ...state.session!, sessionId: 'session-1' };
+    unknownOutcome();
+    const view = renderHook(() => useTransactionFlow(parameters));
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input, { commandId: 'app-command' }); });
+    expect(result.status).toBe('unknown');
+    return view;
+  }
+
+  it('a committed event with a real update id moves an unknown record on and confirms it read-only', async () => {
+    const confirm = vi.fn(async ({ transaction }: { transaction: TransactionFlowRecord }): Promise<TransactionConfirmation> =>
+      transaction.receipt?.updateId ? { status: 'confirmed', updateId: transaction.receipt.updateId } : { status: 'unknown' });
+    const view = await unknownRecord({ confirm, blockWhileUnknown: true });
+    expect(view.result.current.hasUnresolved).toBe(true);
+    await emitTx({ sessionId: 'session-1', status: 'committed', commandId: 'app-command', updateId: UPDATE, source: 'wallet' });
+    await waitFor(() => expect(view.result.current.transaction?.status).toBe('confirmed'));
+    expect(view.result.current.transaction?.updateId).toBe(UPDATE);
+    expect(view.result.current.hasUnresolved).toBe(false);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no real update id', { status: 'committed', commandId: 'app-command', updateId: 'app-command', txId: 'app-command' }],
+    ['another command', { status: 'committed', commandId: 'other-command', updateId: UPDATE }],
+    ['another session', { sessionId: 'session-0', status: 'committed', commandId: 'app-command', updateId: UPDATE }],
+    ['a non-terminal status', { status: 'submitted', commandId: 'app-command', source: 'wallet' }],
+    ['a failure the client derived from another call', { status: 'failed', commandId: 'app-command' }],
+  ])('ignores %s', async (_name, event) => {
+    const view = await unknownRecord();
+    await emitTx({ sessionId: 'session-1', ...event });
+    expect(view.result.current.transaction?.status).toBe('unknown');
+    expect(view.result.current.transaction?.receipt).toBeUndefined();
+  });
+
+  it.each(['failed', 'rejected'] as const)('ends an unknown record when the wallet itself reports %s', async status => {
+    const view = await unknownRecord({ blockWhileUnknown: true });
+    await emitTx({ sessionId: 'session-1', status, commandId: 'app-command', source: 'wallet' });
+    expect(view.result.current.transaction?.status).toBe(status);
+    expect(view.result.current.hasUnresolved).toBe(false);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('refines a record restored from the journal', async () => {
+    state.session = { ...state.session!, sessionId: 'session-2' };
+    const restored: TransactionFlowRecord = { id: 'restored-1', walletId: 'vala', partyId: 'alice::party', networkId: 'canton:da-devnet',
+      status: 'unknown', restored: true, createdAt: Date.now() - 1_000, updatedAt: Date.now(), commandId: 'earlier-command', beginExclusive: 9 };
+    const journal: TransactionJournal = { load: () => [restored], save: vi.fn(), clear: vi.fn() };
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <TransactionHistoryProvider client={state.client} session={state.session as unknown as Session} journal={journal}>{children}</TransactionHistoryProvider>);
+    const view = renderHook(() => useTransactionFlow(), { wrapper });
+    await waitFor(() => expect(view.result.current.hasUnresolved).toBe(true));
+    await emitTx({ sessionId: 'session-2', status: 'committed', commandId: 'earlier-command', updateId: UPDATE, source: 'wallet' });
+    expect(view.result.current.transaction).toMatchObject({ status: 'submitted', beginExclusive: 9, receipt: { updateId: UPDATE } });
+  });
+
+  it('adds an update id the wallet pushed before its own acknowledgement returned', async () => {
+    state.session = { ...state.session!, sessionId: 'session-1' };
+    const submission = deferred<TxReceipt>();
+    state.client.submitTransaction.mockReturnValue(submission.promise);
+    const view = renderHook(() => useTransactionFlow());
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.submitTransaction(input, { commandId: 'app-command' }); });
+    await waitFor(() => expect(view.result.current.transaction?.status).toBe('awaitingApproval'));
+    await emitTx({ sessionId: 'session-1', status: 'committed', commandId: 'app-command', updateId: UPDATE, source: 'wallet' });
+    expect(view.result.current.transaction?.status).toBe('awaitingApproval');
+    await act(async () => { submission.resolve({ submittedAt: 5 }); await result; });
+    expect(view.result.current.transaction).toMatchObject({ status: 'submitted', receipt: { submittedAt: 5, updateId: UPDATE } });
+  });
+
+  it('looks again when the wallet reports the commit during a running lookup', async () => {
+    state.session = { ...state.session!, sessionId: 'session-1' };
+    const first = deferred<TransactionConfirmation>();
+    const confirm = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementation(async ({ transaction }: { transaction: TransactionFlowRecord }) =>
+        ({ status: 'confirmed', updateId: transaction.receipt!.updateId! }));
+    const view = renderHook(() => useTransactionFlow({ confirm }));
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.submitTransaction(input, { commandId: 'app-command' }); });
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    await emitTx({ sessionId: 'session-1', status: 'committed', commandId: 'app-command', updateId: UPDATE, source: 'wallet' });
+    await act(async () => { first.resolve({ status: 'unknown', reason: 'not yet visible' }); await result; });
+    await waitFor(() => expect(view.result.current.transaction?.status).toBe('confirmed'));
+    expect(view.result.current.transaction?.updateId).toBe(UPDATE);
+    expect(confirm).toHaveBeenCalledTimes(2);
     expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
   });
 });

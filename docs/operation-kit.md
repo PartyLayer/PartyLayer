@@ -59,6 +59,10 @@ The application implementation is registry-specific. The contract is:
 4. Use a stable callback, such as `useCallback`, so changing the configured route
    invalidates an earlier review. Preparation receives an AbortSignal and has a
    bounded timeout.
+5. Optionally return `beginExclusive`, the ledger end read during preparation
+   (a non-negative integer offset). It is kept on the transaction record and in
+   the transaction journal, so a read-only status check after a reload searches
+   only after the submission.
 
 Inputs and command payloads use plain JSON data. Use ISO timestamp strings,
 finite JSON numbers where the ledger schema permits numbers, and decimal strings
