@@ -23,7 +23,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     id: 'console',
     name: "Console Wallet",
     networks: ['devnet', 'testnet', 'mainnet'],
-    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: false },
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
     optIn: false,
     adapter: "@partylayer/adapter-console",
   },
