@@ -91,12 +91,21 @@ describe('provider transaction truth and combined-wallet routing', () => {
     fire({ status: 'committed', raw: { updateId: 'update', completionOffset: 5 } });
     expect(events).toEqual([]);
     const payload = { signature: 'real-signature', signedBy: 'reported-key', party: 'alice' };
-    fire({ status: 'signed', txId: 'command', raw: { payload } });
-    fire({ status: 'committed', txId: 'command', raw: { payload: { updateId: 'update', completionOffset: 5 } } });
+    fire({ status: 'signed', commandId: 'command', raw: { payload } });
+    fire({ status: 'committed', commandId: 'command', txId: 'update', raw: { payload: { updateId: 'update', completionOffset: 5 } } });
     expect(events).toEqual([
       { status: 'signed', commandId: 'command', payload },
       { status: 'executed', commandId: 'command', payload: { updateId: 'update', completionOffset: 5 } },
     ]);
+  });
+
+  it('never reports an update id as the command id of an event that names no command', () => {
+    const { events, fire } = setup();
+    const update = `1220${'ab'.repeat(32)}`;
+    fire({ status: 'committed', txId: update, updateId: update, raw: { payload: { updateId: update, completionOffset: 7 } } });
+    fire({ status: 'failed', txId: update });
+    fire({ status: 'pending', txId: update });
+    expect(events).toEqual([]);
   });
 
   it('rejects duplicate in-flight command ids and keeps a single wallet write', async () => {
