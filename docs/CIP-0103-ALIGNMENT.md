@@ -57,7 +57,11 @@ so confirm on the ledger and never send it again. A transaction the wallet or
 ledger reported failed (`details.transactionStatus: 'failed'`) is `-32003`
 Transaction Rejected. A user rejection before submission stays `4001`. Other
 `-32002` causes (a blocked approval window, a missing wallet) sent nothing; tell
-them apart by `data.originalCode`.
+them apart by `data.originalCode`. `toPartyLayerError(error, { method })` maps a
+`-32002` without `originalCode` back to `SUBMISSION_OUTCOME_UNKNOWN` when the
+method is `prepareExecute`, `prepareExecuteAndWait` or not given, since CIP-0103
+wallets use that code for an unconfirmed submission; only other methods get the
+definite `WALLET_NOT_INSTALLED`.
 
 The current legacy Ledger API response wrapper is different from the standard's
 raw JSON Ledger API response. Its shared request type also does not yet model all

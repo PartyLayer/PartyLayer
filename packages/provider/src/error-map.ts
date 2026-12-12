@@ -5,7 +5,7 @@
  * and provides a reverse path for the bridge.
  */
 
-import { PartyLayerError, type ErrorCode } from '@partylayer/core';
+import { PartyLayerError, SubmissionOutcomeUnknownError, type ErrorCode } from '@partylayer/core';
 import { ProviderRpcError, RPC_ERRORS, JSON_RPC_ERRORS } from './errors';
 
 // ─── PartyLayer ErrorCode → CIP-0103 numeric code ──────────────────────────
@@ -113,19 +113,43 @@ export function toProviderRpcError(err: unknown): ProviderRpcError {
 }
 
 /**
+ * CIP-0103 methods that hand a command to the wallet. A -32002 answer to one of
+ * them is how CIP-0103 wallets report an unconfirmed outcome (Loop's native
+ * provider maps both a lost answer after signing and a closed window to it),
+ * so it never proves the command was not dispatched.
+ */
+const SUBMIT_METHODS = new Set(['prepareExecute', 'prepareExecuteAndWait']);
+
+export interface ToPartyLayerErrorOptions {
+  /**
+   * The CIP-0103 method the error answered. Omitted means unknown, and an
+   * unknown method is treated like a submission: -32002 stays an unknown
+   * outcome rather than a definite error.
+   */
+  method?: string;
+}
+
+/**
  * Convert ProviderRpcError back to a PartyLayerError.
  *
  * Used by the bridge path when errors from the Provider surface
- * need to flow back into the PartyLayerClient world.
+ * need to flow back into the PartyLayerClient world. Pass the request's
+ * `method` when it is known: only a non-submitting method may turn -32002 into
+ * the definite WALLET_NOT_INSTALLED.
  */
-export function toPartyLayerError(err: ProviderRpcError): PartyLayerError {
-  // A round trip of an unknown outcome must stay unknown, never become the
-  // definite WALLET_NOT_INSTALLED that -32002 otherwise reverses to.
+export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerErrorOptions = {}): PartyLayerError {
   const original = (err.data as { originalCode?: unknown } | null | undefined)?.originalCode;
-  const code = original === 'SUBMISSION_OUTCOME_UNKNOWN' ? original : RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
-  return new PartyLayerError(err.message, code, {
-    details: { rpcCode: err.code, data: err.data },
-  });
+  const details = { rpcCode: err.code, data: err.data, ...(options.method ? { method: options.method } : {}) };
+  // A round trip of an unknown outcome stays unknown. So does a bare -32002 from
+  // a request that may have dispatched a command: it may still commit, and a
+  // definite code would invite sending it again.
+  const mayHaveDispatched = options.method === undefined || SUBMIT_METHODS.has(options.method);
+  if (original === 'SUBMISSION_OUTCOME_UNKNOWN' ||
+      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE && original === undefined && mayHaveDispatched)) {
+    return new SubmissionOutcomeUnknownError(err.message, details, err);
+  }
+  const code = RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
+  return new PartyLayerError(err.message, code, { details });
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

@@ -476,9 +476,11 @@ isValidCAIP2('not-a-network');      // → false (no colon separator)`}</CodeBlo
 const rpcError = toProviderRpcError(new UserRejectedError('connect'));
 // → ProviderRpcError { code: 4001, message: 'User Rejected' }
 
-// CIP-0103 → PartyLayer
-const plError = toPartyLayerError(rpcError);
-// → UserRejectedError { code: 'USER_REJECTED' }`}</CodeBlock>
+// CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
+// prepareExecute / prepareExecuteAndWait (or an unknown method) stays
+// SUBMISSION_OUTCOME_UNKNOWN; only other methods map it to WALLET_NOT_INSTALLED.
+const plError = toPartyLayerError(rpcError, { method: 'connect' });
+// → PartyLayerError { code: 'USER_REJECTED' }`}</CodeBlock>
 
       <PrevNext />
     </>

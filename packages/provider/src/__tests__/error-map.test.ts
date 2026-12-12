@@ -111,7 +111,8 @@ describe('regression: every previously mapped code is unchanged', () => {
     }
   });
 
-  // The reverse map as it stood before, asserted unchanged.
+  // The reverse map as it stood before, asserted unchanged for a request that
+  // dispatches no command. (-32002 from a submission is covered separately.)
   const REVERSE: Array<[number, ErrorCode]> = [
     [RPC_ERRORS.USER_REJECTED, 'USER_REJECTED'],
     [RPC_ERRORS.UNAUTHORIZED, 'ORIGIN_NOT_ALLOWED'],
@@ -128,7 +129,7 @@ describe('regression: every previously mapped code is unchanged', () => {
 
   it('reverse maps every legacy code exactly as before', () => {
     for (const [rpcCode, expected] of REVERSE) {
-      const result = toPartyLayerError(new ProviderRpcError('x', rpcCode));
+      const result = toPartyLayerError(new ProviderRpcError('x', rpcCode), { method: 'connect' });
       expect(result.code, `reverse ${rpcCode}`).toBe(expected);
     }
   });
@@ -185,5 +186,31 @@ describe('transaction outcomes on the CIP-0103 surface', () => {
   it('keeps a user rejection before submission at 4001', () => {
     const err = new PartyLayerError('no', 'USER_REJECTED', { details: { transactionStatus: 'rejected', submitted: false } });
     expect(toProviderRpcError(err).code).toBe(RPC_ERRORS.USER_REJECTED);
+  });
+});
+
+describe('reverse mapping of -32002 never makes a possible submission definite', () => {
+  const bare = () => new ProviderRpcError('Wallet popup was closed before the request completed.', JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])('maps a bare -32002 from %s to SUBMISSION_OUTCOME_UNKNOWN', method => {
+    const result = toPartyLayerError(bare(), method ? { method } : undefined);
+    expect(result.code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(result).toBeInstanceOf(SubmissionOutcomeUnknownError);
+    expect(result.details).toMatchObject({ rpcCode: -32002, ...(method ? { method } : {}) });
+  });
+
+  it('keeps the definite mapping for a method that dispatches no command', () => {
+    expect(toPartyLayerError(bare(), { method: 'connect' }).code).toBe('WALLET_NOT_INSTALLED');
+    expect(toPartyLayerError(bare(), { method: 'ledgerApi' }).code).toBe('WALLET_NOT_INSTALLED');
+  });
+
+  it('keeps a PartyLayer code that proves nothing was sent', () => {
+    const blocked = new ProviderRpcError('blocked', JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, { originalCode: 'POPUP_BLOCKED' });
+    expect(toPartyLayerError(blocked, { method: 'prepareExecute' }).code).toBe('WALLET_NOT_INSTALLED');
+  });
+
+  it('keeps an unknown outcome unknown for any method', () => {
+    const unknown = toProviderRpcError(new SubmissionOutcomeUnknownError('lost', { commandId: 'c1' }));
+    expect(toPartyLayerError(unknown, { method: 'connect' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
   });
 });
