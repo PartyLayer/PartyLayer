@@ -58,7 +58,7 @@ import {
   type DiscoveredProvider,
 } from '@partylayer/provider';
 import { findMatchingWalletInfo } from '@partylayer/core';
-import { GenericAnnounceAdapter, getAnnounceCapabilities, type AnnounceAdapterConfig } from './announce-adapter';
+import { GenericAnnounceAdapter, announceConfigFromRegistry, getAnnounceCapabilities } from './announce-adapter';
 import { normalizeSignedMessage } from './sign-message';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
@@ -125,41 +125,6 @@ const NATIVE_SESSION_MARKER = 'partylayerNativeConnection';
 // storm — into ONE emit, bounding the consumer's re-list (and its discovery
 // handshake) to once per burst.
 const WALLETS_CHANGED_DEBOUNCE_MS = 50;
-
-/**
- * Map a registry announce entry (`adapter.transport: 'announce'`) to the
- * GenericAnnounceAdapter opt-in config: `events` from the entry's capabilities,
- * the rest from its free-form `adapter.config`. (The programmatic `mapError`
- * hook is supplied at construction — JSON registry data can't carry a function.)
- */
-function deriveAnnounceConfig(entry: {
-  capabilities?: { events?: boolean; signMessage?: boolean };
-  adapter?: { config?: Record<string, unknown> };
-}): AnnounceAdapterConfig {
-  const cfg = entry.adapter?.config ?? {};
-  const config: AnnounceAdapterConfig = {
-    events: entry.capabilities?.events === true,
-    // signMessage is ON unless the entry declares capabilities.signMessage:false,
-    // so a wallet that cannot sign is reported honestly. The default preserves the
-    // baseline for every entry that omits it or sets it true.
-    signMessage: entry.capabilities?.signMessage !== false,
-    restore: cfg.restore === true,
-    ledgerApi: cfg.ledgerApi === true,
-    metadata: cfg.metadata === true,
-    signMessageBase64: cfg.signMessageBase64 === true,
-  };
-  // staticMetadata: declarative string→string only (JSON-safe, unlike mapError
-  // which is a function and is correctly omitted). Non-string values are dropped.
-  const sm = cfg.staticMetadata;
-  if (sm && typeof sm === 'object') {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(sm as Record<string, unknown>)) {
-      if (typeof v === 'string') out[k] = v;
-    }
-    if (Object.keys(out).length > 0) config.staticMetadata = out;
-  }
-  return config;
-}
 
 /**
  * Registry fields that only change how a wallet is displayed. A registry
@@ -970,7 +935,7 @@ export class PartyLayerClientBase {
         // Announce wallets stay visible with no app adapter: the SDK drives them
         // from the registry entry, so installing the extension is enough.
         if (entry.adapter?.transport === 'announce' && this.runtime.browserDiscovery) {
-          announceCapabilities.set(entry.id, getAnnounceCapabilities(deriveAnnounceConfig(entry)));
+          announceCapabilities.set(entry.id, getAnnounceCapabilities(announceConfigFromRegistry(entry)));
           continue;
         }
         if (!adapter) {
@@ -1166,7 +1131,7 @@ export class PartyLayerClientBase {
                   name: d.name ?? known.name,
                   icon: d.icon,
                   provider: d.provider,
-                  config: deriveAnnounceConfig(entry),
+                  config: announceConfigFromRegistry(entry),
                 });
                 this.installAdapter(configured);
                 this.registryManagedIds.add(configured.walletId);
