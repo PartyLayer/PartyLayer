@@ -2386,9 +2386,25 @@ export class PartyLayerClientBase {
     const notSubmitted = error.details?.submitted === false && !unknown;
     const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
     if (!(transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused)) return;
-    const commandId = text(error.details?.commandId) ?? text(record(record(raw)?.details)?.commandId) ??
-      ids.submittedCommandId;
+    const ownCommandId = text(error.details?.commandId) ?? text(record(record(raw)?.details)?.commandId);
     const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
+    // An error that proves only that THIS call sent nothing, and names no
+    // command, says nothing about the command: another call may have sent the
+    // same command id and may still commit (Loop's preparation errors and a
+    // remote wallet's refusal drop the id for exactly this reason). Report this
+    // call's failure without claiming the command, and never record the command
+    // terminal; only stay quiet when the wallet already reported it terminal.
+    if (!ownCommandId && (error.details?.submitted === false || error.details?.stage === 'prepare')) {
+      const candidate = ids.submittedCommandId ?? ids.requestCommandId;
+      if (candidate && this.terminalTxReports.has(candidate)) return;
+      this.emit('tx:status', {
+        type: 'tx:status', sessionId, status,
+        ...(ids.requestCommandId ? { requestCommandId: ids.requestCommandId } : {}),
+        raw: { status: transactionStatus ?? status, submitted: false },
+      }, correlationId);
+      return;
+    }
+    const commandId = ownCommandId ?? ids.submittedCommandId;
     if (!this.shouldReportTx(commandId ?? ids.requestCommandId, status)) return;
     this.emit('tx:status', {
       type: 'tx:status', sessionId, status,
