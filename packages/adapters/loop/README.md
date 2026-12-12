@@ -74,7 +74,10 @@ initializes that singleton once per page, even if this package is loaded twice
 (CommonJS and ES module builds), and reuses it across disconnects and recreated
 clients. A new adapter instance, for example from a client rebuilt with
 `getBuiltinAdapters()`, takes the connection over from an older one unless that
-older one is still waiting for the user to approve a connect. The network is
+older one is still waiting for the user to approve a connect. One adapter
+instance can also be passed to several clients: a restore that starts while the
+same instance is restoring the same party and network waits for that restore and
+returns its result, instead of reporting no session. The network is
 bound per page: changing Loop networks on the same page requires a reload,
 because reinitializing the singleton would leave the provider bound to the old
 connection. Avoid independently calling `loop.init()` while PartyLayer owns this

@@ -104,6 +104,31 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     expect(await new Adapter().restore(context(), saved())).toBeNull();
   });
 
+  // ── One adapter instance shared by several clients ──
+
+  it('lets a second restore on the same adapter join the first instead of answering null', async () => {
+    let release: (() => void) | undefined;
+    bridge.restore.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const shared = new Adapter();
+    const first = shared.restore(context(), saved());
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    const second = shared.restore(context(), { ...saved(), sessionId: 'other-client' as Session['sessionId'] });
+    release?.();
+    await expect(first).resolves.toMatchObject({ partyId: 'alice::ns', sessionId: 'session' });
+    await expect(second).resolves.toMatchObject({ partyId: 'alice::ns', sessionId: 'other-client' });
+  });
+
+  it('does not join a restore of a different party', async () => {
+    let release: (() => void) | undefined;
+    bridge.restore.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const shared = new Adapter();
+    const first = shared.restore(context(), saved());
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    expect(await shared.restore(context(), { ...saved(), partyId: 'bob::ns' as Session['partyId'] })).toBeNull();
+    release?.();
+    await expect(first).resolves.toMatchObject({ partyId: 'alice::ns' });
+  });
+
   // ── Failures before anything is sent are definite ──
 
   it.each([

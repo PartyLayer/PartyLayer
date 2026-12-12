@@ -367,6 +367,8 @@ export class LoopAdapter implements WalletAdapter {
   /** The party of the established session, while this adapter owns it. */
   private live: { partyId: string } | null = null;
   private cancelPending: (() => void) | null = null;
+  /** The restore in progress, which a second restore of the same session joins. */
+  private restoring: { partyId: string; network: LoopNetwork; result: Promise<Session | null> } | null = null;
 
   private async acquire(ctx: AdapterContext, revision: number): Promise<LoopRuntime> {
     const network = this.mapNetworkToLoop(ctx.network);
@@ -958,9 +960,28 @@ export class LoopAdapter implements WalletAdapter {
    * silently. Only a definite party or network mismatch revokes it.
    */
   async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
-    if (typeof window === 'undefined' || this.attempt) return null;
+    if (typeof window === 'undefined') return null;
     if (persisted.expiresAt !== undefined && Date.now() >= persisted.expiresAt) return null;
-    if (!loopNetwork(ctx.network) || loopNetwork(persisted.network) !== loopNetwork(ctx.network)) return null;
+    const network = loopNetwork(ctx.network);
+    if (!network || loopNetwork(persisted.network) !== network) return null;
+    // An app can pass one adapter instance to several clients, for example
+    // across a React StrictMode remount. A second client's restore joins the
+    // first one for the same party and network. Answering null would make that
+    // client delete the saved session and report it expired.
+    const pending = this.restoring;
+    if (pending && this.attempt?.kind === 'restore' && pending.partyId === persisted.partyId && pending.network === network) {
+      const restored = await pending.result;
+      return restored ? { ...persisted, walletId: this.walletId, network: ctx.network } : null;
+    }
+    if (this.attempt) return null;
+    const result = this.restoreNow(ctx, persisted);
+    const entry = { partyId: persisted.partyId as string, network, result };
+    this.restoring = entry;
+    try { return await result; }
+    finally { if (this.restoring === entry) this.restoring = null; }
+  }
+
+  private async restoreNow(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
     const revision = ++this.revision;
     const attempt: LoopAttempt = { kind: 'restore', revision, approved: false };
     this.attempt = attempt;
