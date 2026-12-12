@@ -175,6 +175,22 @@ export interface HostedGuardOptions {
   afterApproval?(response: Promise<unknown>, approval: Promise<void>, popup: Window): Promise<unknown>;
   /** Every window this provider opened, so a teardown can close it. */
   onOpen?(popup: Window): void;
+  /**
+   * For a vendor that, after the user approves a transaction, waits for a pushed
+   * outcome event with no deadline of its own. Once the transaction window posts
+   * a message `approved` accepts, the request must settle within `timeoutMs`.
+   * Otherwise it ends as SUBMISSION_OUTCOME_UNKNOWN: the approved command may
+   * have executed, so it is never reported as failed and never resubmitted.
+   */
+  transactionApproval?: { approved(data: unknown): boolean; timeoutMs: number };
+}
+
+/** A transaction approved in its window whose outcome never arrived. */
+export class OutcomeNotReportedError extends Error {
+  constructor(timeoutMs: number) {
+    super(`The wallet approved the transaction but reported no outcome within ${timeoutMs} ms`);
+    this.name = 'OutcomeNotReportedError';
+  }
 }
 
 /**
@@ -202,11 +218,24 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
     let approved = false;
     let markApproved!: () => void;
     const approval = new Promise<void>((resolve) => { markApproved = resolve; });
+    const txApproval = TRANSACTION_METHODS.has(args.method) ? options.transactionApproval : undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let expire!: (error: unknown) => void;
+    const expired = new Promise<never>((_resolve, reject) => { expire = reject; });
+    expired.catch(() => {});
     const unwatch = watchWindowMessages(popup, options.origin, (data) => {
       messages.push(data);
       if (!approved && options.approved(data)) {
         approved = true;
         markApproved();
+      }
+      if (txApproval && deadline === undefined && txApproval.approved(data)) {
+        deadline = setTimeout(() => {
+          unwatch();
+          try { popup.close(); } catch { /* The window may already be gone. */ }
+          const cause = new OutcomeNotReportedError(txApproval.timeoutMs);
+          expire(outcomeUnknown(options.walletId, commandIdOf(args.params), cause, { reason: 'outcome_not_reported' }));
+        }, txApproval.timeoutMs);
       }
     });
 
@@ -220,7 +249,7 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
       });
     }
 
-    return response.then(
+    const settled = response.then(
       (result) => {
         unwatch();
         return result;
@@ -233,6 +262,8 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
         throw error;
       },
     );
+    if (!txApproval) return settled;
+    return Promise.race([settled, expired]).finally(() => clearTimeout(deadline));
   };
   return {
     request,
