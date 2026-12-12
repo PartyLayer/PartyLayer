@@ -5,6 +5,7 @@ import { WalletNotFoundError, toWalletId } from '@partylayer/core';
 import { valaHostedAdapterFactory } from './hosted-vala';
 import { NativeConnectionOwner } from './native-owner';
 import { createPartyLayer } from './client';
+import { submitViaPrepareExecute } from './prepare-execute';
 
 vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 
@@ -599,6 +600,69 @@ describe('Vala transactions', () => {
       await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({
         code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-app', reportedCommandId: 'cmd-other' },
       });
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('reports a transfer committed under Vala\'s own command id with the application\'s id', async () => {
+    const { owner, overrides, provider, params } = await connected();
+    const updateId = '1220' + 'cd'.repeat(32);
+    try {
+      overrides.prepareExecute = () => ({ result: { userUrl: `${host}/approve/6`, commandId: 'cmd-wallet' } });
+      overrides.txChanged = () => ({ result: { status: 'executed', commandId: 'cmd-wallet', payload: { updateId } } });
+      const receipt = await submitViaPrepareExecute(provider, { signedTx: params }, { walletId: 'vala', state: {} });
+      expect(receipt).toMatchObject({ commandId: 'cmd-app', updateId });
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('maps a wallet command id only for the submission whose request it answered', async () => {
+    const { owner, overrides, provider } = await connected();
+    const updateId = '1220' + 'ef'.repeat(32);
+    try {
+      let created = 0;
+      overrides.prepareExecute = () => ({ result: { userUrl: `${host}/approve/7`, commandId: `cmd-wallet-${++created}` } });
+      // Session-wide: both polls see the first command's execution.
+      overrides.txChanged = () => ({ result: { status: 'executed', commandId: 'cmd-wallet-1', payload: { updateId } } });
+      const first = provider.request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-a', commands: [{}] } });
+      const second = provider.request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd-b', commands: [{}] } });
+      await expect(first).resolves.toMatchObject({ tx: { commandId: 'cmd-a', walletCommandId: 'cmd-wallet-1' } });
+      await expect(second).rejects.toMatchObject({
+        code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-b', reportedCommandId: 'cmd-wallet-1' },
+      });
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('never credits this submission with an executed event that names no command', async () => {
+    const { owner, overrides, provider, params } = await connected();
+    const updateId = '1220' + 'bb'.repeat(32);
+    try {
+      overrides.prepareExecute = () => ({ result: { userUrl: `${host}/approve/8` } });
+      overrides.txChanged = () => ({ result: { status: 'executed', payload: { updateId } } });
+      await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({
+        code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { walletId: 'vala', commandId: 'cmd-app', reportedUpdateId: updateId },
+      });
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('reports a submit whose reply was lost in transit as an unknown outcome, never a refusal', async () => {
+    const { owner, fetch, provider, params, methods } = await connected();
+    try {
+      const respond = fetch.getMockImplementation()!;
+      fetch.mockImplementation(async (url: string, options: RequestInit) => {
+        if (JSON.parse(String(options.body)).method === 'prepareExecute') throw new TypeError('Failed to fetch');
+        return respond(url, options);
+      });
+      await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({
+        code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { walletId: 'vala', commandId: 'cmd-app' },
+      });
+      expect(methods().filter((method) => method === 'prepareExecute')).toHaveLength(1);
     } finally {
       owner.destroy();
     }

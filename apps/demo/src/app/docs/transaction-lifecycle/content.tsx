@@ -43,7 +43,9 @@ await flow.reconcile(result.id);`}</CodeBlock>
       correlate the lookup to the original command or business intent. Return confirmed with a
       real updateId only for the intended ledger transaction, failed with a reason for an
       authoritative failure, or unknown when no definitive result is available. With no wallet
-      identifier, use the app&apos;s original command/intent or keep the result unknown.</P>
+      identifier, use the app&apos;s original command/intent or keep the result unknown. OneSwap
+      submits under its own command id (its hosted protocol does not carry the app&apos;s), so for
+      OneSwap look up the business intent, not the app&apos;s command id.</P>
     <H2 id="status-and-retry-semantics">Status and retry semantics</H2>
     <P><Code>awaitingApproval</Code> means a wallet request is pending, not that a prompt was
       definitely displayed. <Code>submitted</Code> means a receipt/acknowledgement returned.

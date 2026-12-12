@@ -272,3 +272,52 @@ describe('GenericDiscoveryAdapter', () => {
     expect(awaited).toHaveLength(1);
   });
 });
+
+describe('GenericDiscoveryAdapter — wallet transaction events', () => {
+  function evented() {
+    const listeners = new Set<(...args: unknown[]) => void>();
+    const provider: CIP0103Provider = {
+      request: vi.fn(async () => null) as CIP0103Provider['request'],
+      on: ((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === 'txChanged') listeners.add(listener);
+        return provider;
+      }) as CIP0103Provider['on'],
+      emit: ((event: string, ...args: unknown[]) => {
+        if (event === 'txChanged') for (const listener of listeners) listener(...args);
+        return listeners.size > 0;
+      }) as CIP0103Provider['emit'],
+      removeListener: ((_event: string, listener: (...args: unknown[]) => void) => {
+        listeners.delete(listener);
+        return provider;
+      }) as CIP0103Provider['removeListener'],
+    };
+    const { official } = makeOfficial({ provider: (() => provider) as unknown as OfficialProviderAdapter['provider'] });
+    return { adapter: new GenericDiscoveryAdapter({ official }), provider, listeners };
+  }
+
+  it('forwards txChanged as txStatus for events that name a command', () => {
+    const { adapter, provider, listeners } = evented();
+    const seen: unknown[] = [];
+    const off = adapter.on('txStatus', (payload) => seen.push(payload));
+    const executed = { status: 'executed', commandId: 'cmd-1', payload: { updateId: UPDATE_1 } };
+    provider.emit('txChanged', { status: 'pending', commandId: 'cmd-1' });
+    provider.emit('txChanged', executed);
+    expect(seen).toEqual([
+      { status: 'pending', commandId: 'cmd-1', raw: { status: 'pending', commandId: 'cmd-1' } },
+      { status: 'committed', commandId: 'cmd-1', raw: executed },
+    ]);
+    off();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('drops session-wide events that name no command, and other adapter events', () => {
+    const { adapter, provider } = evented();
+    const seen: unknown[] = [];
+    adapter.on('txStatus', (payload) => seen.push(payload));
+    adapter.on('sessionExpired', (payload) => seen.push(payload));
+    provider.emit('txChanged', { status: 'executed', payload: { updateId: UPDATE_1 } });
+    provider.emit('txChanged', { status: 'unknown-status', commandId: 'cmd-1' });
+    provider.emit('txChanged', null);
+    expect(seen).toEqual([]);
+  });
+});
