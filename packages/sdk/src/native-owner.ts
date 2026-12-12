@@ -10,12 +10,16 @@ import type {
   NetworkId,
   OfficialProviderAdapter,
 } from '@partylayer/core';
-import { detectNetworkMismatch, isRecognizedNetwork } from '@partylayer/core';
+import { detectNetworkMismatch } from '@partylayer/core';
 import { assertConnectionAccepted, assertPrimaryParty, explicitlyDisconnected } from './connection-result';
+import { readWalletNetwork } from './wallet-network';
 
 export interface NativeIdentity {
   account: CIP0103Account;
+  /** The wallet's network, or the registration's network when it reported none. */
   network: NetworkId;
+  /** False when the wallet reported no usable network and `network` is the dApp's own. */
+  networkReported?: boolean;
   status?: {
     isConnected?: boolean;
     connection?: { isConnected?: boolean };
@@ -111,10 +115,19 @@ async function readIdentity(
     /* Account-only providers are supported when optional status is unavailable. */
   }
   if (explicitlyDisconnected(status)) throw disconnected();
-  const network =
-    [status?.network?.networkId, account.networkId, registration.network].find(
-      (value): value is NetworkId => typeof value === 'string' && isRecognizedNetwork(value)
-    ) ?? registration.network;
+  // The wallet's own network: status, then the account, then getActiveNetwork.
+  // An unrecognized report is kept, so the client reports the mismatch instead of
+  // the session silently claiming the dApp's network.
+  const reading = await readWalletNetwork(
+    provider,
+    [status?.network?.networkId, account.networkId],
+    registration.network,
+    {
+      wrap: (request) => abortable(request, signal),
+      rethrow: (error) => signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES),
+    }
+  );
+  const network = reading.network as NetworkId;
   if (
     registration.expected &&
     (account.partyId !== registration.expected.partyId ||
@@ -122,7 +135,7 @@ async function readIdentity(
   )
     throw disconnected();
   if (signal.aborted) throw disconnected();
-  return { account, network, status };
+  return { account, network, networkReported: reading.reported, status };
 }
 
 export class NativeConnectionOwner {

@@ -435,6 +435,20 @@ toCAIP2Network('mainnet');           // → { networkId: 'canton:da-mainnet' }
 fromCAIP2Network('canton:da-testnet'); // → 'testnet'
 isValidCAIP2('canton:da-mainnet');  // → true
 isValidCAIP2('not-a-network');      // → false (no colon separator)`}</CodeBlock>
+      <P>
+        Wallets name the same network in several ways: <Code>{'canton:devnet'}</Code>,{' '}
+        <Code>{'canton:da-devnet'}</Code>, or Console&apos;s <Code>{'CANTON_NETWORK_DEV'}</Code> (and{' '}
+        <Code>{'CANTON_NETWORK'}</Code>, which is mainnet). <Code>{'resolveReportedNetwork'}</Code> picks the
+        network a wallet reported, keeping one it cannot map instead of assuming yours, so{' '}
+        <Code>{'detectNetworkMismatch'}</Code> reports it:
+      </P>
+      <CodeBlock language="typescript">{`import { resolveReportedNetwork, detectNetworkMismatch } from '@partylayer/core';
+
+const reading = resolveReportedNetwork([status.network?.networkId, account.networkId], 'devnet');
+// → { network: 'CANTON_NETWORK', reported: true }
+detectNetworkMismatch('devnet', reading.network);
+// → { expected: 'canton:da-devnet', actual: 'canton:da-mainnet' }
+// reported: false means the wallet named no network and 'devnet' is unverified.`}</CodeBlock>
 
       <H2 id="error-model">Error Model</H2>
       <P>

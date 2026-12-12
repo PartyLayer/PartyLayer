@@ -170,8 +170,9 @@ export default function GenericBridgeContent() {
         connect-and-transact surface, adapterless.
       </P>
       <P>
-        Each of the following is feature-detected. Implement it and the matching capability turns on;
-        leave it out and the baseline is unaffected.
+        CIP-0103 also makes the following mandatory, so every announced wallet gets them too,
+        including one the catalog does not know. A registry entry can switch one off for a wallet that
+        does not honor it; it is never needed to switch one on.
       </P>
       <UL>
         <LI>
@@ -187,6 +188,12 @@ export default function GenericBridgeContent() {
           the <Code>{'events'}</Code> capability.
         </LI>
       </UL>
+      <P>
+        The session&apos;s network is the wallet&apos;s own: from <Code>{'status'}</Code>, the primary
+        account, or <Code>{'getActiveNetwork'}</Code>. A network the SDK cannot map is kept as reported,
+        so the client raises <Code>{'session:networkMismatch'}</Code> instead of assuming the
+        dApp&apos;s network.
+      </P>
 
       <H3 id="capability-mapping-reference">Capability mapping reference</H3>
       <P>How each PartyLayer capability maps to the CIP-0103 method or methods it calls:</P>
@@ -202,22 +209,22 @@ export default function GenericBridgeContent() {
           <Strong><Code>{'submitTransaction'}</Code></Strong> calls <Code>{'prepareExecute'}</Code>. Baseline.
         </LI>
         <LI>
-          <Strong><Code>{'ledgerApi'}</Code></Strong> calls <Code>{'ledgerApi'}</Code>. Optional.
+          <Strong><Code>{'ledgerApi'}</Code></Strong> calls <Code>{'ledgerApi'}</Code>. On by default; can be switched off.
         </LI>
         <LI>
           <Strong><Code>{'restore'}</Code></Strong> calls <Code>{'status'}</Code> and{' '}
-          <Code>{'getPrimaryAccount'}</Code>. Optional.
+          <Code>{'getPrimaryAccount'}</Code>. On by default; can be switched off.
         </LI>
         <LI>
-          <Strong><Code>{'events'}</Code></Strong> uses <Code>{'txChanged'}</Code>. Optional.
+          <Strong><Code>{'events'}</Code></Strong> uses <Code>{'txChanged'}</Code>. On by default; can be switched off.
         </LI>
       </UL>
 
       <H3 id="optional-registry-entry">Optional registry entry</H3>
       <P>
         A Path A wallet works with no registry presence at all. A small entry is additive: it adds the
-        wallet&apos;s name and icon to the picker and can opt the wallet into optional capabilities
-        declaratively, still with no code.
+        wallet&apos;s name and icon to the picker and can switch off a capability the wallet does not
+        honor, declaratively, still with no code.
       </P>
       <CodeBlock language="json">{`{
   "name": "Your Wallet",
@@ -234,8 +241,9 @@ export default function GenericBridgeContent() {
           <Code>{'cip0103.native: true'}</Code> is the canonical marker that the wallet speaks CIP-0103.
         </LI>
         <LI>
-          <Code>{'capabilities'}</Code> and any <Code>{'adapter.config'}</Code> flags enable the optional
-          surface above.
+          <Code>{'capabilities.events: false'}</Code>, <Code>{'capabilities.signMessage: false'}</Code>,{' '}
+          <Code>{'adapter.config.restore: false'}</Code> or <Code>{'adapter.config.ledgerApi: false'}</Code>{' '}
+          switch that capability off. Leaving a flag out keeps it on.
         </LI>
       </UL>
 

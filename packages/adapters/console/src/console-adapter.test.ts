@@ -22,6 +22,7 @@ import { ConsoleAdapter } from './console-adapter';
 import type { ConsoleAdapterConfig } from './console-adapter';
 import type { AdapterContext, PersistedSession, Session } from '@partylayer/core';
 import {
+  detectNetworkMismatch,
   CapabilityNotSupportedError,
   toWalletId,
   toPartyId,
@@ -608,16 +609,27 @@ describe('ConsoleAdapter', () => {
 
     // ── isRecognizedNetwork fallback (network resolution; target 'remote' needs
     //    no window so these run unconditionally) ───────────────────────────────
-    it('connect: unrecognized wallet network ("CANTON_NETWORK") falls back to ctx.network', async () => {
+    it('connect: Console\'s CANTON_NETWORK label is mainnet, not the dApp\'s devnet', async () => {
       setupSuccessfulConnect();
-      // The real Console extension reports the env-agnostic label "CANTON_NETWORK".
+      // Console's SDK maps CANTON_NETWORK to canton:mainnet (and _DEV / _TEST to
+      // devnet / testnet), so a devnet dApp must see a mismatch, not its own network.
       mockConsoleWallet.getActiveNetwork.mockResolvedValue({ id: 'CANTON_NETWORK' });
 
       const adapter = new ConsoleAdapter({ target: 'remote' });
       const result = await adapter.connect(ctx); // ctx.network === 'devnet'
 
-      expect(result.session.network).toBe('devnet'); // fell back, no false mismatch
-      expect(result.session.network).not.toBe('CANTON_NETWORK');
+      expect(result.session.network).toBe('CANTON_NETWORK');
+      expect(detectNetworkMismatch('devnet', String(result.session.network))).not.toBeNull();
+    });
+
+    it('connect: Console\'s CANTON_NETWORK_DEV label matches a devnet dApp', async () => {
+      setupSuccessfulConnect();
+      mockConsoleWallet.getActiveNetwork.mockResolvedValue({ id: 'CANTON_NETWORK_DEV' });
+
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.connect(ctx);
+
+      expect(detectNetworkMismatch('devnet', String(result.session.network))).toBeNull();
     });
 
     it('connect: a RECOGNIZED wallet network is used (no regression)', async () => {
