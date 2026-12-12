@@ -236,9 +236,9 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     expect(await submit('cmd-signed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
     expect(await submit('cmd-signed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
   });
-  // ── Typed transfer, through Loop's own legacy Provider ──
+  // ── Typed transfer and message signing, through Loop's own legacy Provider ──
 
-  describe('requestTransfer', () => {
+  describe('legacy Provider calls', () => {
     const PREPARED = {
       actAs: ['alice::ns'], readAs: ['alice::ns'], synchronizerId: 'sync::1',
       commands: [{ ExerciseCommand: { templateId: '#t:M:T', choice: 'TransferFactory_Transfer' } }],
@@ -325,6 +325,26 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
       provider.handleResponse({ type: 'transaction_progress', payload: { request_id: request.request_id, status: 'signed' } });
       await reply({ request_id: request.request_id, type: 'reject_request', payload: { message: 'Submission failed' } });
       expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: request.payload.commandId } });
+    });
+
+    it.each([
+      ['a string', 'sig-string', 'sig-string'],
+      ['an object', { signature: 'sig-object' }, 'sig-object'],
+    ])('returns the message signature when Loop answers with %s', async (_name, answer, expected) => {
+      const signing = adapter.signMessage(context(), saved() as Session, { message: 'hello' });
+      for (let i = 0; i < 20 && ws.send.mock.calls.length === 0; i++) await vi.advanceTimersByTimeAsync(0);
+      const request = JSON.parse(ws.send.mock.calls[0][0]);
+      expect(request).toMatchObject({ type: 'sign_raw_message', payload: 'hello' });
+      await reply({ request_id: request.request_id, type: 'sign_raw_message_response', payload: answer });
+      await expect(signing).resolves.toMatchObject({ signature: expected, partyId: 'alice::ns', message: 'hello' });
+    });
+
+    it('refuses a message signature answer without a signature', async () => {
+      const signing = adapter.signMessage(context(), saved() as Session, { message: 'hello' }).catch(error => error);
+      for (let i = 0; i < 20 && ws.send.mock.calls.length === 0; i++) await vi.advanceTimersByTimeAsync(0);
+      const request = JSON.parse(ws.send.mock.calls[0][0]);
+      await reply({ request_id: request.request_id, type: 'sign_raw_message_response', payload: { status: 'ok' } });
+      expect(await signing).toMatchObject({ message: expect.stringMatching(/invalid message signature/) });
     });
 
     it('reports a failed preparation as a preparation failure, without contacting the wallet', async () => {

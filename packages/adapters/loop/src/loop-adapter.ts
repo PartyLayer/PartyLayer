@@ -1052,7 +1052,15 @@ export class LoopAdapter implements WalletAdapter {
         messageLength: params.message.length,
       });
 
-      const signature = await this.currentProvider.signMessage(params.message);
+      // Loop types this result as `any`. Its own CIP-0103 handler accepts a string
+      // or `{ signature }` (dist/index.js:4281), so this does too. The native
+      // handler is not used: it checks the account and provider status before
+      // opening the signing window, which can cost the click's popup permission.
+      const result: unknown = await this.currentProvider.signMessage(params.message);
+      const signature = typeof result === 'string' ? result : record(result)?.signature;
+      if (!nonempty(signature)) {
+        throw new Error(`Loop returned an invalid message signature: ${safePreview(result)}`);
+      }
 
       return {
         signature: toSignature(signature),
