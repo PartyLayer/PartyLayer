@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CIP0103Provider, Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import { cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer, transferUpdateId,
-  updateIdFromTxStatus, verifyTransferWalletAccess, type ExpectedTransfer } from './canton-coin-transfer';
+import { cantonCoinNetworks, confirmCantonCoinTransfer, createReviewedTransferStore, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer,
+  transferUpdateId, verifyTransferWalletAccess, type ExpectedTransfer } from './canton-coin-transfer';
 
 const sender = `alice::1220${'1'.repeat(64)}`;
 const receiver = `bob::1220${'2'.repeat(64)}`;
@@ -79,6 +79,8 @@ test('reads the issuer from Devnet Scan and prepares the exact reviewed transfer
   assert.equal(payload.commands[0].ExerciseCommand.contractId, factoryId);
   assert.match(JSON.stringify(payload.commands[0].ExerciseCommand.choiceArgument), /"rounds":"context"/);
   assert.equal(payload.disclosedContracts[0].debugPayload, undefined);
+  // The ledger end read before submitting travels with the review.
+  assert.equal(prepared.beginExclusive, 42);
   assert.equal(request.mock.callCount(), 3);
   assert.equal(ledgerApi.mock.callCount(), 2);
 });
@@ -141,13 +143,18 @@ test('does not confirm a command acknowledgement, an unrelated ledger command, o
   await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs and reference/);
 });
 
-test('verifies an update with a hidden command ID only when its reviewed timestamps and input contracts match', async t => {
+test('verifies an update with a hidden command ID only when its reviewed time window matches, whatever inputs the wallet chose', async t => {
   const completed = 'TransferInstructionResult_Completed';
   const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, null));
   const wallet = { ledgerApi, asProvider, getActiveSession: async () => session };
   assert.equal((await confirmCantonCoinTransfer(wallet, submitted, expected, context.signal)).status, 'completed');
-  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, '', expected.requestedAt, ['other-input']));
-  await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
+  // A wallet may re-select unlocked inputs of the same instrument.
+  ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, '', expected.requestedAt, ['other-input', 'second-input']));
+  assert.equal((await confirmCantonCoinTransfer(wallet, submitted, expected, context.signal)).status, 'completed');
+  for (const inputs of [[], [''], 'other-input']) {
+    ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, null, expected.requestedAt, inputs as string[]));
+    await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
+  }
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, null, '2026-12-11T10:00:00.100001Z'));
   await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
 });
@@ -178,17 +185,6 @@ test('resolves an acknowledged transfer through a read-only completions lookup a
   const wallet = { ledgerApi, asProvider, getActiveSession: async () => session };
   await assert.rejects(confirmCantonCoinTransfer(wallet, acknowledged, expected, context.signal, resolution.status === 'committed' ? resolution.updateId : undefined),
     /does not match the reviewed sender/);
-});
-
-test('reads a pushed update ID only for the reviewed command and only when it is a Canton update ID', () => {
-  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', raw: { commandId, updateId } }, commandId), updateId);
-  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed',
-    raw: { tx: { commandId, status: 'executed', payload: { updateId } } } }, commandId), updateId);
-  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', commandId, txId: updateId }, commandId), updateId);
-  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', raw: { commandId: 'other', updateId } }, commandId), undefined);
-  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'committed', raw: { commandId, updateId: commandId } }, commandId), undefined);
-  assert.equal(updateIdFromTxStatus({ type: 'tx:status', status: 'failed', raw: { commandId, updateId } }, commandId), undefined);
-  assert.equal(updateIdFromTxStatus(null, commandId), undefined);
 });
 
 const alternateDeployments = [
@@ -275,7 +271,7 @@ test('reconciles a different ledger command ID for any wallet when the review re
   assert.equal(result.commandId, commandId);
 
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, ledgerCommandId, expected.requestedAt, ['other-input']));
-  await assert.rejects(confirmCantonCoinTransfer(wallet, walletReceipt, expected, context.signal), /exact reviewed transfer inputs/);
+  assert.equal((await confirmCantonCoinTransfer(wallet, walletReceipt, expected, context.signal)).status, 'completed');
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, ledgerCommandId, '2026-12-11T10:00:01Z'));
   await assert.rejects(confirmCantonCoinTransfer(wallet, walletReceipt, expected, context.signal), /exact reviewed transfer inputs/);
   await assert.rejects(confirmCantonCoinTransfer(wallet, {
@@ -285,7 +281,7 @@ test('reconciles a different ledger command ID for any wallet when the review re
 
 test('requires matching review evidence even when the ledger command ID matches', async t => {
   const completed = 'TransferInstructionResult_Completed';
-  const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, commandId, expected.requestedAt, ['other-input']));
+  const ledgerApi = t.mock.fn(async () => ledgerUpdate(completed, receiver, commandId, '2026-12-11T10:00:02Z'));
   const wallet = { ledgerApi, asProvider, getActiveSession: async () => session };
   await assert.rejects(confirmCantonCoinTransfer(wallet, submitted, expected, context.signal), /exact reviewed transfer inputs/);
   ledgerApi.mock.mockImplementation(async () => ledgerUpdate(completed, receiver, commandId, expected.requestedAt,
@@ -332,4 +328,40 @@ test('checks advertised and unlisted CIP-0103 read paths before opening a transf
   await started;
   stop.abort(new Error('Wallet access check timed out'));
   await assert.rejects(read, /timed out/);
+});
+
+test('accepts the ledger response shapes the SDK readers accept', async t => {
+  const responses: Record<string, unknown>[] = [
+    { status: 200, response: JSON.stringify({ ledgerEnd: { offset: '32' } }) },
+    { result: { Offset: 32 } },
+  ];
+  for (const end of responses) {
+    // Envelopes with transport metadata and flat rows, as some wallet proxies send them.
+    const ledgerApi = t.mock.fn(async ({ resource }: { resource: string }) => (resource.endsWith('ledger-end') ? end
+      : { status: 200, headers: {}, body: [{ createdEvent: { contractId: 'flat-row', interfaceViews: holding('x', '2').contractEntry.JsActiveContract.createdEvent.interfaceViews } }] }) as never);
+    await verifyTransferWalletAccess({ ledgerApi, asProvider, getActiveSession: async () => session }, 'devnet', 'vala', sender, context.signal);
+    assert.equal(ledgerApi.mock.callCount(), 2);
+  }
+  const failing = t.mock.fn(async () => ({ status: 503, response: '{}' }) as never);
+  await assert.rejects(verifyTransferWalletAccess({ ledgerApi: failing, asProvider, getActiveSession: async () => session }, 'devnet', 'vala', sender, context.signal), /HTTP 503/);
+});
+
+test('keeps reviewed transfers across a reload and ignores tampered or foreign entries', () => {
+  const values = new Map<string, string>();
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  const reviews = createReviewedTransferStore(storage, 'devnet');
+  const recent = { ...expected, requestedAt: new Date().toISOString(), executeBefore: new Date(Date.now() + 240_000).toISOString() };
+  reviews.save(recent);
+  assert.deepEqual(createReviewedTransferStore(storage, 'devnet').load(commandId), recent);
+  assert.equal(createReviewedTransferStore(storage, 'mainnet').load(commandId), undefined);
+  const [key, raw] = [...values][0];
+  for (const change of [{ receiver: 'not-a-party' }, { amount: '1e3' }, { network: 'mainnet' }, { inputHoldingCids: 'x' },
+    { executeBefore: new Date(Date.now() - 8 * 24 * 3600_000).toISOString() }]) {
+    values.set(key, JSON.stringify([{ ...JSON.parse(raw)[0], ...change }]));
+    assert.equal(reviews.load(commandId), undefined, JSON.stringify(change));
+  }
+  values.set(key, '{');
+  assert.equal(reviews.load(commandId), undefined);
+  reviews.save(recent);
+  assert.equal(reviews.load(commandId)?.commandId, commandId);
 });

@@ -3,14 +3,14 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConnectButton, PartyLayerKit, RecentTransactions, useClientSession, usePartyLayer, useRecentTransactions, type UseTransactionFlowParameters } from '@partylayer/react';
+import { ConnectButton, PartyLayerKit, RecentTransactions, useClientSession, usePartyLayer, useTransactionFlow, type UseTransactionFlowParameters } from '@partylayer/react';
 import { createTransactionJournal } from '@partylayer/react/journal';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
 import { detectNetworkMismatch, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import { createWalletLedgerReader } from '@partylayer/sdk';
 import {
-  cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer, supportsCantonCoinTransfer, transferUpdateId,
-  updateIdFromTxStatus, verifyMainnetTransferWallet, verifyTransferWalletAccess,
+  cantonCoinNetworks, confirmCantonCoinTransfer, createReviewedTransferStore, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer,
+  supportsCantonCoinTransfer, transferUpdateId, verifyMainnetTransferWallet, verifyTransferWalletAccess,
   type CantonCoinNetwork, type ExpectedTransfer,
 } from '../../../lib/canton-coin-transfer';
 import { DEMO_WALLET_ICONS } from '../../../lib/demo-registry';
@@ -22,71 +22,80 @@ const walletConnect = { projectId: wcProjectId(), metadata: WC_METADATA };
 function Transfer({ instrument, network }: { instrument: TokenInstrumentId; network: CantonCoinNetwork }) {
   const { label, networkId } = cantonCoinNetworks[network];
   const client = usePartyLayer();
-  const transactions = useRecentTransactions();
   const expected = useRef<ExpectedTransfer | null>(null);
-  // Update ids that wallets push after acknowledging a submission (for
-  // example Loop's transaction update), keyed by the reviewed command id.
-  const reportedUpdates = useRef(new Map<string, string>());
-  // Ledger end read before each reviewed submission, so a later read-only
-  // completions lookup only searches commands after it.
-  const ledgerEnds = useRef(new Map<string, number>());
+  // Reviews survive a reload, so a transfer whose outcome is unknown can still
+  // be checked against exactly what the user approved.
+  const reviews = useMemo(() => createReviewedTransferStore({
+    getItem: key => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+  }, network), [network]);
   const reader = useMemo(() => createWalletLedgerReader(client, { networkId }), [client, networkId]);
   const [outcome, setOutcome] = useState<OperationOutcome | null>(null);
-  useEffect(() => client.on('tx:status', event => {
-    const commandId = expected.current?.commandId;
-    const updateId = commandId ? updateIdFromTxStatus(event, commandId) : undefined;
-    if (commandId && updateId) reportedUpdates.current.set(commandId, updateId);
-  }), [client]);
   const prepare = useCallback(async (input: TransferIntent, context: OperationPreparationContext) => {
     const result = await prepareCantonCoinTransfer(client, network, input, context);
     context.signal.throwIfAborted();
-    try {
-      ledgerEnds.current.set(result.expected.commandId, await reader.readLedgerEnd(context.signal));
-    } catch { /* optional: without it an acknowledged transfer stays unknown until the wallet reports its update ID */ }
-    context.signal.throwIfAborted();
     expected.current = result.expected;
+    reviews.save(result.expected);
     setOutcome(null);
+    // Carries the pre-submit ledger end, which the transaction journal keeps.
     return result.prepared;
-  }, [client, network, reader]);
+  }, [client, network, reviews]);
   const confirm = useCallback<NonNullable<UseTransactionFlowParameters['confirm']>>(async ({ transaction, signal }) => {
-    const intent = expected.current;
-    if (!intent || intent.commandId !== transaction.commandId) {
-      return { status: 'unknown', reason: 'The reviewed transfer is no longer available in this session.' };
+    const current = expected.current?.commandId === transaction.commandId ? expected.current : null;
+    const intent = current ?? (transaction.commandId ? reviews.load(transaction.commandId) : undefined);
+    if (!intent) {
+      return { status: 'unknown', reason: 'The reviewed transfer is not available in this browser. Check the wallet activity before sending again.' };
     }
-    let reported = reportedUpdates.current.get(intent.commandId);
-    const begin = ledgerEnds.current.get(intent.commandId);
-    if (!transferUpdateId(transaction, reported) && begin !== undefined) {
-      // Loop acknowledges without an update ID: find the command's completion.
+    let updateId = transferUpdateId(transaction);
+    const begin = transaction.beginExclusive;
+    if (!updateId && begin !== undefined) {
+      // An acknowledgement without an update ID: find the command's completion
+      // after the ledger end read before submitting.
       const resolution = await resolveAcknowledgedTransfer(reader, intent, begin, signal);
       signal.throwIfAborted();
       if (resolution.status === 'failed') return { status: 'failed', reason: `The ledger rejected the transfer: ${resolution.reason}` };
-      if (resolution.status === 'committed') reported = resolution.updateId;
+      if (resolution.status === 'committed') updateId = resolution.updateId;
     }
-    if (!transferUpdateId(transaction, reported)) {
+    if (!updateId) {
       // An acknowledgement without a ledger update id is not a failure: the
       // transfer may still commit. Report unknown and never send it again.
       return { status: 'unknown', reason: 'The wallet accepted the transfer but has not reported its ledger update ID yet. Check the wallet activity, then check the status here. Do not send it again.' };
     }
-    const verified = await confirmCantonCoinTransfer(client, transaction, intent, signal, reported);
+    const verified = await confirmCantonCoinTransfer(client, transaction, intent, signal, updateId);
     signal.throwIfAborted();
-    setOutcome(verified);
+    if (current) setOutcome(verified);
     return { status: 'confirmed', updateId: verified.updateId };
-  }, [client, reader]);
+  }, [client, reader, reviews]);
+  // Shares the provider's records with the form: used to check or dismiss
+  // transfers whose outcome is unknown, including ones restored after a reload.
+  const flow = useTransactionFlow({ confirm, blockWhileUnknown: true });
+  const [checkError, setCheckError] = useState<string>();
 
   const checkMainnet = useCallback(async (signal: AbortSignal) => {
     const intent = expected.current;
     if (!intent) throw new Error('Review the Mainnet transfer before approving.');
     await verifyMainnetTransferWallet(client, intent.sender, signal);
   }, [client]);
-  const transaction = transactions.find(item => item.commandId === expected.current?.commandId);
-  const restored = transactions.filter(item => item.restored && item.status === 'unknown');
+  const transaction = flow.transactions.find(item => item.commandId === expected.current?.commandId);
+  const unresolved = flow.transactions.filter(item => item.status === 'unknown');
   return <>
-    {restored.length > 0 && <aside className={styles.notice}>
-      <p>Earlier transfers still need a status check. Check your wallet activity before sending again.</p>
-      <RecentTransactions transactions={restored} />
+    {unresolved.length > 0 && <aside className={styles.notice} aria-label="Transfers with an unknown outcome">
+      <p>A transfer may still complete. Check its status before sending another. If your wallet shows it did not complete, dismiss it here.</p>
+      <RecentTransactions transactions={unresolved} />
+      {unresolved.map(item => <div key={item.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+        <button type="button" onClick={() => {
+          setCheckError(undefined);
+          void flow.reconcile(item.id).catch(reason => setCheckError(reason instanceof Error ? reason.message : String(reason)));
+        }}>Check status</button>
+        <button type="button" onClick={() => {
+          setCheckError(undefined);
+          try { flow.acknowledgeUnknown(item.id); } catch (reason) { setCheckError(reason instanceof Error ? reason.message : String(reason)); }
+        }}>My wallet shows it did not complete</button>
+      </div>)}
+      {checkError && <p role="alert">{checkError}</p>}
     </aside>}
     <TransferForm networkId={networkId} instrumentId={instrument} tokenName={`${label} Canton Coin`}
-      prepare={prepare} confirm={confirm} outcome={outcome}
+      prepare={prepare} confirm={confirm} outcome={outcome} blockWhileUnknown
       verifyBeforeSubmit={network === 'mainnet' ? checkMainnet : undefined} />
     {transaction?.status === 'unknown' && transaction.error && <p role="status" className={styles.boundary}>
       {transaction.error.message}
