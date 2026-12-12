@@ -102,7 +102,7 @@ test('Walley confirms a transfer with a different ledger command ID after restor
     } } } }] });
   });
 
-  await page.goto('/devnet-transfer');
+  await page.goto('/kit-demo/transfer/devnet');
   await page.getByRole('button', { name: 'Connect Wallet', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Walley/i }).click();
   const recipient = page.getByRole('textbox', { name: 'Recipient' });

@@ -12,10 +12,10 @@ import {
   cantonCoinNetworks, confirmCantonCoinTransfer, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer, supportsCantonCoinTransfer, transferUpdateId,
   updateIdFromTxStatus, verifyMainnetTransferWallet, verifyTransferWalletAccess,
   type CantonCoinNetwork, type ExpectedTransfer,
-} from '../../lib/canton-coin-transfer';
-import { DEMO_WALLET_ICONS } from '../../lib/demo-registry';
-import { WC_METADATA, wcProjectId } from '../../lib/walletconnect-demo';
-import styles from '../transfer-preview/transfer-preview.module.css';
+} from '../../../lib/canton-coin-transfer';
+import { DEMO_WALLET_ICONS } from '../../../lib/demo-registry';
+import { WC_METADATA, wcProjectId } from '../../../lib/walletconnect-demo';
+import styles from '../../transfer-preview/transfer-preview.module.css';
 
 const walletConnect = { projectId: wcProjectId(), metadata: WC_METADATA };
 
@@ -157,9 +157,9 @@ export function TransferLab({ network }: { network: CantonCoinNetwork }) {
           {/* Full page loads, not client-side navigation: some wallet SDKs
               (Loop) bind to one Canton network per page. */}
           <div aria-label="Transfer network" role="group" className={styles.networkLinks}>
-            <a href="/devnet-transfer" aria-current={network === 'devnet' ? 'page' : undefined}>Devnet</a>
-            <a href="/wallet-transfer/testnet" aria-current={network === 'testnet' ? 'page' : undefined}>Testnet</a>
-            <a href="/wallet-transfer/mainnet" aria-current={network === 'mainnet' ? 'page' : undefined}>Mainnet</a>
+            <a href="/kit-demo/transfer/devnet" aria-current={network === 'devnet' ? 'page' : undefined}>Devnet</a>
+            <a href="/kit-demo/transfer/testnet" aria-current={network === 'testnet' ? 'page' : undefined}>Testnet</a>
+            <a href="/kit-demo/transfer/mainnet" aria-current={network === 'mainnet' ? 'page' : undefined}>Mainnet</a>
           </div>
           <ConnectButton />
         </nav>

@@ -7,9 +7,9 @@ const updateId = `1220${'4'.repeat(64)}`;
 const factoryId = 'devnet-factory-fixture';
 
 const testNetworks = {
-  devnet: { label: 'Devnet', scan: 'https://scan.sv-1.dev.global.canton.network.sync.global', path: '/devnet-transfer' },
-  testnet: { label: 'Testnet', scan: 'https://scan.sv-1.test.global.canton.network.sync.global', path: '/wallet-transfer/testnet' },
-  mainnet: { label: 'Mainnet', scan: 'https://scan.sv-1.global.canton.network.sync.global', path: '/wallet-transfer/mainnet' },
+  devnet: { label: 'Devnet', scan: 'https://scan.sv-1.dev.global.canton.network.sync.global', path: '/kit-demo/transfer/devnet' },
+  testnet: { label: 'Testnet', scan: 'https://scan.sv-1.test.global.canton.network.sync.global', path: '/kit-demo/transfer/testnet' },
+  mainnet: { label: 'Mainnet', scan: 'https://scan.sv-1.global.canton.network.sync.global', path: '/kit-demo/transfer/mainnet' },
 } as const;
 const send = { id: 'ldmohiccoioolenadmogclhoklmanpgi', name: 'Send Connect', rdns: 'it.send.connect', label: /^Send CIP-0103/i };
 
@@ -142,3 +142,27 @@ for (const wallet of wallets) {
     expect(await writeCount()).toBe(1);
   });
 }
+
+test('the kit playground opens the transfer test for the selected network', async ({ page }) => {
+  await page.goto('/kit-demo');
+  const section = page.getByRole('region', { name: 'Transfer test' });
+  await expect(section.getByRole('link', { name: 'Open Devnet transfer test' })).toHaveAttribute('href', '/kit-demo/transfer/devnet');
+  const picker = page.getByRole('combobox', { name: 'Canton network' });
+  await picker.click();
+  await page.getByRole('option', { name: /Mainnet/ }).click();
+  await expect(page).toHaveURL(/network=mainnet/);
+  await expect(section).toContainText('Mainnet transfers move real Canton Coin.');
+  await section.getByRole('link', { name: 'Open Mainnet transfer test' }).click();
+  await expect(page).toHaveURL(/\/kit-demo\/transfer\/mainnet$/);
+  await expect(page.getByRole('heading', { name: 'Mainnet transfer test' })).toBeVisible();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://partylayer.xyz/kit-demo/transfer/mainnet');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await page.getByRole('group', { name: 'Transfer network' }).getByRole('link', { name: 'Testnet' }).click();
+  await expect(page).toHaveURL(/\/kit-demo\/transfer\/testnet$/);
+  await expect(page.getByRole('heading', { name: 'Testnet transfer test' })).toBeVisible();
+});
+
+test('only Canton networks have a transfer test', async ({ page }) => {
+  const response = await page.goto('/kit-demo/transfer/localnet');
+  expect(response?.status()).toBe(404);
+});

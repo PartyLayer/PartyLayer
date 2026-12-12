@@ -214,7 +214,7 @@ test('Supanova runs the hosted CIP-0103 session from the picker', async ({ page,
   expect(connects).toBe(1);
   expect(context.pages()).toHaveLength(1);
 
-  await page.goto('/devnet-transfer');
+  await page.goto('/kit-demo/transfer/devnet');
   await page.getByRole('textbox', { name: 'Recipient' }).fill(recipient);
   await page.getByRole('textbox', { name: 'Amount' }).fill('0.01');
   await page.getByRole('button', { name: 'Review transfer' }).click();
