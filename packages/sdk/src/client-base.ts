@@ -190,6 +190,17 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
+/**
+ * The command id a submission carries: the CIP-0103 payload's `commandId`,
+ * read from `signedTx` (or from the params themselves for legacy untyped
+ * callers, as `submitViaPrepareExecute` accepts).
+ */
+function submittedCommandIdOf(params: unknown): string | undefined {
+  const outer = record(params);
+  const payload = outer && Object.prototype.hasOwnProperty.call(outer, 'signedTx') ? record(outer.signedTx) : outer;
+  return text(payload?.commandId);
+}
+
 /** A Canton update id (`1220` multihash), never a command id, UUID or other value. */
 function ledgerUpdateId(value: unknown, commandId?: string): string | undefined {
   const id = text(value);
@@ -203,10 +214,12 @@ function ledgerUpdateId(value: unknown, commandId?: string): string | undefined 
  * accompanies one. Any other value the wallet called an update id stays
  * available as `reportedUpdateId`. Every other field is kept as returned.
  * An explicit failure or contradictory ids throw as `normalizeWalletReceipt`
- * defines.
+ * defines. With the submitted command id, a receipt naming another command is
+ * SUBMISSION_OUTCOME_UNKNOWN, and a receipt naming none is reported under the
+ * submitted one.
  */
-function enforceReceipt(result: TxReceipt, walletId: string): TxReceipt & { reportedUpdateId?: string } {
-  const normalized = normalizeWalletReceipt(result, { walletId });
+function enforceReceipt(result: TxReceipt, walletId: string, commandId?: string): TxReceipt & { reportedUpdateId?: string } {
+  const normalized = normalizeWalletReceipt(result, { walletId, ...(commandId ? { commandId } : {}) });
   const receipt: TxReceipt & { reportedUpdateId?: string } = { ...result };
   delete receipt.updateId;
   delete receipt.completionOffset;
@@ -2164,7 +2177,9 @@ export class PartyLayerClientBase {
    * Submit a transaction
    */
   async submitTransaction(params: SubmitTransactionParams, options?: SessionCallOptions): Promise<TxReceipt> {
-    this.forgetTx(text(record(params?.signedTx)?.commandId), text(options?.requestCommandId));
+    const submittedCommandId = submittedCommandIdOf(params);
+    const requestCommandId = text(options?.requestCommandId);
+    this.forgetTx(submittedCommandId, requestCommandId);
     const session = await this.getActiveSession();
     if (!session) {
       throw new Error('No active session');
@@ -2172,7 +2187,6 @@ export class PartyLayerClientBase {
     // Checked before the wallet is asked only. Once the wallet accepted the
     // submission its receipt is returned whatever happens to the session.
     this.assertExpectedSession(session, options);
-    const requestCommandId = text(options?.requestCommandId);
 
     const adapter = this.adapters.get(session.walletId);
     if (!adapter || !adapter.submitTransaction) {
@@ -2187,60 +2201,92 @@ export class PartyLayerClientBase {
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
+      // The receipt is checked against the command id this call submitted, so
+      // a receipt for another command is never reported as this one's.
       const result = enforceReceipt(
         await adapter.submitTransaction(ctx, session, params),
         String(session.walletId),
+        submittedCommandId,
       );
-
-      // Emit transaction status
-      // A receipt that names a real Canton update id proves the command
-      // committed; anything less is only an acknowledgement. Only that id is
-      // ever reported as txId / updateId.
-      const receiptCommandId = text(result.commandId);
-      const receiptUpdateId = ledgerUpdateId(result.updateId, receiptCommandId);
-      const receiptStatus = receiptUpdateId ? 'committed' : 'submitted';
-      if (this.shouldReportTx(receiptCommandId, receiptStatus)) {
-        this.emit('tx:status', {
-          type: 'tx:status',
-          sessionId: session.sessionId,
-          ...(receiptUpdateId ? { txId: receiptUpdateId as TxReceipt['transactionHash'] } : {}),
-          status: receiptStatus,
-          ...(receiptCommandId ? { commandId: receiptCommandId } : {}),
-          ...(receiptUpdateId ? { updateId: receiptUpdateId } : {}),
-          ...(requestCommandId ? { requestCommandId } : {}),
-          raw: result,
-        }, correlationId);
-      }
-
+      this.reportSubmitReceipt(session.sessionId, result, { submittedCommandId, requestCommandId }, correlationId);
       return result;
     } catch (err) {
       const error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
-      const transactionStatus = error.details?.transactionStatus;
-      // A wallet-reported failure, or an error that proves nothing was
-      // submitted. An unknown outcome (SUBMISSION_OUTCOME_UNKNOWN) is neither.
-      // The user refusing before anything was submitted is a rejection.
-      const unknown = error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
-      const notSubmitted = error.details?.submitted === false && !unknown;
-      const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
-      // Mapping a raw wallet error drops its details; the wallet's command id
-      // is what keeps the terminal report single.
-      const commandId = text(error.details?.commandId) ?? text(record(record(err)?.details)?.commandId);
-      const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
-      if ((transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused) &&
-          this.shouldReportTx(commandId, status)) {
-        this.emit('tx:status', {
-          type: 'tx:status', sessionId: session.sessionId, status,
-          ...(commandId ? { commandId } : {}),
-          ...(requestCommandId ? { requestCommandId } : {}),
-          raw: { commandId, status: transactionStatus ?? status },
-        }, correlationId);
-      }
+      this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
+  }
+
+  /**
+   * The `tx:status` a submission's receipt proves. A receipt that names a real
+   * Canton update id proves the command committed; anything less is only an
+   * acknowledgement. Only that id is ever reported as txId / updateId.
+   *
+   * The command id that keeps the report single is the receipt's, else the
+   * one this call submitted, else the caller's `requestCommandId`: a wallet
+   * that already pushed a terminal status for the command (Console reports
+   * `executed` before returning `{ submittedAt }`) is never followed by
+   * `submitted`.
+   */
+  private reportSubmitReceipt(
+    sessionId: SessionId,
+    result: TxReceipt,
+    ids: { submittedCommandId?: string; requestCommandId?: string },
+    correlationId?: string,
+  ): void {
+    const commandId = text(result.commandId) ?? ids.submittedCommandId;
+    const updateId = ledgerUpdateId(result.updateId, commandId);
+    const status = updateId ? 'committed' : 'submitted';
+    if (!this.shouldReportTx(commandId ?? ids.requestCommandId, status)) return;
+    this.emit('tx:status', {
+      type: 'tx:status',
+      sessionId,
+      ...(updateId ? { txId: updateId as TxReceipt['transactionHash'] } : {}),
+      status,
+      ...(commandId ? { commandId } : {}),
+      ...(updateId ? { updateId } : {}),
+      ...(ids.requestCommandId ? { requestCommandId: ids.requestCommandId } : {}),
+      raw: result,
+    }, correlationId);
+  }
+
+  /**
+   * The terminal `tx:status` a failed submission proves, if any: a
+   * wallet-reported failure, or an error that proves nothing was submitted. An
+   * unknown outcome (SUBMISSION_OUTCOME_UNKNOWN) is neither. The user refusing
+   * before anything was submitted is a rejection.
+   *
+   * Mapping a raw wallet error drops its details, and many wallet errors carry
+   * no command id at all (Loop pushes `failed` for the command, then throws a
+   * bare 4001). The command id this call submitted, then the caller's
+   * `requestCommandId`, keep the terminal report single.
+   */
+  private reportSubmitFailure(
+    sessionId: SessionId,
+    error: PartyLayerError,
+    raw: unknown,
+    ids: { submittedCommandId?: string; requestCommandId?: string },
+    correlationId?: string,
+  ): void {
+    const transactionStatus = error.details?.transactionStatus;
+    const unknown = error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+    const notSubmitted = error.details?.submitted === false && !unknown;
+    const refused = error.code === 'USER_REJECTED' && error.details?.submitted !== true && !unknown;
+    if (!(transactionStatus === 'failed' || transactionStatus === 'rejected' || notSubmitted || refused)) return;
+    const commandId = text(error.details?.commandId) ?? text(record(record(raw)?.details)?.commandId) ??
+      ids.submittedCommandId;
+    const status = refused && transactionStatus !== 'failed' ? 'rejected' : 'failed';
+    if (!this.shouldReportTx(commandId ?? ids.requestCommandId, status)) return;
+    this.emit('tx:status', {
+      type: 'tx:status', sessionId, status,
+      ...(commandId ? { commandId } : {}),
+      ...(ids.requestCommandId ? { requestCommandId: ids.requestCommandId } : {}),
+      raw: { commandId, status: transactionStatus ?? status },
+    }, correlationId);
   }
 
   /**
