@@ -468,10 +468,12 @@ describe('confirmTransaction for acknowledgement-only receipts (no update id)', 
       .resolves.toMatchObject({ status: 'confirmed' });
   });
 
-  it('reports failed only when the completions prove the command did not commit', async () => {
+  it('never reports a rejected completion as this attempt failing: it may be an earlier attempt of the same id', async () => {
+    // An app that retried with the same command id and floor finds the first
+    // attempt's rejection while the retry can still commit.
     route([completion('original-command', 31, { updateId: undefined, status: { code: 9, message: 'INSUFFICIENT_FUNDS' } })]);
     await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
-      .resolves.toEqual({ status: 'failed', reason: 'INSUFFICIENT_FUNDS', code: 9 });
+      .resolves.toEqual({ status: 'unknown', reason: expect.stringContaining('INSUFFICIENT_FUNDS') });
     route([completion('original-command', 31, { updateId: undefined, status: { code: 6, message: 'DUPLICATE_COMMAND' } })]);
     await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: acknowledged({ beginExclusive: 29 }) }))
       .resolves.toMatchObject({ status: 'unknown' });

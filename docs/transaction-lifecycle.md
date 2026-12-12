@@ -194,8 +194,9 @@ read before submitting, `{ commandId, beginExclusive: await reader.readLedgerEnd
 `prepare`). The record and the journal keep it, so a check after a reload still
 searches only after the submission. When the wallet only acknowledged (no update
 id), the reader finds the command's completion after `beginExclusive` and confirms
-the update it names, and reports `failed` only when the completions prove the
-command did not commit. See the
+the update it names. A rejected completion stays `unknown` (with the ledger's
+reason): found by command id alone, it may belong to an earlier attempt of the
+same id. See the
 [wire contract and limitations](./wallet-ledger-reader.md).
 
 ## Transfers, swaps and holdings

@@ -76,8 +76,10 @@ only acknowledged the submission (`{ submittedAt }`, a command id, or a null
 `prepareExecute` result), pass `beginExclusive`, the ledger end read with
 `readLedgerEnd()` before submitting: the reader looks the command id up in the
 completions after that offset (as `resolveCommand` does) and confirms the update
-id it finds. It returns `failed` only when the completions prove the command did
-not commit. Without `beginExclusive`, or with a missing/private command id, the
+id it finds. A rejected completion stays `unknown`, with the ledger's reason:
+found by command id alone, it may belong to an earlier attempt of the same id
+while this one can still commit. `resolveCommand` with a submission id can prove
+it. Without `beginExclusive`, or with a missing/private command id, the
 answer stays `unknown`; it is never replaced by a local UI id. OneSwap's hosted
 protocol does not carry the app's command id to the wallet, so `resolveCommand`
 cannot find a OneSwap command by that id; rely on the receipt's update id or a

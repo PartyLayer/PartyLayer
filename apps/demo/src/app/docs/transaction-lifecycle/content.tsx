@@ -118,8 +118,9 @@ await flow.reconcile(result.id);`}</CodeBlock>
       reload still searches only after the submission. The helper compares that command id and
       real update id against the ledger; missing correlation stays unknown. When the wallet only
       acknowledged (no update id), it finds the command{"'"}s completion after{' '}
-      <Code>{'beginExclusive'}</Code> and confirms the update it names; it reports{' '}
-      <Code>{'failed'}</Code> only when the completions prove the command did not commit. See the
+      <Code>{'beginExclusive'}</Code> and confirms the update it names. A rejected completion stays
+      unknown, with the ledger{"'"}s reason: found by command id alone, it may belong to an earlier
+      attempt of the same id. See the
       <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md">reader contract</A>.</P>
     <H2 id="transfers-swaps-and-holdings">Transfers, swaps and holdings</H2>
     <P>Acceptance requires a valid operation, supported wallet/network, required preapprovals and

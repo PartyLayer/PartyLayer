@@ -59,8 +59,10 @@ export type WalletTransactionConfirmation =
   /** `correlatedBy: 'events'` when the app's event check, not the command id, tied the update to the review. */
   | { status: 'confirmed'; updateId: string; correlatedBy?: 'events' }
   /**
-   * Only from the completions fallback (a receipt without an update id): every
-   * completion for the command proves it did not commit. See `resolveCommand`.
+   * Reserved for a failure proven to belong to this attempt. The completions
+   * fallback never returns it: a rejected completion found by command id alone
+   * may be an earlier attempt's, so it is reported as `unknown` with the
+   * ledger's reason. Use `resolveCommand` with a submission id to prove it.
    */
   | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
@@ -426,8 +428,9 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
      * looks the original command id up in the command completions after
      * `transaction.beginExclusive` (see {@link resolveCommand}) and reads the
      * update id it finds. That needs both the command id and `beginExclusive`;
-     * without them the answer stays `unknown`. `failed` is returned only when
-     * the completions prove the command did not commit.
+     * without them the answer stays `unknown`. A rejected completion stays
+     * `unknown` too (with the ledger's reason): matched by command id alone it
+     * may belong to an earlier attempt of the same id.
      */
     async confirmTransaction({ transaction, signal, verifyEvents }: ConfirmTransactionOptions): Promise<WalletTransactionConfirmation> {
       let updateId = transaction.receipt?.updateId ?? transaction.updateId;
@@ -459,7 +462,15 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
           const resolution = await searchCompletions(session, request, {
             commandId, limit: 100, idle: 500, maxPages: 20, begin: floor!,
           });
-          if (resolution.status === 'failed') return resolution;
+          // A rejected completion is matched by command id alone. It may belong to
+          // an earlier attempt of the same command id (an app that retries with
+          // the same id and the same beginExclusive), while this attempt is
+          // still awaiting approval and can commit. A ready-made `confirm` must
+          // never report that as failed: it stays unknown, carrying the ledger's
+          // reason. `resolveCommand` with a submission id proves the attempt.
+          if (resolution.status === 'failed') {
+            return { status: 'unknown', reason: `The ledger rejected a submission of this command id (${resolution.reason}); it cannot be tied to this attempt` };
+          }
           if (resolution.status === 'unknown') return resolution;
           updateId = resolution.updateId;
         }
