@@ -1,0 +1,173 @@
+/**
+ * The adapter against Loop 0.18's own CIP-0103 provider.
+ *
+ * `createLoopCip103Provider` and `createTransactionHandlers` are the vendor's
+ * real code (the unbundled dist/cip103 modules of the installed SDK). Only the
+ * bridge beneath them, which talks to Loop's servers and WebSocket, is faked. So
+ * these tests check the adapter's reading of errors against what the vendor
+ * actually raises, and where.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import type { AdapterContext, PersistedSession, Session } from '@partylayer/core';
+
+const vendor = vi.hoisted(() => ({
+  init: vi.fn(), connect: vi.fn(), autoConnect: vi.fn(), logout: vi.fn(), getCip103Provider: vi.fn(),
+}));
+vi.mock('@fivenorth/loop-sdk', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('@fivenorth/loop-sdk');
+  return { ...actual, loop: vendor };
+});
+
+const dist = dirname(createRequire(import.meta.url).resolve('@fivenorth/loop-sdk'));
+const fromVendor = (file: string) => import(/* @vite-ignore */ join(dist, file));
+
+const context = (): AdapterContext => ({
+  network: 'devnet', appName: 'Test application', origin: 'https://dapp.example',
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  registry: { getWallet: vi.fn() }, storage: { get: vi.fn(), set: vi.fn(), remove: vi.fn(), clear: vi.fn() },
+  crypto: { encrypt: vi.fn(), decrypt: vi.fn(), generateKey: vi.fn() }, timeout: vi.fn(),
+});
+const saved = (): PersistedSession => ({
+  sessionId: 'session' as Session['sessionId'], walletId: 'loop' as Session['walletId'],
+  partyId: 'alice::ns' as Session['partyId'], network: 'devnet', origin: 'https://dapp.example',
+  createdAt: Date.now(), capabilitiesSnapshot: ['connect', 'ledgerApi'],
+});
+const command = { CreateCommand: { templateId: '#pkg:Module:Template', createArguments: {} } };
+const vendorAccount = {
+  party_id: 'alice::ns', public_key: 'pk',
+  cip103: {
+    primary: true, partyId: 'alice::ns', publicKey: 'pk', hint: 'alice', namespace: 'ns',
+    status: 'allocated', networkId: 'canton:devnet', signingProviderId: 'loop',
+  },
+};
+
+describe('Loop adapter on the vendor CIP-0103 provider', () => {
+  let Adapter: typeof import('./loop-adapter').LoopAdapter;
+  let errors: Record<string, new (...args: never[]) => Error>;
+  let legacy: Record<string, unknown>;
+  let bridge: Record<string, ReturnType<typeof vi.fn>>;
+  let account: () => Promise<unknown>;
+  let adapter: InstanceType<typeof Adapter>;
+
+  const submit = (commandId: string) =>
+    adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId } }).catch(error => error);
+
+  beforeEach(async () => {
+    vi.resetModules(); vi.resetAllMocks();
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for('@partylayer/adapter-loop/runtimes@1')];
+    localStorage.clear();
+    legacy = { party_id: 'alice::ns', public_key: 'pk', getAccount: vi.fn().mockResolvedValue({}) };
+    account = async () => vendorAccount;
+    errors = await fromVendor('errors.js');
+    const { createLoopCip103Provider } = await fromVendor('cip103/loop-adapter.js');
+    bridge = {
+      restore: vi.fn(async () => {}),
+      account: vi.fn(() => account()),
+      providerStatus: vi.fn(async () => ({ network_id: 'canton:devnet', signing_provider_id: 'loop', is_network_connected: true })),
+      connect: vi.fn(async () => { vendor.init.mock.calls[0][0].onAccept(legacy); }),
+      disconnect: vi.fn(async () => {}),
+      submitTransaction: vi.fn(),
+      ledgerApi: vi.fn(),
+      signMessage: vi.fn(),
+      onSessionChanged: vi.fn(),
+    };
+    vendor.getCip103Provider.mockReturnValue(createLoopCip103Provider({ walletUrl: 'https://wallet.example', ...bridge }));
+    Adapter = (await import('./loop-adapter')).LoopAdapter;
+    adapter = new Adapter();
+    await adapter.connect(context());
+  });
+
+  // ── Failures before anything is sent are definite ──
+
+  it.each([
+    ['a session check that fails with 503', 'Session verification failed with status 503.'],
+    ['an invalid session check response', 'Invalid session verification response.'],
+    ['a fetch that fails (Chromium)', 'Failed to fetch'],
+    ['a fetch that fails (WebKit)', 'Load failed'],
+  ])('reports %s in the account step as a preparation failure', async (_name, message) => {
+    account = async () => { throw message.includes('etch') || message === 'Load failed' ? new TypeError(message) : new Error(message); };
+    const error = await submit('cmd-account');
+    expect(bridge.submitTransaction).not.toHaveBeenCalled();
+    expect(error).toMatchObject({ details: { stage: 'prepare', submitted: false, transactionStatus: 'failed' } });
+    expect(error.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
+  it.each([
+    'Not connected.',
+    'Failed to reconnect to ticket server.',
+    'Cannot reconnect without a known ticket.',
+    'SDK not connected. Call connect() and wait for acceptance first.',
+  ])('reports "%s" from the send step as a preparation failure', async message => {
+    bridge.submitTransaction.mockRejectedValueOnce(new Error(message));
+    const error = await submit('cmd-send');
+    expect(error).toMatchObject({ details: { stage: 'prepare', submitted: false } });
+    expect(error.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
+  it('keeps any other failure after the request started as an unknown outcome', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(new errors.RequestTimeoutError(300_000 as never));
+    expect(await submit('cmd-timeout')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-timeout' } });
+    bridge.submitTransaction.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await submit('cmd-other')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-other' } });
+  });
+
+  // The vendor raises PopupClosedError when the window is closed and no
+  // `signed` frame has arrived yet. The signature travels through Loop's server
+  // to this page's WebSocket, separately from the window, so the window can be
+  // closed after signing before the frame arrives. That does not prove the
+  // command was not signed; Loop itself reports it as -32002, not 4001.
+  it('keeps a closed signing window as an unknown outcome', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(new errors.PopupClosedError());
+    expect(await submit('cmd-closed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-closed' } });
+  });
+
+  // ── A command id that Loop refuses because this page already used it ──
+
+  it('reports a retry of a command refused before signing as a preparation failure, without sending it', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(new errors.RejectRequestError('User rejected' as never));
+    expect(await submit('cmd-refused')).toMatchObject({ code: 'USER_REJECTED', details: { submitted: false } });
+    const retry = await submit('cmd-refused');
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+    expect(retry).toMatchObject({
+      details: { stage: 'prepare', submitted: false, reusedCommandId: 'cmd-refused' },
+      message: expect.stringMatching(/new command id/),
+    });
+    expect(retry.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
+  it('reports a retry of a command that failed before it was sent as a preparation failure', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(new Error('Failed to reconnect to ticket server.'));
+    expect(await submit('cmd-unsent')).toMatchObject({ details: { stage: 'prepare', submitted: false } });
+    expect(await submit('cmd-unsent')).toMatchObject({ details: { stage: 'prepare', reusedCommandId: 'cmd-unsent' } });
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a retry of a command whose outcome is unknown as unknown', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(new errors.RequestTimeoutError(300_000 as never));
+    expect(await submit('cmd-maybe')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(await submit('cmd-maybe')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-maybe' } });
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an id unknown once any call with it may have committed, even if a later call fails before sending', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(new errors.RequestTimeoutError(300_000 as never));
+    expect(await submit('cmd-mixed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    // Fails in the account step, before Loop checks the id: definite for this call only.
+    account = async () => { throw new Error('Session verification failed with status 503.'); };
+    expect(await submit('cmd-mixed')).toMatchObject({ details: { stage: 'prepare', submitted: false } });
+    account = async () => vendorAccount;
+    expect(await submit('cmd-mixed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-mixed' } });
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a retry after a signed-then-refused command unknown', async () => {
+    bridge.submitTransaction.mockImplementationOnce(async (_payload: unknown, progress: (data: unknown) => boolean) => {
+      progress({ status: 'signed', signature: 'sig', party: 'alice::ns', signed_by: 'ns' });
+      throw new errors.RejectRequestError('rejected after signing' as never);
+    });
+    expect(await submit('cmd-signed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(await submit('cmd-signed')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+  });
+});

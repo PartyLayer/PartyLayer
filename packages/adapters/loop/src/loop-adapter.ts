@@ -165,14 +165,25 @@ const NATIVE_TRANSACTION_KEYS = [
 const NATIVE_PRESUBMIT_CODES = new Set([-32600, -32601, -32602, -32004, 4200, 4900]);
 /**
  * Loop 0.18 (`createTransactionHandlers`, code -32602) refuses a command id that
- * an earlier call in this page already sent. That earlier command may have
- * committed, so this is an unknown outcome, never a preparation failure.
+ * an earlier call in this page already used. The vendor records the id before
+ * it asks the wallet (dist/index.js:3891-3893) and refuses the repeat at that
+ * point, so the repeated call itself is never sent. The EARLIER call may have
+ * committed, so this is an unknown outcome unless this page knows that every
+ * earlier call with the id ended without committing (see `LoopRuntime.commands`).
  */
 const NATIVE_COMMAND_REUSED = 'Command ID was already used in this provider session';
 /** Bound on the vendor's ticket revocation, whose fetch has no timeout of its own. */
 const RELEASE_TIMEOUT_MS = 10_000;
-/** Pre-flight messages from Loop 0.18 `createTransactionHandlers` and its account check. */
+/**
+ * Messages Loop 0.18 raises only before a transaction is written to its
+ * WebSocket. The vendor's `toCip103Error` keeps the text and assigns a code
+ * (dist/index.js:2517-2541), so the exact message identifies the throw site.
+ * Line numbers are in @fivenorth/loop-sdk 0.18.0 dist/index.js, the file the
+ * package ships as its entry point.
+ */
 const NATIVE_PRESUBMIT_MESSAGES = new Set([
+  // createTransactionHandlers and its account check (the bridge's `account`,
+  // which runs at :3876, before the command id is recorded at :3893).
   'Another transaction is awaiting completion',
   'Account is not allocated',
   'Transaction parties must match the authorized account',
@@ -182,7 +193,33 @@ const NATIVE_PRESUBMIT_MESSAGES = new Set([
   'Account metadata unavailable; the wallet backend requires CIP-0103 support',
   'Invalid account metadata',
   'Account and provider deployment metadata do not match',
+  // The bridge's `account` (:4508, :4511) and Loop's session check behind it,
+  // `Connection.verifySession` (:2756).
+  'Session changed during account verification',
+  'Account identity changed; reconnect required',
+  'Invalid session verification response.',
+  // `LoopSDK.requireProvider` (:4854), called by the bridge's `submitTransaction`
+  // (:4524) before `Provider.sendRequest` starts.
+  'SDK not connected. Call connect() and wait for acceptance first.',
+  // `Provider.ensureConnected` (:2295-2308) and `Connection.reconnect`
+  // (:2786-2805). `sendRequest` awaits them (:2316) before `ws.send` (:2351).
+  'Not connected.',
+  'Failed to reconnect to ticket server.',
+  'Cannot reconnect without a known ticket.',
+  // A failed `fetch` (Chromium, WebKit, Firefox, Node). On this path the only
+  // fetches are `verifySession` (:2740) and the provider status check (:2728,
+  // whose failure the vendor catches at :4163-4165). `sendRequest` uses the
+  // WebSocket only, so a fetch failure means nothing was sent.
+  'Failed to fetch',
+  'Load failed',
+  'NetworkError when attempting to fetch resource.',
+  'fetch failed',
 ]);
+/** `Connection.verifySession` (:2749, :2751), reached through the bridge's `account`. */
+const NATIVE_PRESUBMIT_PATTERN = /^Session verification failed with status \d{3}\.$/;
+
+/** Command ids remembered per page, for {@link NATIVE_COMMAND_REUSED}. */
+const COMMAND_MEMORY = 512;
 
 // Loop 0.18 caches its CIP provider over the first Connection. Re-initializing
 // the SDK replaces that connection without replacing the provider. Share this
@@ -197,6 +234,13 @@ interface LoopRuntime {
   emitted: Set<string>;
   /** Command ids this page is currently submitting through `prepareExecuteAndWait`. */
   inflight: Set<string>;
+  /**
+   * What this page knows about each command id it passed to Loop.
+   * `not-committed`: every call with the id was refused before signing, failed
+   * on the ledger, or failed before it was sent. `maybe`: some call may have
+   * committed. Bounded; a forgotten id is treated as `maybe`.
+   */
+  commands: Map<string, 'not-committed' | 'maybe'>;
   logout: () => void;
   route: (deliver: (owner: LoopAdapter) => void) => void;
   accept: (provider: LoopProvider) => void;
@@ -362,7 +406,7 @@ export class LoopAdapter implements WalletAdapter {
       onTransactionUpdate: payload => current.runtime?.route(owner => owner.emitTransaction(owner.mapTransactionUpdate(payload))),
     });
     const runtime: LoopRuntime = {
-      network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null, emitted: new Set(), inflight: new Set(),
+      network, native: loop.getCip103Provider(), owner: null, legacy: null, closing: null, emitted: new Set(), inflight: new Set(), commands: new Map(),
       logout: () => loop.logout(),
       route: deliver => {
         const owner = runtime.owner;
@@ -1111,11 +1155,19 @@ export class LoopAdapter implements WalletAdapter {
       );
     }
     let result: unknown;
+    const earlier = runtime.commands.get(commandId);
+    // Until this call ends with a definite "not committed", it may commit.
+    this.rememberCommand(runtime, commandId, 'maybe');
     runtime.inflight.add(commandId);
     try {
       result = await runtime.native.request({ method: 'prepareExecuteAndWait', params: payload as never });
     } catch (err) {
-      const error = this.nativeSubmitError(err, base);
+      const error = this.nativeSubmitError(err, base, earlier === 'not-committed');
+      // Every outcome other than SUBMISSION_OUTCOME_UNKNOWN is definite: refused
+      // before signing, rejected by the ledger, or never sent.
+      if (error.code !== 'SUBMISSION_OUTCOME_UNKNOWN' && earlier !== 'maybe') {
+        this.rememberCommand(runtime, commandId, 'not-committed');
+      }
       // Only a command Loop actually received has a terminal status. A
       // preparation error must not mark (or suppress later events for) an id.
       // A refusal before signing is `rejected`, matching the client's report.
@@ -1187,8 +1239,22 @@ export class LoopAdapter implements WalletAdapter {
     });
   }
 
-  /** Map a native `prepareExecuteAndWait` failure without ever guessing a failure. */
-  private nativeSubmitError(err: unknown, base: { walletId: string; sessionId: string; commandId: string }): PartyLayerError {
+  private rememberCommand(runtime: LoopRuntime, commandId: string, state: 'not-committed' | 'maybe'): void {
+    runtime.commands.delete(commandId);
+    runtime.commands.set(commandId, state);
+    while (runtime.commands.size > COMMAND_MEMORY) runtime.commands.delete(runtime.commands.keys().next().value as string);
+  }
+
+  /**
+   * Map a native `prepareExecuteAndWait` failure without ever guessing a failure.
+   * `earlierNotCommitted`: every earlier call with this command id ended without
+   * committing, so Loop's refusal of the reused id leaves nothing pending.
+   */
+  private nativeSubmitError(
+    err: unknown,
+    base: { walletId: string; sessionId: string; commandId: string },
+    earlierNotCommitted = false,
+  ): PartyLayerError {
     const source = err as { code?: unknown; message?: unknown; data?: unknown } | null;
     const code = source?.code;
     const message = typeof source?.message === 'string' ? source.message : String(err);
@@ -1203,13 +1269,27 @@ export class LoopAdapter implements WalletAdapter {
       });
     }
     if (code === -32602 && message === NATIVE_COMMAND_REUSED) {
+      if (earlierNotCommitted) {
+        // This call was refused before it was sent (dist/index.js:3891-3892),
+        // and no earlier call with the id committed. Nothing is pending.
+        const unsent: Record<string, unknown> = { ...details, reusedCommandId: base.commandId };
+        delete unsent.commandId;
+        return this.preparationError(
+          `Loop does not accept command id ${base.commandId} again on this page. The earlier attempt did not commit; `
+          + 'retry with a new command id.',
+          unsent,
+          err,
+        );
+      }
       return new SubmissionOutcomeUnknownError(
         `Loop already received command ${base.commandId} on this page. It may have committed; confirm it on the ledger and do not resubmit under a new id.`,
         details,
         err,
       );
     }
-    if (typeof code === 'number' && (NATIVE_PRESUBMIT_CODES.has(code) || NATIVE_PRESUBMIT_MESSAGES.has(message))) {
+    if (typeof code === 'number' && (
+      NATIVE_PRESUBMIT_CODES.has(code) || NATIVE_PRESUBMIT_MESSAGES.has(message) || NATIVE_PRESUBMIT_PATTERN.test(message)
+    )) {
       // Nothing was sent, so no command id is reported: the caller may still
       // send this id, and it must not be read as a failed command.
       const unsent: Record<string, unknown> = { ...details };

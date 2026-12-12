@@ -115,11 +115,15 @@ missing. The receipt carries the ledger `updateId`, `completionOffset` and
 |---|---|
 | executed with a Canton update id (`1220` multihash) | receipt with `updateId` and `completionOffset` |
 | executed with any other id (a UUID, a submission id) | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
-| failed before reaching the wallet | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'`, and no `commandId` (that id was not sent) |
-| command id already sent on this page, or still in flight | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
+| failed before reaching the wallet (Loop's own checks, its session check failing, a dead WebSocket that cannot reconnect) | error with `details.stage: 'prepare'`, `submitted: false`, `transactionStatus: 'failed'`, and no `commandId` (that id was not sent) |
+| command id already used on this page, where every earlier attempt was refused before signing, rejected by the ledger or never sent | error with `details.stage: 'prepare'`, `submitted: false` and `details.reusedCommandId`: Loop refuses an id it has seen, so retry with a new command id |
+| command id already used on this page by an attempt that may have committed, or still in flight | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId` |
 | 4001 (rejected before signing) | `USER_REJECTED`, `details.transactionStatus: 'rejected'` |
 | -32003 (ledger rejection) | `TRANSPORT_ERROR`, `details.transactionStatus: 'failed'` |
-| anything else, such as a timeout or -32002 | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
+| anything else, such as a timeout, -32002 or a signing window closed before the signature reached the page | `SUBMISSION_OUTCOME_UNKNOWN` with `details.commandId`; confirm on the ledger and do not resubmit |
+
+Loop keeps every command id it has seen for the transaction timeout plus ten
+minutes. To retry a command that was refused, prepare it with a new command id.
 
 The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
 (signed), `committed` (with `updateId` and `completionOffset`), `rejected` (refused

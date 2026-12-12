@@ -537,7 +537,9 @@ describe('Loop native provider boundary', () => {
     ['a lost session before sending', 4100, 'No authorized account', { code: 'SESSION_EXPIRED', details: { stage: 'prepare', submitted: false } }],
     ['an unknown outcome after signing', -32002, 'Transaction outcome is unknown after signing', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
     ['a session change after sending', 4100, 'Session changed during transaction', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
-    ['an uncoded internal failure', -32603, 'Not connected.', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
+    ['an uncoded internal failure', -32603, 'Internal provider error', { code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-3' } }],
+    // Loop raises this only before the WebSocket send (dist/index.js:2308, :2351).
+    ['a dead connection before sending', -32603, 'Not connected.', { code: 'TRANSPORT_ERROR', details: { stage: 'prepare', submitted: false } }],
   ])('maps %s without resubmitting', async (_name, code, message, expected) => {
     const adapter = new Adapter(); await adapter.connect(context());
     request.mockRejectedValueOnce(Object.assign(new Error(message), { code }));
