@@ -1121,8 +1121,14 @@ export class PartyLayerClientBase {
           // the status() probe timing.
           if (d.identityResolved === false) continue;
           // Identity bridge: does a known wallet claim this provider id?
-          const known = matchDiscoveredWallet(d.id, base) ??
+          const matched = matchDiscoveredWallet(d.id, base) ??
             (d.announcementId ? matchDiscoveredWallet(d.announcementId, base) : undefined);
+          // A catalog entry that does not list this network is filtered out of
+          // the picker below. It must not hide an extension that is live on the
+          // page: that wallet gets the same dynamic row it gets when the catalog
+          // does not know it (as on the stable channel), and the session's
+          // network check reports a real mismatch.
+          const known = matched && this.listsNetwork(matched.networks) ? matched : undefined;
           if (known) {
             // A bespoke/registered adapter already represents this wallet (e.g.
             // Send) → unchanged: its existing entry + adapter serve it.

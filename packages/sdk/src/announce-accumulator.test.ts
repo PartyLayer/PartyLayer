@@ -80,7 +80,9 @@ describe('(e) client persistent announce accumulator → listWallets', () => {
       expect(listed.map(wallet => wallet.walletId)).toEqual(['grofty']);
       expect(listed[0].capabilities).toEqual(['connect', 'signMessage', 'submitTransaction', 'restore', 'events']);
       expect(mainnet.getAdapter('grofty')).toBeDefined();
-      expect(await devnet.listWallets()).toEqual([]);
+      // The mainnet-only catalog entry must not hide the installed extension
+      // on devnet: it gets the row it would get if the catalog did not know it.
+      expect((await devnet.listWallets()).map(wallet => String(wallet.walletId))).toEqual([`browser:ext:${id}`]);
     } finally {
       mainnet.destroy();
       devnet.destroy();

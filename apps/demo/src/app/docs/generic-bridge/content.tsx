@@ -124,7 +124,9 @@ export default function GenericBridgeContent() {
         </LI>
         <LI>
           PartyLayer collects the replies, deduplicates by stable id, and registers one adapter per
-          wallet under the provider id <Code>{'browser:ext:<id>'}</Code>.
+          wallet under the provider id <Code>{'browser:ext:<id>'}</Code>. A wallet the catalog knows
+          is listed under its catalog entry instead, unless that entry does not list the dApp{"'"}s
+          network: an installed extension is never hidden by the catalog.
         </LI>
       </OL>
       <P>The announce payload is:</P>

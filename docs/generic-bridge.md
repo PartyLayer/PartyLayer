@@ -73,7 +73,9 @@ Discovery follows the same pattern as EIP-6963 in Ethereum, adapted to Canton.
 2. Each installed wallet replies with a `canton:announceProvider` event carrying its
    metadata.
 3. PartyLayer collects the replies, deduplicates by stable id, and registers one adapter
-   per wallet under the provider id `browser:ext:<id>`.
+   per wallet under the provider id `browser:ext:<id>`. A wallet the catalog knows is
+   listed under its catalog entry instead, unless that entry does not list the dApp's
+   network: an installed extension is never hidden by the catalog.
 
 The announce payload is:
 
