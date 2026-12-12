@@ -99,6 +99,8 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
           case 'prepareExecute':
             requireAccount();
             if (!Array.isArray(params.commands) || params.commands.length === 0) throw hostedRpcError(-32602, 'commands must be a non-empty array');
+            // The hosted protocol carries only the commands: the wallet chooses
+            // the command id, so the app's commandId cannot find it on the ledger.
             try {
               result = await channel.request(profile.methods.prepareExecute, { commands: params.commands }, 'prepareExecute');
             } catch (error) {

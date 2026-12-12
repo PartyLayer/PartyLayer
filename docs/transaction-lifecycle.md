@@ -58,7 +58,9 @@ or `{ status: 'unknown', reason? }` when no definitive outcome exists. An app mu
 correlate a lookup with its original command/intent; an unrelated successful
 transaction is not evidence. If the wallet lost its response and no identifier
 is available, use the application's original business intent/command identifier
-or leave the result unknown. A local UI id is never a ledger lookup key.
+or leave the result unknown. A local UI id is never a ledger lookup key. OneSwap
+submits under its own command id (its hosted protocol does not carry the app's),
+so for OneSwap look up the business intent, not the app's command id.
 
 ## Status and retry semantics
 
