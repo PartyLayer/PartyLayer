@@ -104,6 +104,22 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     expect(await new Adapter().restore(context(), saved())).toBeNull();
   });
 
+  // ── Loop's signed event ──
+
+  it('reports Loop\'s signed event as signed, with its signature', async () => {
+    const events = vi.fn(); adapter.on('txStatus', events);
+    bridge.submitTransaction.mockImplementationOnce(async (_payload: unknown, progress: (data: unknown) => boolean) => {
+      progress({ status: 'signed', signature: 'sig', party: 'alice::ns', signed_by: 'ns' });
+      return new Promise(() => {});
+    });
+    void submit('cmd-sign');
+    await vi.waitFor(() => expect(events).toHaveBeenCalledWith(expect.objectContaining({ status: 'signed' })));
+    expect(events).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'signed', commandId: 'cmd-sign', payload: { signature: 'sig', signedBy: 'ns', party: 'alice::ns' },
+    }));
+    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['pending', 'signed']);
+  });
+
   // ── One adapter instance shared by several clients ──
 
   it('lets a second restore on the same adapter join the first instead of answering null', async () => {

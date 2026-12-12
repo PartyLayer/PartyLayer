@@ -118,10 +118,12 @@ async function mapLoopStructuredError(
  *   `txChanged` stream (pending, signed, executed, failed) and the legacy
  *   `onTransactionUpdate` hook fixed at `loop.init()`. Both can report the same
  *   transaction, so each status is emitted once per command or update id.
- *   Payload: `{ status, commandId?, txId?, updateId?, completionOffset?, raw? }`
- *   where `status` is core's {@link TransactionStatus}. A refusal before signing
- *   is `rejected`, a ledger rejection `failed`. An unknown outcome emits
- *   nothing: it is reported only as `SUBMISSION_OUTCOME_UNKNOWN` on the call.
+ *   Payload: `{ status, commandId?, txId?, updateId?, completionOffset?, payload?, raw? }`
+ *   where `status` is core's {@link TransactionStatus} or `signed`. `signed`
+ *   carries Loop's `{ signature, signedBy, party }` as `payload`. A refusal
+ *   before signing is `rejected`, a ledger rejection `failed`. An unknown
+ *   outcome emits nothing: it is reported only as `SUBMISSION_OUTCOME_UNKNOWN`
+ *   on the call.
  * - `sessionExpired`: the established Loop session ended outside PartyLayer
  *   (ticket revoked, authorization lost, account or network changed), observed
  *   through the native provider's `accountsChanged` and `statusChanged` events.
@@ -129,9 +131,23 @@ async function mapLoopStructuredError(
  */
 export type LoopAdapterEvent = 'txStatus' | 'sessionExpired';
 
+/** The signature in a `signed` {@link LoopTxStatusEvent}. */
+export interface LoopSignedPayload {
+  signature: string;
+  signedBy: string;
+  party: string;
+}
+
 /** Payload of the adapter's `txStatus` event. */
 export interface LoopTxStatusEvent {
-  status: TransactionStatus;
+  /**
+   * Core's transaction status, or `signed`: the wallet signed the command and
+   * it is on its way to the ledger. PartyLayer's client reports `signed` as
+   * `submitted`.
+   */
+  status: TransactionStatus | 'signed';
+  /** For `signed`: the signature Loop reported, as in CIP-0103's `txChanged`. */
+  payload?: LoopSignedPayload;
   txId?: string;
   updateId?: string;
   completionOffset?: number;
@@ -568,8 +584,13 @@ export class LoopAdapter implements WalletAdapter {
     switch (tx.status) {
       case 'pending':
         return this.emitTransaction({ status: 'pending', commandId: tx.commandId, raw: event });
-      case 'signed':
-        return this.emitTransaction({ status: 'submitted', commandId: tx.commandId, raw: event });
+      case 'signed': {
+        // Loop 0.18 sends `{ signature, signedBy, party }` (dist/index.js:3942-3946).
+        const signed = nonempty(payload?.signature) && nonempty(payload?.signedBy) && nonempty(payload?.party)
+          ? { signature: payload.signature, signedBy: payload.signedBy, party: payload.party }
+          : undefined;
+        return this.emitTransaction({ status: 'signed', commandId: tx.commandId, ...(signed ? { payload: signed } : {}), raw: event });
+      }
       case 'executed': {
         // Only a Canton update id (1220 multihash) proves a commit.
         if (!isCantonUpdateId(payload?.updateId)) return;

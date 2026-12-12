@@ -130,8 +130,9 @@ missing. The receipt carries the ledger `updateId`, `completionOffset` and
 Loop keeps every command id it has seen for the transaction timeout plus ten
 minutes. To retry a command that was refused, prepare it with a new command id.
 
-The adapter never resubmits. Its `txStatus` events report `pending`, `submitted`
-(signed), `committed` (with `updateId` and `completionOffset`), `rejected` (refused
+The adapter never resubmits. Its `txStatus` events report `pending`, `signed`
+(with Loop's `{ signature, signedBy, party }` as `payload`; PartyLayer's client
+reports it as `submitted`), `committed` (with `updateId` and `completionOffset`), `rejected` (refused
 before signing) and `failed` (ledger rejection), once per transaction. `sessionExpired` fires when the Loop session ends after connect
 (ticket revoked, authorization lost, or the account or network changed).
 

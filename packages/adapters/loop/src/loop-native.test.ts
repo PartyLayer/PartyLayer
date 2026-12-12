@@ -531,7 +531,7 @@ describe('Loop native provider boundary', () => {
       return executed(params.commandId);
     });
     await adapter.submitTransaction(context(), saved(), { signedTx: { commands: [command], commandId: 'cmd-2' } });
-    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['pending', 'submitted', 'committed']);
+    expect(events.mock.calls.map(([event]) => event.status)).toEqual(['pending', 'signed', 'committed']);
   });
   it('generates a command id when the caller did not supply one', async () => {
     const adapter = new Adapter(); await adapter.connect(context());
