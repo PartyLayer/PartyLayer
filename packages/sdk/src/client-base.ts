@@ -1274,7 +1274,14 @@ export class PartyLayerClientBase {
   async connect(options?: ConnectOptions): Promise<Session> {
     if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.initialize();
-    this.nativeOwner?.assertAvailable();
+    // Refused before anything else changes: a second click must not
+    // supersede the connect that is already opening the wallet.
+    if (this.nativeOwner?.busy && [...this.connectingAdapters.keys()].some((adapter) => nativeOwnerBindings.has(adapter))) {
+      const error = new TransportError('Another wallet connection is still in progress. Finish or close it, then try again.',
+        undefined, { phase: 'connect', busy: true, ...(options?.walletId ? { walletId: String(options.walletId) } : {}) });
+      this.emit('error', { type: 'error', error });
+      throw error;
+    }
     this.restorationBlocked = true;
     const attempt = ++this.connectionAttempt;
     ++this.sessionRevision;
@@ -1286,6 +1293,8 @@ export class PartyLayerClientBase {
     this.log('debug', 'connect:start', 'connect', {}, correlationId);
 
     try {
+      if (this.nativeOwner?.busy) await this.waitForNativeOwner(options);
+      this.nativeOwner?.assertAvailable();
       // Popup-safe fast-path: a pre-warmed plan for a popup/remote
       // (GenericDiscoveryAdapter) wallet lets us reach adapter.connect() with
       // ZERO awaits, so the wallet's window.open survives the user gesture.
@@ -1315,6 +1324,31 @@ export class PartyLayerClientBase {
       });
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
+    }
+  }
+
+  /**
+   * A click that lands while the native owner restores the saved session (on
+   * every page load) or disconnects (every wallet switch) waits for it instead
+   * of failing with an uncoded error. The wallet window may then open after
+   * the gesture: a browser that blocks it reports POPUP_BLOCKED, which the
+   * modal retries inside a fresh click. (A second connect while one is
+   * already opening the wallet is refused in `connect` before this.)
+   */
+  private async waitForNativeOwner(options?: ConnectOptions): Promise<void> {
+    const owner = this.nativeOwner!;
+    const signal = options?.signal;
+    let onAbort: (() => void) | undefined;
+    try {
+      await Promise.race([
+        owner.idle(),
+        new Promise<never>((_resolve, reject) => {
+          onAbort = () => reject(new UserRejectedError('connection'));
+          signal?.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]);
+    } finally {
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -1847,6 +1881,10 @@ export class PartyLayerClientBase {
    * statement (no await precedes it) so a popup/remote wallet's `window.open`
    * survives the gesture. For consumers driving such a wallet outside the modal
    * (the modal gets this for free via the `listWallets` warm-up + `connect()`).
+   * The returned `connect()` can be called again after a disconnect or a
+   * wallet switch: once the wallet's prepared connection was released it
+   * connects through `client.connect`, which prepares it again. After a
+   * registry change to the wallet's configuration it refuses; prepare again.
    */
   async prepareConnect(
     options?: ConnectOptions,
@@ -1863,6 +1901,13 @@ export class PartyLayerClientBase {
         }
         if (next.requiredCapabilities) {
           capabilityGuard(plan.adapter, next.requiredCapabilities as CapabilityKey[]);
+        }
+        // A disconnect, a wallet switch or a committed failure releases the
+        // native client the plan was prepared with. Connect again through the
+        // normal path, which prepares it again, instead of failing every later
+        // use. (A plan whose wallet configuration changed still refuses.)
+        if (this.isCurrentPlan(plan) && !this.isPlanReady(plan)) {
+          return this.connect({ ...next, walletId });
         }
         try {
           return await this.completeConnect(plan, next);
@@ -1979,8 +2024,12 @@ export class PartyLayerClientBase {
   private tryFastConnect(options?: ConnectOptions, correlationId?: string, attempt?: number): Promise<Session> | null {
     const walletId = options?.walletId;
     if (!walletId) return null;
-    // Plan-affecting options must re-resolve (guards) → no fast-path.
-    if (options?.requiredCapabilities || options?.allowWallets) return null;
+    // Checked synchronously, exactly as the normal path and
+    // `prepareConnect().connect` do, so these options keep the fast path: a
+    // custom picker that passes them still opens the wallet inside the click.
+    if (options?.allowWallets && !options.allowWallets.includes(walletId)) {
+      throw new WalletNotFoundError(String(walletId));
+    }
     const plan = this.warmPlans.get(walletId);
     if (!plan) return null;
     if (!this.isCurrentPlan(plan)) {
@@ -1993,6 +2042,9 @@ export class PartyLayerClientBase {
     if (!this.isPlanReady(plan)) {
       this.scheduleRewarm();
       return null;
+    }
+    if (options?.requiredCapabilities) {
+      capabilityGuard(plan.adapter, options.requiredCapabilities as CapabilityKey[]);
     }
     // Used plans are replaced in the background once this attempt settles.
     this.warmPlans.delete(walletId);
