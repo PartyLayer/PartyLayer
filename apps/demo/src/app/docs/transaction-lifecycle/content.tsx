@@ -69,6 +69,12 @@ await flow.reconcile(result.id);`}</CodeBlock>
       configurable from 1ms to five minutes. Local precondition/duplicate-request errors reject;
       otherwise submitTransaction resolves a status record. A pending response stays attached to
       the original wallet/party/network, and a new identity cannot reconcile it.</P>
+    <P>With <Code>{'{ commandId }'}</Code>, the flow also follows the client&apos;s <Code>tx:status</Code> for
+      that command on the current session. A committed event with a real Canton update id adds the
+      id to the receipt and runs the read-only confirm lookup; it never confirms by itself. A failed
+      or rejected event pushed by the wallet itself (<Code>{"source: 'wallet'"}</Code>) ends a submitted or
+      unknown record; statuses derived from another call are ignored. The wallet call is pinned to
+      the checked session and tags its events with requestCommandId.</P>
     <P>Automatic retry is disabled in useSubmitTransaction, useChoice, transfer/instruction actions,
       allocation creation/actions and allocation-request actions, including global or explicit
       per-mutation retry settings. Query retry policies remain available. A separate explicit
@@ -95,7 +101,8 @@ await flow.reconcile(result.id);`}</CodeBlock>
       subpath belongs to the same package. Choose an app/environment namespace and explicit
       storage. The <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/transaction-lifecycle.md#optional-pending-journal-and-reload-recovery">full guide</A>
       includes an SSR-safe example.</P>
-    <P>Only pending identifiers and identity metadata are retained, at most 100 records for seven
+    <P>Only pending identifiers, identity metadata and the pre-submit ledger end
+      (<Code>beginExclusive</Code>, when given) are retained, at most 100 records for seven
       days. Commands, signatures, credentials and error details are excluded. All restored records
       become unknown; no write or success is replayed. Call reconcile for an explicit read-only
       check, or useClearRecentTransactions to clear this provider&apos;s activity and journal.</P>
@@ -106,7 +113,9 @@ await flow.reconcile(result.id);`}</CodeBlock>
     <P><Code>{'createWalletLedgerReader(client, { networkId }).confirmTransaction'}</Code> can supply
       the read-only confirmer for compatible CIP-0103 ledger proxies. Capture the original
       commandId before submission and pass it as the second submitTransaction argument:
-      <Code>{'{ commandId: payload.commandId }'}</Code>. The helper compares that command id and
+      <Code>{'{ commandId: payload.commandId }'}</Code>, plus <Code>beginExclusive</Code>, the ledger end
+      read before submitting (or return it from a reviewed <Code>prepare</Code>), so a check after a
+      reload still searches only after the submission. The helper compares that command id and
       real update id against the ledger; missing correlation stays unknown. See the
       <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md">reader contract</A>.</P>
     <H2 id="transfers-swaps-and-holdings">Transfers, swaps and holdings</H2>

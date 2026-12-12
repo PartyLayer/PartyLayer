@@ -32,7 +32,7 @@ export type { CostEstimation, TrafficCost } from '@partylayer/core';
 export { TransactionToast } from './transaction-toast';
 export type { TransactionToastProps, TransactionToastStatus } from './transaction-toast';
 export { useTransactionFlow, UnresolvedTransactionError } from './use-transaction-flow';
-export type { UseTransactionFlowParameters, UseTransactionFlowReturn, TransactionFlowRecord, TransactionFlowStatus, TransactionConfirmation } from './use-transaction-flow';
+export type { UseTransactionFlowParameters, UseTransactionFlowReturn, TransactionFlowRecord, TransactionFlowStatus, TransactionConfirmation, TransactionFlowMetadata } from './use-transaction-flow';
 export { RecentTransactions, useRecentTransactions, useClearRecentTransactions } from './transaction-history';
 export type { TransactionJournal, TransactionJournalOptions } from './transaction-journal';
 export { TokenBalances } from './token-balances';

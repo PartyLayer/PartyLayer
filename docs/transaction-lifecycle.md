@@ -85,6 +85,17 @@ update ids and read errors produce `unknown`. Confirmation is bounded to 30s by
 default (configurable from 1ms to five minutes) and receives an AbortSignal. This
 stops waiting for a read, not a transaction already handed to the wallet.
 
+When the submission carried `{ commandId }`, the flow also listens to the
+client's `tx:status` for that command on the current session. A `committed`
+event with a real Canton update id adds that id to the record's receipt (status
+`submitted`, or a reopened acknowledged record) and runs the read-only `confirm`
+lookup; it never marks the record `confirmed` by itself. A `failed` or
+`rejected` event that the wallet itself pushed (`source: 'wallet'`) ends a
+`submitted` or `unknown` record. Statuses the client derives from another call
+with the same command id are ignored. The wallet call is pinned to the session
+checked before it (`expectedSessionId`) and tags its events with
+`requestCommandId`.
+
 `reconcile(id)` repeats only the read-only lookup; it never resubmits. Do not offer
 an ordinary Send-again action for an unknown transaction until its original
 outcome is reconciled. An explicit new submission is still application intent,
@@ -152,7 +163,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
 ```
 
 Only pending metadata is saved: local id, wallet, party, network, timestamps,
-original command id and any real receipt update id. No command payload, signature,
+original command id, the pre-submit ledger end (`beginExclusive`) when the app
+passed one, and any real receipt update id. No command payload, signature,
 credentials or error text is saved. Records older than seven days are not retained;
 the journal is bounded to 100 entries. Terminal entries are removed from storage.
 
@@ -176,7 +188,11 @@ For a compatible wallet exposing `ledgerApi`, pass
 No holding interface is required for confirmation-only use. Capture the original
 command id before submission and provide the same value in the command payload and
 `submitTransaction({ signedTx: payload }, { commandId: payload.commandId })`.
-The reader never infers that id from the wallet receipt. See the
+The reader never infers that id from the wallet receipt. Also pass the ledger end
+read before submitting, `{ commandId, beginExclusive: await reader.readLedgerEnd() }`
+(or return `beginExclusive` from a `useReviewedTransaction` / `TransferForm`
+`prepare`). The record and the journal keep it, so a check after a reload still
+searches only after the submission. See the
 [wire contract and limitations](./wallet-ledger-reader.md).
 
 ## Transfers, swaps and holdings

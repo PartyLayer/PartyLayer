@@ -5,7 +5,7 @@
  * and provides a reverse path for the bridge.
  */
 
-import { PartyLayerError, type ErrorCode } from '@partylayer/core';
+import { PartyLayerError, SubmissionOutcomeUnknownError, TransportError, type ErrorCode } from '@partylayer/core';
 import { ProviderRpcError, RPC_ERRORS, JSON_RPC_ERRORS } from './errors';
 
 // ─── PartyLayer ErrorCode → CIP-0103 numeric code ──────────────────────────
@@ -39,8 +39,27 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
   // click, not refused. Not 4001, which would tell the dApp the user said no.
   POPUP_BLOCKED: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
   // The command may still commit. Never collapse this into a rejection.
-  SUBMISSION_OUTCOME_UNKNOWN: JSON_RPC_ERRORS.INTERNAL_ERROR,
+  // -32002, as CIP-0103 wallets (Loop's native provider among them) report an
+  // unconfirmed outcome; `data.originalCode` keeps it apart from the other
+  // -32002 causes (POPUP_BLOCKED, WALLET_NOT_INSTALLED), which sent nothing.
+  SUBMISSION_OUTCOME_UNKNOWN: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
 };
+
+/**
+ * CIP-0103 code for a PartyLayerError. An unknown outcome is always -32002.
+ * A transaction the wallet or ledger reported failed, or rejected for a reason
+ * other than the user, is -32003 TRANSACTION_REJECTED: the code CIP-0103 adopts
+ * "when the signing provider or the ledger rejected it"
+ * (@canton-network/core-wallet-dapp-rpc-client 1.20.0, dist/index.d.ts:464).
+ */
+function rpcCodeFor(err: PartyLayerError): number {
+  if (err.code === 'SUBMISSION_OUTCOME_UNKNOWN') return JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE;
+  const status = err.details?.transactionStatus;
+  if (status === 'failed' || (status === 'rejected' && err.code !== 'USER_REJECTED')) {
+    return JSON_RPC_ERRORS.TRANSACTION_REJECTED;
+  }
+  return ERROR_CODE_TO_RPC[err.code] ?? JSON_RPC_ERRORS.INTERNAL_ERROR;
+}
 
 // ─── CIP-0103 numeric code → PartyLayer ErrorCode (best-effort reverse) ────
 
@@ -73,8 +92,7 @@ export function toProviderRpcError(err: unknown): ProviderRpcError {
 
   // PartyLayerError — map code
   if (err instanceof PartyLayerError) {
-    const code = ERROR_CODE_TO_RPC[err.code] ?? JSON_RPC_ERRORS.INTERNAL_ERROR;
-    return new ProviderRpcError(err.message, code, {
+    return new ProviderRpcError(err.message, rpcCodeFor(err), {
       originalCode: err.code,
       details: err.details,
     });
@@ -95,16 +113,51 @@ export function toProviderRpcError(err: unknown): ProviderRpcError {
 }
 
 /**
+ * CIP-0103 methods that hand a command to the wallet. A -32002 answer to one of
+ * them is how CIP-0103 wallets report an unconfirmed outcome (Loop's native
+ * provider maps both a lost answer after signing and a closed window to it),
+ * so it never proves the command was not dispatched.
+ */
+const SUBMIT_METHODS = new Set(['prepareExecute', 'prepareExecuteAndWait']);
+
+export interface ToPartyLayerErrorOptions {
+  /**
+   * The CIP-0103 method the error answered. Omitted means unknown, and an
+   * unknown method is treated like a submission: -32002 stays an unknown
+   * outcome rather than a definite error.
+   */
+  method?: string;
+}
+
+/**
  * Convert ProviderRpcError back to a PartyLayerError.
  *
  * Used by the bridge path when errors from the Provider surface
- * need to flow back into the PartyLayerClient world.
+ * need to flow back into the PartyLayerClient world. Pass the request's
+ * `method` when it is known: only a non-submitting method may turn -32002 into
+ * the definite WALLET_NOT_INSTALLED.
  */
-export function toPartyLayerError(err: ProviderRpcError): PartyLayerError {
+export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerErrorOptions = {}): PartyLayerError {
+  const original = (err.data as { originalCode?: unknown } | null | undefined)?.originalCode;
+  const details = { rpcCode: err.code, data: err.data, ...(options.method ? { method: options.method } : {}) };
+  // A round trip of an unknown outcome stays unknown. So does a bare -32002 or
+  // -32000 from a request that may have dispatched a command: it may still
+  // commit, and a definite or retryable code (TIMEOUT) would invite sending it
+  // again.
+  const mayHaveDispatched = options.method === undefined || SUBMIT_METHODS.has(options.method);
+  const bare = original === undefined && mayHaveDispatched;
+  if (original === 'SUBMISSION_OUTCOME_UNKNOWN' || (bare &&
+      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT))) {
+    return new SubmissionOutcomeUnknownError(err.message, details, err);
+  }
+  // -32003 from a submission is CIP-0103's "the signing provider or the ledger
+  // rejected it": a definite failure, not a user rejection. transactionStatus
+  // 'failed' is exactly what the forward map turns into -32003.
+  if (bare && err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED) {
+    return new TransportError(err.message, err, { ...details, transactionStatus: 'failed' });
+  }
   const code = RPC_TO_ERROR_CODE[err.code] ?? 'INTERNAL_ERROR';
-  return new PartyLayerError(err.message, code, {
-    details: { rpcCode: err.code, data: err.data },
-  });
+  return new PartyLayerError(err.message, code, { details });
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

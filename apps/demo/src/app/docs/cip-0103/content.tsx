@@ -469,10 +469,18 @@ detectNetworkMismatch('devnet', reading.network);
 // -32602, Invalid Params
 // -32603, Internal Error
 // -32000, Invalid Input
-// -32003, Transaction Rejected
+// -32002, Resource Unavailable (also an unknown submission outcome)
+// -32003, Transaction Rejected (the wallet or ledger refused it)
 // -32005, Limit Exceeded`}</CodeBlock>
 
       <H3>Error Mapping</H3>
+      <P>
+        The PartyLayer code stays in <Code>{'data.originalCode'}</Code>. A submission whose outcome is
+        unknown is <Code>{'-32002'}</Code> with <Code>{"originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'"}</Code>: it may
+        still commit, so confirm it on the ledger and never send it again. Other <Code>{'-32002'}</Code> causes
+        (a blocked approval window, a missing wallet) sent nothing. A transaction the wallet or ledger
+        reported failed is <Code>{'-32003'}</Code>; a user rejection before submission stays <Code>{'4001'}</Code>.
+      </P>
       <P>
         Convert between PartyLayer errors and CIP-0103 RPC errors:
       </P>
@@ -482,9 +490,13 @@ detectNetworkMismatch('devnet', reading.network);
 const rpcError = toProviderRpcError(new UserRejectedError('connect'));
 // → ProviderRpcError { code: 4001, message: 'User Rejected' }
 
-// CIP-0103 → PartyLayer
-const plError = toPartyLayerError(rpcError);
-// → UserRejectedError { code: 'USER_REJECTED' }`}</CodeBlock>
+// CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
+// prepareExecute / prepareExecuteAndWait (or an unknown method) stays
+// SUBMISSION_OUTCOME_UNKNOWN; only other methods map it to WALLET_NOT_INSTALLED.
+// For those methods a bare -32000 is also unknown (not TIMEOUT), and a bare
+// -32003 is a ledger/wallet failure (transactionStatus 'failed'), not USER_REJECTED.
+const plError = toPartyLayerError(rpcError, { method: 'connect' });
+// → PartyLayerError { code: 'USER_REJECTED' }`}</CodeBlock>
 
       <PrevNext />
     </>

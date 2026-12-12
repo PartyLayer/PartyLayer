@@ -1,6 +1,7 @@
 import { detectNetworkMismatch, parseTokenHoldingV1, type Session, type TokenInstrumentId, type TransferIntent } from '@partylayer/core';
 import type { OperationOutcome, OperationPreparationContext, PreparedOperation } from '@partylayer/react/operations';
 import type { TransactionFlowRecord } from '@partylayer/react';
+import { parseLedgerApiResponse, readLedgerOffset as ledgerEndOffset } from '@partylayer/sdk';
 import type { CommandResolution, PartyLayerClient, WalletLedgerReader } from '@partylayer/sdk';
 
 export const cantonCoinNetworks = {
@@ -92,7 +93,7 @@ function ledgerReader(wallet: Wallet, deployment: CantonCoinDeployment, session:
       const query = resource === '/v2/state/active-contracts' ? { limit } : undefined;
       // Catalog flags describe integration knowledge. An announced wallet can
       // expose the standard read method even when it has no catalog entry.
-      let value = session.capabilitiesSnapshot.includes('ledgerApi')
+      const value = session.capabilitiesSnapshot.includes('ledgerApi')
         ? await wallet.ledgerApi({ resource, requestMethod: body ? 'POST' : 'GET',
           ...(body ? { body } : {}), ...(query ? { query } : {}) })
         : await (await nativeLedgerProvider(wallet, deployment.networkId, session.partyId)).request({ method: 'ledgerApi', params: {
@@ -100,17 +101,9 @@ function ledgerReader(wallet: Wallet, deployment: CantonCoinDeployment, session:
           ...(body ? { body } : {}), ...(query ? { query } : {}),
         } });
       await checkSession();
-      for (let depth = 0; depth < 4; depth++) {
-        if (typeof value === 'string') {
-          if (value.length > 8_000_000) throw new Error('The wallet ledger response is too large.');
-          value = JSON.parse(value);
-        }
-        const wrapped = record(value);
-        const keys = wrapped ? Object.keys(wrapped) : [];
-        if (keys.length !== 1 || !['body', 'result', 'response'].includes(keys[0])) return value;
-        value = wrapped?.[keys[0]];
-      }
-      throw new Error('Unsupported ledger response.');
+      // The SDK's parser accepts every envelope the wallet ledger readers do,
+      // including transport metadata beside the body, and fails on non-2xx.
+      return parseLedgerApiResponse(value);
     };
     let stop: (() => void) | undefined;
     const cancelled = new Promise<never>((_resolve, reject) => {
@@ -158,12 +151,13 @@ export async function readCantonCoinInstrument(network: CantonCoinNetwork, signa
 }
 
 async function readLedgerOffset(read: ReturnType<typeof ledgerReader>): Promise<number> {
-  const raw = record(await read('/v2/state/ledger-end'))?.offset;
-  const offset = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
-  if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
+  const end = await read('/v2/state/ledger-end');
+  try {
+    // `offset`, `Offset` or `ledgerEnd.offset`, as a number or digit string.
+    return ledgerEndOffset(end);
+  } catch {
     throw new Error('The wallet ledger returned an unsupported offset.');
   }
-  return offset;
 }
 
 export async function verifyTransferWalletAccess(
@@ -191,9 +185,20 @@ function holdingReadBody(partyId: string, offset: number): Json {
   };
 }
 
+/** The created event of an active-contracts row, in the shapes the SDK's wallet reader accepts. */
+function createdEventOf(row: unknown): Json | undefined {
+  const value = record(row);
+  if (value && !('contractEntry' in value) && ('createdEvent' in value || 'created_event' in value)) {
+    // Some wallet proxies return flat rows. Two spellings at once is ambiguous.
+    if ('createdEvent' in value && 'created_event' in value) return undefined;
+    return record(value.createdEvent ?? value.created_event);
+  }
+  const entry = record(value?.contractEntry);
+  return record(record(entry?.JsActiveContract)?.createdEvent);
+}
+
 function readHolding(row: unknown, partyId: string) {
-  const entry = record(record(row)?.contractEntry);
-  const created = record(record(entry?.JsActiveContract)?.createdEvent);
+  const created = createdEventOf(row);
   const cid = created?.contractId;
   const views = created?.interfaceViews ?? created?.interface_views;
   if (!identifier(cid) || !Array.isArray(views)) throw new Error('Invalid holding contract in the wallet snapshot.');
@@ -295,7 +300,9 @@ export async function prepareCantonCoinTransfer(
   });
   return {
     expected: { ...transfer, network, commandId, factoryId, requestedAt, executeBefore, inputHoldingCids },
-    prepared: { expiresAt, parameters: { signedTx: {
+    // The ledger end read before anything is submitted: a later completions
+    // lookup, including one after a reload, searches only after it.
+    prepared: { expiresAt, beginExclusive: offset, parameters: { signedTx: {
       commandId, actAs: [partyId], readAs: [], disclosedContracts,
       commands: [{ ExerciseCommand: {
         templateId: factoryInterface, contractId: factoryId, choice: 'TransferFactory_Transfer',
@@ -308,32 +315,15 @@ export async function prepareCantonCoinTransfer(
 const isUpdateId = (value: unknown): value is string => typeof value === 'string' && /^1220[\da-f]{64}$/i.test(value);
 
 /**
- * The Canton update id to verify for a submitted transfer: the receipt's, or
- * one the wallet pushed later for the same command (Loop acknowledges a
- * submission first and reports the update id afterwards). Undefined means the
- * outcome is still unknown; the caller must not send again.
+ * The Canton update id to verify for a submitted transfer: the receipt's (the
+ * transaction flow also adds one the wallet pushed later for the same command),
+ * or one a completions lookup found. Undefined means the outcome is still
+ * unknown; the caller must not send again.
  */
 export function transferUpdateId(transaction: TransactionFlowRecord, reportedUpdateId?: string): string | undefined {
   const fromReceipt = transaction.receipt?.updateId;
   if (isUpdateId(fromReceipt)) return fromReceipt;
   return isUpdateId(reportedUpdateId) ? reportedUpdateId : undefined;
-}
-
-/**
- * Extract a Canton update id for `commandId` from a client `tx:status` event
- * (a wallet push such as Loop's transaction update). The id is only a lookup
- * key: confirmation still reads the update from the ledger and checks the
- * reviewed transfer, so a wrong id can never confirm anything.
- */
-export function updateIdFromTxStatus(event: unknown, commandId: string): string | undefined {
-  const value = record(event);
-  if (!value || value.status === 'failed') return undefined;
-  const raw = record(value.raw);
-  const tx = record(raw?.tx);
-  const payload = record(tx?.payload);
-  const reportedCommand = [value.commandId, tx?.commandId, raw?.commandId, raw?.command_id].find(identifier);
-  if (reportedCommand !== commandId) return undefined;
-  return [value.updateId, payload?.updateId, raw?.updateId, raw?.update_id, value.txId].find(isUpdateId);
 }
 
 /**
@@ -403,6 +393,13 @@ export async function confirmCantonCoinTransfer(
     networkId: deployment.networkId, commandId: expected.commandId, updateId, status };
 }
 
+/**
+ * The reviewed lock and time window must match exactly. Input holdings are
+ * advisory: a wallet may re-select unlocked inputs of the same instrument (the
+ * ledger checks they belong to the sender and cover the amount), so only their
+ * presence is required. Sender, receiver, amount, instrument and the review
+ * reference are checked by the caller.
+ */
 function matchesReviewedInputs(transfer: Json, expected: ExpectedTransfer): boolean {
   const sameTime = (actual: unknown, reviewed: string) => {
     const normalize = (value: string) => value.replace(/(\.\d*?)0+Z$/, '$1Z').replace(/\.Z$/, 'Z');
@@ -410,6 +407,59 @@ function matchesReviewedInputs(transfer: Json, expected: ExpectedTransfer): bool
   };
   const inputs = transfer.inputHoldingCids;
   return (transfer.lock === undefined || transfer.lock === null) && sameTime(transfer.requestedAt, expected.requestedAt) && sameTime(transfer.executeBefore, expected.executeBefore) &&
-    Array.isArray(inputs) && inputs.length === expected.inputHoldingCids.length &&
-    expected.inputHoldingCids.every((cid, index) => cid === inputs[index]);
+    Array.isArray(inputs) && inputs.length > 0 && inputs.every(identifier);
+}
+
+const reviewLimit = 50;
+const reviewMaxAgeMs = 7 * 24 * 60 * 60_000;
+
+function expectedTransfer(value: unknown, network: CantonCoinNetwork): ExpectedTransfer | undefined {
+  const item = record(value);
+  const instrument = record(item?.instrumentId);
+  const inputs = item?.inputHoldingCids;
+  const time = (entry: unknown) => typeof entry === 'string' && Number.isFinite(Date.parse(entry));
+  if (!item || item.network !== network || !isParty(item.sender) || !isParty(item.receiver) || units(item.amount) === undefined ||
+      !isParty(instrument?.admin) || instrument.id !== 'Amulet' || !identifier(item.commandId) || !identifier(item.factoryId) ||
+      !time(item.requestedAt) || !time(item.executeBefore) || !Array.isArray(inputs) || !inputs.every(identifier)) {
+    return undefined;
+  }
+  return {
+    sender: item.sender, receiver: item.receiver, amount: item.amount as string,
+    instrumentId: { admin: instrument.admin as string, id: 'Amulet' }, network,
+    commandId: item.commandId, factoryId: item.factoryId,
+    requestedAt: item.requestedAt as string, executeBefore: item.executeBefore as string, inputHoldingCids: inputs as string[],
+  };
+}
+
+/**
+ * Reviewed transfers kept in browser storage, so a transfer whose outcome is
+ * unknown can still be checked against its review after a reload. Only the
+ * review is stored, never the command or a signature. Storage is untrusted:
+ * entries are validated on read, and an entry only narrows what a ledger
+ * update must match; it can never make a transfer confirm on its own.
+ */
+export function createReviewedTransferStore(
+  storage: Pick<Storage, 'getItem' | 'setItem'>, network: CantonCoinNetwork,
+) {
+  const key = `partylayer-transfer-lab:${network}:reviews`;
+  const read = (): ExpectedTransfer[] => {
+    try {
+      const raw = storage.getItem(key);
+      const list = raw && raw.length <= 1_000_000 ? JSON.parse(raw) : [];
+      const now = Date.now();
+      return Array.isArray(list) ? list.map(entry => expectedTransfer(entry, network))
+        .filter((entry): entry is ExpectedTransfer => !!entry && Date.parse(entry.executeBefore) > now - reviewMaxAgeMs) : [];
+    } catch { return []; }
+  };
+  return {
+    save(transfer: ExpectedTransfer): void {
+      try {
+        const kept = read().filter(entry => entry.commandId !== transfer.commandId);
+        storage.setItem(key, JSON.stringify([transfer, ...kept].slice(0, reviewLimit)));
+      } catch { /* Storage is best effort; it never affects a wallet write. */ }
+    },
+    load(commandId: string): ExpectedTransfer | undefined {
+      return read().find(entry => entry.commandId === commandId);
+    },
+  };
 }

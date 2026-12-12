@@ -5,6 +5,8 @@ import {
   TimeoutError,
   InsufficientTrafficError,
   SynchronizerError,
+  SubmissionOutcomeUnknownError,
+  TransportError,
   type ErrorCode,
 } from '@partylayer/core';
 import { toProviderRpcError, toPartyLayerError } from '../error-map';
@@ -109,7 +111,8 @@ describe('regression: every previously mapped code is unchanged', () => {
     }
   });
 
-  // The reverse map as it stood before, asserted unchanged.
+  // The reverse map as it stood before, asserted unchanged for a request that
+  // dispatches no command. (-32002 from a submission is covered separately.)
   const REVERSE: Array<[number, ErrorCode]> = [
     [RPC_ERRORS.USER_REJECTED, 'USER_REJECTED'],
     [RPC_ERRORS.UNAUTHORIZED, 'ORIGIN_NOT_ALLOWED'],
@@ -126,7 +129,7 @@ describe('regression: every previously mapped code is unchanged', () => {
 
   it('reverse maps every legacy code exactly as before', () => {
     for (const [rpcCode, expected] of REVERSE) {
-      const result = toPartyLayerError(new ProviderRpcError('x', rpcCode));
+      const result = toPartyLayerError(new ProviderRpcError('x', rpcCode), { method: 'connect' });
       expect(result.code, `reverse ${rpcCode}`).toBe(expected);
     }
   });
@@ -149,5 +152,86 @@ describe('SYNCHRONIZER_ERROR mapping (kit-level, no wire code)', () => {
   it('has no dedicated reverse wire code, the generic internal code still resolves to INTERNAL_ERROR', () => {
     const rpc = new ProviderRpcError('internal', JSON_RPC_ERRORS.INTERNAL_ERROR);
     expect(toPartyLayerError(rpc).code).toBe('INTERNAL_ERROR');
+  });
+});
+
+describe('transaction outcomes on the CIP-0103 surface', () => {
+  it('reports an unknown submission outcome as -32002 and keeps its original code', () => {
+    const err = new SubmissionOutcomeUnknownError('lost', { walletId: 'loop', commandId: 'c1' });
+    const result = toProviderRpcError(err);
+    expect(result.code).toBe(JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+    expect(result.data).toMatchObject({ originalCode: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c1' } });
+  });
+
+  it('keeps an unknown outcome unknown when the -32002 error is mapped back', () => {
+    const back = toPartyLayerError(toProviderRpcError(new SubmissionOutcomeUnknownError('lost', { commandId: 'c1' })));
+    expect(back.code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
+  it('never reports an unknown outcome as a rejection, whatever its details say', () => {
+    const err = new SubmissionOutcomeUnknownError('lost', { transactionStatus: 'failed' });
+    expect(toProviderRpcError(err).code).toBe(JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+  });
+
+  it.each([
+    ['a wallet-reported failure', new TransportError('Wallet reported transaction failed', undefined, { transactionStatus: 'failed', commandId: 'c1' })],
+    ['a wallet-reported rejection', new TransportError('Wallet reported transaction rejected', undefined, { transactionStatus: 'rejected' })],
+    ['a user-coded error after submission that failed', new PartyLayerError('x', 'USER_REJECTED', { details: { transactionStatus: 'failed', submitted: true } })],
+  ])('reports %s as -32003 TRANSACTION_REJECTED with its original code', (_name, err) => {
+    const result = toProviderRpcError(err);
+    expect(result.code).toBe(JSON_RPC_ERRORS.TRANSACTION_REJECTED);
+    expect((result.data as { originalCode: string }).originalCode).toBe(err.code);
+  });
+
+  it('keeps a user rejection before submission at 4001', () => {
+    const err = new PartyLayerError('no', 'USER_REJECTED', { details: { transactionStatus: 'rejected', submitted: false } });
+    expect(toProviderRpcError(err).code).toBe(RPC_ERRORS.USER_REJECTED);
+  });
+});
+
+describe('reverse mapping of -32002 never makes a possible submission definite', () => {
+  const bare = () => new ProviderRpcError('Wallet popup was closed before the request completed.', JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])('maps a bare -32002 from %s to SUBMISSION_OUTCOME_UNKNOWN', method => {
+    const result = toPartyLayerError(bare(), method ? { method } : undefined);
+    expect(result.code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(result).toBeInstanceOf(SubmissionOutcomeUnknownError);
+    expect(result.details).toMatchObject({ rpcCode: -32002, ...(method ? { method } : {}) });
+  });
+
+  it('keeps the definite mapping for a method that dispatches no command', () => {
+    expect(toPartyLayerError(bare(), { method: 'connect' }).code).toBe('WALLET_NOT_INSTALLED');
+    expect(toPartyLayerError(bare(), { method: 'ledgerApi' }).code).toBe('WALLET_NOT_INSTALLED');
+  });
+
+  it('keeps a PartyLayer code that proves nothing was sent', () => {
+    const blocked = new ProviderRpcError('blocked', JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, { originalCode: 'POPUP_BLOCKED' });
+    expect(toPartyLayerError(blocked, { method: 'prepareExecute' }).code).toBe('WALLET_NOT_INSTALLED');
+  });
+
+  it('keeps an unknown outcome unknown for any method', () => {
+    const unknown = toProviderRpcError(new SubmissionOutcomeUnknownError('lost', { commandId: 'c1' }));
+    expect(toPartyLayerError(unknown, { method: 'connect' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+});
+
+describe('reverse mapping of -32000 and -32003 from a possible submission', () => {
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])('maps a bare -32000 from %s to an unknown outcome, not a retryable TIMEOUT', method => {
+    const result = toPartyLayerError(new ProviderRpcError('timed out', JSON_RPC_ERRORS.INVALID_INPUT), method ? { method } : undefined);
+    expect(result).toBeInstanceOf(SubmissionOutcomeUnknownError);
+    expect(result.code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])('maps a bare -32003 from %s to a definite ledger or wallet failure, not a user rejection', method => {
+    const result = toPartyLayerError(new ProviderRpcError('rejected', JSON_RPC_ERRORS.TRANSACTION_REJECTED), method ? { method } : undefined);
+    expect(result.code).toBe('TRANSPORT_ERROR');
+    expect(result.details).toMatchObject({ transactionStatus: 'failed', rpcCode: -32003 });
+    // The forward map sends it back out as the same -32003.
+    expect(toProviderRpcError(result).code).toBe(JSON_RPC_ERRORS.TRANSACTION_REJECTED);
+  });
+
+  it('keeps the existing mappings for a method that dispatches no command', () => {
+    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.INVALID_INPUT), { method: 'ledgerApi' }).code).toBe('TIMEOUT');
+    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.TRANSACTION_REJECTED), { method: 'signMessage' }).code).toBe('USER_REJECTED');
   });
 });

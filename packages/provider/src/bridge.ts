@@ -448,7 +448,9 @@ function wireEvents(
     // status per command it issued.
     const requested = nonempty(e.requestCommandId) && pendingEmitted.has(e.requestCommandId)
       ? e.requestCommandId : undefined;
-    const commandId = requested ?? (nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : e.txId);
+    // `txId` is a ledger update id (the client sets it only from a real one),
+    // never a command id: an event that names no command is not forwarded.
+    const commandId = requested ?? (nonempty(tx?.commandId) ? tx.commandId : nonempty(e.commandId) ? e.commandId : undefined);
     if (!nonempty(commandId)) return;
     // Nothing follows a terminal event for the same command: Console and
     // Cantor8 report `executed` themselves and the receipt reports it again.

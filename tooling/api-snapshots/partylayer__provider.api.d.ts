@@ -29,7 +29,7 @@ declare function methodNotFound(method: string): ProviderRpcError;
 declare function resourceNotFound(message: string, data?: unknown): ProviderRpcError;
 declare function resourceUnavailable(message: string, data?: unknown): ProviderRpcError;
 declare function subscribeAnnouncedProviders(onProvider: (provider: DiscoveredProvider) => void, options?: AnnounceSubscribeOptions): () => void;
-declare function toPartyLayerError(err: ProviderRpcError): PartyLayerError;
+declare function toPartyLayerError(err: ProviderRpcError, options?: ToPartyLayerErrorOptions): PartyLayerError;
 declare function toProviderRpcError(err: unknown): ProviderRpcError;
 declare function transactionRejected(message?: string, data?: unknown): ProviderRpcError;
 declare function unauthorized(message?: string, data?: unknown): ProviderRpcError;
@@ -38,7 +38,7 @@ declare function userRejected(message?: string, data?: unknown): ProviderRpcErro
 declare function waitForAnnouncedProvider(predicate: (provider: DiscoveredProvider) => boolean, options?: WaitForAnnouncedOptions): Promise<DiscoveredProvider | null>;
 declare function waitForProvider(id: string, timeoutMs?: number): Promise<DiscoveredProvider | null>;
 export { CANTON_NETWORKS, CIP0103Account, CIP0103AccountStatus, CIP0103ConnectResult, CIP0103Event, CIP0103EventListener, CIP0103LedgerApiRequest, CIP0103LedgerApiResponse, CIP0103Method, CIP0103Network, CIP0103Provider, CIP0103ProviderInfo, CIP0103ProviderRpcError, CIP0103ProviderType, CIP0103RequestParams, CIP0103RequestPayload, CIP0103SignMessageRequest, CIP0103StatusEvent, CIP0103TxChangedEvent, CIP0103TxExecutedPayload, CIP0103TxFailedPayload, CIP0103TxPendingPayload, CIP0103TxSignedPayload, CIP0103TxStatus, CIP0103_EVENTS, CIP0103_MANDATORY_METHODS, CIP0103_METHODS, fromCAIP2Network, isValidCAIP2, toCAIP2Network } from '@partylayer/core';
-export { type AnnounceDiscoveryOptions, type AnnounceSubscribeOptions, type AnnouncedWallet, type AsyncConnectOptions, type AsyncPrepareExecuteOptions, type BridgeableClient, CIP0103EventBus, type DiscoveredProvider, type ExtensionChannelOptions, type ExtensionChannelProvider, JSON_RPC_ERRORS, type MethodHandler, MethodRouter, PartyLayerProvider, type PartyLayerProviderOptions, ProviderRpcError, RPC_ERRORS, type WaitForAnnouncedOptions, chainDisconnected, createExtensionChannelProvider, createProviderBridge, disconnected, discoverAnnouncedProviders, discoverInjectedProviders, discoverProviders, handleAsyncConnect, handleAsyncPrepareExecute, internalError, invalidParams, isCIP0103Provider, methodNotFound, resourceNotFound, resourceUnavailable, subscribeAnnouncedProviders, toPartyLayerError, toProviderRpcError, transactionRejected, unauthorized, unsupportedMethod, userRejected, waitForAnnouncedProvider, waitForProvider };
+export { type AnnounceDiscoveryOptions, type AnnounceSubscribeOptions, type AnnouncedWallet, type AsyncConnectOptions, type AsyncPrepareExecuteOptions, type BridgeableClient, CIP0103EventBus, type DiscoveredProvider, type ExtensionChannelOptions, type ExtensionChannelProvider, JSON_RPC_ERRORS, type MethodHandler, MethodRouter, PartyLayerProvider, type PartyLayerProviderOptions, ProviderRpcError, RPC_ERRORS, type ToPartyLayerErrorOptions, type WaitForAnnouncedOptions, chainDisconnected, createExtensionChannelProvider, createProviderBridge, disconnected, discoverAnnouncedProviders, discoverInjectedProviders, discoverProviders, handleAsyncConnect, handleAsyncPrepareExecute, internalError, invalidParams, isCIP0103Provider, methodNotFound, resourceNotFound, resourceUnavailable, subscribeAnnouncedProviders, toPartyLayerError, toProviderRpcError, transactionRejected, unauthorized, unsupportedMethod, userRejected, waitForAnnouncedProvider, waitForProvider };
 import { CIP0103Provider, CIP0103RequestPayload, CIP0103EventListener, PartyLayerError, CIP0103ConnectResult, CIP0103TxChangedEvent, CIP0103RequestParams } from '@partylayer/core';
 interface AnnounceDiscoveryOptions { timeoutMs?: number; createProvider?: (announced: AnnouncedWallet) => CIP0103Provider | Promise<CIP0103Provider>; injectionPaths?: readonly string[]; }
 interface AnnounceSubscribeOptions { createProvider?: (announced: AnnouncedWallet) => CIP0103Provider | Promise<CIP0103Provider>; requestOnSubscribe?: boolean; }
@@ -50,5 +50,6 @@ interface DiscoveredProvider { id: string; provider: CIP0103Provider; source: 'i
 interface ExtensionChannelOptions { target?: string; timeoutMs?: number; }
 interface ExtensionChannelProvider extends CIP0103Provider { destroy(): void; }
 interface PartyLayerProviderOptions { walletProvider?: DiscoveredProvider; asyncTimeoutMs?: number; onUserUrl?: (url: string) => void; }
+interface ToPartyLayerErrorOptions { method?: string; }
 interface WaitForAnnouncedOptions extends AnnounceSubscribeOptions { timeoutMs?: number; }
 type MethodHandler<T = unknown> = (walletProvider: CIP0103Provider, params?: CIP0103RequestParams) => Promise<T>;

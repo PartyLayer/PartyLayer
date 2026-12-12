@@ -166,3 +166,111 @@ test('only Canton networks have a transfer test', async ({ page }) => {
   const response = await page.goto('/kit-demo/transfer/localnet');
   expect(response?.status()).toBe(404);
 });
+
+test('blocks a new send while a transfer is unknown, and settles it after a reload from the journal', async ({ page }) => {
+  const { scan, path } = testNetworks.devnet;
+  await page.route(`${scan}/registry/**`, async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (route.request().url().endsWith('/metadata/v1/info')) return route.fulfill({ headers, json: { adminId: admin } });
+    await route.fulfill({ headers, json: { factoryId, choiceContext: { choiceContextData: { values: {} }, disclosedContracts: [] } } });
+  });
+  await page.addInitScript(({ id, name, rdns, sender, admin, updateId }) => {
+    const network = { networkId: 'canton:devnet' };
+    // The wallet's ledger survives the reload, as a real participant would.
+    const saved = JSON.parse(sessionStorage.getItem('test-ledger') ?? '{}') as { commandId?: string; choiceArgument?: unknown };
+    let connected = false;
+    const writes: unknown[] = [];
+    Object.defineProperty(window, 'testWalletWrites', { value: writes });
+    window.addEventListener('canton:requestProvider', () => window.dispatchEvent(new CustomEvent('canton:announceProvider', {
+      detail: { id, target: id, name, rdns },
+    })));
+    window.addEventListener('message', event => {
+      if (event.source !== window || event.origin !== location.origin || event.data?.target !== id) return;
+      if (event.data.type === 'SPLICE_WALLET_EXT_PING') {
+        window.postMessage({ type: 'SPLICE_WALLET_EXT_ACK', target: id }, location.origin);
+        return;
+      }
+      const request = event.data.type === 'SPLICE_WALLET_REQUEST' ? event.data.request : null;
+      if (!request?.id) return;
+      if (request.method === 'connect') connected = true;
+      let result: unknown = ({
+        connect: { isConnected: true, isNetworkConnected: true },
+        status: { connection: { isConnected: connected }, provider: { id }, network },
+        getActiveNetwork: network,
+        getPrimaryAccount: { partyId: sender, primary: true, ...network },
+      } as Record<string, unknown>)[request.method] ?? null;
+      if (request.method === 'prepareExecuteAndWait') {
+        writes.push(request.params);
+        saved.commandId = request.params.commandId;
+        saved.choiceArgument = request.params.commands[0].ExerciseCommand.choiceArgument;
+        sessionStorage.setItem('test-ledger', JSON.stringify(saved));
+        // Accepted without a ledger update id: the outcome stays unknown.
+        result = { tx: { commandId: saved.commandId, status: 'executed', payload: {} } };
+      }
+      if (request.method === 'ledgerApi') {
+        const params = request.params;
+        const committed = sessionStorage.getItem('test-committed') === 'yes';
+        if (params.resource === '/v2/state/ledger-end') result = { offset: 42 };
+        if (params.resource === '/v2/state/active-contracts') result = [{ contractEntry: { JsActiveContract: { createdEvent: {
+          contractId: 'funded-holding', interfaceViews: [{
+            interfaceId: 'fixture:Splice.Api.Token.HoldingV1:Holding', viewStatus: { code: 0 },
+            viewValue: { owner: sender, instrumentId: { admin, id: 'Amulet' }, amount: '2', lock: null },
+          }],
+        } } } }];
+        if (params.resource === '/v2/commands/completions') {
+          // The search must start after the ledger end read before the submission.
+          if (params.body?.beginExclusive !== 42) throw new Error(`completions searched from ${params.body?.beginExclusive}`);
+          result = committed ? [{ completionResponse: { Completion: { value: {
+            commandId: saved.commandId, updateId, offset: 43, status: { code: 0 },
+          } } } }] : [];
+        }
+        if (params.resource === '/v2/updates/update-by-id' && committed) result = { update: { Transaction: { value: {
+          updateId, commandId: saved.commandId, events: [{ ExercisedEvent: {
+            contractId: 'devnet-factory-fixture', choice: 'TransferFactory_Transfer', choiceArgument: saved.choiceArgument,
+            exerciseResult: { output: { tag: 'TransferInstructionResult_Completed', value: { receiverHoldingCids: ['recipient-holding'] } } },
+          } }],
+        } } } };
+      }
+      window.postMessage({
+        type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id: request.id, result },
+      }, location.origin);
+    });
+  }, { id: send.id, name: send.name, rdns: send.rdns, sender, admin, updateId });
+
+  const writeCount = () => page.evaluate(() => (window as unknown as { testWalletWrites: unknown[] }).testWalletWrites.length);
+  const connectAndReview = async () => {
+    const connect = page.getByRole('button', { name: 'Connect Wallet', exact: true });
+    if (await connect.isVisible()) {
+      await connect.click();
+      await page.getByRole('dialog').getByRole('button', { name: send.label }).click();
+    }
+    const recipientField = page.getByRole('textbox', { name: 'Recipient' });
+    await expect(recipientField).toBeEnabled({ timeout: 12000 });
+    await recipientField.fill(receiver);
+    await page.getByRole('textbox', { name: 'Amount' }).fill('0.01');
+    await page.getByRole('button', { name: 'Review transfer' }).click();
+    await expect(page.getByText(receiver, { exact: true })).toBeVisible();
+  };
+  const unknownNotice = page.getByRole('complementary', { name: 'Transfers with an unknown outcome' });
+
+  await page.goto(path);
+  await connectAndReview();
+  await page.getByRole('button', { name: /Approve in wallet/i }).click();
+  await expect(unknownNotice).toBeVisible();
+  expect(await writeCount()).toBe(1);
+
+  // After a reload the journal restores the transfer as unknown, and a new send is refused.
+  await page.reload();
+  await connectAndReview();
+  await expect(unknownNotice).toBeVisible();
+  await page.getByRole('button', { name: /Approve in wallet/i }).click();
+  await expect(page.getByRole('alert').filter({ hasText: /earlier transaction outcome is still unknown/i })).toBeVisible();
+  expect(await writeCount()).toBe(0);
+
+  // The ledger now shows the command; the restored review and ledger end settle it without sending again.
+  await page.evaluate(() => sessionStorage.setItem('test-committed', 'yes'));
+  await unknownNotice.getByRole('button', { name: 'Check status' }).click();
+  await expect(unknownNotice).toHaveCount(0);
+  expect(await writeCount()).toBe(0);
+});
