@@ -66,3 +66,30 @@ describe('useWallets', () => {
     await waitFor(() => expect(listWallets).toHaveBeenCalledTimes(2));
   });
 });
+
+describe('useWallets: stale loads', () => {
+  it("a late list from the previous client does not replace the new client's list", async () => {
+    let finishOld!: (list: WalletInfo[]) => void;
+    const oldClient = makeClient(vi.fn(() => new Promise<WalletInfo[]>((r) => { finishOld = r; })) as ReturnType<typeof vi.fn>);
+    const newClient = makeClient(vi.fn().mockResolvedValue([wallets[0]]));
+    const { result, rerender } = renderHook(({ client }) => useWallets(client), { initialProps: { client: oldClient } });
+    rerender({ client: newClient });
+    await waitFor(() => expect(result.current.wallets).toEqual([wallets[0]]));
+    await act(async () => { finishOld([wallets[1]]); });
+    expect(result.current.wallets).toEqual([wallets[0]]);
+  });
+
+  it('an older load that fails after a newer refetch succeeded does not show an error', async () => {
+    let failOld!: (error: Error) => void;
+    const list = vi.fn()
+      .mockImplementationOnce(() => new Promise((_r, reject) => { failOld = reject; }))
+      .mockResolvedValueOnce(wallets);
+    const client = makeClient(list);
+    const { result } = renderHook(() => useWallets(client));
+    act(() => { result.current.refetch(); });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await act(async () => { failOld(new Error('stale network failure')); });
+    expect(result.current.isError).toBe(false);
+    expect(result.current.wallets).toEqual(wallets);
+  });
+});

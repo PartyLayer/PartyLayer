@@ -62,7 +62,9 @@ export function ConnectButton({
   if (session) {
     const icon = walletIcons.find((w) => w.walletId === String(session.walletId));
     onPress = () => {
-      void disconnect();
+      // A wallet whose revoke fails must not raise an unhandled rejection; the
+      // hook's `error` carries the failure.
+      disconnect().catch(() => {});
     };
     content = (
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
