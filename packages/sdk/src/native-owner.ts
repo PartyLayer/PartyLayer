@@ -10,7 +10,7 @@ import type {
   NetworkId,
   OfficialProviderAdapter,
 } from '@partylayer/core';
-import { detectNetworkMismatch } from '@partylayer/core';
+import { detectNetworkMismatch, isUnknownNetworkReport } from '@partylayer/core';
 import { assertConnectionAccepted, assertPrimaryParty, explicitlyDisconnected } from './connection-result';
 import { readWalletNetwork } from './wallet-network';
 import { captureWindowOpen } from './hosted-window';
@@ -107,6 +107,30 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener('abort', abort, { once: true });
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
   });
+}
+
+/**
+ * Whether a connected wallet's `statusChanged` can mean another identity, so
+ * the session must be probed again. An explicit disconnect is handled before
+ * this. A report of the network link alone (`isNetworkConnected`,
+ * `networkReason`) says nothing about the party or the network: wallets emit
+ * it while reconnecting their own socket, and re-probing on it refused every
+ * write and ledger read in the meantime. A network report that differs from
+ * the session's, or a status that carries neither connection nor network
+ * information, is probed.
+ */
+function statusChangesIdentity(payload: unknown, identity: NativeIdentity): boolean {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return true;
+  const status = payload as {
+    isConnected?: unknown; isNetworkConnected?: unknown; connection?: unknown; network?: { networkId?: unknown } | null;
+  };
+  const networkId = status.network?.networkId;
+  if (typeof networkId === 'string' && !isUnknownNetworkReport(networkId)) {
+    if (networkId !== identity.status?.network?.networkId && detectNetworkMismatch(identity.network, networkId)) return true;
+  }
+  const reportsConnection = typeof status.isConnected === 'boolean' || typeof status.isNetworkConnected === 'boolean' ||
+    (!!status.connection && typeof status.connection === 'object');
+  return !reportsConnection && status.network === undefined;
 }
 
 async function readIdentity(
@@ -613,12 +637,13 @@ export class NativeConnectionOwner {
 
   private attach(id: string): void {
     const provider = this.getProvider(id);
-    const update = (payload: unknown) => {
+    const update = (payload: unknown, event: string) => {
       if (this.active()?.provider !== provider || this.projection?.id !== id) return;
       if (explicitlyDisconnected(payload) || (Array.isArray(payload) && payload.length === 0)) {
         this.invalidate(id);
         return;
       }
+      if (event === 'statusChanged' && !statusChangesIdentity(payload, this.projection.identity)) return;
       const revision = ++this.refreshRevision;
       this.identityRefreshing = true;
       const registration = this.registrations.get(id)!;
@@ -636,8 +661,9 @@ export class NativeConnectionOwner {
       );
     };
     for (const event of ['accountsChanged', 'statusChanged']) {
-      provider.on(event, update);
-      this.unsubscribers.push(() => provider.removeListener(event, update));
+      const listener = (payload: unknown) => update(payload, event);
+      provider.on(event, listener);
+      this.unsubscribers.push(() => provider.removeListener(event, listener));
     }
   }
 
