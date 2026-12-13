@@ -94,7 +94,11 @@ lookup; it never marks the record `confirmed` by itself. A `failed` or
 `submitted` or `unknown` record. One that arrives while the wallet call is still
 running (`awaitingApproval`) is kept and applied when that call answers with only
 an acknowledgement, an unknown outcome or an error without a verdict of its own,
-or at `submitTimeoutMs`. A committed update id pushed during the call wins over a
+or at `submitTimeoutMs`. A pushed `failed` or `rejected` carries only the
+command id, so it ends a record only while that record is the sole one with its
+command id: after an earlier attempt with the same id (an unknown or acknowledged
+one, for example) it may be that attempt's outcome, and a later attempt keeps its
+own status (`submitted` or `unknown`). A committed update id pushed during the call wins over a
 later unknown failure: the record becomes `submitted` with that id and is
 confirmed read-only. Statuses the client derives from another call
 with the same command id are ignored. The wallet call is pinned to the session
