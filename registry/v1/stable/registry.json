@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-11T08:06:48Z",
+    "publishedAt": "2026-12-02T11:02:21Z",
     "channel": "stable",
-    "sequence": 26,
+    "sequence": 24,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -16,7 +16,6 @@
       "icon": "https://registry.partylayer.xyz/wallets/console.png",
       "supportedNetworks": ["devnet", "testnet", "mainnet"],
       "capabilities": {
-        "ledgerApi": true,
         "signMessage": true,
         "signTransaction": true,
         "submitTransaction": true,
@@ -32,8 +31,7 @@
         "config": {
           "restore": true,
           "signMessageBase64": true,
-          "metadata": true,
-          "ledgerApi": true
+          "metadata": true
         }
       },
       "installation": {
@@ -278,7 +276,7 @@
       "adapter": {
         "type": "@k2flabs/walley-dapp-sdk",
         "transport": "discovery-adapter",
-        "config": { "providerId": "walley", "ledgerApi": true },
+        "config": { "providerId": "walley" },
         "networkHosts": {
           "devnet": "https://dev.walley.cc",
           "testnet": "https://staging.walley.cc",

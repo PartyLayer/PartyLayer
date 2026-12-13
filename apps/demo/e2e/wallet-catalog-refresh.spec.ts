@@ -9,7 +9,7 @@ test('the open picker shows wallets added by a registry refresh', async ({ page,
   const cached = {
     ...fresh,
     metadata: { ...fresh.metadata, sequence: fresh.metadata.sequence - 1 },
-    wallets: fresh.wallets.filter((wallet: { id: string }) => wallet.id !== 'supanova'),
+    wallets: fresh.wallets.filter((wallet: { id: string }) => wallet.id !== 'vala'),
   };
   await page.addInitScript(({ key, registry }) => {
     localStorage.setItem(key, JSON.stringify({
@@ -30,12 +30,12 @@ test('the open picker shows wallets added by a registry refresh', async ({ page,
     await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
     await expect(dialog.getByRole('button', { name: /^Walley\b/i })).toBeVisible();
-    const supanova = dialog.getByRole('button', { name: /^Supanova Wallet\b/i });
-    await expect(supanova).toHaveCount(0);
+    const added = dialog.getByRole('button', { name: /^Vala Wallet\b/i });
+    await expect(added).toHaveCount(0);
     const refreshed = page.waitForResponse(result => result.url().endsWith(manifest) && result.ok());
     release();
     await refreshed;
-    await expect(supanova).toBeVisible();
+    await expect(added).toBeVisible();
   } finally {
     release();
   }
