@@ -32,6 +32,9 @@ const STATUS = { connection: { isConnected: true }, network: { networkId: 'canto
 function installResponder(handlers: Record<string, unknown>) {
   const methods: string[] = [];
   const onRequest = (event: MessageEvent) => {
+    // Answer only this page: jsdom delivers a same-window postMessage with an
+    // empty origin, a browser with the page origin.
+    if (event.origin !== '' && event.origin !== window.location.origin) return;
     const data = event.data as { type?: string; request?: { id: string; method: string } } | undefined;
     if (!data || data.type !== 'SPLICE_WALLET_REQUEST' || !data.request) return;
     const { id, method } = data.request;
