@@ -9,6 +9,8 @@
  * own unwrap shim.
  */
 
+import { ledgerApiBodyToObject, normalizeLedgerMethodLower, type LedgerApiParams } from '@partylayer/core';
+
 const WRAPPER_KEYS = ['response', 'body', 'result'] as const;
 /** Transport metadata that may sit next to the wrapped body. */
 const METADATA_KEYS = new Set(['status', 'statusCode', 'statusText', 'ok', 'headers', 'contentType', 'jsonrpc', 'id']);
@@ -91,4 +93,43 @@ export function readLedgerOffset(value: unknown): number {
   const [offset] = offsets;
   if (offset === undefined || offsets.some((value) => value !== offset)) throw new Error('Unsafe or invalid ledger offset');
   return offset;
+}
+
+/**
+ * Move a query string in `resource` into `query`, so every wallet receives a
+ * path and its parameters separately, as the CIP-0103 `ledgerApi` request
+ * defines them. Repeated keys become arrays. Explicit `query` keys win over the
+ * same key in the resource; a fragment is dropped. A resource without `?` is
+ * unchanged.
+ */
+export function splitResourceQuery(
+  resource: string,
+  query: Record<string, unknown> | undefined,
+): { resource: string; query?: Record<string, unknown> } {
+  const mark = typeof resource === 'string' ? resource.indexOf('?') : -1;
+  if (mark < 0) return { resource, ...(query === undefined ? {} : { query }) };
+  const hash = resource.indexOf('#', mark);
+  const search = new URLSearchParams(resource.slice(mark + 1, hash < 0 ? undefined : hash));
+  const parsed: Record<string, unknown> = {};
+  for (const key of new Set(search.keys())) {
+    const values = search.getAll(key);
+    parsed[key] = values.length === 1 ? values[0] : values;
+  }
+  return { resource: resource.slice(0, mark), query: { ...parsed, ...query } };
+}
+
+/**
+ * The CIP-0103 `ledgerApi` params the generic bridges send: a lower-case
+ * method, the resource path with its query moved into `query`, a JSON body as
+ * an object, and `path` unchanged.
+ */
+export function canonicalLedgerApiParams(params: LedgerApiParams): Record<string, unknown> {
+  const target = splitResourceQuery(params.resource, params.query);
+  return {
+    requestMethod: normalizeLedgerMethodLower(params.requestMethod),
+    resource: target.resource,
+    ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
+    ...(target.query !== undefined ? { query: target.query } : {}),
+    ...(params.path !== undefined ? { path: params.path } : {}),
+  };
 }

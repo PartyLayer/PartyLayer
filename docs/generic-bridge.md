@@ -116,7 +116,9 @@ including one the catalog does not know. A registry entry can switch one off for
 wallet that does not honor it; it is never needed to switch one on.
 
 - `ledgerApi`: proxy Canton Ledger API reads and writes through the wallet. Adds the
-  `ledgerApi` capability.
+  `ledgerApi` capability. A query string in `resource` is sent as `query`, with keys you
+  pass in `query` winning, so every wallet receives the path and its parameters
+  separately. The discovery bridge does the same.
 - `status` plus `getPrimaryAccount`: used for silent session restore on reload. Adds the
   `restore` capability.
 - `txChanged` event: lets the dApp observe transaction status transitions. Adds the

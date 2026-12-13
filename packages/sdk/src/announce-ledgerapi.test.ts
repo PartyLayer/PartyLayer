@@ -88,3 +88,13 @@ it('omits absent optional ledger fields for strict provider validators', async (
   await adapterWith(provider).ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/state/ledger-end' });
   expect(request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
 });
+
+it('moves a query string in the resource into query, explicit keys winning', async () => {
+  const { provider, request } = spyProvider();
+  await adapterWith(provider).ledgerApi!(ctx, session, {
+    requestMethod: 'POST', resource: '/v2/commands/completions?limit=1&parties=a&parties=b', body: {}, query: { limit: 100 },
+  });
+  expect(request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
+    requestMethod: 'post', resource: '/v2/commands/completions', body: {}, query: { limit: 100, parties: ['a', 'b'] },
+  } });
+});

@@ -127,6 +127,17 @@ describe('GenericDiscoveryAdapter', () => {
     expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
   });
 
+  it('moves a query string in the resource into query, explicit keys winning', async () => {
+    const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
+    const adapter = new GenericDiscoveryAdapter({ official, capabilities: { ledgerApi: true } });
+    await adapter.ledgerApi!(ctx, session, {
+      requestMethod: 'POST', resource: '/v2/commands/completions?limit=1&parties=a&parties=b#ignored', body: {}, query: { limit: 100 },
+    });
+    expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
+      requestMethod: 'post', resource: '/v2/commands/completions', body: {}, query: { limit: 100, parties: ['a', 'b'] },
+    } });
+  });
+
   it('does NOT call official.provider() at construction (SSR-safe / lazy)', () => {
     const { official, providerFactory } = makeOfficial();
     new GenericDiscoveryAdapter({ official });

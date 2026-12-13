@@ -179,7 +179,9 @@ export default function GenericBridgeContent() {
       <UL>
         <LI>
           <Code>{'ledgerApi'}</Code>: proxy Canton Ledger API reads and writes through the wallet. Adds
-          the <Code>{'ledgerApi'}</Code> capability.
+          the <Code>{'ledgerApi'}</Code> capability. A query string in <Code>{'resource'}</Code> is sent
+          as <Code>{'query'}</Code>, with keys you pass in <Code>{'query'}</Code> winning, so every wallet
+          receives the path and its parameters separately. The discovery bridge does the same.
         </LI>
         <LI>
           <Code>{'status'}</Code> plus <Code>{'getPrimaryAccount'}</Code>: used for silent session

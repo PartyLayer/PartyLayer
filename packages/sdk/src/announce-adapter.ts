@@ -48,7 +48,8 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
+import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
+import { canonicalLedgerApiParams } from './ledger-response';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
@@ -519,13 +520,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       this.guarded(async () => {
         const result = await this.provider.request<{ response?: string }>({
           method: 'ledgerApi',
-          params: {
-            requestMethod: normalizeLedgerMethodLower(params.requestMethod),
-            resource: params.resource,
-            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
-            ...(params.query !== undefined ? { query: params.query } : {}),
-            ...(params.path !== undefined ? { path: params.path } : {}),
-          },
+          params: canonicalLedgerApiParams(params),
         });
         if (result && typeof result.response === 'string') return { response: result.response };
         return { response: JSON.stringify(result ?? null) };

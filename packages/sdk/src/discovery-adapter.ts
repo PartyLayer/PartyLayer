@@ -55,7 +55,8 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch } from '@partylayer/core';
+import { toPartyId, toWalletId, detectNetworkMismatch } from '@partylayer/core';
+import { canonicalLedgerApiParams } from './ledger-response';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
@@ -162,13 +163,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     if (args.capabilities?.ledgerApi) {
       this.ledgerApi = async (_ctx, _session, params: LedgerApiParams): Promise<LedgerApiResult> => {
         const result = await this.provider.request<{ response?: string }>({
-          method: 'ledgerApi', params: {
-            requestMethod: normalizeLedgerMethodLower(params.requestMethod),
-            resource: params.resource,
-            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
-            ...(params.query !== undefined ? { query: params.query } : {}),
-            ...(params.path !== undefined ? { path: params.path } : {}),
-          },
+          method: 'ledgerApi', params: canonicalLedgerApiParams(params),
         });
         return { response: typeof result?.response === 'string' ? result.response : JSON.stringify(result ?? null) };
       };
