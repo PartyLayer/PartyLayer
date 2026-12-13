@@ -223,6 +223,10 @@ development-only protocol oracle; it is not a runtime dependency. See the
 
 `getBuiltinAdapters()` is the synchronous legacy subset: Loop, Cantor8 and Nightly. It does not enumerate the full catalog. Omit `adapters` for the recommended defaults, use `additionalAdapters` to extend them, or supply `adapters` only when deliberately replacing them.
 
+The default client loads Cantor8's adapter on demand, the first time it lists wallets or restores a session and the registry offers Cantor8 on the client's network, so apps that never show Cantor8 do not download it. Until then `client.getAdapter('cantor8')` returns `undefined`.
+
+`ConsoleAdapter` is still exported from `@partylayer/sdk` but is deprecated: the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR mode, import it from `@partylayer/adapter-console` and pass it in `adapters`.
+
 ### Nightly Adapter
 
 The Nightly adapter integrates with [Nightly Wallet](https://nightly.app), a multichain wallet with native Canton Network support.

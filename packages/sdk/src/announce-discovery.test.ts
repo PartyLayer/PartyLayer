@@ -11,14 +11,6 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Barrel pulls Console's SDK (SVG imports explode under Node) — stub it.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 // Control discoverProviders; keep the rest of @partylayer/provider real.
 const discoverMock = vi.fn();
 vi.mock('@partylayer/provider', async (orig) => {

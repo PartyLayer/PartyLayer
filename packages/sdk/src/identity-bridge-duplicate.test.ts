@@ -24,13 +24,6 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import { toWalletId, type CIP0103Provider, type WalletAdapter } from '@partylayer/core';
 import { createPartyLayer } from './client';
 

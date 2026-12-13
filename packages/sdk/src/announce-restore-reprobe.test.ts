@@ -2,13 +2,6 @@
 /** Native restoration requires a live official owner, never a cached party alone. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import {
   toWalletId,
   toPartyId,

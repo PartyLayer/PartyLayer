@@ -7,8 +7,6 @@ import { NativeConnectionOwner } from './native-owner';
 import { createPartyLayer } from './client';
 import { submitViaPrepareExecute } from './prepare-execute';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
-
 const host = 'https://wallet.example';
 const sessionStore = browserSessionStore(host);
 const login = { type: 'SPLICE_WALLET_IDP_AUTH_SUCCESS', token: 'test-session', sessionId: 'session-1' };

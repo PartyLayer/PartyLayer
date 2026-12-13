@@ -1,6 +1,8 @@
 /**
- * Adapter-level conformance tests that run automatically across all 5
- * built-in adapters.
+ * Adapter-level conformance tests that run automatically across the
+ * built-in adapters. ConsoleAdapter is not one of them: the default client
+ * reaches Console through the generic CIP-0103 announce path, and the
+ * deprecated class is covered by @partylayer/adapter-console's own tests.
  *
  * Specifically guards against capability-vs-implementation drift. We hit
  * this in v0.3.5 audit: 3 of 5 adapters had a working restore() method
@@ -15,18 +17,8 @@
  * ledgerApi so the same bug can't silently regress on any method.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
-// Console's SDK imports SVGs which explode under Node. Stub so we can
-// instantiate ConsoleAdapter in this test file.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
-import { ConsoleAdapter } from '@partylayer/adapter-console';
 import { LoopAdapter } from '@partylayer/adapter-loop';
 import { Cantor8Adapter } from '@partylayer/adapter-cantor8';
 import { NightlyAdapter } from '@partylayer/adapter-nightly';
@@ -58,7 +50,6 @@ const METHOD_BACKED_CAPABILITIES: Array<{
 ];
 
 const adapters: Array<{ name: string; adapter: WalletAdapter }> = [
-  { name: 'Console', adapter: new ConsoleAdapter() },
   { name: 'Loop', adapter: new LoopAdapter() },
   { name: 'Cantor8', adapter: new Cantor8Adapter() },
   { name: 'Nightly', adapter: new NightlyAdapter() },
@@ -110,14 +101,6 @@ describe('Adapter conformance: capability ↔ method symmetry', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Adapter conformance: detection truthfulness (negative path)', () => {
-  it('Console (combined target): installed=false when extension absent', async () => {
-    const adapter = new ConsoleAdapter();
-    // No window.canton, no extension postMessage handshake → must say
-    // not installed. Connect-time QR fallback is unaffected.
-    const result = await adapter.detectInstalled();
-    expect(result.installed).toBe(false);
-  });
-
   it('Send: installed=false when window.canton injection missing', async () => {
     // Send adapter requires window.canton + matching providerDetection.
     // In Node (no window) the early-exit branch returns false; in a

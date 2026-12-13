@@ -17,6 +17,11 @@ sign-only capability are not guarantees of the default native path. Inspect the
 connected session capabilities. See the [current wallet matrix](../wallet-cip0103-matrix.md)
 and [native migration guidance](../protocol-ownership.md).
 
+The default path is the browser extension only. It offers no QR or mobile deep-link
+connection, and the registry entry does not advertise one. Mobile QR needs the legacy
+`ConsoleAdapter` below. Import it from `@partylayer/adapter-console`: its re-export from
+`@partylayer/sdk` is deprecated and will be removed in a later minor release.
+
 ## Legacy compatibility connection modes
 
 The Console adapter supports three connection modes:

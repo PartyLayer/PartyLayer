@@ -7,7 +7,6 @@ import { createPartyLayer } from './client';
 import { createProviderBridge } from '@partylayer/provider';
 import { registryEntryToWalletInfo } from '@partylayer/registry-client';
 import { createApplicationLedgerReader } from './application-ledger-reader';
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 import { createOneSwapHostedAdapter } from './hosted-wallet-profiles';
 // Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
 const LEDGER_UPDATE = '1220' + '3c'.repeat(32);
