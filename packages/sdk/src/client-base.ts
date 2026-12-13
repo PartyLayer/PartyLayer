@@ -396,6 +396,8 @@ export class PartyLayerClientBase {
   /** Abort handles of every in-flight adapter connect. */
   private readonly connectAborts = new Set<AbortController>();
   private readonly disconnecting = new WeakSet<Session>();
+  /** One ending per expired session, shared by every reader that noticed it. */
+  private readonly expiries = new WeakMap<Session, Promise<void>>();
   /** Subscriptions to the active session's adapter events. */
   private boundAdapter: { sessionId: SessionId; adapter: WalletAdapter; off: (() => void)[] } | null = null;
   /** Dynamic `browser:ext:*` adapters, reused while their announcement is unchanged. */
@@ -1731,6 +1733,9 @@ export class PartyLayerClientBase {
       }, correlationId);
       if (this.enforcement === 'strict') {
         if (nativeOwnerBindings.has(adapter)) await this.nativeOwner?.disconnect();
+        // The wallet approved a connection nobody will use: end it on the
+        // wallet's side too, or the next connect may silently reuse it.
+        else this.releaseAbandonedConnection(adapter, selectedWallet.walletId, result, 1);
         throw new NetworkMismatchError(mismatch.expected, mismatch.actual);
       }
     }
@@ -2090,6 +2095,26 @@ export class PartyLayerClientBase {
    * Disconnect from wallet
    */
   async disconnect(): Promise<void> {
+    return this.endSession();
+  }
+
+  /**
+   * End the active session: the app's disconnect, or `expired` when the
+   * session's own deadline passed. The wallet's revoke is best effort: a wallet
+   * that cannot be reached never keeps the user logged in. An expiry ends once,
+   * however many readers noticed it, and is reported only as `session:expired`.
+   */
+  private endSession(expired?: Session): Promise<void> {
+    if (!expired) return this.endSessionNow();
+    let ending = this.expiries.get(expired);
+    if (!ending) {
+      ending = this.activeSession === expired ? this.endSessionNow(expired) : Promise.resolve();
+      this.expiries.set(expired, ending);
+    }
+    return ending;
+  }
+
+  private async endSessionNow(expired?: Session): Promise<void> {
     this.restorationBlocked = true;
     this.deferredRestore = null;
     this.abortConnects();
@@ -2119,7 +2144,16 @@ export class PartyLayerClientBase {
       if (adapter && !this.disconnecting.has(session)) {
         this.disconnecting.add(session);
         const ctx = this.createAdapterContext();
-        await adapter.disconnect(ctx, session);
+        try {
+          await adapter.disconnect(ctx, session);
+        } catch (error) {
+          // The wallet could not revoke its session (unreachable, already
+          // gone): the session still ends here.
+          this.log('warn', 'wallet:revoke_failed', 'The wallet could not revoke its session on disconnect', {
+            walletId: String(session.walletId),
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
       }
 
       // Only a newer session may keep this one from ending. A connect that
@@ -2130,16 +2164,14 @@ export class PartyLayerClientBase {
       const sessionId = session.sessionId;
       await this.removeSession(sessionId, true);
 
-      this.emit('session:disconnected', {
-        type: 'session:disconnected',
-        sessionId,
-      });
-    } catch (err) {
-      const error = mapUnknownErrorToPartyLayerError(err, {
-        phase: 'connect', // Use connect as default phase
-      });
-      this.emit('error', { type: 'error', error });
-      throw error;
+      if (expired) {
+        this.emit('session:expired', { type: 'session:expired', sessionId });
+      } else {
+        this.emit('session:disconnected', {
+          type: 'session:disconnected',
+          sessionId,
+        });
+      }
     } finally {
       this.disconnecting.delete(session);
       this.scheduleRewarm();
@@ -2167,16 +2199,7 @@ export class PartyLayerClientBase {
       }
       // Check expiration
       if (this.activeSession.expiresAt && Date.now() >= this.activeSession.expiresAt) {
-        // Captured before disconnect(): it sets this.activeSession to null on
-        // success, so reading the id after it throws a TypeError and takes down
-        // every caller of getActiveSession, which is signMessage and
-        // submitTransaction among others.
-        const sessionId = this.activeSession.sessionId;
-        await this.disconnect();
-        this.emit('session:expired', {
-          type: 'session:expired',
-          sessionId,
-        });
+        await this.endSession(this.activeSession);
         return null;
       }
       return this.activeSession;
@@ -2990,17 +3013,20 @@ export class PartyLayerClientBase {
   /**
    * Remove session from storage.
    *
-   * Accepts a sessionId for call-site symmetry, but since the SDK tracks one
-   * active session we always remove the single SESSION_STORAGE_KEY.
+   * With a sessionId, only that session is removed: storage is shared by every
+   * tab of the origin, so a tab ending its old session must not delete the
+   * newer one another tab saved since. Without one, whatever is stored goes.
    */
-  private async removeSession(_sessionId?: SessionId, ordered = false): Promise<void> {
+  private async removeSession(sessionId?: SessionId, ordered = false): Promise<void> {
     const revision = this.sessionRevision;
     try {
       // `ordered`: the session already left memory. Removal is queued before any
       // later persist, so it cannot erase a newer session, and it must not be
       // skipped when a newer attempt that may still fail bumped the revision.
       const remove = this.sessionStorageQueue.then(async () => {
-        if (!this.destroyed && (ordered || revision === this.sessionRevision)) await this.storage.remove(SESSION_STORAGE_KEY);
+        if (this.destroyed || !(ordered || revision === this.sessionRevision)) return;
+        if (sessionId !== undefined && !(await this.storedSessionIs(sessionId))) return;
+        await this.storage.remove(SESSION_STORAGE_KEY);
       });
       this.sessionStorageQueue = remove.catch(() => {});
       await remove;
@@ -3008,6 +3034,18 @@ export class PartyLayerClientBase {
       this.log('warn', 'session:remove_failed', 'Failed to remove session', {
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+  }
+
+  /** Whether storage holds this session (or something unreadable, which may go too). */
+  private async storedSessionIs(sessionId: SessionId): Promise<boolean> {
+    const encrypted = await this.storage.get(SESSION_STORAGE_KEY);
+    if (!encrypted) return false;
+    try {
+      const stored = JSON.parse(await this.crypto.decrypt(encrypted, this.origin)) as { sessionId?: unknown };
+      return stored?.sessionId === undefined || stored.sessionId === sessionId;
+    } catch {
+      return true;
     }
   }
 

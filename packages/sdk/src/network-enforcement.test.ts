@@ -128,6 +128,24 @@ describe('network enforcement', () => {
     ]);
   });
 
+  it("'strict' ends the refused wallet-side connection, so the next connect cannot silently reuse it", async () => {
+    const adapter = new MockNetAdapter('devnet');
+    const disconnect = vi.spyOn(adapter, 'disconnect');
+    const client = createPartyLayer({
+      network: 'mainnet',
+      app: { name: 'net-enforcement-test', origin: 'https://test.example.com' },
+      adapters: [adapter],
+      networkEnforcement: 'strict',
+      storage: noopStorage as never,
+      crypto: idCrypto as never,
+      discovery: { announce: false },
+    });
+    await expect(client.connect({ walletId: toWalletId('mock-net') })).rejects.toBeInstanceOf(NetworkMismatchError);
+    await vi.waitFor(() => expect(disconnect).toHaveBeenCalledTimes(1));
+    expect(await client.getActiveSession()).toBeNull();
+    client.destroy();
+  });
+
   it("'guard' (default) lets connect proceed (flag set) but blocks transactions", async () => {
     const client = makeClient({ configNetwork: 'devnet', walletNetwork: 'canton:mainnet' }); // default guard
     const session = await client.connect({ walletId: toWalletId('mock-net') });
