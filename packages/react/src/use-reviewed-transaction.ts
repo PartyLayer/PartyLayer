@@ -115,8 +115,12 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
     review.networkId === parameters.networkId ? review : null;
   useEffect(() => {
     preparation.current?.abort(); reviewRef.current = null;
-    setReview(null); setError(null); setLastCommandId(null);
+    setReview(null); setError(null);
   }, [client, sessionIdentity, parameters.networkId]);
+  // The last submission stays shown across a reconnect of the same wallet,
+  // party and network (a new session id): its outcome may still be open.
+  const accountIdentity = session ? JSON.stringify([session.walletId, session.partyId, toCAIP2Network(session.network).networkId]) : '';
+  useEffect(() => { setLastCommandId(null); }, [client, accountIdentity, parameters.networkId]);
 
   const discard = () => {
     if (submitting.current) return;
@@ -238,7 +242,13 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
     finally { submitting.current = false; if (mounted.current) setVerifying(false); }
   }
 
-  return { transaction: flow.transactions.find(record => record.commandId === lastCommandId) ?? null,
+  const last = flow.transactions.find(record => record.commandId === lastCommandId) ?? null;
+  /** Stop showing a finished result so a new operation can start. An open outcome stays. */
+  const clearResult = () => {
+    if (last && (last.status === 'unknown' || last.status === 'awaitingApproval')) return;
+    setLastCommandId(null);
+  };
+  return { transaction: last, clearResult,
     transactions: flow.transactions, isPending: verifying || flow.isPending, reconcile: flow.reconcile,
     hasUnresolved: flow.hasUnresolved, acknowledgeUnknown: flow.acknowledgeUnknown,
     review: activeReview ? Object.freeze({ input: activeReview.input, expiresAt: activeReview.expiresAt }) as OperationReview<Input> : null,

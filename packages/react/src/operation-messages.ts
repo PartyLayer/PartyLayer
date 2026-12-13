@@ -13,6 +13,7 @@ export const operationMessages = {
     invalidTransfer: 'Enter a valid recipient and a positive amount with up to 10 decimal places.',
     transferUnavailable: 'This transfer is unavailable for the current wallet or network.',
     fromAccount: 'From', toAccount: 'To', reviewAction: 'Review action',
+    acknowledgeNotCommitted: 'I checked: it did not go through', newTransfer: 'New transfer',
   },
   tr: {
     sendTokens: 'Token gönder', recipient: 'Alıcı', amount: 'Tutar', issuer: 'İhraççı',
@@ -26,6 +27,7 @@ export const operationMessages = {
     invalidTransfer: 'Geçerli bir alıcı ve en fazla 10 ondalık basamaklı pozitif bir tutar girin.',
     transferUnavailable: 'Bu transfer mevcut cüzdan veya ağ için kullanılamıyor.',
     fromAccount: 'Gönderen', toAccount: 'Alıcı', reviewAction: 'İşlemi incele',
+    acknowledgeNotCommitted: 'Kontrol ettim: gerçekleşmedi', newTransfer: 'Yeni transfer',
   },
   de: {
     "sendTokens": "Token senden",
@@ -51,7 +53,9 @@ export const operationMessages = {
     "transferUnavailable": "Dieser Transfer ist für die aktuelle Wallet oder das Netzwerk nicht verfügbar.",
     "fromAccount": "Von",
     "toAccount": "An",
-    "reviewAction": "Aktion prüfen"
+    "reviewAction": "Aktion prüfen",
+    "acknowledgeNotCommitted": "Geprüft: nicht ausgeführt",
+    "newTransfer": "Neuer Transfer"
   },
   es: {
     "sendTokens": "Enviar tokens",
@@ -77,7 +81,9 @@ export const operationMessages = {
     "transferUnavailable": "Esta transferencia no está disponible para la wallet o red actual.",
     "fromAccount": "De",
     "toAccount": "Para",
-    "reviewAction": "Revisar acción"
+    "reviewAction": "Revisar acción",
+    "acknowledgeNotCommitted": "Lo comprobé: no se realizó",
+    "newTransfer": "Nueva transferencia"
   },
   fr: {
     "sendTokens": "Envoyer des tokens",
@@ -103,7 +109,9 @@ export const operationMessages = {
     "transferUnavailable": "Ce transfert est indisponible pour le portefeuille ou le réseau actuel.",
     "fromAccount": "De",
     "toAccount": "À",
-    "reviewAction": "Vérifier l’action"
+    "reviewAction": "Vérifier l’action",
+    "acknowledgeNotCommitted": "J'ai vérifié : il n'a pas abouti",
+    "newTransfer": "Nouveau transfert"
   },
   pt: {
     "sendTokens": "Enviar tokens",
@@ -129,7 +137,9 @@ export const operationMessages = {
     "transferUnavailable": "Esta transferência não está disponível para a carteira ou rede atual.",
     "fromAccount": "De",
     "toAccount": "Para",
-    "reviewAction": "Revisar ação"
+    "reviewAction": "Revisar ação",
+    "acknowledgeNotCommitted": "Verifiquei: não foi concluída",
+    "newTransfer": "Nova transferência"
   },
   it: {
     "sendTokens": "Invia token",
@@ -155,7 +165,9 @@ export const operationMessages = {
     "transferUnavailable": "Questo trasferimento non è disponibile per il wallet o la rete attuale.",
     "fromAccount": "Da",
     "toAccount": "A",
-    "reviewAction": "Verifica azione"
+    "reviewAction": "Verifica azione",
+    "acknowledgeNotCommitted": "Ho verificato: non è andato a buon fine",
+    "newTransfer": "Nuovo trasferimento"
   },
   ru: {
     "sendTokens": "Отправить токены",
@@ -181,7 +193,9 @@ export const operationMessages = {
     "transferUnavailable": "Этот перевод недоступен для текущего кошелька или сети.",
     "fromAccount": "От",
     "toAccount": "Кому",
-    "reviewAction": "Проверить действие"
+    "reviewAction": "Проверить действие",
+    "acknowledgeNotCommitted": "Я проверил: перевод не прошёл",
+    "newTransfer": "Новый перевод"
   },
   ar: {
     "sendTokens": "إرسال الرموز",
@@ -207,7 +221,9 @@ export const operationMessages = {
     "transferUnavailable": "هذا التحويل غير متاح للمحفظة أو الشبكة الحالية.",
     "fromAccount": "من",
     "toAccount": "إلى",
-    "reviewAction": "مراجعة الإجراء"
+    "reviewAction": "مراجعة الإجراء",
+    "acknowledgeNotCommitted": "تحققت: لم يتم التحويل",
+    "newTransfer": "تحويل جديد"
   },
   hi: {
     "sendTokens": "टोकन भेजें",
@@ -233,7 +249,9 @@ export const operationMessages = {
     "transferUnavailable": "यह ट्रांसफ़र मौजूदा वॉलेट या नेटवर्क के लिए उपलब्ध नहीं है।",
     "fromAccount": "से",
     "toAccount": "को",
-    "reviewAction": "कार्रवाई की समीक्षा करें"
+    "reviewAction": "कार्रवाई की समीक्षा करें",
+    "acknowledgeNotCommitted": "मैंने जाँचा: यह पूरा नहीं हुआ",
+    "newTransfer": "नया ट्रांसफ़र"
   },
   id: {
     "sendTokens": "Kirim token",
@@ -259,7 +277,9 @@ export const operationMessages = {
     "transferUnavailable": "Transfer ini tidak tersedia untuk dompet atau jaringan saat ini.",
     "fromAccount": "Dari",
     "toAccount": "Ke",
-    "reviewAction": "Tinjau tindakan"
+    "reviewAction": "Tinjau tindakan",
+    "acknowledgeNotCommitted": "Sudah saya periksa: tidak berhasil",
+    "newTransfer": "Transfer baru"
   },
   ja: {
     "sendTokens": "トークンを送信",
@@ -285,7 +305,9 @@ export const operationMessages = {
     "transferUnavailable": "現在のウォレットまたはネットワークではこの送金を利用できません。",
     "fromAccount": "送信元",
     "toAccount": "送信先",
-    "reviewAction": "操作を確認"
+    "reviewAction": "操作を確認",
+    "acknowledgeNotCommitted": "確認済み: 実行されていません",
+    "newTransfer": "新しい送金"
   },
   ko: {
     "sendTokens": "토큰 보내기",
@@ -311,7 +333,9 @@ export const operationMessages = {
     "transferUnavailable": "현재 지갑 또는 네트워크에서 이 전송을 사용할 수 없습니다.",
     "fromAccount": "보내는 사람",
     "toAccount": "받는 사람",
-    "reviewAction": "작업 검토"
+    "reviewAction": "작업 검토",
+    "acknowledgeNotCommitted": "확인함: 처리되지 않았습니다",
+    "newTransfer": "새 전송"
   },
   zh: {
     "sendTokens": "发送代币",
@@ -337,7 +361,9 @@ export const operationMessages = {
     "transferUnavailable": "当前钱包或网络无法进行此转账。",
     "fromAccount": "发送方",
     "toAccount": "接收方",
-    "reviewAction": "检查操作"
+    "reviewAction": "检查操作",
+    "acknowledgeNotCommitted": "我已确认：未完成",
+    "newTransfer": "新转账"
   },
 };
 
