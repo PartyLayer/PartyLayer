@@ -51,3 +51,25 @@ it('marks the page when it loads its SDK, so the generic path can refuse', async
   expect(loaded.count).toBe(1);
   expect((globalThis as Record<symbol, unknown>)[VENDOR_KEY]).toBe(true);
 });
+
+it('refuses to load its SDK while the generic path may have a relay session stored on this site', async () => {
+  localStorage.setItem('partylayer:console-mobile:relay-session', '1');
+  try {
+    const { ConsoleAdapter } = await import('./console-adapter');
+    await expect(new ConsoleAdapter({ target: 'local' }).connect(context())).rejects.toThrow(/stored on this site/);
+    expect((globalThis as Record<symbol, unknown>)[VENDOR_KEY]).toBeUndefined();
+  } finally {
+    localStorage.removeItem('partylayer:console-mobile:relay-session');
+  }
+});
+
+it('loads its SDK again once the generic path cleared its marker', async () => {
+  localStorage.setItem('partylayer:console-mobile:relay-session', '1');
+  const { ConsoleAdapter } = await import('./console-adapter');
+  const adapter = new ConsoleAdapter();
+  await adapter.detectInstalled();
+  expect((globalThis as Record<symbol, unknown>)[VENDOR_KEY]).toBeUndefined();
+  localStorage.removeItem('partylayer:console-mobile:relay-session');
+  await adapter.detectInstalled();
+  expect((globalThis as Record<symbol, unknown>)[VENDOR_KEY]).toBe(true);
+});
