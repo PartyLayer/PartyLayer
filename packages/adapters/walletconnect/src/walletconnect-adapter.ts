@@ -207,6 +207,12 @@ export class WalletConnectAdapter implements WalletAdapter {
   private officialChain?: string;
   /** Per-connect display-URI callback (e.g. from the connect modal). */
   private activeDisplayUri?: (uri: string) => void;
+  /**
+   * Set while our own disconnect runs. The official adapter's `disconnect`
+   * emits `statusChanged` with `isConnected: false` synchronously, before it
+   * contacts the wallet; that is the user's own disconnect, not an expiry.
+   */
+  private disconnecting = false;
 
   constructor(config: WalletConnectAdapterConfig, options?: WalletConnectAdapterOptions) {
     if (!config || typeof config.projectId !== 'string' || config.projectId.length === 0) {
@@ -413,10 +419,13 @@ export class WalletConnectAdapter implements WalletAdapter {
   async disconnect(ctx: AdapterContext, _session: Session): Promise<void> {
     const wc = this.official;
     if (!wc) return;
+    this.disconnecting = true;
     try {
       await wc.request({ method: 'disconnect' });
     } catch (err) {
       ctx.logger.warn('Error during WalletConnect disconnect request', err);
+    } finally {
+      this.disconnecting = false;
     }
     try {
       wc.teardown();
@@ -615,7 +624,9 @@ export class WalletConnectAdapter implements WalletAdapter {
           }
         : event === 'sessionExpired'
           ? (...args: unknown[]) => {
-              if (!statusEndsSession(args[0])) return;
+              // Our own disconnect reports the same status; only a wallet-side
+              // end (session_delete, expiry) is an expired session.
+              if (this.disconnecting || !statusEndsSession(args[0])) return;
               const connection = (args[0] as { connection?: { reason?: unknown } }).connection;
               handler({ reason: typeof connection?.reason === 'string' ? connection.reason : undefined, raw: args[0] });
             }
