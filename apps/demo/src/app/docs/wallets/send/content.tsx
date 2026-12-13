@@ -188,7 +188,7 @@ await submit({
       <Callout type="note">
         The <A href="/kit-demo">Kit Demo</A> lets you choose a network. A successful connection
         establishes the wallet session. Confirm the ledger update separately when testing transfers
-        or traffic purchases.
+        or other submissions.
       </Callout>
 
       <H2 id="troubleshooting">Troubleshooting</H2>

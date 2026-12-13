@@ -132,8 +132,8 @@ Send Connect 0.6.5 exposes Devnet, Testnet and Mainnet. On all three, the
 extension announced itself, reported its network through `status` and opened
 its approval window from the local PartyLayer picker. Authenticated
 Devnet and Testnet submission tests require funded test accounts and valid
-commands. For a traffic purchase, reconcile the resulting ledger update and
-the target participant’s traffic balance. Nightly's published
+commands. For any submission, reconcile the resulting ledger update rather
+than relying on the wallet's acknowledgement alone. Nightly's published
 CantonSwap docs identify a Mainnet RPC; they are not evidence of a Devnet faucet.
 
 ## Browser wallet coverage review, 2026-12-02

@@ -17,7 +17,7 @@ import type {
 import { LoopAdapter } from '@partylayer/adapter-loop';
 import { Cantor8Adapter } from '@partylayer/adapter-cantor8';
 import { NightlyAdapter } from '@partylayer/adapter-nightly';
-import { SendAdapter } from '@partylayer/adapter-send';
+import { SendAdapter as SendAdapterClass } from '@partylayer/adapter-send';
 
 // Note: BronAdapter requires OAuth config and is not included by default.
 // Import it separately: import { BronAdapter } from '@partylayer/adapter-bron';
@@ -39,8 +39,8 @@ import { SendAdapter } from '@partylayer/adapter-send';
  * Served via the generic CIP-0103 announce path (registry transport:'announce'),
  * NOT in this default list:
  * - Console Wallet (browser extension). `ConsoleAdapter` is deprecated.
- * - SendAdapter: Send Canton Wallet (passkey / WebAuthn-PRF), exported below
- *     for opt-in use.
+ * - Send Connect (passkey / WebAuthn-PRF browser extension). `SendAdapter` is
+ *     deprecated.
  *
  * Note: BronAdapter is NOT included by default because it requires OAuth configuration.
  * To use Bron with the full default catalog, set config.bron; no separate install is needed.
@@ -56,7 +56,12 @@ export function getBuiltinAdapters(): WalletAdapter[] {
 /**
  * Built-in adapter classes (for advanced usage)
  */
-export { LoopAdapter, Cantor8Adapter, NightlyAdapter, SendAdapter };
+export { LoopAdapter, Cantor8Adapter, NightlyAdapter };
+
+/** @deprecated use the default client; Send connects through the generic CIP-0103 announce path */
+export const SendAdapter = SendAdapterClass;
+/** @deprecated use the default client; Send connects through the generic CIP-0103 announce path */
+export type SendAdapter = SendAdapterClass;
 
 /** @deprecated use the default client; Console connects through the generic CIP-0103 announce path */
 export const ConsoleAdapter = ConsoleAdapterClass;
