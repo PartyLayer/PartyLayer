@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-11T08:06:48Z",
+    "publishedAt": "2026-12-13T12:40:50Z",
     "channel": "stable",
-    "sequence": 26,
+    "sequence": 27,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -319,6 +319,160 @@
         "native": false,
         "evidence": "https://www.npmjs.com/package/@canton-network/dapp-sdk",
         "since": "2026-06-18"
+      }
+    },
+    {
+      "id": "vala",
+      "name": "Vala Wallet",
+      "beta": true,
+      "description": "Vala is a non-custodial web wallet that serves as your primary gateway to Canton apps.",
+      "homepage": "https://dev.vala-wallet.cc",
+      "icon": "https://registry.partylayer.xyz/wallets/vala-logo.png",
+      "supportedNetworks": ["devnet"],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": true,
+        "switchNetwork": false,
+        "multiParty": false,
+        "remoteSigner": true,
+        "events": false
+      },
+      "adapter": {
+        "type": "@vala-wallet/dapp-sdk",
+        "transport": "discovery-adapter",
+        "config": { "providerId": "vala" },
+        "networkHosts": {
+          "devnet": "https://dev.vala-wallet.cc"
+        }
+      },
+      "sdkVersion": ">=0.1.0",
+      "cip0103": {
+        "native": true,
+        "evidence": "https://www.npmjs.com/package/@vala-wallet/dapp-sdk",
+        "since": "2026-10-22"
+      }
+    },
+    {
+      "id": "ekiden",
+      "name": "Ekiden Wallet",
+      "beta": true,
+      "description": "Self-custodial Canton wallet for the Ekiden ecosystem.",
+      "homepage": "https://chromewebstore.google.com/detail/ekiden-wallet/dafiiombcijhkeajodhdclhmaajnjajb",
+      "icon": "https://registry.partylayer.xyz/wallets/ekiden.png",
+      "supportedNetworks": [
+        "testnet",
+        "mainnet"
+      ],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": false,
+        "switchNetwork": false,
+        "multiParty": false
+      },
+      "adapter": {
+        "type": "ekiden-wallet",
+        "transport": "announce"
+      },
+      "installation": {
+        "windowProperty": "ekidenWallet",
+        "extensionId": "dafiiombcijhkeajodhdclhmaajnjajb"
+      },
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          {
+            "field": "provider.id",
+            "match": "exact",
+            "values": [
+              "ekiden-wallet"
+            ]
+          }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://chromewebstore.google.com/detail/ekiden-wallet/dafiiombcijhkeajodhdclhmaajnjajb"
+      }
+    },
+    {
+      "id": "supanova",
+      "name": "Supanova Wallet",
+      "beta": true,
+      "description": "Hosted Canton wallet with CIP-0103 account, signing, transaction and scoped ledger access.",
+      "homepage": "https://www.supanova.app/wallet",
+      "icon": "https://registry.partylayer.xyz/wallets/supanova.png",
+      "supportedNetworks": ["devnet", "mainnet"],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": true,
+        "switchNetwork": false,
+        "multiParty": false
+      },
+      "adapter": {
+        "type": "@edel-finance/supanova-connect",
+        "transport": "discovery-adapter",
+        "networkHosts": {
+          "devnet": "https://connect-devnet.supanova.app",
+          "mainnet": "https://connect.supanova.app"
+        }
+      },
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          { "field": "provider.id", "match": "exact", "values": ["supanova"] },
+          { "field": "kernel.id", "match": "exact", "values": ["supanova"] }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://docs.supanova.app/connect/guides/discovery"
+      }
+    },
+    {
+      "id": "grofty",
+      "name": "Grofty Wallet",
+      "beta": true,
+      "description": "Self-custodial browser wallet for Canton Mainnet.",
+      "homepage": "https://grofty.cc",
+      "icon": "https://registry.partylayer.xyz/wallets/grofty-wallet.png",
+      "supportedNetworks": ["mainnet"],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": true,
+        "switchNetwork": false,
+        "multiParty": false,
+        "events": true
+      },
+      "adapter": {
+        "type": "grofty-announce",
+        "transport": "announce",
+        "config": { "restore": true }
+      },
+      "installation": {
+        "windowProperty": "cantonWallet",
+        "extensionId": "ojlgdkgfbpkjceancgnniegbgadgmhig"
+      },
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          {
+            "field": "provider.id",
+            "match": "exact",
+            "values": ["grofty-wallet", "ojlgdkgfbpkjceancgnniegbgadgmhig", "wallet@grofty.cc"]
+          }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://github.com/groftywallet/grofty-dapp-sdk"
       }
     }
   ]
