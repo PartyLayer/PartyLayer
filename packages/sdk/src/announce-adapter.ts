@@ -55,7 +55,7 @@ import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execut
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty, preapprovalOf } from './connection-result';
 import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
-import { InflightCommands, submittedCommandId } from './inflight-tx';
+import { InflightCommands, bridgeInflight, submittedCommandId } from './inflight-tx';
 
 /** Capabilities of the generic announce bridge, including before installation. */
 export function getAnnounceCapabilities(config: AnnounceAdapterConfig = {}): CapabilityKey[] {
@@ -265,7 +265,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
    */
   private readonly executeVerb: ExecuteVerbState = {};
   /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
-  private readonly inflight = new InflightCommands(this);
+  private readonly inflight = new InflightCommands();
 
   // Optional WalletAdapter surface: assigned in the ctor unless switched off, so
   // `getCapabilities()` and `'x' in adapter` feature detection stay honest.
@@ -288,6 +288,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         : `Canton Wallet (${args.announceId.slice(0, 6)}…)`;
     this.icon = args.icon;
     this.rawProvider = args.provider;
+    bridgeInflight.set(this, this.inflight);
 
     const config = args.config;
     this.metadataEnabled = config?.metadata === true;
@@ -452,7 +453,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         const deliver = () => handler({ status, commandId: tx.commandId, raw: tx });
         // A failure pushed for a command this bridge is still submitting waits
         // for the call's own answer (see InflightCommands).
-        if (this.inflight.holds(tx.commandId, status)) this.inflight.hold(tx.commandId, deliver);
+        if (this.inflight.holds(tx.commandId, status)) this.inflight.hold(tx.commandId, status as string, deliver);
         else deliver();
       };
       // Resolve the provider once and remove the listener from that same object.
@@ -522,7 +523,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       this.guarded(async () => {
         const result = await this.provider.request<{ response?: string }>({
           method: 'ledgerApi',
-          params: canonicalLedgerApiParams(params),
+          params: canonicalLedgerApiParams(params, true),
         });
         if (result && typeof result.response === 'string') return { response: result.response };
         return { response: JSON.stringify(result ?? null) };

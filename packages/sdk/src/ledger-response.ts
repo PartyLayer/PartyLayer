@@ -120,11 +120,12 @@ export function splitResourceQuery(
 
 /**
  * The CIP-0103 `ledgerApi` params the generic bridges send: a lower-case
- * method, the resource path with its query moved into `query`, a JSON body as
- * an object, and `path` unchanged.
+ * method, the resource path (its query moved into `query` when `splitQuery`),
+ * a JSON body as an object, and `path` unchanged.
  */
-export function canonicalLedgerApiParams(params: LedgerApiParams): Record<string, unknown> {
-  const target = splitResourceQuery(params.resource, params.query);
+export function canonicalLedgerApiParams(params: LedgerApiParams, splitQuery = true): Record<string, unknown> {
+  const target = splitQuery ? splitResourceQuery(params.resource, params.query)
+    : { resource: params.resource, ...(params.query !== undefined ? { query: params.query } : {}) };
   return {
     requestMethod: normalizeLedgerMethodLower(params.requestMethod),
     resource: target.resource,

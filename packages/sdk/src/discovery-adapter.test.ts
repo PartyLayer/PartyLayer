@@ -164,13 +164,24 @@ describe('GenericDiscoveryAdapter', () => {
     expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
   });
 
-  it('moves a query string in the resource into query, explicit keys winning', async () => {
+  it('keeps a query string in the resource for a wallet instance, which may ignore query', async () => {
     const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
     const adapter = new GenericDiscoveryAdapter({ official, capabilities: { ledgerApi: true } });
+    await adapter.ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/updates?limit=1' });
+    expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
+      requestMethod: 'get', resource: '/v2/updates?limit=1',
+    } });
+  });
+
+  it('moves a query string in the resource into query for the factory form, explicit keys winning', async () => {
+    const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
+    const factory = { providerId: 'walley', name: 'Walley', create: () => official };
+    const adapter = new GenericDiscoveryAdapter({ factory, networkHosts: { devnet: 'https://dev.walley.cc' }, capabilities: { ledgerApi: true } } as never);
+    await adapter.connect({ network: 'devnet', logger: { warn: vi.fn(), debug: vi.fn(), info: vi.fn(), error: vi.fn() } } as unknown as AdapterContext);
     await adapter.ledgerApi!(ctx, session, {
       requestMethod: 'POST', resource: '/v2/commands/completions?limit=1&parties=a&parties=b#ignored', body: {}, query: { limit: 100 },
     });
-    expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
+    expect(providerFactory.mock.results.at(-1)!.value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
       requestMethod: 'post', resource: '/v2/commands/completions', body: {}, query: { limit: 100, parties: ['a', 'b'] },
     } });
   });

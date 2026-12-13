@@ -565,19 +565,20 @@ module.exports = [
     // 65.11 kB) and 62.88 kB after: -2.43 kB. 63.4 kB leaves ~0.5 kB of
     // headroom. LoopAdapter is the remaining share expected to leave when Loop
     // moves onto the generic discovery path.
-    // G1–G5 generic guards (+~1.7 kB); comes back down when LoopAdapter leaves
+    // G1–G5 generic guards (+~2.3 kB); comes back down when LoopAdapter leaves
     // the default list (L4). They are the bridges' call-answer-wins holding of
-    // pushed failures, the page's dispatched command id record (in-flight and
-    // reused-id refusals), canonical ledger query placement, the native
-    // status-blip filter and the discovery bridge's transfer hook and network
-    // support. Shortening the new messages saved 40 B. Measured 64.62 kB.
-    // The hosted Loop profile (L1) adds +1.76 kB, all of it the lazily loaded
-    // `#partylayer-hosted-loop` chunk, which this entry counts with the other
-    // hosted chunks; the initial createPartyLayer path does not load it, and
-    // the default client does not reach it yet (LoopAdapter still registers
-    // eagerly). Loop's own SDK stays in LAZY_WALLET_SDKS. Comes back down by
-    // more than this when LoopAdapter leaves the default list (L4). Shortening
-    // its messages saved 50 B. Measured 66.38 kB; ~0.32 kB headroom.
-    limit: '66.7 kB',
+    // pushed failures, the client's dispatched command id record (in-flight and
+    // reused-id refusals, pushed-failure outcomes) and its holding for typed
+    // transfers, canonical ledger query placement, the native status-blip and
+    // user-switch filter, and the discovery bridge's transfer hook and network
+    // support. Shortening the new messages saved 40 B. Measured 64.62 kB, then
+    // 65.17 kB after the review follow-ups (N1–N5), 65.32 kB after F1/F2.
+    // The hosted Loop profile (L1) adds about 1.76 kB, all of it the lazily
+    // loaded `#partylayer-hosted-loop` chunk, which this entry counts with the
+    // other hosted chunks; the initial createPartyLayer path does not load it,
+    // and the default client does not reach it yet (LoopAdapter still
+    // registers eagerly). Loop's own SDK stays in LAZY_WALLET_SDKS. Comes back
+    // down by more than this when LoopAdapter leaves the default list (L4).
+    limit: '67.4 kB',
   },
 ];

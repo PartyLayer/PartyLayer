@@ -4,12 +4,16 @@ import { assertExecuteCorrelation, unknownIfDispatched } from './prepare-execute
 
 /** Reports the outcome of one native submission (see `beginSubmission`). */
 export interface NativeSubmissionReport {
-  /** The wallet answered; `result` is its raw CIP-0103 result. */
-  settled(result: unknown): void;
+  /**
+   * The wallet answered; `result` is its raw CIP-0103 result. Returns an error
+   * to throw instead of the result (a failed result for a command id this
+   * client already submitted is an unknown outcome), else undefined.
+   */
+  settled(result: unknown): unknown;
   /**
    * The request failed, or its result contradicted the request. Returns the
    * error to surface: `error` itself, or an unknown outcome when a definite
-   * refusal concerns a command id this page already submitted.
+   * refusal concerns a command id this client already submitted.
    */
   failed(error: unknown): unknown;
 }
@@ -109,7 +113,8 @@ export function createSessionProvider(options: SessionProviderOptions): {
         } catch (error) {
           throw report ? report.failed(error) : error;
         }
-        report?.settled(result);
+        const refused = report?.settled(result);
+        if (refused !== undefined) throw refused;
         return result;
       } catch (error) {
         throw toProviderRpcError(error);

@@ -181,7 +181,10 @@ export default function GenericBridgeContent() {
           <Code>{'ledgerApi'}</Code>: proxy Canton Ledger API reads and writes through the wallet. Adds
           the <Code>{'ledgerApi'}</Code> capability. A query string in <Code>{'resource'}</Code> is sent
           as <Code>{'query'}</Code>, with keys you pass in <Code>{'query'}</Code> winning, so every wallet
-          receives the path and its parameters separately. The discovery bridge does the same.
+          receives the path and its parameters separately. The discovery bridge does the same for a
+          factory-form wallet (registry <Code>{'networkHosts'}</Code>). A wallet instance passed to the
+          discovery bridge receives <Code>{'resource'}</Code> unchanged, because an adapter built on an
+          older dapp SDK may ignore <Code>{'query'}</Code>.
         </LI>
         <LI>
           <Code>{'status'}</Code> plus <Code>{'getPrimaryAccount'}</Code>: used for silent session
@@ -583,16 +586,25 @@ const client = createPartyLayer({
         <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> after 60 seconds instead of waiting forever.
       </P>
       <P>
-        While a submit call for a command is still running, a <Code>{'failed'}</Code> or{' '}
-        <Code>{'rejected'}</Code> the wallet pushes for that command waits for the call&apos;s own answer.
-        This applies to the discovery and announce bridges. A refusal, a definite failure or a committed
-        receipt is reported once, from the call: a wallet that pushes <Code>{'failed'}</Code> and then
-        answers the call with the user&apos;s refusal (4001) is reported as <Code>{'rejected'}</Code>, not{' '}
-        <Code>{'failed'}</Code>. The pushed status is delivered only when the call ends without a verdict
-        of its own, such as an acknowledgement without an update id or an unknown outcome, and only when
-        this page never dispatched that command id before. For a reused command id the pushed failure may
-        belong to the earlier attempt, so it is dropped and the call&apos;s own result stands. Statuses for
-        other commands are never held.
+        While a submit call for a command id is still running, through the bridge or through{' '}
+        <Code>{'asProvider()'}</Code>, a <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> the wallet
+        pushes for that command id waits for the call&apos;s own answer. This applies to the discovery and
+        announce bridges. A refusal, a definite failure or a committed receipt is reported once, from the
+        call: a wallet that pushes <Code>{'failed'}</Code> and then answers the call with the user&apos;s
+        refusal (4001) is reported as <Code>{'rejected'}</Code>, not <Code>{'failed'}</Code>. The pushed
+        status is delivered when the call ends without a terminal status of its own, such as an
+        acknowledgement without an update id, an unknown outcome, or an error such as 4100, 4900 or{' '}
+        <Code>{'-32602'}</Code>. Only the command id of a running call is held: statuses for other
+        commands are never held, and nothing is held for a submit without a command id. A typed
+        transfer&apos;s command id is unknown until it answers, so while it runs the client holds a{' '}
+        <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id it never dispatched or
+        learned from an earlier transfer&apos;s answer, and passes the others through at once. The transfer then has one terminal status: its own answer
+        (with the pushed command id, when exactly one was pushed), or the pushed status when the answer
+        has no verdict. A <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id
+        this client submitted again after an earlier submission may have committed is never reported, at
+        any time: it may belong to the earlier attempt, so the calls&apos; own results stand. A held status
+        whose call ended the session (4900) is still reported for that session, unless another session is
+        already active.
       </P>
 
       <H3 id="origin-validation">Origin validation</H3>

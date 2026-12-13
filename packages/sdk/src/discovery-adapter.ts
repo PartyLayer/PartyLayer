@@ -69,7 +69,7 @@ import { assertConnectionAccepted, assertPrimaryParty, preapprovalOf } from './c
 import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { hasOwnWindowRules, windowRulesOf, withWindowRules } from './hosted-window';
-import { InflightCommands, submittedCommandId } from './inflight-tx';
+import { InflightCommands, bridgeInflight, submittedCommandId } from './inflight-tx';
 
 /** Upper bound on a hosted wallet's silent session check during preparation. */
 const PREPARE_SESSION_TIMEOUT_MS = 3_000;
@@ -165,7 +165,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    */
   private readonly executeVerb: ExecuteVerbState = {};
   /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
-  private readonly inflight = new InflightCommands(this);
+  private readonly inflight = new InflightCommands();
   /** Registry-declared capabilities; the implemented set is derived per call. */
   private readonly declared?: Partial<Record<CapabilityKey, boolean>>;
   readonly ledgerApi?: WalletAdapter['ledgerApi'];
@@ -176,10 +176,13 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       ...configuration, networkHosts: { ...this.networkHosts },
     }));
     this.declared = args.capabilities && { ...args.capabilities };
+    bridgeInflight.set(this, this.inflight);
     if (args.capabilities?.ledgerApi) {
       this.ledgerApi = async (_ctx, _session, params: LedgerApiParams): Promise<LedgerApiResult> => {
         const result = await this.provider.request<{ response?: string }>({
-          method: 'ledgerApi', params: canonicalLedgerApiParams(params),
+          // Only the factory form moves a resource query into `query`: an
+          // application's own official adapter may predate `query` and drop it.
+          method: 'ledgerApi', params: canonicalLedgerApiParams(params, this.factory !== null),
         });
         return { response: typeof result?.response === 'string' ? result.response : JSON.stringify(result ?? null) };
       };
@@ -348,34 +351,32 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     return (_ctx: AdapterContext, session: Session, intent: TransferIntent) => this.transfer(session, intent);
   }
 
-  private transfer(session: Session, intent: TransferIntent): Promise<TransferResult> {
+  private async transfer(session: Session, intent: TransferIntent): Promise<TransferResult> {
     const hook = this.transferHook();
     const official = this.official;
-    if (!hook || !official) return Promise.reject(new Error(`Wallet "${String(this.walletId)}" cannot request a transfer`));
+    if (!hook || !official) throw new Error(`Wallet "${String(this.walletId)}" cannot request a transfer`);
     // Only the allowlisted fields reach the wallet, whoever called this.
     const safeIntent = toTransferIntent(intent);
     const walletId = String(this.walletId);
-    // The command id is known only from the answer: every failure the wallet
-    // pushes meanwhile waits for it (see InflightCommands).
-    return this.inflight.run(undefined, async () => {
-      let answer: unknown;
-      try {
-        answer = await hook.call(official, safeIntent, { partyId: String(session.partyId), network: String(session.network) });
-      } catch (err) {
-        // -32003 is a definite failure; an ambiguous answer after the wallet had
-        // the request is an unknown outcome. Never retried.
-        throw mapSubmitError(err, {}, walletId);
-      }
-      const result = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>;
-      const offset = result.completionOffset;
-      return {
-        // The wallet's report as given; the client accepts only a Canton update id.
-        ...(typeof result.updateId === 'string' ? { updateId: result.updateId } : {}),
-        ...(typeof result.commandId === 'string' && result.commandId ? { commandId: result.commandId } : {}),
-        ...(typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 ? { completionOffset: offset } : {}),
-        partyId: session.partyId,
-      } as TransferResult;
-    }, (result) => result.commandId);
+    // The command id is known only from the answer, so no pushed status is
+    // held for it; the client decides which pushed failure may end a command.
+    let answer: unknown;
+    try {
+      answer = await hook.call(official, safeIntent, { partyId: String(session.partyId), network: String(session.network) });
+    } catch (err) {
+      // -32003 is a definite failure; an ambiguous answer after the wallet had
+      // the request is an unknown outcome. Never retried.
+      throw mapSubmitError(err, {}, walletId);
+    }
+    const result = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>;
+    const offset = result.completionOffset;
+    return {
+      // The wallet's report as given; the client accepts only a Canton update id.
+      ...(typeof result.updateId === 'string' ? { updateId: result.updateId } : {}),
+      ...(typeof result.commandId === 'string' && result.commandId ? { commandId: result.commandId } : {}),
+      ...(typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 ? { completionOffset: offset } : {}),
+      partyId: session.partyId,
+    } as TransferResult;
   }
 
   /**
@@ -533,7 +534,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       const deliver = () => handler({ status: mapped, commandId, raw: tx });
       // A failure pushed for a command this bridge is still submitting waits
       // for the call's own answer (see InflightCommands).
-      if (this.inflight.holds(commandId, mapped)) this.inflight.hold(commandId, deliver);
+      if (this.inflight.holds(commandId, mapped)) this.inflight.hold(commandId, mapped, deliver);
       else deliver();
     };
     try {
