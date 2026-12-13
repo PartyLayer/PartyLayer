@@ -863,13 +863,18 @@ class RemoteWalletAdapter extends GenericDiscoveryAdapter {
     nativeAdapterCopies.set(this, () => createRemoteWalletAdapter(options));
   }
 
-  supportsNetwork(network: NetworkId): boolean {
+  /** The networks this gateway serves; every network when none were configured. */
+  private serves(network: NetworkId): boolean {
     return !this.networks || this.networks.some((served) => !detectNetworkMismatch(served, network));
+  }
+
+  override get supportsNetwork(): (network: NetworkId) => boolean {
+    return (network) => this.serves(network);
   }
 
   // Not async: the generic bridge reaches the wallet window with no await first.
   override connect(ctx: AdapterContext, options?: { signal?: AbortSignal }): Promise<AdapterConnectResult> {
-    if (!this.supportsNetwork(ctx.network)) {
+    if (!this.serves(ctx.network)) {
       return Promise.reject(new WalletNotFoundError(`${String(this.walletId)} is unavailable on ${ctx.network}`));
     }
     // A token the wallet issued to a connect that then fails the identity check
@@ -887,7 +892,7 @@ class RemoteWalletAdapter extends GenericDiscoveryAdapter {
   }
 
   override async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
-    if (!this.supportsNetwork(persisted.network)) return null;
+    if (!this.serves(persisted.network)) return null;
     return super.restore(ctx, persisted);
   }
 }

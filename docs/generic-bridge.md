@@ -116,7 +116,11 @@ including one the catalog does not know. A registry entry can switch one off for
 wallet that does not honor it; it is never needed to switch one on.
 
 - `ledgerApi`: proxy Canton Ledger API reads and writes through the wallet. Adds the
-  `ledgerApi` capability.
+  `ledgerApi` capability. A query string in `resource` is sent as `query`, with keys you
+  pass in `query` winning, so every wallet receives the path and its parameters
+  separately. The discovery bridge does the same for a factory-form wallet (registry
+  `networkHosts`). A wallet instance passed to the discovery bridge receives `resource`
+  unchanged, because an adapter built on an older dapp SDK may ignore `query`.
 - `status` plus `getPrimaryAccount`: used for silent session restore on reload. Adds the
   `restore` capability.
 - `txChanged` event: lets the dApp observe transaction status transitions. Adds the
@@ -198,6 +202,22 @@ Taken from the official interface, with what each member is for:
 - `restore?(): Promise<Provider<DappRpcTypes> | null>`: optional. Attempt to reinstate a
   previous session, returning a ready-to-use provider or `null`. See
   [session survival](#session-survival) for how PartyLayer's bridge treats this.
+- `requestTransfer?(intent, { partyId, network })`: optional, and a PartyLayer hook rather
+  than part of the official interface, because CIP-0103 has no transfer-intent method. A
+  wallet that can build, show, sign and execute a transfer from an intent implements it;
+  the bridge then offers `client.requestTransfer` and the `transfer` capability, and
+  offers neither without it. The hook receives only the allowlisted intent fields and the
+  session's party and network. Resolve with the ledger `updateId` and the `commandId`
+  when known: only a Canton `1220…` update id is reported as committed, anything less is
+  an unknown outcome. Reject with 4001 for the user's refusal and -32003 for a definite
+  ledger rejection; any other failure after the wallet had the request is an unknown
+  outcome. Never retry inside the hook.
+
+The bridge reports `restore` for the factory form and for an adapter with its own
+`restore`, `events` only when the registry entry declares `capabilities.events: true`,
+and `transfer` only with the hook above. When the wallet's primary account reports
+`hasPreapproval` or `utilityPreapprovalAdmins`, the session carries them; the announce
+bridge does the same. Absent values stay absent.
 
 ### The provider shape, which is the crux
 
@@ -320,7 +340,9 @@ the stable registry (shown here as an example, not as the subject of this guide)
 
 - `adapter.type` names the wallet's own published package, not a PartyLayer package.
 - `adapter.transport: "discovery-adapter"` routes the entry through the generic host.
-- `adapter.networkHosts` supplies the per-network host for the factory form.
+- `adapter.networkHosts` supplies the per-network host for the factory form. It also
+  decides network support: a factory-form wallet is offered on a network, including one
+  of the entry's `additionalNetworks`, only when it has a host for it.
 
 Walley's registry description states, in as many words, that there is no
 PartyLayer-specific adapter package: it is bridged through its own
@@ -411,9 +433,9 @@ Remote wallets often deliver status over a stream. If the server does not attach
 ids, a client cannot resume with `Last-Event-ID` after a dropped connection, because
 there is no cursor to resume from. The correct behavior is to re-read state after a
 reconnect rather than assume the stream continued uninterrupted. PartyLayer's discovery
-bridge does not depend on a wallet emitting events at all; it never reports the `events`
-capability for a discovery-adapter wallet, and it re-probes state rather than trusting
-continuity.
+bridge does not depend on a wallet emitting events at all; it reports the `events`
+capability for a discovery-adapter wallet only when the registry entry declares it, and it
+re-probes state rather than trusting continuity.
 
 When a discovery-adapter wallet does emit `txChanged`, the bridge forwards each event
 that names a command to the client's `tx:status`. `txChanged` is session-wide, so an
@@ -423,6 +445,26 @@ bridge has proven both name the same command. A dropped stream is not a disconne
 session ends only when the wallet confirms it. If a wallet approves a transaction and
 its outcome event never arrives, the request ends as `SUBMISSION_OUTCOME_UNKNOWN` after
 60 seconds instead of waiting forever.
+
+While a submit call for a command id is still running, through the bridge or through
+`asProvider()`, a `failed` or `rejected` the wallet pushes for that command id waits for
+the call's own answer. This applies to the discovery and announce bridges. A refusal, a
+definite failure or a committed receipt is reported once, from the call: a wallet that
+pushes `failed` and then answers the call with the user's refusal (4001) is reported as
+`rejected`, not `failed`. The pushed status is delivered when the call ends without a
+terminal status of its own, such as an acknowledgement without an update id, an unknown
+outcome, or an error such as 4100, 4900 or `-32602`. Only the command id of a running
+call is held: statuses for other commands are never held, and nothing is held for a
+submit without a command id. A typed transfer's command id is unknown until it answers,
+so while it runs the client holds a `failed` or `rejected` pushed for a command id it
+never dispatched or learned from an earlier transfer's answer, and passes the others
+through at once. The transfer then has one
+terminal status: its own answer (with the pushed command id, when exactly one was
+pushed), or the pushed status when the answer has no verdict. A `failed` or `rejected`
+pushed for a command id this client submitted again after an earlier submission may have
+committed is never reported, at any time: it may belong to the earlier attempt, so the
+calls' own results stand. A held status whose call ended the session (4900) is still
+reported for that session, unless another session is already active.
 
 ### Origin validation
 

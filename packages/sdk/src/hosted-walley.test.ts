@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { walleyHostedAdapterFactory } from './hosted-walley';
+import { canonicalLedgerApiParams } from './ledger-response';
 
 const wallet = 'https://dev.walley.cc';
 const proxy = 'https://api.dev.walley.cc';
@@ -55,6 +56,17 @@ describe('Walley public hosted provider with canonical ledger parameters', () =>
       method: 'POST', body: JSON.stringify(update),
     }));
     expect(reader).toHaveBeenNthCalledWith(3, `${proxy}/v1/proxy/v2/packages/abc%2Fdef?limit=100&value=one&value=two`, expect.objectContaining({
+      method: 'GET',
+    }));
+  });
+
+  it('rejoins the query the generic bridge moved out of the resource', async () => {
+    const { provider, reader } = await restore();
+    // The bridge sends `?limit=1&party=a&party=b` in the resource as `query`.
+    await provider.request({ method: 'ledgerApi', params: canonicalLedgerApiParams({
+      requestMethod: 'GET', resource: '/v2/state/ledger-end?limit=1&party=a&party=b', query: { limit: 5 },
+    }) });
+    expect(reader).toHaveBeenCalledWith(`${proxy}/v1/proxy/v2/state/ledger-end?limit=5&party=a&party=b`, expect.objectContaining({
       method: 'GET',
     }));
   });

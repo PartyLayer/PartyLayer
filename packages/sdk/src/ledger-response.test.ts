@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
+import { canonicalLedgerApiParams, parseLedgerApiResponse, readLedgerOffset, splitResourceQuery } from './ledger-response';
 import * as sdk from './index';
 
 describe('parseLedgerApiResponse', () => {
@@ -59,5 +59,24 @@ describe('readLedgerOffset', () => {
     [{}], [{ offset: -1 }], [{ offset: '4.2' }], [{ offset: 2 ** 60 }], [{ offset: 1, Offset: 2 }], [{ ledgerEnd: 5 }], [[]],
   ])('refuses %j', (value) => {
     expect(() => readLedgerOffset(value)).toThrow(/ledger offset/);
+  });
+});
+
+describe('splitResourceQuery', () => {
+  it('leaves a resource without a query unchanged', () => {
+    expect(splitResourceQuery('/v2/state/ledger-end', undefined)).toEqual({ resource: '/v2/state/ledger-end' });
+    expect(splitResourceQuery('/v2/state/ledger-end', { a: 1 })).toEqual({ resource: '/v2/state/ledger-end', query: { a: 1 } });
+  });
+
+  it('moves the query into query, repeated keys as arrays, explicit keys winning', () => {
+    expect(splitResourceQuery('/v2/updates?limit=1&party=a&party=b&x=%20y#frag', { limit: 100 })).toEqual({
+      resource: '/v2/updates', query: { limit: 100, party: ['a', 'b'], x: ' y' },
+    });
+  });
+
+  it('builds canonical CIP-0103 params', () => {
+    expect(canonicalLedgerApiParams({ requestMethod: 'GET', resource: '/v2/packages/{id}?limit=5', path: { id: 'p' } })).toEqual({
+      requestMethod: 'get', resource: '/v2/packages/{id}', query: { limit: '5' }, path: { id: 'p' },
+    });
   });
 });

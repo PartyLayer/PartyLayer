@@ -99,6 +99,24 @@ await flow.reconcile(result.id);`}</CodeBlock>
       allocation creation/actions and allocation-request actions, including global or explicit
       per-mutation retry settings. Query retry policies remain available. A separate explicit
       submission is still app intent, so applications must manage command/intent deduplication.</P>
+    <P>Each client keeps the command ids it handed to a wallet, through client.submitTransaction and
+      asProvider() alike: up to 256, forgetting ids the wallet proved did not commit before ids that may
+      have committed. A second client, or a client created again, starts with an empty record.
+      Resubmitting the same command id is the safe retry, because the ledger deduplicates on it, with
+      three guards. A second submit of a command
+      id whose earlier call has not answered yet is refused before anything is sent, with{' '}
+      <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> (<Code>{'-32002'}</Code> through asProvider()). A
+      definite refusal of a command id this client already handed to the wallet, where the earlier
+      submission may have committed (for example <Code>{'-32602'}</Code> &quot;Command ID was already
+      used&quot;, a duplicate the ledger rejects as <Code>{'-32003'}</Code>, or the user declining the
+      second approval), is reported as <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>, never as a failure,
+      with no terminal tx:status; through asProvider() an explicit failed result for it is thrown as{' '}
+      <Code>{'-32002'}</Code> too. A <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> the wallet pushes
+      for such a command id is never reported as its terminal status: it may describe either
+      submission. Confirm on the ledger; never resubmit under a new command id. A
+      command id the wallet proved did not commit (including by a failure it pushed for that
+      submission, as reported on tx:status) keeps its definite answers, unless the wallet also pushed a
+      commit for it: a pushed commit makes the id one that may have committed, for good.</P>
     <H2 id="recent-transactions-and-account-scope">Recent transactions and account scope</H2>
     <P>PartyLayerProvider and PartyLayerKit include the journal. Activity from useTransactionFlow
       appears in the standard ConnectButton account panel automatically, filtered by wallet,

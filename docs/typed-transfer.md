@@ -193,3 +193,14 @@ honest capability set is always better than an aspirational one.
 
 Build your wallet request from `toTransferIntent()`'s output and nothing else.
 That is what keeps a caller-supplied option away from your wallet.
+
+A wallet on the generic discovery path (an official `ProviderAdapter`, or a
+hosted-wallet profile built on one) has no PartyLayer adapter to implement this
+on. It implements the optional `requestTransfer(intent, { partyId, network })`
+hook on its `ProviderAdapter` instead; the bridge offers `client.requestTransfer`
+and the `transfer` capability only when the hook is present. The same rules
+apply: the hook receives only the allowlisted intent fields, a result counts as
+committed only with a real Canton update id, the user's refusal is 4001, a
+definite ledger rejection is -32003, and any other failure after the wallet had
+the request is an unknown outcome. See
+[the ProviderAdapter members](./generic-bridge.md#the-provideradapter-members).

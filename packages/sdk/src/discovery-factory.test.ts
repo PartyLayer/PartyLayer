@@ -17,7 +17,9 @@ import {
   type OfficialAdapterFactory,
   type OfficialProviderAdapter,
 } from '@partylayer/core';
+import { registryEntryToWalletInfo, type RegistryWalletEntry } from '@partylayer/registry-client';
 import { createPartyLayer } from './client';
+import { GenericDiscoveryAdapter } from './discovery-adapter';
 
 const WALLEY = toWalletId('walley');
 const NETWORK_HOSTS = {
@@ -182,5 +184,42 @@ describe('generic network-driven host resolution (OfficialAdapterFactory)', () =
     // NOT re-create the official — zero awaited ops precede adapter.connect().
     expect(getWallets).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('factory-form honesty', () => {
+  it('reports network support from networkHosts, in any accepted network form', () => {
+    const { factory } = makeFactory();
+    const adapter = new GenericDiscoveryAdapter({ factory, networkHosts: { devnet: NETWORK_HOSTS.devnet } });
+    expect(adapter.supportsNetwork?.('devnet')).toBe(true);
+    expect(adapter.supportsNetwork?.('canton:da-devnet' as never)).toBe(true);
+    expect(adapter.supportsNetwork?.('mainnet')).toBe(false);
+    // The host is resolved for the alias form too.
+    adapter.resolveOfficial('canton:da-devnet' as never);
+    expect(factory.create).toHaveBeenCalledWith(NETWORK_HOSTS.devnet);
+    // The instance form's host is the application's choice: no claim either way.
+    expect(new GenericDiscoveryAdapter({ official: makeInstance() }).supportsNetwork).toBeUndefined();
+  });
+
+  it('lists an additional network only where the factory wallet has a host', async () => {
+    const { factory } = makeFactory();
+    const entry: RegistryWalletEntry = {
+      id: 'walley', name: 'Walley', supportedNetworks: ['devnet'], additionalNetworks: ['testnet', 'mainnet'],
+      capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, transactionStatus: true, switchNetwork: false, multiParty: false },
+      adapter: { type: '@k2flabs/walley-dapp-sdk', transport: 'discovery-adapter', config: { providerId: 'walley' },
+        networkHosts: { devnet: NETWORK_HOSTS.devnet, testnet: NETWORK_HOSTS.testnet } },
+    } as never;
+    const adapter = new GenericDiscoveryAdapter({ factory, networkHosts: entry.adapter!.networkHosts });
+    const client = createPartyLayer({
+      network: 'devnet', app: { name: 'factory listing', origin: 'https://test.example.com' }, adapters: [adapter] as never,
+    });
+    vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([registryEntryToWalletInfo(entry, 'stable')]);
+    vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue({
+      metadata: { registryVersion: '1', schemaVersion: '1', publishedAt: 'x', channel: 'stable', sequence: 1 }, wallets: [entry],
+    } as never);
+    vi.spyOn(client.registryClient, 'getWalletEntry').mockResolvedValue(entry as never);
+    const listed = (await client.listWallets()).find((wallet) => wallet.walletId === WALLEY);
+    expect(listed?.networks).toEqual(['devnet', 'testnet']);
+    client.destroy();
   });
 });

@@ -3,8 +3,8 @@
  *
  * A fake OfficialProviderAdapter backed by an EVENTLESS CIP0103Provider (the
  * on/emit/removeListener surface exists but never fires — the popup/remote
- * wallet shape, e.g. Walley). Verifies the bridge delegates correctly, never
- * claims `events`, derives the walletId from the provider id, and obtains the
+ * wallet shape, e.g. Walley). Verifies the bridge delegates correctly, claims
+ * `events` only when declared, derives the walletId from the provider id, and obtains the
  * official provider LAZILY (not at construction → SSR-safe).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -97,11 +97,48 @@ describe('GenericDiscoveryAdapter', () => {
     expect(a.icon).toBe('data:image/png;base64,xx');
   });
 
-  it('NEVER reports the events capability', () => {
+  it('does not report the events capability unless the registry declares it', () => {
     const { official } = makeOfficial();
     const caps = new GenericDiscoveryAdapter({ official }).getCapabilities();
     expect(caps).not.toContain('events');
     expect(caps).toEqual(['connect', 'disconnect', 'signMessage', 'submitTransaction']);
+    expect(new GenericDiscoveryAdapter({ official, capabilities: { events: true } }).getCapabilities()).toContain('events');
+  });
+
+  it('reports restore only when it is implemented for this wallet', () => {
+    const { official } = makeOfficial({ restore: async () => null });
+    expect(new GenericDiscoveryAdapter({ official }).getCapabilities()).toEqual(
+      ['connect', 'disconnect', 'restore', 'signMessage', 'submitTransaction'],
+    );
+    expect(new GenericDiscoveryAdapter({ official, capabilities: { restore: false } }).getCapabilities()).not.toContain('restore');
+    const factory = { providerId: 'walley', create: () => makeOfficial().official };
+    expect(new GenericDiscoveryAdapter({ factory }).getCapabilities()).toContain('restore');
+  });
+
+  it('offers requestTransfer and the transfer capability only when the official adapter has the hook', () => {
+    const without = new GenericDiscoveryAdapter({ official: makeOfficial().official });
+    expect(without.requestTransfer).toBeUndefined();
+    expect(without.getCapabilities()).not.toContain('transfer');
+    const hook = vi.fn(async () => ({ updateId: UPDATE_1 }));
+    const withHook = new GenericDiscoveryAdapter({ official: makeOfficial({ requestTransfer: hook }).official });
+    expect(withHook.requestTransfer).toBeTypeOf('function');
+    expect(withHook.getCapabilities()).toContain('transfer');
+    const declinedByRegistry = new GenericDiscoveryAdapter({
+      official: makeOfficial({ requestTransfer: hook }).official, capabilities: { transfer: false },
+    });
+    expect(declinedByRegistry.requestTransfer).toBeUndefined();
+    expect(declinedByRegistry.getCapabilities()).not.toContain('transfer');
+  });
+
+  it('copies the wallet-reported payout preapproval at connect, only when present', async () => {
+    const reported = makeOfficial({}, { getPrimaryAccount: {
+      partyId: 'party::demo-1', networkId: 'canton:da-devnet', hasPreapproval: true, utilityPreapprovalAdmins: ['party::admin'],
+    } });
+    const result = await new GenericDiscoveryAdapter({ official: reported.official }).connect(ctx);
+    expect(result.session).toMatchObject({ hasPreapproval: true, utilityPreapprovalAdmins: ['party::admin'] });
+    const silent = await new GenericDiscoveryAdapter({ official: makeOfficial().official }).connect(ctx);
+    expect(silent.session).not.toHaveProperty('hasPreapproval');
+    expect(silent.session).not.toHaveProperty('utilityPreapprovalAdmins');
   });
 
   it('reports only implemented declared capabilities and normalizes ledgerApi requests', async () => {
@@ -109,7 +146,7 @@ describe('GenericDiscoveryAdapter', () => {
     const adapter = new GenericDiscoveryAdapter({ official, capabilities: {
       signMessage: false, submitTransaction: false, ledgerApi: true, events: true,
     } });
-    expect(adapter.getCapabilities()).toEqual(['connect', 'disconnect', 'ledgerApi']);
+    expect(adapter.getCapabilities()).toEqual(['connect', 'disconnect', 'ledgerApi', 'events']);
     expect(await adapter.ledgerApi!(ctx, session, {
       requestMethod: 'GET', resource: '/v2/version', body: '{"test":1}',
       query: { limit: 100, stream_idle_timeout_ms: 500 }, path: { party: 'alice' },
@@ -125,6 +162,28 @@ describe('GenericDiscoveryAdapter', () => {
     const adapter = new GenericDiscoveryAdapter({ official, capabilities: { ledgerApi: true } });
     await adapter.ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/state/ledger-end' });
     expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
+  });
+
+  it('keeps a query string in the resource for a wallet instance, which may ignore query', async () => {
+    const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
+    const adapter = new GenericDiscoveryAdapter({ official, capabilities: { ledgerApi: true } });
+    await adapter.ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/updates?limit=1' });
+    expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
+      requestMethod: 'get', resource: '/v2/updates?limit=1',
+    } });
+  });
+
+  it('moves a query string in the resource into query for the factory form, explicit keys winning', async () => {
+    const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
+    const factory = { providerId: 'walley', name: 'Walley', create: () => official };
+    const adapter = new GenericDiscoveryAdapter({ factory, networkHosts: { devnet: 'https://dev.walley.cc' }, capabilities: { ledgerApi: true } } as never);
+    await adapter.connect({ network: 'devnet', logger: { warn: vi.fn(), debug: vi.fn(), info: vi.fn(), error: vi.fn() } } as unknown as AdapterContext);
+    await adapter.ledgerApi!(ctx, session, {
+      requestMethod: 'POST', resource: '/v2/commands/completions?limit=1&parties=a&parties=b#ignored', body: {}, query: { limit: 100 },
+    });
+    expect(providerFactory.mock.results.at(-1)!.value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: {
+      requestMethod: 'post', resource: '/v2/commands/completions', body: {}, query: { limit: 100, parties: ['a', 'b'] },
+    } });
   });
 
   it('does NOT call official.provider() at construction (SSR-safe / lazy)', () => {
