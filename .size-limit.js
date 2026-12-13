@@ -26,6 +26,9 @@ const RN_PEERS = ['react', 'react-native', 'react-native-svg', '@react-native-as
 const LAZY_WALLET_SDKS = [
   '@cantor8/wallet-connect-sdk',
   '@fivenorth/loop-sdk',
+  // Console's SDK 3.x: the hosted Console mobile profile imports it only on the
+  // first connect or restore (its import opens IndexedDB, a socket and CSS).
+  '@console-wallet/dapp-sdk',
   '@k2flabs/walley-dapp-sdk',
   '@lithiumdigital/cauri-dapp-sdk',
   '@oneswap/wallet-cip0103-adapter',
@@ -584,6 +587,16 @@ module.exports = [
     // pre-dispatch refusals as not sent, and LoopAdapter refuses to initialize
     // Loop a second time after the generic path did. Shortening the new
     // messages saved ~60 B. ~0.28 kB headroom.
-    limit: '67.7 kB',
+    // The inert hosted Console mobile profile adds 2.35 kB (67.45 -> 69.80 kB
+    // measured), all of it the lazily loaded `#partylayer-hosted-console-mobile`
+    // chunk, which this entry counts with the other hosted chunks. The initial
+    // createPartyLayer path does not load it, and no registry channel lists
+    // `console-mobile` yet, so the default client never reaches it. Console's
+    // own SDK 3.x is in LAZY_WALLET_SDKS: the chunk imports it only on the first
+    // connect or restore. The chunk is larger than Loop's because Console's SDK
+    // has no CIP-0103 provider: the profile is the CIP-0103 request adapter, and
+    // it settles what the vendor leaves pending (a failed send, an ended relay
+    // session). ~0.3 kB headroom.
+    limit: '70.1 kB',
   },
 ];

@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     native: 'src/native.ts',
     'internal/hosted-cauri': 'src/hosted-cauri.ts',
+    'internal/hosted-console-mobile': 'src/hosted-console-mobile.ts',
     'internal/hosted-loop': 'src/hosted-loop.ts',
     'internal/hosted-supanova': 'src/hosted-supanova.ts',
     'internal/hosted-vala': 'src/hosted-vala.ts',
@@ -28,6 +29,7 @@ export default defineConfig({
   external: [
     // Keep hosted integrations behind package-private dynamic imports.
     '#partylayer-hosted-cauri',
+    '#partylayer-hosted-console-mobile',
     '#partylayer-hosted-loop',
     '#partylayer-hosted-supanova',
     '#partylayer-hosted-vala',
