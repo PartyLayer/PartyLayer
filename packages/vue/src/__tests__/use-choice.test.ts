@@ -120,4 +120,23 @@ describe('useChoice (Vue, vue-query useMutation, Model 2, generic over R/V)', ()
     expect(onSuccess.mock.calls[0][0]).toEqual(result);
     expect(onSuccess.mock.calls[0][1]).toEqual(vars);
   });
+
+  // A ledger write must never be replayed: a lost response can follow a commit.
+  it('never retries the exercise, even with a global or per-call mutation retry', async () => {
+    for (const options of [{ global: 2 }, { global: 0, local: 1 }]) {
+      const exercise = vi.fn().mockRejectedValue(Object.assign(new Error('outcome unknown'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' }));
+      const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: options.global, retryDelay: 0 } } });
+      let r!: ReturnType<typeof useChoice<MyResult, MyVars>>;
+      const Comp = defineComponent({
+        setup() {
+          r = useChoice<MyResult, MyVars>({ exercise, ...('local' in options ? { mutation: { retry: options.local, retryDelay: 0 } } : {}) });
+          return () => h('div');
+        },
+      });
+      mount(Comp, { global: { plugins: [[VueQueryPlugin, { queryClient }]] } });
+      await expect(r.exerciseChoiceAsync(vars)).rejects.toThrow('outcome unknown');
+      await flushPromises();
+      expect(exercise).toHaveBeenCalledTimes(1);
+    }
+  });
 });
