@@ -127,6 +127,78 @@ describe('createExtensionChannelProvider', () => {
   });
 
   /**
+   * The channel's fixed deadline is for silent reads. A user approval (connect,
+   * signMessage, prepareExecute, prepareExecuteAndWait) can take longer than 30 s
+   * (unlock, then a passkey). Cutting it off reported a timeout while the
+   * extension still showed the approval, so a later approval connected the
+   * wallet with no session, and a transaction the wallet may still execute was
+   * reported early. The caller's own deadline or signal bounds an approval.
+   */
+  describe('user-approval methods are not cut off by the channel deadline', () => {
+    function delayedExtension(delayMs: number): () => void {
+      const handler = (event: MessageEvent): void => {
+        const data = event.data as { type?: string; request?: { id: string; method: string } };
+        if (data?.type !== 'SPLICE_WALLET_REQUEST' || !data.request) return;
+        const { id, method } = data.request;
+        setTimeout(() => {
+          window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id, result: { method } } },
+            source: window,
+            origin: window.location.origin,
+          }));
+        }, delayMs);
+      };
+      window.addEventListener('message', handler as EventListener);
+      return () => window.removeEventListener('message', handler as EventListener);
+    }
+
+    it.each(['connect', 'signMessage', 'prepareExecute', 'prepareExecuteAndWait'])(
+      '%s answered after 35 s still resolves',
+      async (method) => {
+        vi.useFakeTimers();
+        stop = delayedExtension(35_000);
+        const p = createExtensionChannelProvider({ target: 't' });
+        try {
+          const pending = p.request({ method, params: method === 'connect' ? undefined : {} });
+          let settled: unknown = 'pending';
+          pending.then((v) => { settled = v; }, (e) => { settled = e; });
+          await vi.advanceTimersByTimeAsync(30_001);
+          expect(settled).toBe('pending');
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(settled).toEqual({ method });
+        } finally {
+          p.destroy();
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('a silent read still times out at the channel deadline, marked delivered', async () => {
+      vi.useFakeTimers();
+      stop = delayedExtension(35_000);
+      const p = createExtensionChannelProvider({ target: 't' });
+      try {
+        const pending = p.request({ method: 'status' });
+        const outcome = pending.catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(30_001);
+        const error = await outcome;
+        expect(error).toBeInstanceOf(ProviderRpcError);
+        expect(error).toMatchObject({ message: expect.stringMatching(/timed out after 30000ms/), data: { delivered: true } });
+      } finally {
+        p.destroy();
+        vi.useRealTimers();
+      }
+    });
+
+    it('destroy still ends a pending approval', async () => {
+      const p = createExtensionChannelProvider({ target: 'nobody' });
+      const pending = p.request({ method: 'connect' });
+      p.destroy();
+      await expect(pending).rejects.toBeInstanceOf(ProviderRpcError);
+    });
+  });
+
+  /**
    * The origin guard, which had no negative test until now.
    *
    * `extension-channel.ts` drops any message whose `event.origin` differs from

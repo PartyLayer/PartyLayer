@@ -143,6 +143,27 @@ export function createProviderBridge(client: BridgeableClient): CIP0103Provider 
 
 // ─── Request Handler ────────────────────────────────────────────────────────
 
+/**
+ * The client connect options a caller may pass as `connect` params (the session
+ * store's `connect({ walletId })`). Only known fields of the right type are
+ * forwarded; with none, the client chooses as before.
+ */
+function connectOptionsFrom(params: unknown): Record<string, unknown> | undefined {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return undefined;
+  const source = params as Record<string, unknown>;
+  const options: Record<string, unknown> = {};
+  if (typeof source.walletId === 'string' && source.walletId) options.walletId = source.walletId;
+  if (typeof source.timeoutMs === 'number' && Number.isFinite(source.timeoutMs) && source.timeoutMs > 0) {
+    options.timeoutMs = source.timeoutMs;
+  }
+  const signal = source.signal as { aborted?: unknown; addEventListener?: unknown } | undefined;
+  if (signal && typeof signal === 'object' && typeof signal.aborted === 'boolean' &&
+      typeof signal.addEventListener === 'function') options.signal = signal;
+  if (typeof source.preferInstalled === 'boolean') options.preferInstalled = source.preferInstalled;
+  if (typeof source.onDisplayUri === 'function') options.onDisplayUri = source.onDisplayUri;
+  return Object.keys(options).length ? options : undefined;
+}
+
 async function handleRequest(
   client: BridgeableClient,
   args: CIP0103RequestPayload,
@@ -156,7 +177,8 @@ async function handleRequest(
   try {
     switch (method) {
       case 'connect': {
-        await client.connect();
+        const options = connectOptionsFrom(params);
+        await (options ? client.connect(options) : client.connect());
         return {
           isConnected: true,
         } satisfies CIP0103ConnectResult;
