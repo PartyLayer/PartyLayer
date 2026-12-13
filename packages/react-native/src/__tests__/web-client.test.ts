@@ -1,15 +1,26 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { PartyLayerClient as SDKBrowserClient } from '@partylayer/sdk';
+import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/registry-client';
 import { createReactNativeClient, PartyLayerClient } from '../client.web';
 import { toWalletId } from '@partylayer/core';
 
 describe('React Native Web factory', () => {
-  it('preserves the browser SDK default catalog and constructor identity', () => {
+  it('preserves the browser SDK default catalog and constructor identity', async () => {
     const client = createReactNativeClient({ network: 'devnet', app: { name: 'Web fixture' }, deferInitialization: true });
     try {
       expect(client).toBeInstanceOf(SDKBrowserClient);
       expect(client).toBeInstanceOf(PartyLayerClient);
       expect(client.getAdapter(toWalletId('loop'))).toBeDefined();
+      // Cantor8 loads on demand, once the registry lists it for the network.
+      const stable = JSON.parse(readFileSync(
+        new URL('../../../../registry/v1/stable/registry.json', import.meta.url), 'utf8',
+      )) as WalletRegistryV1;
+      const registry = { ...stable, wallets: stable.wallets.filter((w) => w.id === 'cantor8') };
+      vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue(registry);
+      vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue(
+        registry.wallets.map((w) => registryEntryToWalletInfo(w, 'stable')));
+      expect((await client.listWallets()).map((w) => String(w.walletId))).toContain('cantor8');
       expect(client.getAdapter(toWalletId('cantor8'))).toBeDefined();
     } finally { client.destroy(); }
   });

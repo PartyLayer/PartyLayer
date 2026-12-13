@@ -183,6 +183,16 @@ const providers = discoverInjectedProviders();
 
 const adapters = getBuiltinAdapters();
 // → [LoopAdapter, Cantor8Adapter, NightlyAdapter]`}</CodeBlock>
+      <P>
+        The default client loads Cantor8&apos;s adapter on demand, the first time it lists wallets or restores a
+        session and the registry offers Cantor8 on the client&apos;s network. Until then{' '}
+        <Code>{"client.getAdapter('cantor8')"}</Code> returns <Code>{'undefined'}</Code>.
+      </P>
+      <P>
+        <Code>{'ConsoleAdapter'}</Code> is still exported from <Code>{'@partylayer/sdk'}</Code> but is deprecated:
+        the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR
+        mode, import it from <Code>{'@partylayer/adapter-console'}</Code> and pass it in <Code>{'adapters'}</Code>.
+      </P>
 
       <H2 id="custom-adapter">Creating a Custom Adapter</H2>
       <P>

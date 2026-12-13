@@ -469,7 +469,8 @@ export class PartyLayerClientBase {
 
     // Register wallet adapters
     // If no adapters provided, use the no-config built-in adapters
-    // (getBuiltinAdapters() = Loop, Cantor8, Nightly; Console/Send arrive via announce)
+    // (Loop, Nightly; Cantor8 loads on demand in ensureDefaultWallets;
+    // Console/Send arrive via announce)
     this.builtinAdapters = config.adapters ? [] : runtime.getBuiltinAdapters?.() ?? [];
     for (const adapter of this.builtinAdapters) this.ownedAdapters.add(adapter);
     const defaults = config.adapters ?? this.builtinAdapters;

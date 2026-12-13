@@ -34,6 +34,10 @@ const LAZY_WALLET_SDKS = [
   '@canton-network/core-wallet-discovery',
   '@partylayer/adapter-walletconnect',
   '@partylayer/adapter-bron',
+  // The sdk client imports Cantor8's adapter only on demand (default-wallets.ts).
+  // sdk/src/cantor8-lazy.test.ts fails if the client graph imports it statically,
+  // which this entry would otherwise hide.
+  '@partylayer/adapter-cantor8',
 ];
 
 // Numbers are minified plus gzipped, the size a dApp downloads over the wire.
@@ -553,6 +557,14 @@ module.exports = [
     // Nightly marks pre-submission failures definite and its error answer
     // unknown (~0.1 kB). Shortening the new messages saved 20 B. Measured
     // 65.11 kB.
-    limit: '65.5 kB',
+    // CAME BACK DOWN for Cantor8: the default client now imports its adapter
+    // on demand (default-wallets.ts), only where the registry offers Cantor8,
+    // so it is listed in LAZY_WALLET_SDKS like WalletConnect and Bron. The
+    // deprecated ConsoleAdapter re-export is tree-shaken from this import and
+    // moved nothing. Measured 65.31 kB before (the head had drifted up from
+    // 65.11 kB) and 62.88 kB after: -2.43 kB. 63.4 kB leaves ~0.5 kB of
+    // headroom. LoopAdapter is the remaining share expected to leave when Loop
+    // moves onto the generic discovery path.
+    limit: '63.4 kB',
   },
 ];
