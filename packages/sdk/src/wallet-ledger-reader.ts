@@ -91,7 +91,10 @@ export interface ConfirmTransactionOptions {
 export interface ResolveCommandOptions {
   /** The app's command id for the submission. */
   commandId: string;
-  /** Optional submission id; when given it must match too. */
+  /**
+   * Optional submission id; when given it must match too. Without it, a
+   * rejected completion is reported `unknown`, never `failed`.
+   */
   submissionId?: string;
   /**
    * Ledger offset read before submitting (see `readLedgerEnd`). Completions after
@@ -111,7 +114,10 @@ export interface ResolveCommandOptions {
 
 export type CommandResolution =
   | { status: 'committed'; updateId: string; offset?: number }
-  /** Every completion for the command was a rejection that proves it did not commit. */
+  /**
+   * Every completion for the submission was a rejection that proves it did not
+   * commit. Only with a matching `submissionId`; by command id alone it is `unknown`.
+   */
   | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
 
@@ -533,6 +539,9 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
      * Read-only: find the completion for a command id through the wallet's
      * `/v2/commands/completions`, following offset checkpoints for a bounded
      * number of pages within the reader timeout. Never submits anything.
+     * `failed` is returned only when `submissionId` was given and matched: a
+     * rejection found by command id alone stays `unknown`, with the ledger's
+     * reason, because it may belong to an earlier attempt of the same id.
      */
     resolveCommand(resolveOptions: ResolveCommandOptions): Promise<CommandResolution> {
       const { commandId, submissionId, userId, signal } = resolveOptions;
@@ -548,7 +557,17 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) throw new Error('Invalid completions page limit');
       if (!Number.isSafeInteger(begin) || begin < 0) throw new Error('Invalid completions begin offset');
       if (applicationRequest) return Promise.reject(new Error('resolveCommand reads completions through the wallet ledgerApi only'));
-      return read(signal, (session, request) => searchCompletions(session, request, { commandId, submissionId, userId, limit, idle, maxPages, begin }));
+      return read(signal, async (session, request): Promise<CommandResolution> => {
+        const resolution = await searchCompletions(session, request, { commandId, submissionId, userId, limit, idle, maxPages, begin });
+        // Without a submission id, a rejection is matched by command id alone and
+        // may belong to an earlier attempt of the same command id while a later
+        // one can still commit: it stays unknown, carrying the ledger's reason,
+        // exactly as in `confirmTransaction`.
+        if (resolution.status === 'failed' && submissionId === undefined) {
+          return { status: 'unknown', reason: `The ledger rejected a submission of this command id (${resolution.reason}); without a submission id it cannot be tied to this attempt` };
+        }
+        return resolution;
+      });
     },
   };
 }
