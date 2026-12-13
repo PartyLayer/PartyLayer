@@ -114,6 +114,12 @@ export function createSessionStore(
   // Distinguishes an EXPLICIT user disconnect (never reconnect) from a transient
   // provider-driven drop (`statusChanged(false)`). Set true only by disconnect().
   let explicitDisconnect = false;
+  /**
+   * Bumped by every connect() and disconnect(). A connect's late work (reading
+   * the live session after a failure) applies only while its generation is
+   * still current, so it never overwrites a newer disconnect or connect.
+   */
+  let connectGeneration = 0;
 
   // Idempotency guard for "this connection has been persisted". The connect()
   // and restore() paths AND the provider-event path (statusChanged/accountsChanged)
@@ -506,6 +512,33 @@ export function createSessionStore(
     }
   }
 
+  /**
+   * The provider's current session, read silently after a failed connect.
+   * Null when the provider reports no connection or cannot be read.
+   */
+  async function readLiveSession(): Promise<
+    Pick<SessionState, 'accounts' | 'account' | 'networkId'> | null
+  > {
+    try {
+      const status = await provider.request<CIP0103StatusEvent>({ method: 'status' });
+      if (status?.connection?.isConnected !== true) return null;
+      let accounts: SessionAccount[] = [];
+      try {
+        accounts = await provider.request<CIP0103Account[]>({ method: 'listAccounts' });
+      } catch {
+        accounts = [];
+      }
+      const list = Array.isArray(accounts) ? accounts : [];
+      return {
+        accounts: list,
+        account: pickPrimary(list),
+        networkId: status.network?.networkId ?? state.networkId,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   // ── restore/init implementation ─────────────────────────────────────────────
   // Closure-captured so `init()` and `restore()` both delegate here WITHOUT
   // relying on `this` — `const { init } = store; init()` must not crash.
@@ -578,6 +611,7 @@ export function createSessionStore(
       // a fresh user-initiated connect clears any prior explicit-disconnect
       // intent and cancels any in-flight reconnect backoff.
       explicitDisconnect = false;
+      const generation = ++connectGeneration;
       cancelReconnect();
       setState({ status: 'connecting', lastError: null });
       try {
@@ -593,12 +627,24 @@ export function createSessionStore(
         return state;
       } catch (err) {
         // Surface as lastError without crashing the caller (e.g. user rejected).
-        setState({
-          status: 'disconnected',
-          account: null,
-          accounts: [],
-          lastError: toError(err),
-        });
+        // A refused or cancelled switch leaves the provider connected to the
+        // previous wallet, so reflect the provider's real session rather than
+        // assuming the failure disconnected it.
+        const error = toError(err);
+        const live = await readLiveSession();
+        // A disconnect or a newer connect ran meanwhile: its state stands.
+        if (disposed || explicitDisconnect || generation !== connectGeneration) return state;
+        if (live) {
+          setState({ status: 'connected', ...live, lastError: error });
+          persistOnFirstConnect();
+        } else {
+          setState({
+            status: 'disconnected',
+            account: null,
+            accounts: [],
+            lastError: error,
+          });
+        }
         return state;
       }
     },
@@ -608,6 +654,7 @@ export function createSessionStore(
       // EXPLICIT user intent — never auto-reconnect after this; cancel any
       // pending backoff + expiry timer.
       explicitDisconnect = true;
+      ++connectGeneration;
       cancelReconnect();
       disarmExpiry();
       setState({ lastError: null });

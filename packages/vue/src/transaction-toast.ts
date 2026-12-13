@@ -18,12 +18,14 @@
 import { defineComponent, h, type PropType, type VNodeChild } from 'vue';
 import type { TxReceipt } from '@partylayer/core';
 
-export type TransactionToastStatus = 'idle' | 'pending' | 'success' | 'error';
+export type TransactionToastStatus = 'idle' | 'pending' | 'success' | 'error' | 'unknown';
 
 export interface TransactionToastProps {
   /**
    * The transaction status. The consumer derives this from a mutation's
    * `isPending`/`isSuccess`/`isError`. `idle` (or absent) renders nothing.
+   * `unknown` is a submission that may still commit. An `error` whose code is
+   * `SUBMISSION_OUTCOME_UNKNOWN` is shown as `unknown`, never as a failure.
    */
   status?: TransactionToastStatus;
   /** The error when `status` is `error`. */
@@ -38,6 +40,7 @@ const ACCENT: Record<Exclude<TransactionToastStatus, 'idle'>, string> = {
   pending: '#555555',
   success: '#0a7d33',
   error: '#b00020',
+  unknown: '#555555',
 };
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -52,7 +55,10 @@ export const TransactionToast = defineComponent({
   },
   setup(props) {
     return () => {
-      const status = props.status;
+      // A submission whose outcome is unknown may still commit. Never present it
+      // as a failure that invites a resend, whatever status the caller derived.
+      const outcomeUnknown = (props.error as { code?: unknown } | null)?.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+      const status: TransactionToastStatus = outcomeUnknown && props.status === 'error' ? 'unknown' : props.status;
       // Render nothing when idle (mirrors CostPreview's empty state).
       if (status === 'idle') {
         return null;
@@ -67,14 +73,17 @@ export const TransactionToast = defineComponent({
           ? 'Submitting transaction...'
           : status === 'success'
             ? 'Transaction submitted'
-            : `Transaction failed: ${props.error?.message ?? 'unknown error'}`;
+            : status === 'unknown'
+              ? 'Transaction outcome unknown. Check the wallet or ledger before submitting again.'
+              : `Transaction failed: ${props.error?.message ?? 'unknown error'}`;
 
       children.push(
         h('div', { 'aria-live': 'polite', style: { fontWeight: 600 } }, [props.message ?? defaultText]),
       );
 
-      // On success, show the receipt's identifying fields when provided.
-      if (status === 'success' && props.receipt) {
+      // On success (or an unknown outcome), show the receipt's identifying
+      // fields when provided.
+      if ((status === 'success' || status === 'unknown') && props.receipt) {
         const receipt = props.receipt;
         // Stringify `transactionHash` only when it exists: it is optional now,
         // and `String(undefined)` would show the user the word "undefined".

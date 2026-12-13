@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOneSwapProviderAdapter } from '@oneswap/wallet-cip0103-adapter';
-import type { AdapterContext, CIP0103Provider, OfficialProviderAdapter, Session } from '@partylayer/core';
+import { mapUnknownErrorToPartyLayerError, type AdapterContext, type CIP0103Provider, type OfficialProviderAdapter, type Session } from '@partylayer/core';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import { createPartyLayer } from './client';
 import { createProviderBridge } from '@partylayer/provider';
@@ -294,6 +294,61 @@ describe('generic hosted transport cancellation safeguards', () => {
       expect(await reader.confirmTransaction({ transaction: { walletId: String(session.walletId), partyId: String(session.partyId), networkId: 'canton:da-devnet', commandId: 'uncertain-command' } })).toMatchObject({ status: 'unknown' });
       expect(fetcher).not.toHaveBeenCalled();
     } finally { client.destroy(); }
+  });
+
+  // A sign-in can take longer than a minute (passkey, email code). With the
+  // stock options the channel must not end a connect on its own: the client's
+  // deadline and signal end it, and its teardown closes the window.
+  it('does not end a connect at 60 s by default, and a later approval connects', async () => {
+    vi.useFakeTimers(); const fixture = popupFixture(false);
+    const source = createOneSwapHostedAdapter({ walletUrl: origin, networkId: 'canton:da-devnet' }); adapters.push(source);
+    const provider = source.provider() as CIP0103Provider;
+    let outcome: unknown = 'pending';
+    provider.request({ method: 'connect' }).then(value => { outcome = value; }, (error: unknown) => { outcome = error; });
+    fixture.ready(); await settle();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(outcome).toBe('pending');
+    expect(fixture.windows[0].close).not.toHaveBeenCalled();
+    fixture.reply(fixture.windows[0], { id: fixture.requests[0].id, result: { primaryAccount: party } }); await settle();
+    expect(outcome).toEqual({ isConnected: true, isNetworkConnected: true });
+    expect(await provider.request({ method: 'isConnected' })).toBe(true);
+  });
+
+  it('closes the window when a configured connect deadline passes and names that deadline', async () => {
+    vi.useFakeTimers(); const fixture = popupFixture(false);
+    const source = createOneSwapHostedAdapter({ walletUrl: origin, networkId: 'canton:da-devnet', timeoutMs: 7_000 }); adapters.push(source);
+    const provider = source.provider() as CIP0103Provider;
+    const connecting = provider.request({ method: 'connect' }); const outcome = connecting.catch((error: unknown) => error);
+    fixture.ready(); await settle();
+    await vi.advanceTimersByTimeAsync(7_000);
+    const error = await outcome as Error & { code?: number };
+    expect(error).toMatchObject({ code: 4900, message: expect.stringContaining('7000ms') });
+    expect(mapUnknownErrorToPartyLayerError(error, { phase: 'connect', timeoutMs: 120_000 })).toMatchObject({ code: 'TIMEOUT', message: expect.stringContaining('7000ms') });
+    expect(fixture.windows[0].close).toHaveBeenCalled();
+    expect(fixture.windows[0].closed).toBe(true);
+  });
+
+  // At the submit deadline the app is told "unknown". The approval window must
+  // not stay open: an approval there would execute a command the app has
+  // already given up on, and the hosted protocol's command id is the wallet's.
+  it('closes the approval window at the submit deadline and keeps the outcome unknown', async () => {
+    vi.useFakeTimers(); const fixture = popupFixture();
+    const source = createOneSwapHostedAdapter({ walletUrl: origin, networkId: 'canton:da-devnet', timeoutMs: 5_000 }); adapters.push(source);
+    const provider = source.provider() as CIP0103Provider;
+    const connecting = provider.request({ method: 'connect' }); fixture.ready(); await connecting;
+    fixture.setAutomatic(false);
+    const commands = [{ ExerciseCommand: { templateId: 'pkg:Module:Token', contractId: 'contract', choice: 'Transfer', choiceArgument: {} } }];
+    const submitting = provider.request({ method: 'prepareExecute', params: { commands, commandId: 'late-command' } });
+    const outcome = submitting.catch((error: unknown) => error);
+    await settle();
+    const popup = fixture.windows.at(-1)!;
+    expect(popup.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'late-command' } });
+    expect(popup.close).toHaveBeenCalled();
+    expect(popup.closed).toBe(true);
+    // The session itself is kept: a closed window is not a logout.
+    expect(await provider.request({ method: 'isConnected' })).toBe(true);
   });
 
   it('rejects malformed envelopes/params before opening a popup and rejects unsafe host paths', async () => {

@@ -91,7 +91,16 @@ event with a real Canton update id adds that id to the record's receipt (status
 `submitted`, or a reopened acknowledged record) and runs the read-only `confirm`
 lookup; it never marks the record `confirmed` by itself. A `failed` or
 `rejected` event that the wallet itself pushed (`source: 'wallet'`) ends a
-`submitted` or `unknown` record. Statuses the client derives from another call
+`submitted` or `unknown` record. One that arrives while the wallet call is still
+running (`awaitingApproval`) is kept and applied when that call answers with only
+an acknowledgement, an unknown outcome or an error without a verdict of its own,
+or at `submitTimeoutMs`. A pushed `failed` or `rejected` carries only the
+command id, so it ends a record only while that record is the sole one with its
+command id: after an earlier attempt with the same id (an unknown or acknowledged
+one, for example) it may be that attempt's outcome, and a later attempt keeps its
+own status (`submitted` or `unknown`). A committed update id pushed during the call wins over a
+later unknown failure: the record becomes `submitted` with that id and is
+confirmed read-only. Statuses the client derives from another call
 with the same command id are ignored. The wallet call is pinned to the session
 checked before it (`expectedSessionId`) and tags its events with
 `requestCommandId`.
@@ -100,6 +109,34 @@ checked before it (`expectedSessionId`) and tags its events with
 an ordinary Send-again action for an unknown transaction until its original
 outcome is reconciled. An explicit new submission is still application intent,
 so applications must manage deduplication/business command ids appropriately.
+
+To enforce this, opt in with `useTransactionFlow({ blockWhileUnknown: true, confirm })`
+(also accepted by `useReviewedTransaction` and `TransferForm`). While a submission
+for the current wallet, party and network is `unknown`, including one restored
+from the journal, `submitTransaction` rejects with `UnresolvedTransactionError`
+(`UNRESOLVED_TRANSACTION`) without calling the wallet, and `hasUnresolved` is
+true so you can disable the Send button. Resolve the record with `reconcile(id)`,
+or call `acknowledgeUnknown(id)` only after the user verified that it did not
+commit. That marks it `failed` and acknowledged, and a late wallet answer still
+updates it. The option is off by default, because an app without a `confirm`
+reader could only continue by acknowledging.
+
+A wallet that accepts the request and never answers leaves the record
+`awaitingApproval`, and `reconcile` refuses a record in that state. Set
+`submitTimeoutMs` (1 to 300000 ms; no deadline by default) to bound the wait:
+when it passes, the record becomes `unknown` with a SUBMISSION_OUTCOME_UNKNOWN
+error and the pending lock is released so the app can reconcile. A timeout is
+never a failure. The wallet request is not cancelled and is never sent again; a
+late answer from the wallet still updates the same record.
+
+An announced browser extension that never answers a submission or a signing
+request (for example one that was disabled or updated mid-request) does not hold
+the call forever: the request ends after 10 minutes
+(`EXTENSION_APPROVAL_TIMEOUT_MS` from `@partylayer/provider`), and
+`client.disconnect()` ends it at once. A submission ended either way rejects with
+SUBMISSION_OUTCOME_UNKNOWN, never as failed: the extension had the request and may
+still execute it. A connect is not bounded this way; its own `timeoutMs` or
+`signal` ends the wait.
 
 Automatic retry is also disabled in the existing write mutations:
 `useSubmitTransaction`, `useChoice`, token transfer/instruction actions, allocation
@@ -167,6 +204,9 @@ original command id, the pre-submit ledger end (`beginExclusive`) when the app
 passed one, and any real receipt update id. No command payload, signature,
 credentials or error text is saved. Records older than seven days are not retained;
 the journal is bounded to 100 entries. Terminal entries are removed from storage.
+Each stored record is checked on its own: an expired, damaged or duplicate record
+is skipped without dropping the others, and a record dated in the future (the
+device clock moved back) is kept, dated now.
 
 After reload every restored entry is `unknown` with `restored: true`. Nothing is
 automatically resubmitted or confirmed. Offer an explicit **Check ledger status**

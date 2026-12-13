@@ -338,6 +338,56 @@ describe('WalletConnectAdapter — events (delegation + buffering)', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  // The user removes the dApp session in the mobile wallet: the official adapter
+  // reports statusChanged with connection.isConnected false. That must end the
+  // PartyLayer session (sessionExpired), or every later call fails with 4100.
+  it('maps a disconnected statusChanged to sessionExpired', async () => {
+    const official = makeMockOfficial({});
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    await adapter.connect(createMockContext());
+    const handler = vi.fn();
+    const unsub = adapter.on('sessionExpired', handler);
+    handler.mockClear(); // a buffered connect-time status, if any
+    official.__emit('statusChanged', {
+      provider: { id: 'walletconnect', providerType: 'mobile' },
+      connection: { isConnected: true, isNetworkConnected: true },
+    });
+    expect(handler).not.toHaveBeenCalled();
+    official.__emit('statusChanged', {
+      provider: { id: 'walletconnect', providerType: 'mobile' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Session deleted by wallet' },
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0]).toMatchObject({ reason: 'Session deleted by wallet' });
+    unsub();
+    expect(official.removeListener).toHaveBeenCalledWith('statusChanged', expect.any(Function));
+  });
+
+  // The official adapter's own disconnect emits the same isConnected:false
+  // status synchronously, before it deletes the session (@canton-network/dapp-sdk
+  // 1.8.0 dist/index.js, request → disconnect → emitDisconnected).
+  it('does not report our own disconnect as sessionExpired', async () => {
+    const official = makeMockOfficial({});
+    const vendorDisconnect = official.request.getMockImplementation()!;
+    official.request.mockImplementation(async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'disconnect') {
+        official.__emit('statusChanged', {
+          provider: { id: 'walletconnect', providerType: 'mobile' },
+          connection: { isConnected: false, isNetworkConnected: false, reason: 'User disconnected' },
+        });
+      }
+      return vendorDisconnect(args);
+    });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const ctx = createMockContext();
+    await adapter.connect(ctx);
+    const handler = vi.fn();
+    adapter.on('sessionExpired', handler);
+    handler.mockClear();
+    await adapter.disconnect(ctx, {} as never);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('on() before connect is a safe no-op', () => {
     const adapter = new WalletConnectAdapter({ projectId: 'p' });
     expect(() => adapter.on('txStatus', vi.fn())()).not.toThrow();
@@ -788,5 +838,47 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
 
     await expect(adapter.submitTransaction(ctx, {} as never, { signedTx: { commandId: 'cmd-9', commands: [] } }))
       .rejects.toMatchObject({ code, details: expect.objectContaining({ commandId: 'cmd-9' }) });
+  });
+});
+
+describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mapping', () => {
+  async function adapterFailingWith(error: unknown) {
+    const official = makeMockOfficial({});
+    official.request.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'connect') return { isConnected: true };
+      if (args.method === 'getPrimaryAccount') return { partyId: 'party::wc-1' };
+      if (args.method === 'prepareExecuteAndWait') throw error;
+      return {};
+    });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const ctx = createMockContext();
+    await adapter.connect(ctx);
+    return adapter.submitTransaction(ctx, {} as never, { signedTx: { commandId: 'cmd-9', commands: [] } }).catch((e: unknown) => e);
+  }
+
+  it('reports -32003 as a definite failure carrying the command id', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('Transaction with commandId cmd-9 failed to execute.'), { code: -32003 }));
+    expect(err).toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-9' }),
+    });
+  });
+
+  it('reports an internal error after dispatch as an unknown outcome', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('Internal error'), { code: -32603 }));
+    expect(err).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-9' }) });
+  });
+
+  // The WalletConnect relay request expired after the request was published:
+  // sign-client rejects with a plain Error, which the official adapter wraps
+  // with toJsonRpcError as -32603. The wallet may still have executed it.
+  it('reports a relay request expiry after dispatch as an unknown outcome', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('Request expired. Please try again.'), { code: -32603 }));
+    expect(err).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-9' }) });
+  });
+
+  it('keeps a user rejection a user rejection', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('User rejected'), { code: 4001 }));
+    expect(err).toMatchObject({ code: 'USER_REJECTED' });
   });
 });

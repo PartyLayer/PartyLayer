@@ -52,6 +52,36 @@ export type ErrorCode =
    */
   | 'SUBMISSION_OUTCOME_UNKNOWN';
 
+/** A JSON-RPC error object: the wallet's own code, message and data. */
+export interface JsonRpcErrorObject {
+  code: number;
+  message: string;
+  data?: unknown;
+}
+
+/**
+ * The JSON-RPC error an error carries, wherever the standard puts it.
+ *
+ * An error with its own numeric `code` is read directly. Some JSON-RPC clients
+ * keep the wire error object, `{ code, message, data }`, at `err.error` and set
+ * no `code` of their own; that object is read when `err.code` is absent. An
+ * error with a non-numeric `code` of its own (a PartyLayer code such as
+ * `TIMEOUT`) is not a JSON-RPC error. This only reads a code the wallet itself
+ * set: it never invents one.
+ */
+export function jsonRpcError(err: unknown): JsonRpcErrorObject | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const e = err as { code?: unknown; message?: unknown; data?: unknown; error?: unknown };
+  if (typeof e.code === 'number') {
+    return { code: e.code, message: typeof e.message === 'string' ? e.message : '', ...(e.data !== undefined ? { data: e.data } : {}) };
+  }
+  if (e.code !== undefined || !e.error || typeof e.error !== 'object') return undefined;
+  const inner = e.error as { code?: unknown; message?: unknown; data?: unknown };
+  if (typeof inner.code !== 'number') return undefined;
+  const message = typeof inner.message === 'string' ? inner.message : typeof e.message === 'string' ? e.message : '';
+  return { code: inner.code, message, ...(inner.data !== undefined ? { data: inner.data } : {}) };
+}
+
 /**
  * Error mapping context
  */
@@ -261,9 +291,18 @@ export class OriginNotAllowedError extends PartyLayerError {
  * Session expired error
  */
 export class SessionExpiredError extends PartyLayerError {
-  constructor(sessionId: string) {
-    super(`Session "${sessionId}" has expired`, 'SESSION_EXPIRED', {
-      details: { sessionId },
+  /**
+   * @param sessionId The expired session, when known.
+   * @param options A wallet's own message, cause and details. Without a message
+   *   the error reads `Session "<sessionId>" has expired`.
+   */
+  constructor(
+    sessionId?: string,
+    options?: { message?: string; cause?: unknown; details?: Record<string, unknown> },
+  ) {
+    super(options?.message ?? `Session "${sessionId ?? ''}" has expired`, 'SESSION_EXPIRED', {
+      cause: options?.cause,
+      details: { ...(sessionId !== undefined ? { sessionId } : {}), ...options?.details },
     });
     this.name = 'SessionExpiredError';
   }
@@ -499,7 +538,7 @@ export function mapUnknownErrorToPartyLayerError(
     // side of the verb — so "rejected by the wallet because X" does not match.
     const isUserRejection =
       err.name === 'UserRejectedError' ||
-      (err as { code?: unknown }).code === 4001 ||
+      jsonRpcError(err)?.code === 4001 ||
       /\buser\b.{0,24}(reject|den|declin|cancel|abort)|\b(reject|den|declin|cancel|abort)\w{0,32}.{0,24}\bby (?:the )?user\b/.test(
         message,
       );
@@ -511,6 +550,19 @@ export function mapUnknownErrorToPartyLayerError(
     };
 
     if (isUserRejection) return new UserRejectedError(context.phase, detail);
+
+    // CIP-0103 4100 (unauthorized): the wallet no longer holds this dApp's
+    // session, for example after the user removed it in the wallet. That is a
+    // session state, not a network failure, so the app can ask to reconnect.
+    // Not at connect: no session exists yet, and a hosted channel that never
+    // became ready also says 4100 there, so it keeps the mapping below.
+    if (context.phase !== 'connect' && jsonRpcError(err)?.code === 4100) {
+      return new SessionExpiredError(undefined, {
+        message: err.message,
+        cause: err,
+        details: { ...detail, phase: context.phase, rpcCode: 4100 },
+      });
+    }
 
     // A refusal that is NOT the user's: keep the wallet's own words.
     if (/reject|denied|declin|refus/.test(message)) {

@@ -13,6 +13,7 @@ import type {
 import { detectNetworkMismatch } from '@partylayer/core';
 import { assertConnectionAccepted, assertPrimaryParty, explicitlyDisconnected } from './connection-result';
 import { readWalletNetwork } from './wallet-network';
+import { captureWindowOpen } from './hosted-window';
 
 export interface NativeIdentity {
   account: CIP0103Account;
@@ -81,6 +82,17 @@ function releaseSource(source: object | undefined): void {
     (source as { release?: () => void } | undefined)?.release?.();
   } catch {
     /* The wallet is being retired either way. */
+  }
+}
+
+/** Close windows a connect attempt opened. Best effort: a window may be gone or cross-origin. */
+function closeWindows(windows: readonly (Window | null)[]): void {
+  for (const popup of windows) {
+    try {
+      if (popup && !popup.closed) popup.close();
+    } catch {
+      /* Closing is best effort. */
+    }
   }
 }
 
@@ -369,11 +381,21 @@ export class NativeConnectionOwner {
         const operation = this.operation;
         if (!operation || operation.abort.signal.aborted) throw disconnected();
         // raw.request is invoked before the first await: hosted wallet popups
-        // retain the explicit click's user activation.
-        const response = await abortable(raw.request<T>(args), operation.abort.signal);
-        assertConnectionAccepted(response);
-        operation.identity = await readIdentity(raw, registration, operation.abort.signal);
-        return response;
+        // retain the explicit click's user activation. The windows it opens are
+        // recorded so an attempt that ends without a connection can close them.
+        const { value: request, opened } = captureWindowOpen(() => raw.request<T>(args));
+        try {
+          const response = await abortable(request, operation.abort.signal);
+          assertConnectionAccepted(response);
+          operation.identity = await readIdentity(raw, registration, operation.abort.signal);
+          return response;
+        } catch (error) {
+          // Cancelled, timed out, refused or failed: a window left open could
+          // still approve a connection the dApp has given up on. A vendor's own
+          // teardown does not always close it.
+          closeWindows(opened.windows);
+          throw error;
+        }
       },
       on: (event, listener) => {
         raw.on(event, listener);
@@ -652,6 +674,10 @@ export class NativeConnectionOwner {
    * Disconnect through the connected wallet's own provider. The official
    * client's `disconnect()` is not used: it clears the page-global session hint
    * even when another DiscoveryClient on the page wrote it.
+   *
+   * The connection always ends locally. When the wallet's revoke call fails the
+   * adapter's optional `release()` runs too, and the failure is rethrown for the
+   * caller to report; it is not a reason to keep the session.
    */
   disconnect(): Promise<void> {
     if (this.closing) return this.closing;
@@ -667,6 +693,12 @@ export class NativeConnectionOwner {
       const timeout = setTimeout(() => operation.abort.abort(), SILENT_PROBE_TIMEOUT_MS);
       try {
         if (active) await active.provider.request({ method: 'disconnect' });
+      } catch (error) {
+        // The wallet could not revoke its session (expired token, unreachable
+        // gateway, a hanging call). The connection ends here regardless, so let
+        // the wallet drop what it stored as well, as a retired wallet does.
+        if (active) releaseSource(this.sources.get(active.adapter));
+        throw error;
       } finally {
         clearTimeout(timeout);
         if (active) {

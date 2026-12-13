@@ -22,6 +22,7 @@ import {
   detectNetworkMismatch,
   fromCAIP2Network,
   isRecognizedNetwork,
+  mapSubmitError,
   mapUnknownErrorToPartyLayerError,
   resolveReportedNetwork,
   toPartyId,
@@ -183,7 +184,17 @@ const EVENT_MAP: Partial<Record<AdapterEventName, string>> = {
   txStatus: 'txChanged',
   connect: 'connected',
   disconnect: 'disconnected',
+  // The official adapter reports a wallet-side disconnect (WalletConnect
+  // session_delete, expiry) only as the standard CIP-0103 statusChanged with
+  // connection.isConnected false; only that form ends the session.
+  sessionExpired: 'statusChanged',
 };
+
+/** A CIP-0103 status that explicitly says the wallet connection has ended. */
+function statusEndsSession(status: unknown): boolean {
+  const value = status as { isConnected?: unknown; connection?: { isConnected?: unknown } } | null | undefined;
+  return value?.isConnected === false || value?.connection?.isConnected === false;
+}
 
 export class WalletConnectAdapter implements WalletAdapter {
   readonly walletId = toWalletId(WALLET_ID);
@@ -196,6 +207,12 @@ export class WalletConnectAdapter implements WalletAdapter {
   private officialChain?: string;
   /** Per-connect display-URI callback (e.g. from the connect modal). */
   private activeDisplayUri?: (uri: string) => void;
+  /**
+   * Set while our own disconnect runs. The official adapter's `disconnect`
+   * emits `statusChanged` with `isConnected: false` synchronously, before it
+   * contacts the wallet; that is the user's own disconnect, not an expiry.
+   */
+  private disconnecting = false;
 
   constructor(config: WalletConnectAdapterConfig, options?: WalletConnectAdapterOptions) {
     if (!config || typeof config.projectId !== 'string' || config.projectId.length === 0) {
@@ -402,10 +419,13 @@ export class WalletConnectAdapter implements WalletAdapter {
   async disconnect(ctx: AdapterContext, _session: Session): Promise<void> {
     const wc = this.official;
     if (!wc) return;
+    this.disconnecting = true;
     try {
       await wc.request({ method: 'disconnect' });
     } catch (err) {
       ctx.logger.warn('Error during WalletConnect disconnect request', err);
+    } finally {
+      this.disconnecting = false;
     }
     try {
       wc.teardown();
@@ -504,27 +524,39 @@ export class WalletConnectAdapter implements WalletAdapter {
     session: Session,
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
+    const context = {
+      walletId: this.walletId,
+      phase: 'submitTransaction',
+      transport: 'remote',
+      details: { sessionId: session.sessionId },
+    } as const;
+    let wc: OfficialWcAdapter;
     try {
-      const wc = await this.ensureOfficial();
-      const result = await wc.request<unknown>({ method: 'prepareExecuteAndWait', params: params.signedTx });
-      // The wallet has accepted the command, so the result is read through the
-      // shared receipt contract: no invented id (never "pending"), an explicit
-      // failed/rejected status is terminal, and a contradiction is an unknown
-      // outcome. Absent an updateId it is an acknowledgement, never a failure
-      // that would invite a resubmit.
-      const request = params.signedTx as { commandId?: unknown } | null | undefined;
-      return normalizeWalletReceipt(result, {
-        commandId: typeof request?.commandId === 'string' ? request.commandId : undefined,
-        walletId: this.walletId,
-      });
+      wc = await this.ensureOfficial();
     } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
-        walletId: this.walletId,
-        phase: 'submitTransaction',
-        transport: 'remote',
-        details: { sessionId: session.sessionId },
-      });
+      // Nothing was sent yet.
+      throw mapUnknownErrorToPartyLayerError(err, context);
     }
+    let result: unknown;
+    try {
+      result = await wc.request<unknown>({ method: 'prepareExecuteAndWait', params: params.signedTx });
+    } catch (err) {
+      // CIP-0103 over WalletConnect: the same submit-error mapping as the
+      // generic CIP-0103 path. -32003 is a definite failure, an ambiguous error
+      // after dispatch is an unknown outcome, and a definite wallet answer
+      // (4001, 4100, -32602) keeps its own meaning.
+      throw mapUnknownErrorToPartyLayerError(mapSubmitError(err, params.signedTx, this.walletId), context);
+    }
+    // The wallet has accepted the command, so the result is read through the
+    // shared receipt contract: no invented id (never "pending"), an explicit
+    // failed/rejected status is terminal, and a contradiction is an unknown
+    // outcome. Absent an updateId it is an acknowledgement, never a failure
+    // that would invite a resubmit.
+    const request = params.signedTx as { commandId?: unknown } | null | undefined;
+    return normalizeWalletReceipt(result, {
+      commandId: typeof request?.commandId === 'string' ? request.commandId : undefined,
+      walletId: this.walletId,
+    });
   }
 
   async ledgerApi(
@@ -590,7 +622,15 @@ export class WalletConnectAdapter implements WalletAdapter {
             if (!status) return;
             handler({ status, commandId: tx.commandId, raw: tx });
           }
-        : (...args: unknown[]) => handler(args[0]);
+        : event === 'sessionExpired'
+          ? (...args: unknown[]) => {
+              // Our own disconnect reports the same status; only a wallet-side
+              // end (session_delete, expiry) is an expired session.
+              if (this.disconnecting || !statusEndsSession(args[0])) return;
+              const connection = (args[0] as { connection?: { reason?: unknown } }).connection;
+              handler({ reason: typeof connection?.reason === 'string' ? connection.reason : undefined, raw: args[0] });
+            }
+          : (...args: unknown[]) => handler(args[0]);
 
     wc.on(mapped, listener);
     return () => {

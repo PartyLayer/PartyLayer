@@ -98,7 +98,13 @@ export interface UseTransactionFlowReturn {
    * One wallet call, no automatic retry. Inspect the returned status, including
    * unknown. With `metadata.commandId`, a later wallet `tx:status` for that
    * command (committed with a real Canton update id, failed or rejected)
-   * refines a `submitted` or `unknown` record.
+   * refines a `submitted` or `unknown` record. One that arrives while the
+   * wallet call is still running is kept and applied when that call answers
+   * without a verdict of its own; a pushed update id wins over a failure.
+   * A pushed failed/rejected ends a record only while it is the sole record
+   * with that command id: with an earlier attempt on record (an unknown or
+   * acknowledged one, for example) it may belong to that attempt, so the later
+   * one keeps its own status (`submitted` or `unknown`).
    */
   submitTransaction(parameters: SubmitTransactionParams, metadata?: TransactionFlowMetadata): Promise<TransactionFlowRecord>;
   /** Repeat only the read-only confirmation lookup. Never resubmits. */
@@ -144,6 +150,17 @@ function failedSubmissionStatus(reason: unknown): TransactionFlowStatus {
   if (error?.details?.submitted === false) return 'failed';
   return 'unknown';
 }
+/** The error recorded when the wallet itself reported the command ended. */
+const walletEnded = (status: 'failed' | 'rejected') =>
+  new Error(status === 'rejected' ? 'The wallet reported the transaction rejected' : 'The wallet reported the transaction failed');
+/**
+ * True when `recordId` is the only journal record with `commandId`, in any
+ * status and for any account. A wallet failure carries only the command id, so
+ * with an earlier attempt on record it may belong to that attempt and proves
+ * nothing about this one.
+ */
+const soleAttempt = (records: readonly TransactionFlowRecord[], recordId: string, commandId: string) =>
+  records.every(item => item.commandId !== commandId || item.id === recordId);
 const validTimeout = (value: number | undefined, name: string) => {
   if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 300_000)) {
     throw new Error(`${name} must be between 1 and 300000`);
@@ -172,6 +189,14 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
   const recheck = useRef(new Set<string>());
   /** Update ids a wallet pushed for a command whose own call has not answered yet. */
   const pushedUpdates = useRef(new Map<string, string>());
+  /**
+   * A terminal failed/rejected the wallet itself pushed for a command whose own
+   * call has not answered yet, with the record it was kept for. Applied only to
+   * that record, only while it is the sole attempt with the command id, and
+   * only when its call settles without a verdict of its own; a pushed update id
+   * always wins over it.
+   */
+  const pushedEnds = useRef(new Map<string, { recordId: string; status: 'failed' | 'rejected' }>());
   const epochs = useRef(new Map<string, number>());
   useEffect(() => {
     mounted.current = true;
@@ -252,8 +277,11 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
    *   (status `submitted`) and runs the read-only `confirm` lookup. It also
    *   reopens a record the user acknowledged as not committed.
    * - `failed` / `rejected` pushed by the wallet itself (`source: 'wallet'`)
-   *   ends the record. Statuses the client derives from another call with the
-   *   same command id are not evidence about this submission and are ignored.
+   *   ends the record, but only while it is the sole record with that command
+   *   id: it carries no per-call correlation, so with another attempt on record
+   *   it could belong to that one. Statuses the client derives from another
+   *   call with the same command id are not evidence about this submission and
+   *   are ignored.
    * Nothing here ever submits.
    */
   const refineFromWallet = useCallback((event: TxStatusEvent) => {
@@ -267,17 +295,26 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     if (!committed && !ended) return;
     const updateId = committed ? [event.updateId, event.txId].find(isCantonUpdateId) : undefined;
     if (committed && !updateId) return;
-    const candidates = (history?.getSnapshot() ?? records.current).filter(item => item.commandId === commandId &&
-      recordKey(item) === active.current.key);
-    // The call still running answers for itself; keep a pushed update id for
-    // its receipt, which may be only an acknowledgement.
-    if (committed && updateId && candidates[0]?.status === 'awaitingApproval') {
-      pushedUpdates.current.set(commandId, updateId);
+    const all = history?.getSnapshot() ?? records.current;
+    const candidates = all.filter(item => item.commandId === commandId && recordKey(item) === active.current.key);
+    // The call still running answers for itself. Keep what the wallet pushed
+    // for it: an update id for its receipt, which may be only an
+    // acknowledgement, or a failed/rejected for a call that ends without a
+    // verdict of its own (an uncoded error or an unknown outcome). A failure is
+    // kept only when no earlier attempt with this command id is on record.
+    if (candidates[0]?.status === 'awaitingApproval') {
+      if (updateId) pushedUpdates.current.set(commandId, updateId);
+      else if (soleAttempt(all, candidates[0].id, commandId)) {
+        pushedEnds.current.set(commandId, { recordId: candidates[0].id, status: event.status === 'rejected' ? 'rejected' : 'failed' });
+      }
       return;
     }
     const record = candidates.find(item =>
       item.status === 'submitted' || item.status === 'unknown' || (committed && item.acknowledged === true));
     if (!record) return;
+    // A failure matched by command id alone may belong to another attempt with
+    // the same id: it ends no record while more than one is on record.
+    if (!committed && !soleAttempt(all, record.id, commandId)) return;
     if (committed) {
       if (record.receipt?.updateId && record.receipt.updateId !== updateId) return;
       if (record.status === 'submitted' && record.receipt?.updateId === updateId) return;
@@ -287,9 +324,8 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
       else reconcile(record.id).catch(() => { /* the record keeps its last status */ });
       return;
     }
-    const status: TransactionFlowStatus = event.status === 'rejected' ? 'rejected' : 'failed';
-    write({ ...record, status, updatedAt: Date.now(),
-      error: new Error(status === 'rejected' ? 'The wallet reported the transaction rejected' : 'The wallet reported the transaction failed') });
+    const status = event.status === 'rejected' ? 'rejected' : 'failed';
+    write({ ...record, status, updatedAt: Date.now(), error: walletEnded(status) });
   }, [client, history, reconcile, write]);
   useEffect(() => {
     if (!client || typeof client.on !== 'function') return;
@@ -328,6 +364,8 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     validTimeout(submitTimeoutMs, 'submitTimeoutMs');
     pending.current = true;
     setPending(true);
+    // A failure kept for an earlier call with this command id never carries over.
+    if (metadata) pushedEnds.current.delete(metadata.commandId);
     let record = write({
       id: crypto.randomUUID(), walletId: String(captured.session.walletId),
       partyId: String(captured.session.partyId), networkId: toCAIP2Network(captured.session.network).networkId,
@@ -336,6 +374,8 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
       ...(metadata?.beginExclusive !== undefined ? { beginExclusive: metadata.beginExclusive } : {}),
     });
     let requestedWallet = false;
+    /** The wallet call itself answered; later errors come from the read-only lookup. */
+    let walletAnswered = false;
     let lockReleased = false;
     const releaseLock = () => {
       if (lockReleased) return;
@@ -344,6 +384,12 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
       if (mounted.current) setPending(false);
     };
     let submitTimer: ReturnType<typeof setTimeout> | undefined;
+    /** A wallet failure kept for this very record while it is still the sole attempt with its command id. */
+    const keptEnd = (): 'failed' | 'rejected' | undefined => {
+      const kept = metadata ? pushedEnds.current.get(metadata.commandId) : undefined;
+      if (!metadata || !kept || kept.recordId !== record.id) return undefined;
+      return soleAttempt(history?.getSnapshot() ?? records.current, record.id, metadata.commandId) ? kept.status : undefined;
+    };
     try {
       const live = await captured.client.getActiveSession();
       if (!live || live.networkMismatch || live.sessionId !== captured.session.sessionId ||
@@ -370,6 +416,24 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
           new Promise<{ timedOut: true }>(resolve => { submitTimer = setTimeout(() => resolve({ timedOut: true }), submitTimeoutMs); }),
         ]);
         if ('timedOut' in outcome) {
+          const pushedEarly = metadata ? pushedUpdates.current.get(metadata.commandId) : undefined;
+          const endedEarly = keptEnd();
+          // The wallet itself already reported this command failed or rejected:
+          // that is the outcome, not an unknown one. A late receipt that
+          // carries a real update id still outweighs it.
+          if (endedEarly && !pushedEarly) {
+            const ended = write({ ...record, status: endedEarly, error: walletEnded(endedEarly), updatedAt: Date.now() });
+            releaseLock();
+            request.then(lateReceipt => {
+              const current = (history?.getSnapshot() ?? records.current).find(item => item.id === ended.id);
+              if (!lateReceipt.updateId || current?.status !== endedEarly) return;
+              write({ ...current, receipt: lateReceipt, status: 'submitted', error: undefined, updatedAt: Date.now() });
+              if (mounted.current && active.current.key === captured.key && active.current.client === captured.client) {
+                reconcile(current.id).catch(() => { /* the record keeps its last status */ });
+              }
+            }, () => { /* the wallet's own failure already ended the record */ });
+            return ended;
+          }
           // The wallet may still commit this command: record unknown, release
           // the lock, and only let a late answer refine this same record.
           const timedOut = write({ ...record, status: 'unknown', updatedAt: Date.now(),
@@ -378,7 +442,6 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
               { walletId: record.walletId, ...(record.commandId ? { commandId: record.commandId } : {}) },
             ) });
           releaseLock();
-          const pushedEarly = metadata ? pushedUpdates.current.get(metadata.commandId) : undefined;
           const latest = () => (history?.getSnapshot() ?? records.current).find(item => item.id === timedOut.id);
           // An acknowledged record still yields to what the wallet reports.
           const refinable = (item: TransactionFlowRecord | undefined): item is TransactionFlowRecord =>
@@ -402,17 +465,37 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
         }
         receipt = outcome.value;
       }
+      walletAnswered = true;
       const pushed = metadata ? pushedUpdates.current.get(metadata.commandId) : undefined;
       if (pushed && !receipt.updateId) receipt = { ...receipt, updateId: pushed };
+      // Only an acknowledgement came back, and the wallet itself already
+      // reported this command failed or rejected: that ends it.
+      const ended = !receipt.updateId ? keptEnd() : undefined;
+      if (ended) return write({ ...record, receipt, status: ended, error: walletEnded(ended), updatedAt: Date.now() });
       record = write({ ...record, receipt, status: 'submitted', updatedAt: Date.now() });
       if (active.current.key !== captured.key || active.current.client !== captured.client || !mounted.current) return record;
       return await reconcile(record.id);
     } catch (reason) {
       const error = asError(reason);
-      return write({ ...record, status: !requestedWallet ? 'failed' : failedSubmissionStatus(reason), error, updatedAt: Date.now() });
+      const status = !requestedWallet ? 'failed' : failedSubmissionStatus(reason);
+      if (status === 'unknown' && metadata && !walletAnswered) {
+        // What the wallet itself pushed for this command while its call was
+        // running is evidence the error lacks. A committed update id wins: the
+        // command may have committed, so it is confirmed read-only, never sent again.
+        const pushed = pushedUpdates.current.get(metadata.commandId);
+        if (pushed) {
+          record = write({ ...record, status: 'submitted', error: undefined, updatedAt: Date.now(),
+            receipt: { submittedAt: record.createdAt, commandId: metadata.commandId, updateId: pushed } });
+          if (active.current.key !== captured.key || active.current.client !== captured.client || !mounted.current) return record;
+          return await reconcile(record.id).catch(() => record);
+        }
+        const ended = keptEnd();
+        if (ended) return write({ ...record, status: ended, error: walletEnded(ended), updatedAt: Date.now() });
+      }
+      return write({ ...record, status, error, updatedAt: Date.now() });
     } finally {
       if (submitTimer) clearTimeout(submitTimer);
-      if (metadata) pushedUpdates.current.delete(metadata.commandId);
+      if (metadata) { pushedUpdates.current.delete(metadata.commandId); pushedEnds.current.delete(metadata.commandId); }
       releaseLock();
     }
   }, [client, history, reconcile, write]);

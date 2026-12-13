@@ -379,10 +379,17 @@ describe('resolveCommand: command id to update id through completions', () => {
     expect(request.mock.calls.map(([args]) => args.params.body.beginExclusive)).toEqual([20, 25]);
   });
 
-  it('reports a ledger rejection as failed only once the stream has caught up', async () => {
-    request.mockResolvedValue([completion('cmd-1', 5, { updateId: undefined, status: { code: 9, message: 'INSUFFICIENT_FUNDS' } })]);
-    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', limit: 10 }))
+  it('reports a ledger rejection as failed only for a matching submission id, once the stream has caught up', async () => {
+    request.mockResolvedValue([completion('cmd-1', 5, { updateId: undefined, submissionId: 'sub-1', status: { code: 9, message: 'INSUFFICIENT_FUNDS' } })]);
+    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 'sub-1', limit: 10 }))
       .resolves.toEqual({ status: 'failed', reason: 'INSUFFICIENT_FUNDS', code: 9 });
+  });
+
+  it('keeps a rejection matched by command id alone unknown: it may belong to an earlier attempt', async () => {
+    request.mockResolvedValue([completion('cmd-1', 5, { updateId: undefined, submissionId: 'sub-0', status: { code: 9, message: 'INSUFFICIENT_FUNDS' } })]);
+    const result = await createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', limit: 10 });
+    expect(result.status).toBe('unknown');
+    expect((result as { reason: string }).reason).toMatch(/INSUFFICIENT_FUNDS/);
   });
 
   it.each([

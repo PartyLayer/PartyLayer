@@ -46,6 +46,14 @@ describe('toProviderRpcError', () => {
     expect(result.data).toEqual({ reason: 'user' });
   });
 
+  it.each([-32003, 4100, -32602, 4001])('reads the JSON-RPC error a client keeps at err.error (%s)', code => {
+    const err = Object.assign(new Error('gateway error'), { error: { code, message: `wallet said ${code}`, data: { reason: 'x' } } });
+    const result = toProviderRpcError(err);
+    expect(result.code).toBe(code);
+    expect(result.message).toBe(`wallet said ${code}`);
+    expect(result.data).toEqual({ reason: 'x' });
+  });
+
   it('should map string errors', () => {
     const result = toProviderRpcError('unknown failure');
     expect(result.code).toBe(JSON_RPC_ERRORS.INTERNAL_ERROR);

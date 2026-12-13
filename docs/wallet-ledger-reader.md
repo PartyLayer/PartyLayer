@@ -78,8 +78,10 @@ only acknowledged the submission (`{ submittedAt }`, a command id, or a null
 completions after that offset (as `resolveCommand` does) and confirms the update
 id it finds. A rejected completion stays `unknown`, with the ledger's reason:
 found by command id alone, it may belong to an earlier attempt of the same id
-while this one can still commit. `resolveCommand` with a submission id can prove
-it. Without `beginExclusive`, or with a missing/private command id, the
+while this one can still commit. `resolveCommand` follows the same rule: it
+returns `failed` only when you pass a `submissionId` and the rejected completion
+matches it; a rejection found by command id alone is `unknown`, with the
+ledger's reason. Without `beginExclusive`, or with a missing/private command id, the
 answer stays `unknown`; it is never replaced by a local UI id. OneSwap's hosted
 protocol does not carry the app's command id to the wallet, so `resolveCommand`
 cannot find a OneSwap command by that id; rely on the receipt's update id or a

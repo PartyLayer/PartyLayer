@@ -1,7 +1,7 @@
 import { WalleyAdapter } from '@k2flabs/walley-dapp-sdk';
 import { ledgerApiBodyToString, type LedgerApiParams, type OfficialAdapterFactory, type OfficialProvider } from '@partylayer/core';
 import { explicitlyDisconnected } from './connection-result';
-import { captureWindowOpen, guardHostedProvider } from './hosted-window';
+import { captureWindowOpen, guardHostedProvider, markOwnWindowRules } from './hosted-window';
 
 const resourceBase = 'https://wallet-ledger.invalid';
 
@@ -193,7 +193,7 @@ class PartyLayerWalleyAdapter extends WalleyAdapter {
   }
 }
 
-export const walleyHostedAdapterFactory: OfficialAdapterFactory = {
+export const walleyHostedAdapterFactory: OfficialAdapterFactory = markOwnWindowRules({
   providerId: 'walley',
   create: host => new PartyLayerWalleyAdapter({ host }),
-};
+});

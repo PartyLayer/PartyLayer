@@ -161,10 +161,16 @@ describe('NightlyAdapter', () => {
           'restore',
           'signMessage',
           'submitTransaction',
-          'events',
           'injected',
         ]),
       );
+    });
+
+    it('does not advertise events: the injected interface emits none and the adapter has no on()', () => {
+      // An app requiring ['events'] would otherwise get Nightly and never hear
+      // a transaction or session event.
+      expect(adapter.getCapabilities()).not.toContain('events');
+      expect((adapter as { on?: unknown }).on).toBeUndefined();
     });
 
     it('advertises Ledger API when the injected provider has ledgerApi', async () => {
@@ -366,20 +372,24 @@ describe('NightlyAdapter', () => {
       ).rejects.toBeInstanceOf(UserRejectedError);
     });
 
-    it('rejects (TransportError) on sign_request_error', async () => {
+    it('reports sign_request_error as an unknown outcome: it can follow submission', async () => {
       await connectedAdapter({
         submitResponse: { type: 'sign_request_error', data: { error: 'broker down' } },
       });
       await expect(
-        adapter.submitTransaction(ctx, createMockSession(), { signedTx: {} }),
-      ).rejects.toBeInstanceOf(TransportError);
+        adapter.submitTransaction(ctx, createMockSession(), { signedTx: { commandId: 'cmd-e' } }),
+      ).rejects.toMatchObject({
+        code: 'SUBMISSION_OUTCOME_UNKNOWN',
+        message: expect.stringMatching(/broker down/),
+        details: expect.objectContaining({ commandId: 'cmd-e' }),
+      });
     });
 
-    it('rejects when called before connect', async () => {
+    it('rejects before connect as definite: nothing was submitted', async () => {
       installNightly(createNightlyProvider());
       await expect(
         adapter.submitTransaction(ctx, createMockSession(), { signedTx: {} }),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: expect.objectContaining({ submitted: false }) });
     });
   });
 
@@ -684,7 +694,27 @@ describe('NightlyAdapter', () => {
 
         await expect(
           adapter.requestTransfer(ctx, createMockSession(), INTENT),
-        ).rejects.toThrow(/boom/);
+        ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', message: expect.stringMatching(/boom/) });
+      });
+
+      it('marks a failure to build the command as nothing submitted', async () => {
+        const provider = createNightlyProvider();
+        provider.createTransferCommand.mockRejectedValueOnce(new Error('no holdings'));
+        installNightly(provider);
+        await adapter.connect(ctx);
+
+        await expect(
+          adapter.requestTransfer(ctx, createMockSession(), INTENT),
+        ).rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: expect.objectContaining({ submitted: false }) });
+        expect(provider.submitTransactionCommand).not.toHaveBeenCalled();
+      });
+
+      it('marks a transfer before connect as nothing submitted', async () => {
+        installNightly(createNightlyProvider());
+
+        await expect(
+          adapter.requestTransfer(ctx, createMockSession(), INTENT),
+        ).rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: expect.objectContaining({ submitted: false }) });
       });
 
       it('refuses a metadata map it cannot represent as a single memo', async () => {

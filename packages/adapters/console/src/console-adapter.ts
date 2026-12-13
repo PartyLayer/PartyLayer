@@ -50,6 +50,8 @@ import {
   toWalletId,
   toPartyId,
   toSignature,
+  isCantonUpdateId,
+  SubmissionOutcomeUnknownError,
   WalletNotInstalledError,
   CapabilityNotSupportedError,
   TransportError,
@@ -185,6 +187,8 @@ interface ConsoleTxEvent {
 class ConsoleTransferWaiter {
   private readonly buffer: ConsoleTxEvent[] = [];
   private commandId?: string;
+  /** Whether the command id came from this call's own signature (not the fallback). */
+  private bySignature = false;
   private settled = false;
   private resolveFn?: (value: ConsoleTxEvent) => void;
   private rejectFn?: (err: Error) => void;
@@ -207,7 +211,10 @@ class ConsoleTransferWaiter {
       const signed = this.buffer.find(
         (e) => e.status === 'signed' && e.payload?.signature === signature,
       );
-      if (signed?.commandId) this.commandId = signed.commandId;
+      if (signed?.commandId) {
+        this.commandId = signed.commandId;
+        this.bySignature = true;
+      }
     }
 
     if (!this.commandId) {
@@ -220,10 +227,12 @@ class ConsoleTransferWaiter {
     }
 
     if (!this.commandId) {
+      // The wallet approved and signed: the transfer may have been submitted.
       this.reject(
-        new Error(
+        new SubmissionOutcomeUnknownError(
           'Console Wallet did not report a command id for this transfer, so its update id cannot be identified. '
           + 'The transfer may still have been submitted; check the wallet before retrying.',
+          { walletId: 'console' },
         ),
       );
       return;
@@ -240,6 +249,11 @@ class ConsoleTransferWaiter {
     });
   }
 
+  /** The command id this transfer was correlated to, once known. */
+  get correlatedCommandId(): string | undefined {
+    return this.commandId;
+  }
+
   reject(err: Error): void {
     if (this.settled) return;
     this.settled = true;
@@ -253,7 +267,21 @@ class ConsoleTransferWaiter {
     if (!terminal) return;
     this.settled = true;
     if (terminal.status === 'failed') {
-      this.rejectFn?.(new Error(`Console Wallet reported the transfer failed (commandId ${this.commandId}).`));
+      const commandId = this.commandId!;
+      this.rejectFn?.(this.bySignature
+        // The wallet's own verdict for the command this call signed: a definite
+        // failure, reported once as tx:status failed.
+        ? new TransportError(`Console Wallet reported the transfer failed (commandId ${commandId}).`, undefined, {
+          walletId: 'console', transactionStatus: 'failed', commandId,
+        })
+        // Matched by the fallback (the only command seen while waiting), not by
+        // this call's signature: the failure may belong to another attempt, so
+        // it proves nothing about this one.
+        : new SubmissionOutcomeUnknownError(
+          `Console Wallet reported a failure for command ${commandId}, which could not be tied to this transfer's signature. `
+          + 'The transfer may still have been submitted; check the wallet before retrying.',
+          { walletId: 'console', commandId },
+        ));
       return;
     }
     this.resolveFn?.(terminal);
@@ -567,11 +595,14 @@ export class ConsoleAdapter implements WalletAdapter {
   }
 
   /**
-   * Restore session — verify wallet is still connected.
+   * Restore session — verify wallet is still connected, on the saved account
+   * and network.
    *
    * For local mode: checks extension availability and connection status.
    * For remote/combined mode: checks connection status via isConnected(),
    * which internally checks both extension and persisted relay sessions.
+   * Then the wallet's primary account must be the saved party, and a recognised
+   * network it reports must be the saved network; otherwise null.
    */
   async restore(
     ctx: AdapterContext,
@@ -599,6 +630,27 @@ export class ConsoleAdapter implements WalletAdapter {
           'Console Wallet not connected, cannot restore',
           { target: this.target, transportFromSession },
         );
+        return null;
+      }
+
+      // The wallet must still be on the saved account and network. Otherwise a
+      // signature it makes as another account would carry the saved party.
+      const wallet = await getConsoleWallet();
+      const account = await wallet.getPrimaryAccount();
+      if (account?.partyId !== String(persisted.partyId)) {
+        ctx.logger.debug('Console Wallet account changed, cannot restore', { target: this.target });
+        return null;
+      }
+      let reported: unknown;
+      try {
+        reported = (await wallet.getActiveNetwork())?.id;
+      } catch {
+        // Unreadable network: as in connect(), the saved network stands.
+      }
+      // Only a recognised network label can contradict the saved one, the same
+      // rule connect() uses to accept a reported network.
+      if (typeof reported === 'string' && isRecognizedNetwork(reported) && detectNetworkMismatch(persisted.network, reported)) {
+        ctx.logger.debug('Console Wallet network changed, cannot restore', { target: this.target });
         return null;
       }
 
@@ -858,7 +910,11 @@ export class ConsoleAdapter implements WalletAdapter {
    *
    * The update id comes from the `txChanged` stream, not from the call's return
    * value — `SignSendResponse` carries only `{ status, signature }`. See
-   * {@link ConsoleTransferWaiter} for how the two are correlated.
+   * {@link ConsoleTransferWaiter} for how the two are correlated. Once the
+   * wallet has approved, a transfer that cannot be tied to a Canton update id
+   * (no command id, no executed event in time, or an executed event without a
+   * `1220…` update id) throws SUBMISSION_OUTCOME_UNKNOWN: it may have
+   * committed, so it must not be resent.
    *
    * Two intent fields Console cannot carry are refused rather than dropped:
    * an absent `executeBefore` (its `expireDate` is required and PartyLayer will
@@ -897,13 +953,16 @@ export class ConsoleAdapter implements WalletAdapter {
       const terminal = waiter.promise();
       // Buffer from before the call: `signed` can arrive before the call resolves.
       const timer = setTimeout(
-        () =>
+        () => {
+          const commandId = waiter.correlatedCommandId;
           waiter.reject(
-            new Error(
+            new SubmissionOutcomeUnknownError(
               `Console Wallet did not report an executed transfer within ${TRANSFER_EXECUTION_TIMEOUT_MS}ms. `
               + 'The transfer may still be in flight; check the wallet before retrying.',
+              { walletId: String(this.walletId), ...(commandId ? { commandId } : {}) },
             ),
-          ),
+          );
+        },
         TRANSFER_EXECUTION_TIMEOUT_MS,
       );
 
@@ -918,18 +977,35 @@ export class ConsoleAdapter implements WalletAdapter {
           ...(memo === undefined ? {} : { memo }),
         });
 
+        if (response?.status === false && !response.signature) {
+          // The wallet answered no and signed nothing: nothing was submitted.
+          throw new UserRejectedError('requestTransfer', { walletId: String(this.walletId), submitted: false });
+        }
         if (!response || response.status !== true) {
-          throw new Error('Console Wallet did not approve the transfer.');
+          // No answer, or a refusal that still carries a signature: the
+          // command may have been signed and sent.
+          throw new SubmissionOutcomeUnknownError(
+            'Console Wallet did not confirm the transfer. It may still have been submitted; check the wallet before retrying.',
+            { walletId: String(this.walletId) },
+          );
         }
 
         waiter.correlate(response.signature);
         const executed = await terminal;
 
         const updateId = executed.payload?.updateId;
-        if (!updateId) {
+        if (!isCantonUpdateId(updateId)) {
           // Never substitute a command id, a signature, or a generated string.
-          throw new Error(
-            'Console Wallet reported the transfer executed but supplied no update id.',
+          // Only a Canton update id proves the commit; the wallet says it
+          // executed, so the outcome is unknown, never a failure to resend on.
+          throw new SubmissionOutcomeUnknownError(
+            updateId
+              ? 'Console Wallet reported the transfer executed but its update id is not a Canton update id.'
+              : 'Console Wallet reported the transfer executed but supplied no update id.',
+            {
+              walletId: String(this.walletId),
+              ...(executed.commandId ? { commandId: executed.commandId } : {}),
+            },
           );
         }
 

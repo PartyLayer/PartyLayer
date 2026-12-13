@@ -107,7 +107,7 @@ with `defineComponent`, styleable via `class`/`style` fallthrough.
   default; pass `formatCost` to format.
 - `PartyAvatar`: a deterministic avatar derived purely from the party id.
 - `SynchronizerSwitcher`: a select over consumer-provided synchronizers; emits `switch`.
-- `TransactionToast`: a status toast (pending/success/error) driven by props.
+- `TransactionToast`: a status toast (pending/success/error/unknown) driven by props. An error with code `SUBMISSION_OUTCOME_UNKNOWN` is shown as an unknown outcome, never as a failure.
 
 ## Features
 

@@ -728,6 +728,61 @@ describe('ConsoleAdapter', () => {
   // restore()
   // =========================================================================
   describe('restore', () => {
+    /** The account and network the wallet reports now (persisted: party::test on devnet). */
+    function liveAccount(partyId = 'party::test', network: unknown = { id: 'devnet', name: 'DevNet' }) {
+      mockConsoleWallet.getPrimaryAccount.mockResolvedValue({ partyId, primary: true, status: 'initialized' });
+      if (network instanceof Error) mockConsoleWallet.getActiveNetwork.mockRejectedValue(network);
+      else mockConsoleWallet.getActiveNetwork.mockResolvedValue(network);
+    }
+
+    beforeEach(() => {
+      liveAccount();
+    });
+
+    it('refuses to restore when the wallet now reports another account', async () => {
+      // Otherwise a signature the wallet makes as the new account is labelled
+      // with the stored party.
+      mockConsoleWallet.isConnected.mockResolvedValue({ isConnected: true });
+      liveAccount('party::other');
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.restore(ctx, createPersistedSession({ metadata: { transport: 'remote' } }));
+      expect(result).toBeNull();
+    });
+
+    it('restores the same account when the network cannot be read', async () => {
+      mockConsoleWallet.isConnected.mockResolvedValue({ isConnected: true });
+      liveAccount('party::test', new Error('network query failed'));
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.restore(ctx, createPersistedSession({ metadata: { transport: 'remote' } }));
+      expect(result).toMatchObject({ partyId: 'party::test', network: 'devnet' });
+    });
+
+    it('refuses to restore when the wallet now reports another network', async () => {
+      mockConsoleWallet.isConnected.mockResolvedValue({ isConnected: true });
+      liveAccount('party::test', { id: 'mainnet', name: 'MainNet' });
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.restore(ctx, createPersistedSession({ metadata: { transport: 'remote' } }));
+      expect(result).toBeNull();
+    });
+
+    it('refuses to restore when the wallet cannot say which account is active', async () => {
+      mockConsoleWallet.isConnected.mockResolvedValue({ isConnected: true });
+      mockConsoleWallet.getPrimaryAccount.mockRejectedValue(new Error('locked'));
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.restore(ctx, createPersistedSession({ metadata: { transport: 'remote' } }));
+      expect(result).toBeNull();
+    });
+
+    it('restores the same account when the wallet reports no recognised network label', async () => {
+      // connect() keeps the app's network for an unrecognised label, and
+      // restore does the same: only a recognised network can contradict it.
+      mockConsoleWallet.isConnected.mockResolvedValue({ isConnected: true });
+      liveAccount('party::test', { id: 'canton:unknown', name: 'Unknown' });
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.restore(ctx, createPersistedSession({ metadata: { transport: 'remote' } }));
+      expect(result).toMatchObject({ partyId: 'party::test', network: 'devnet' });
+    });
+
     it(
       'should return null for expired sessions',
       async () => {

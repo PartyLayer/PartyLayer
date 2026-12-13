@@ -478,16 +478,16 @@ describe('tx:status across retries and without a ledger id', () => {
     expect(statuses.map((e) => e.status)).toEqual(['rejected', 'committed']);
   });
 
-  it('reports a transfer without a Canton update id as submitted', async () => {
+  it('reports a transfer without a Canton update id as submitted, and its outcome as unknown', async () => {
     const a = new PlainAdapter('alpha') as PlainAdapter & { requestTransfer: ReturnType<typeof vi.fn> };
     a.requestTransfer = vi.fn(async () => ({ commandId: 'cmd-t', updateId: '3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f' }));
     const client = makeClient([a]);
     await client.connect({ walletId: toWalletId('alpha') });
     const statuses: Array<Record<string, unknown>> = [];
     client.on('tx:status', (e) => statuses.push(e as never));
-    await client.requestTransfer({
+    await expect(client.requestTransfer({
       receiver: 'party::bob', amount: '1.0', instrumentId: { admin: 'party::admin', id: 'Amulet' },
-    } as never);
+    } as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-t' } });
     a.requestTransfer.mockResolvedValueOnce({ commandId: 'cmd-u', updateId: UPDATE_3 });
     await client.requestTransfer({
       receiver: 'party::bob', amount: '1.0', instrumentId: { admin: 'party::admin', id: 'Amulet' },

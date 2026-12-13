@@ -1,7 +1,7 @@
 import { cauriAdapterFactory } from '@lithiumdigital/cauri-dapp-sdk';
 import type { OfficialAdapterFactory, OfficialProvider, OfficialProviderAdapter } from '@partylayer/core';
 import { explicitlyDisconnected, liveConnection } from './connection-result';
-import { commandIdOf, guardHostedProvider, isAuthSuccess, outcomeUnknown } from './hosted-window';
+import { commandIdOf, guardHostedProvider, isAuthSuccess, outcomeUnknown, markOwnWindowRules } from './hosted-window';
 
 /**
  * After the user approves a transaction, Cauri 0.2 waits for the executed
@@ -194,7 +194,7 @@ function guardCauri(official: OfficialProvider, origin: string): OfficialProvide
   });
 }
 
-export const cauriHostedAdapterFactory: OfficialAdapterFactory = {
+export const cauriHostedAdapterFactory: OfficialAdapterFactory = markOwnWindowRules({
   providerId: 'cauri',
   create(host) {
     const official = cauriAdapterFactory.create(host) as unknown as OfficialProviderAdapter;
@@ -213,4 +213,4 @@ export const cauriHostedAdapterFactory: OfficialAdapterFactory = {
       teardown: () => official.teardown?.(),
     };
   },
-};
+});

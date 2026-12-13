@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createExtensionChannelProvider } from '../extension-channel';
+import { createExtensionChannelProvider, EXTENSION_APPROVAL_TIMEOUT_MS } from '../extension-channel';
 import { discoverAnnouncedProviders, isCIP0103Provider } from '../discovery';
 import { JSON_RPC_ERRORS, ProviderRpcError } from '../errors';
 import type { CIP0103RequestPayload } from '@partylayer/core';
@@ -124,6 +124,135 @@ describe('createExtensionChannelProvider', () => {
   it('times out when no extension responds', async () => {
     const p = createExtensionChannelProvider({ target: 't', timeoutMs: 50 });
     await expect(p.request({ method: 'status' })).rejects.toThrow(/timed out/i);
+  });
+
+  /**
+   * The channel's fixed deadline is for silent reads. A user approval (connect,
+   * signMessage, prepareExecute, prepareExecuteAndWait) can take longer than 30 s
+   * (unlock, then a passkey). Cutting it off reported a timeout while the
+   * extension still showed the approval, so a later approval connected the
+   * wallet with no session, and a transaction the wallet may still execute was
+   * reported early. The caller's own deadline or signal bounds an approval.
+   */
+  describe('user-approval methods are not cut off by the channel deadline', () => {
+    function delayedExtension(delayMs: number): () => void {
+      const handler = (event: MessageEvent): void => {
+        const data = event.data as { type?: string; request?: { id: string; method: string } };
+        if (data?.type !== 'SPLICE_WALLET_REQUEST' || !data.request) return;
+        const { id, method } = data.request;
+        setTimeout(() => {
+          window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id, result: { method } } },
+            source: window,
+            origin: window.location.origin,
+          }));
+        }, delayMs);
+      };
+      window.addEventListener('message', handler as EventListener);
+      return () => window.removeEventListener('message', handler as EventListener);
+    }
+
+    it.each(['connect', 'signMessage', 'prepareExecute', 'prepareExecuteAndWait'])(
+      '%s answered after 35 s still resolves',
+      async (method) => {
+        vi.useFakeTimers();
+        stop = delayedExtension(35_000);
+        const p = createExtensionChannelProvider({ target: 't' });
+        try {
+          const pending = p.request({ method, params: method === 'connect' ? undefined : {} });
+          let settled: unknown = 'pending';
+          pending.then((v) => { settled = v; }, (e) => { settled = e; });
+          await vi.advanceTimersByTimeAsync(30_001);
+          expect(settled).toBe('pending');
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(settled).toEqual({ method });
+        } finally {
+          p.destroy();
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('a silent read still times out at the channel deadline, marked delivered', async () => {
+      vi.useFakeTimers();
+      stop = delayedExtension(35_000);
+      const p = createExtensionChannelProvider({ target: 't' });
+      try {
+        const pending = p.request({ method: 'status' });
+        const outcome = pending.catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(30_001);
+        const error = await outcome;
+        expect(error).toBeInstanceOf(ProviderRpcError);
+        expect(error).toMatchObject({ message: expect.stringMatching(/timed out after 30000ms/), data: { delivered: true } });
+      } finally {
+        p.destroy();
+        vi.useRealTimers();
+      }
+    });
+
+    it('destroy still ends a pending approval, marked delivered', async () => {
+      const p = createExtensionChannelProvider({ target: 'nobody' });
+      const pending = p.request({ method: 'connect' });
+      p.destroy();
+      await expect(pending).rejects.toBeInstanceOf(ProviderRpcError);
+      await expect(pending).rejects.toMatchObject({ code: 4900, data: { delivered: true } });
+    });
+
+    /**
+     * A dead extension (service worker restarted, extension disabled mid-request)
+     * never answers. Without a ceiling a submit or a sign waited forever, since
+     * neither takes a caller deadline. connect keeps the caller's deadline only.
+     */
+    it.each(['signMessage', 'prepareExecute', 'prepareExecuteAndWait'])(
+      '%s that is never answered ends at the approval ceiling, marked delivered',
+      async (method) => {
+        vi.useFakeTimers();
+        const p = createExtensionChannelProvider({ target: 'nobody' });
+        try {
+          let settled: unknown = 'pending';
+          p.request({ method, params: {} }).then((v) => { settled = v; }, (e: unknown) => { settled = e; });
+          await vi.advanceTimersByTimeAsync(EXTENSION_APPROVAL_TIMEOUT_MS - 1);
+          expect(settled).toBe('pending');
+          await vi.advanceTimersByTimeAsync(1);
+          expect(settled).toBeInstanceOf(ProviderRpcError);
+          expect(settled).toMatchObject({
+            code: JSON_RPC_ERRORS.INTERNAL_ERROR,
+            message: expect.stringMatching(/timed out after 600000ms/),
+            data: { delivered: true },
+          });
+        } finally {
+          p.destroy();
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('connect has no channel ceiling: the caller bounds it', async () => {
+      vi.useFakeTimers();
+      const p = createExtensionChannelProvider({ target: 'nobody' });
+      try {
+        let settled: unknown = 'pending';
+        p.request({ method: 'connect' }).then((v) => { settled = v; }, (e: unknown) => { settled = e; });
+        await vi.advanceTimersByTimeAsync(EXTENSION_APPROVAL_TIMEOUT_MS + 1_000);
+        expect(settled).toBe('pending');
+      } finally {
+        p.destroy();
+        vi.useRealTimers();
+      }
+    });
+
+    it('abortPending ends pending requests as delivered and keeps the channel usable', async () => {
+      const p = createExtensionChannelProvider({ target: 't' });
+      try {
+        const first = p.request({ method: 'prepareExecute', params: {} });
+        p.abortPending();
+        await expect(first).rejects.toMatchObject({ code: JSON_RPC_ERRORS.INTERNAL_ERROR, data: { delivered: true } });
+        stop = mockExtension(() => ({ result: { ok: true } }));
+        await expect(p.request({ method: 'status' })).resolves.toEqual({ ok: true });
+      } finally {
+        p.destroy();
+      }
+    });
   });
 
   /**

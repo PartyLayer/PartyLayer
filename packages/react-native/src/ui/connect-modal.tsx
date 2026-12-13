@@ -20,7 +20,7 @@
  * would be a new peer. An app that already has real insets passes them and is exact on any
  * device; an app that does not gets a conservative platform default.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   FlatList,
@@ -110,31 +110,50 @@ export function ConnectModal({
   const [connecting, setConnecting] = useState<WalletInfo | null>(null);
   const [connectError, setConnectError] = useState<Error | null>(null);
   const reducedMotion = useReducedMotion();
+  // The running attempt. Closing the sheet, Cancel, unmount, a client swap or a new
+  // attempt aborts it, so the wallet is told and a late approval changes nothing here.
+  const attemptRef = useRef<AbortController | null>(null);
+  const cancelAttempt = useCallback(() => {
+    attemptRef.current?.abort();
+    attemptRef.current = null;
+  }, []);
 
   // Reopening after a failure should start on the list, not on the previous error.
   useEffect(() => {
     if (!visible) {
+      cancelAttempt();
       setConnecting(null);
       setConnectError(null);
     }
-  }, [visible]);
+  }, [visible, cancelAttempt]);
+
+  // A client swap or unmount ends the attempt that belonged to it.
+  useEffect(() => cancelAttempt, [client, cancelAttempt]);
 
   const startConnect = useCallback(
     (wallet: WalletInfo) => {
+      cancelAttempt();
+      const controller = new AbortController();
+      attemptRef.current = controller;
+      const current = () => attemptRef.current === controller && !controller.signal.aborted;
       setConnectError(null);
       setConnecting(wallet);
-      connect({ walletId: String(wallet.walletId) } as never)
+      connect({ walletId: String(wallet.walletId), signal: controller.signal } as never)
         .then(() => {
+          if (!current()) return;
+          attemptRef.current = null;
           setConnecting(null);
           onClose(); // Connected: dismiss; the button reflects the session.
         })
         .catch((err: unknown) => {
+          if (!current()) return;
+          attemptRef.current = null;
           // Keep `connecting` set so retry knows which wallet to reopen; the error branch
           // below takes priority over the connecting branch.
           setConnectError(err instanceof Error ? err : new Error(String(err)));
         });
     },
-    [connect, onClose],
+    [connect, onClose, cancelAttempt],
   );
 
   const panel = {
@@ -190,7 +209,10 @@ export function ConnectModal({
           testID="cancel"
           accessibilityRole="button"
           accessibilityLabel="Cancel connecting"
-          onPress={() => setConnecting(null)}
+          onPress={() => {
+            cancelAttempt();
+            setConnecting(null);
+          }}
           style={{ marginTop: 20, padding: 10 }}
         >
           <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>Cancel</Text>

@@ -53,7 +53,7 @@ import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
-import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 
 /** Capabilities of the generic announce bridge, including before installation. */
 export function getAnnounceCapabilities(config: AnnounceAdapterConfig = {}): CapabilityKey[] {
@@ -233,6 +233,19 @@ function toBase64Message(message: string): string {
   return btoa(binary);
 }
 
+/**
+ * @internal End the pending extension requests of an announce adapter's own
+ * channel, for an explicit client disconnect. Each one rejects marked
+ * `delivered`, so a pending submit is reported as outcome unknown, never as
+ * failed. A provider without `abortPending` (not an extension channel) is left
+ * alone.
+ */
+export function abortAnnounceRequests(adapter: unknown, reason: string): void {
+  if (!(adapter instanceof GenericAnnounceAdapter)) return;
+  const raw = adapter['rawProvider'] as { abortPending?: unknown };
+  if (typeof raw.abortPending === 'function') (raw.abortPending as (reason?: string) => void).call(raw, reason);
+}
+
 export class GenericAnnounceAdapter implements WalletAdapter {
   readonly walletId: WalletId;
   readonly name: string;
@@ -370,9 +383,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     });
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(ctx?: AdapterContext): Promise<void> {
     const owner = nativeOwnerBindings.get(this);
-    if (owner) { await owner.disconnect(); return; }
+    if (owner) { await disconnectThroughOwner(owner, String(this.walletId), ctx); return; }
     try {
       await this.provider.request({ method: 'disconnect' });
     } catch {

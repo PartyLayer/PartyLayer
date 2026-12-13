@@ -59,8 +59,9 @@ import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObjec
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
-import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
+import { hasOwnWindowRules, windowRulesOf, withWindowRules } from './hosted-window';
 
 /** Upper bound on a hosted wallet's silent session check during preparation. */
 const PREPARE_SESSION_TIMEOUT_MS = 3_000;
@@ -233,7 +234,18 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
           `pre-constructed official adapter with an explicit host.`,
       );
     }
-    this.official = this.factory.create(host);
+    const created = this.factory.create(host);
+    // A wallet with no hosted profile still gets the window rules every hosted
+    // wallet has: a blocked window is POPUP_BLOCKED, and a login window closed
+    // before approval ends the attempt. Approval counts only from the wallet's
+    // own registry host. Profiles apply their own rules and are left alone.
+    let origin: string | undefined;
+    try { origin = new URL(host).origin; } catch { origin = undefined; }
+    this.official = origin && origin !== 'null' && !hasOwnWindowRules(this.factory)
+      ? withWindowRules(created, {
+        walletId: String(this.walletId), origin, closedWindow: windowRulesOf(this.factory).closedWindow,
+      })
+      : created;
   }
 
   /** @internal Prepare the official owner before a popup-opening click. */
@@ -436,9 +448,9 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     };
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(ctx?: AdapterContext): Promise<void> {
     const owner = nativeOwnerBindings.get(this);
-    if (owner) { await owner.disconnect(); return; }
+    if (owner) { await disconnectThroughOwner(owner, String(this.walletId), ctx); return; }
     try {
       await this.provider.request({ method: 'disconnect' });
     } catch {
