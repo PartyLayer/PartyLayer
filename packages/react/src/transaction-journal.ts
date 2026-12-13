@@ -32,22 +32,33 @@ export function createTransactionJournal(options: TransactionJournalOptions): Tr
         if (!data || data.version !== 1 || !Array.isArray(data.records) || data.records.length > LIMIT) throw new Error('Invalid transaction journal');
         const seen = new Set<string>();
         const now = Date.now();
-        return data.records.map((r: Record<string, unknown>): TransactionFlowRecord => {
-          if (!r || !['id', 'walletId', 'partyId', 'networkId'].every(k => identifier(r[k])) ||
-            !/^canton:[a-zA-Z0-9_-]+$/.test(String(r.networkId)) ||
-            !Number.isSafeInteger(r.createdAt) || (r.createdAt as number) > now || (r.createdAt as number) < now - MAX_AGE ||
+        const restored: TransactionFlowRecord[] = [];
+        let invalid = 0;
+        // Each record stands alone: one expired, skewed or damaged record must
+        // never drop the others, which may still be pending (possibly
+        // committed) submissions that block a resend.
+        for (const r of data.records as Record<string, unknown>[]) {
+          if (!r || typeof r !== 'object' || !['id', 'walletId', 'partyId', 'networkId'].every(k => identifier(r[k])) ||
+            !/^canton:[a-zA-Z0-9_-]+$/.test(String(r.networkId)) || !Number.isSafeInteger(r.createdAt) ||
             seen.has(r.id as string) || (r.commandId !== undefined && !identifier(r.commandId)) ||
-            (r.updateId !== undefined && !identifier(r.updateId))) throw new Error('Invalid or expired transaction journal record');
+            (r.updateId !== undefined && !identifier(r.updateId))) { invalid++; continue; }
+          // Expiry is the journal's normal lifecycle, not a storage error.
+          if ((r.createdAt as number) < now - MAX_AGE) continue;
           seen.add(r.id as string);
-          return {
+          // A date in the future means the device clock moved back since the
+          // write. The submission may still be pending: keep it, dated now.
+          const createdAt = Math.min(r.createdAt as number, now);
+          restored.push({
             id: r.id as string, walletId: r.walletId as string, partyId: r.partyId as string, networkId: r.networkId as string,
-            createdAt: r.createdAt as number, updatedAt: now, status: 'unknown', restored: true,
+            createdAt, updatedAt: now, status: 'unknown', restored: true,
             ...(r.commandId ? { commandId: r.commandId as string } : {}),
             // An unreadable offset only loses the search floor, never the record.
             ...(offset(r.beginExclusive) ? { beginExclusive: r.beginExclusive } : {}),
-            ...(r.updateId ? { receipt: { submittedAt: r.createdAt as number, updateId: r.updateId as string } } : {}),
-          };
-        });
+            ...(r.updateId ? { receipt: { submittedAt: createdAt, updateId: r.updateId as string } } : {}),
+          });
+        }
+        if (invalid) report(new Error(`Skipped ${invalid} invalid transaction journal record(s)`));
+        return restored;
       } catch (reason) { report(reason); return []; }
     },
     save(records: readonly TransactionFlowRecord[]): void {
