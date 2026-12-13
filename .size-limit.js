@@ -547,6 +547,12 @@ module.exports = [
     // largest share; it belongs behind a lazy loader like WalletConnect and
     // Bron, and LoopAdapter leaves the default list when Loop moves onto the
     // generic discovery path. Lower this limit in that change.
-    limit: '65 kB',
+    // Round 3b adds ~0.37 kB, all outcome correctness in the default adapters:
+    // Cantor8 ends a signature or submission whose wallet window closed (the
+    // SDK never settles it) and reports the SDK ending its session (~0.27 kB);
+    // Nightly marks pre-submission failures definite and its error answer
+    // unknown (~0.1 kB). Shortening the new messages saved 20 B. Measured
+    // 65.11 kB.
+    limit: '65.5 kB',
   },
 ];
