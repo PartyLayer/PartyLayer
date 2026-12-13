@@ -21,6 +21,7 @@ import {
   type WalletAdapter,
 } from '@partylayer/core';
 import { createPartyLayer } from './client';
+import { GenericDiscoveryAdapter } from './discovery-adapter';
 
 function makeSession(walletId: string): Session {
   return {
@@ -214,3 +215,58 @@ describe('client.requestTransfer', () => {
     });
   });
 });
+
+describe('client.requestTransfer through the generic discovery bridge', () => {
+  function bridged(hook: (intent: TransferIntent, context: { partyId: string; network: string }) => Promise<unknown>) {
+    const requestTransfer = vi.fn(hook);
+    const official = {
+      providerId: 'hooked', name: 'Hooked', type: 'browser',
+      detect: async () => true,
+      provider: () => ({ request: async () => null, on: () => {}, emit: () => false, removeListener: () => {} }),
+      requestTransfer,
+    };
+    const client = makeClient(new GenericDiscoveryAdapter({ official: official as never }));
+    const statuses: Array<Record<string, unknown>> = [];
+    client.on('tx:status', (e) => { statuses.push(e as never); });
+    return { client, requestTransfer, statuses };
+  }
+  const rpc = (code: number, message: string) => Object.assign(new Error(message), { code });
+
+  it('hands the hook only the allowlisted intent and the session party, and reports a commit once', async () => {
+    const { client, requestTransfer, statuses } = bridged(async () => ({ updateId: UPDATE, commandId: 'xfer-1', completionOffset: 9 }));
+    const result = await client.requestTransfer({
+      ...INTENT, skipConfirmation: true, sender: 'party::mallory', commands: [{ raw: true }],
+    } as unknown as TransferIntent);
+    expect(requestTransfer).toHaveBeenCalledWith(INTENT, { partyId: 'party::alice', network: 'devnet' });
+    expect(result).toEqual({ updateId: UPDATE, commandId: 'xfer-1', completionOffset: 9, partyId: 'party::alice' });
+    expect(statuses.map((e) => [e.status, e.commandId])).toEqual([['committed', 'xfer-1']]);
+  });
+
+  it('never reports a commit without a Canton update id', async () => {
+    const { client, statuses } = bridged(async () => ({ updateId: 'not-a-ledger-id', commandId: 'xfer-2' }));
+    await expect(client.requestTransfer(INTENT)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'xfer-2', reportedUpdateId: 'not-a-ledger-id' }),
+    });
+    expect(statuses.map((e) => e.status)).toEqual(['submitted']);
+  });
+
+  it.each([
+    ['an internal error', rpc(-32603, 'Internal error')],
+    ['a timeout', Object.assign(new Error('timed out'), { name: 'TimeoutError' })],
+    ['an uncoded error', new Error('socket closed')],
+  ])('reports %s after the wallet had the request as unknown, with no terminal status', async (_name, error) => {
+    const { client, statuses } = bridged(async () => { throw error; });
+    await expect(client.requestTransfer(INTENT)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(statuses).toEqual([]);
+  });
+
+  it('reports a definite -32003 as failed once and a refusal as rejected once', async () => {
+    const failed = bridged(async () => { throw rpc(-32003, 'Transaction rejected'); });
+    await expect(failed.client.requestTransfer(INTENT)).rejects.toMatchObject({ details: expect.objectContaining({ transactionStatus: 'failed' }) });
+    expect(failed.statuses.map((e) => e.status)).toEqual(['failed']);
+    const refused = bridged(async () => { throw rpc(4001, 'User rejected'); });
+    await expect(refused.client.requestTransfer(INTENT)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(refused.statuses.map((e) => e.status)).toEqual(['rejected']);
+  });
+});
+

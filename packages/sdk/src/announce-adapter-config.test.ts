@@ -70,6 +70,16 @@ function make(config?: AnnounceAdapterConfig, handlers?: Handlers) {
 }
 
 describe('GenericAnnounceAdapter — opt-in config', () => {
+  it('copies the wallet-reported payout preapproval at connect, only when present and well formed', async () => {
+    const reported = await make(undefined, { getPrimaryAccount: { ...ACCOUNT, hasPreapproval: false, utilityPreapprovalAdmins: ['party::admin'] } })
+      .adapter.connect(ctx);
+    expect(reported.session).toMatchObject({ hasPreapproval: false, utilityPreapprovalAdmins: ['party::admin'] });
+    const malformed = await make(undefined, { getPrimaryAccount: { ...ACCOUNT, hasPreapproval: 'yes', utilityPreapprovalAdmins: [1] } })
+      .adapter.connect(ctx);
+    expect(malformed.session).not.toHaveProperty('hasPreapproval');
+    expect(malformed.session).not.toHaveProperty('utilityPreapprovalAdmins');
+  });
+
   it.each([false, { isConnected: false }])('rejects a negative handshake before reading a cached primary account: %j', async connect => {
     const { adapter } = make(undefined, { connect });
     await expect(adapter.connect(ctx)).rejects.toThrow(/did not establish a connection/);

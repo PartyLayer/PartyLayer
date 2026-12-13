@@ -57,11 +57,13 @@ function eventProvider(submit: Submit): CIP0103Provider {
   return provider;
 }
 
-async function connectedClient(submit: Submit) {
+async function connectedClient(submit: Submit, transfer?: (emit: (event: unknown) => void) => Promise<unknown>) {
   const provider = eventProvider(submit);
+  const emit = (event: unknown) => provider.emit('txChanged', event);
   const source: OfficialProviderAdapter = {
     providerId: 'inflight-test', name: 'Inflight Test', type: 'browser',
     detect: async () => true, provider: () => provider, restore: async () => provider,
+    ...(transfer ? { requestTransfer: async () => transfer(emit) as never } : {}),
   };
   const client = createPartyLayer({
     network: 'devnet',
@@ -141,6 +143,30 @@ describe('discovery bridge: the call answers for a command it is submitting', ()
     await client.submitTransaction(submit);
     emitLater({ status: 'failed', commandId: 'c2' });
     expect(statuses(events)).toEqual([['committed', 'c1'], ['failed', 'c2']]);
+  });
+});
+
+describe('discovery bridge: a typed transfer answers for its own command', () => {
+  const intent = { receiver: 'party::bob', amount: '1.0', instrumentId: { admin: 'party::registry', id: 'CC' } };
+  const noSubmit: Submit = async () => null;
+
+  it('reports a refusal once even when the wallet pushed failed for the transfer first', async () => {
+    const { client, events } = await connectedClient(noSubmit, async (emit) => {
+      emit({ status: 'failed', commandId: 'xfer-1' });
+      throw Object.assign(new Error('User rejected the request'), { code: 4001 });
+    });
+    await expect(client.requestTransfer(intent)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(events.map((event) => event.status)).toEqual(['rejected']);
+  });
+
+  it('releases other commands\' statuses held during the transfer once it names its own', async () => {
+    const { client, events } = await connectedClient(noSubmit, async (emit) => {
+      emit({ status: 'failed', commandId: 'other' });
+      emit({ status: 'failed', commandId: 'xfer-2' });
+      return { updateId: UPDATE, commandId: 'xfer-2' };
+    });
+    await expect(client.requestTransfer(intent)).resolves.toMatchObject({ updateId: UPDATE, commandId: 'xfer-2' });
+    expect(statuses(events)).toEqual([['failed', 'other'], ['committed', 'xfer-2']]);
   });
 });
 

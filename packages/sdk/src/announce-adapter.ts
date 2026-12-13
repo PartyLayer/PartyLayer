@@ -53,7 +53,7 @@ import { canonicalLedgerApiParams } from './ledger-response';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
-import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
+import { assertConnectionAccepted, assertPrimaryParty, preapprovalOf } from './connection-result';
 import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { InflightCommands, submittedCommandId } from './inflight-tx';
 
@@ -376,6 +376,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         walletId: this.walletId,
         partyId,
         network: network as NetworkId,
+        // The wallet's payout-preapproval report, only when it gives one.
+        ...preapprovalOf(account),
       };
       // Additive: richer metadata only when opted in AND the provider returned it.
       // Static config fills gaps; runtime RPC wins on a key collision (static

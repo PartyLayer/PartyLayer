@@ -307,7 +307,27 @@ export default function GenericBridgeContent() {
           reinstate a previous session, returning a ready-to-use provider or <Code>{'null'}</Code>. See{' '}
           <A href="#session-survival">session survival</A> for how PartyLayer&apos;s bridge treats this.
         </LI>
+        <LI>
+          <Code>{'requestTransfer?(intent, { partyId, network })'}</Code>: optional, and a PartyLayer hook
+          rather than part of the official interface, because CIP-0103 has no transfer-intent method. A
+          wallet that can build, show, sign and execute a transfer from an intent implements it; the
+          bridge then offers <Code>{'client.requestTransfer'}</Code> and the <Code>{'transfer'}</Code>{' '}
+          capability, and offers neither without it. The hook receives only the allowlisted intent fields
+          and the session&apos;s party and network. Resolve with the ledger <Code>{'updateId'}</Code> and
+          the <Code>{'commandId'}</Code> when known: only a Canton <Code>{'1220…'}</Code> update id is
+          reported as committed, anything less is an unknown outcome. Reject with 4001 for the user&apos;s
+          refusal and -32003 for a definite ledger rejection; any other failure after the wallet had the
+          request is an unknown outcome. Never retry inside the hook.
+        </LI>
       </UL>
+      <P>
+        The bridge reports <Code>{'restore'}</Code> for the factory form and for an adapter with its own{' '}
+        <Code>{'restore'}</Code>, <Code>{'events'}</Code> only when the registry entry declares{' '}
+        <Code>{'capabilities.events: true'}</Code>, and <Code>{'transfer'}</Code> only with the hook
+        above. When the wallet&apos;s primary account reports <Code>{'hasPreapproval'}</Code> or{' '}
+        <Code>{'utilityPreapprovalAdmins'}</Code>, the session carries them; the announce bridge does the
+        same. Absent values stay absent.
+      </P>
 
       <H3 id="the-provider-shape-which-is-the-crux">The provider shape, which is the crux</H3>
       <P><Code>{'Provider'}</Code> has exactly four members:</P>
@@ -437,7 +457,9 @@ const pl = createPartyLayer({
           <Code>{'adapter.transport: "discovery-adapter"'}</Code> routes the entry through the generic host.
         </LI>
         <LI>
-          <Code>{'adapter.networkHosts'}</Code> supplies the per-network host for the factory form.
+          <Code>{'adapter.networkHosts'}</Code> supplies the per-network host for the factory form. It
+          also decides network support: a factory-form wallet is offered on a network, including one of
+          the entry&apos;s <Code>{'additionalNetworks'}</Code>, only when it has a host for it.
         </LI>
       </UL>
       <P>
@@ -546,8 +568,9 @@ const client = createPartyLayer({
         client cannot resume with <Code>{'Last-Event-ID'}</Code> after a dropped connection, because there
         is no cursor to resume from. The correct behavior is to re-read state after a reconnect rather
         than assume the stream continued uninterrupted. PartyLayer&apos;s discovery bridge does not depend
-        on a wallet emitting events at all; it never reports the <Code>{'events'}</Code> capability for a
-        discovery-adapter wallet, and it re-probes state rather than trusting continuity.
+        on a wallet emitting events at all; it reports the <Code>{'events'}</Code> capability for a
+        discovery-adapter wallet only when the registry entry declares it, and it re-probes state rather
+        than trusting continuity.
       </P>
       <P>
         When a discovery-adapter wallet does emit <Code>{'txChanged'}</Code>, the bridge forwards each

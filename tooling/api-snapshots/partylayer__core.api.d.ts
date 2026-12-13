@@ -131,7 +131,7 @@ interface MetricsPayload { sdkVersion: string; network: string; timestamp: numbe
 interface NormalizedTxReceipt extends TxReceipt { reportedUpdateId?: string; }
 interface OfficialAdapterFactory { readonly providerId: string; create(host: string): OfficialProviderAdapter; readonly name?: string; readonly icon?: string; }
 interface OfficialProvider { request(args: any): Promise<any>; on(event: string, listener: (...args: any[]) => void): unknown; emit(event: string, ...args: any[]): boolean; removeListener(event: string, listener: (...args: any[]) => void): unknown; }
-interface OfficialProviderAdapter { readonly providerId: string; readonly name: string; readonly type?: string; readonly icon?: string; detect(): Promise<boolean>; provider(): OfficialProvider; restore?(): Promise<OfficialProvider | null>; teardown?(): void; }
+interface OfficialProviderAdapter { readonly providerId: string; readonly name: string; readonly type?: string; readonly icon?: string; detect(): Promise<boolean>; provider(): OfficialProvider; restore?(): Promise<OfficialProvider | null>; teardown?(): void; requestTransfer?(intent: TransferIntent, context: { partyId: string; network: string; }): Promise<{ updateId?: string; commandId?: string; completionOffset?: number; }>; }
 interface PersistedSession extends Session { encrypted: string; }
 interface ProviderDetection { transport: 'window.canton'; matchers: ProviderMatcher[]; }
 interface RegistryClientAdapter { getWallet(walletId: WalletId): Promise<unknown>; }

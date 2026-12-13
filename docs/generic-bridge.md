@@ -200,6 +200,22 @@ Taken from the official interface, with what each member is for:
 - `restore?(): Promise<Provider<DappRpcTypes> | null>`: optional. Attempt to reinstate a
   previous session, returning a ready-to-use provider or `null`. See
   [session survival](#session-survival) for how PartyLayer's bridge treats this.
+- `requestTransfer?(intent, { partyId, network })`: optional, and a PartyLayer hook rather
+  than part of the official interface, because CIP-0103 has no transfer-intent method. A
+  wallet that can build, show, sign and execute a transfer from an intent implements it;
+  the bridge then offers `client.requestTransfer` and the `transfer` capability, and
+  offers neither without it. The hook receives only the allowlisted intent fields and the
+  session's party and network. Resolve with the ledger `updateId` and the `commandId`
+  when known: only a Canton `1220…` update id is reported as committed, anything less is
+  an unknown outcome. Reject with 4001 for the user's refusal and -32003 for a definite
+  ledger rejection; any other failure after the wallet had the request is an unknown
+  outcome. Never retry inside the hook.
+
+The bridge reports `restore` for the factory form and for an adapter with its own
+`restore`, `events` only when the registry entry declares `capabilities.events: true`,
+and `transfer` only with the hook above. When the wallet's primary account reports
+`hasPreapproval` or `utilityPreapprovalAdmins`, the session carries them; the announce
+bridge does the same. Absent values stay absent.
 
 ### The provider shape, which is the crux
 
@@ -322,7 +338,9 @@ the stable registry (shown here as an example, not as the subject of this guide)
 
 - `adapter.type` names the wallet's own published package, not a PartyLayer package.
 - `adapter.transport: "discovery-adapter"` routes the entry through the generic host.
-- `adapter.networkHosts` supplies the per-network host for the factory form.
+- `adapter.networkHosts` supplies the per-network host for the factory form. It also
+  decides network support: a factory-form wallet is offered on a network, including one
+  of the entry's `additionalNetworks`, only when it has a host for it.
 
 Walley's registry description states, in as many words, that there is no
 PartyLayer-specific adapter package: it is bridged through its own
@@ -413,9 +431,9 @@ Remote wallets often deliver status over a stream. If the server does not attach
 ids, a client cannot resume with `Last-Event-ID` after a dropped connection, because
 there is no cursor to resume from. The correct behavior is to re-read state after a
 reconnect rather than assume the stream continued uninterrupted. PartyLayer's discovery
-bridge does not depend on a wallet emitting events at all; it never reports the `events`
-capability for a discovery-adapter wallet, and it re-probes state rather than trusting
-continuity.
+bridge does not depend on a wallet emitting events at all; it reports the `events`
+capability for a discovery-adapter wallet only when the registry entry declares it, and it
+re-probes state rather than trusting continuity.
 
 When a discovery-adapter wallet does emit `txChanged`, the bridge forwards each event
 that names a command to the client's `tx:status`. `txChanged` is session-wide, so an
