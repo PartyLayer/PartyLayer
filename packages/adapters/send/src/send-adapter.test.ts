@@ -651,6 +651,27 @@ describe('SendAdapter: submitTransaction', () => {
     expect((err as Error).message).toMatch(/'commands'/);
   });
 
+  it('reports a CIP-0103 -32003 as a definite failure, not a transport error', async () => {
+    installMockCanton({
+      errors: { prepareExecuteAndWait: rpcError(-32003, 'Transaction with commandId cmd-1 failed to execute.') },
+    });
+    const err = await adapter
+      .submitTransaction(ctx, createMockSession(), { signedTx: { ...baseSubmitPayload, commandId: 'cmd-1' } })
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-1' }),
+    });
+  });
+
+  it('reports an internal error after dispatch as an unknown outcome', async () => {
+    installMockCanton({ errors: { prepareExecuteAndWait: rpcError(-32603, 'Internal error') } });
+    const err = await adapter
+      .submitTransaction(ctx, createMockSession(), { signedTx: { ...baseSubmitPayload, commandId: 'cmd-1' } })
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-1' }) });
+  });
+
   it('appends a CIP-56 migration hint when the legacy Amulet_Transfer payload fails', async () => {
     installMockCanton({
       errors: { prepareExecuteAndWait: new Error('Execute Unknown on Unknown') },

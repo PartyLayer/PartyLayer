@@ -18,6 +18,7 @@
 import {
   CapabilityNotSupportedError,
   PartyLayerError,
+  mapSubmitError,
   TransportError,
   normalizeWalletReceipt,
   normalizeLedgerMethodLower,
@@ -319,6 +320,12 @@ export class SendAdapter implements WalletAdapter {
     } catch (err) {
       // Receipt-contract errors (terminal failure, unknown outcome) are final.
       if (err instanceof PartyLayerError) throw err;
+      // Send speaks CIP-0103: the same submit-error mapping as the generic
+      // CIP-0103 path. -32003 is a definite failure and an ambiguous error after
+      // dispatch is an unknown outcome; anything else is returned unchanged and
+      // mapped below.
+      const generic = mapSubmitError(err, payload, this.walletId);
+      if (generic !== err) throw generic;
       const baseHint = templateIdHint(payload);
       // For structured Sigilry RPC errors (e.g. user pressed cancel in
       // the passkey popup → code 4001) we want the canonical mapping
