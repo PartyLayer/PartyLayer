@@ -22,6 +22,7 @@ obtain your own permission from each mark's owner before redistributing these fi
 | nightly.png | Nightly |
 | oneswap.svg | OneSwap V2 Wallet. Used with the vendor's permission. |
 | send-logo.jpg | Send |
+| supanova.png | Supanova Wallet. From the [official Supanova site](https://www.supanova.app/icon-512.png). |
 | vala-logo.png | Vala Wallet |
 | walletconnect.svg | WalletConnect |
 | walley-logo.png | Walley |
