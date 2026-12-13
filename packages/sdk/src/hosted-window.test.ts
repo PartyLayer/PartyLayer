@@ -8,8 +8,6 @@ import { createOneSwapHostedAdapter } from './hosted-wallet-profiles';
 import { NativeConnectionOwner } from './native-owner';
 import { submitViaPrepareExecute } from './prepare-execute';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
-
 function fakeWindow() {
   return {
     closed: false,

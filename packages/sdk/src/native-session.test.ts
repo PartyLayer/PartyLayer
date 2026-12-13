@@ -11,7 +11,6 @@ import { createPartyLayer } from './client';
 import { GenericAnnounceAdapter } from './announce-adapter';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 const clients: ReturnType<typeof createPartyLayer>[] = [];
 beforeEach(() => localStorage.clear());
 afterEach(() => {

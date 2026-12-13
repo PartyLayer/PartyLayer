@@ -15,8 +15,6 @@ import type { CIP0103Provider, OfficialProviderAdapter, StorageAdapter } from '@
 import { WalletNotFoundError, toWalletId } from '@partylayer/core';
 import { createPartyLayer } from './client';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
-
 const clients: ReturnType<typeof createPartyLayer>[] = [];
 beforeEach(() => localStorage.clear());
 afterEach(() => {

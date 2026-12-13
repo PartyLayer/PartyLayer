@@ -9,13 +9,6 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 const captured: Array<{ walletId?: string; config?: Record<string, unknown> }> = [];
 
 vi.mock('./announce-adapter', async (importActual) => {

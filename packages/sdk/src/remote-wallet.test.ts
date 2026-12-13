@@ -6,13 +6,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import { WalletNotFoundError, toWalletId } from '@partylayer/core';
 import type { WalletRegistryV1 } from '@partylayer/registry-client';
 import { createPartyLayer } from './client';

@@ -3,7 +3,19 @@ import type { NetworkId, WalletAdapter } from '@partylayer/core';
 import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { toCAIP2Network } from '@partylayer/core';
+import { LoopAdapter } from '@partylayer/adapter-loop';
+import { NightlyAdapter } from '@partylayer/adapter-nightly';
 import { markOwnWindowRules } from './hosted-window';
+
+/**
+ * Adapters the browser client registers when it is created. Cantor8 is not one
+ * of them: it loads on demand in `loadDefaultWallet`, once the registry lists it
+ * for the client's network, so its adapter is a separate chunk that a dApp only
+ * downloads where Cantor8 can be offered.
+ */
+export function getEagerDefaultAdapters(): WalletAdapter[] {
+  return [new LoopAdapter(), new NightlyAdapter()];
+}
 
 /**
  * Ledger reads are switched on here, by the SDK that implements them, not by a
@@ -63,6 +75,12 @@ export async function loadDefaultWallet(
         url: origin === 'unknown' ? '' : origin, icons: [],
       },
     });
+  }
+  if (id === 'cantor8') {
+    // Listed, restored or connected only through the registry entry, which
+    // gates it to the networks the wallet supports.
+    const { Cantor8Adapter } = await import('@partylayer/adapter-cantor8');
+    return new Cantor8Adapter();
   }
   if (id === 'bron' && config.bron) {
     const { BronAdapter } = await import('@partylayer/adapter-bron');

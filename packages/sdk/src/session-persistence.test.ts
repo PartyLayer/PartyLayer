@@ -21,15 +21,6 @@ import {
   toPartyId,
 } from '@partylayer/core';
 
-// Console adapter's SDK imports SVG files which explode under Node. Stub it
-// so we can load createPartyLayer in a headless test environment.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 // Registry fetches over the network — stub it so tests run offline.
 vi.mock('@partylayer/registry-client', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/registry-client')>(

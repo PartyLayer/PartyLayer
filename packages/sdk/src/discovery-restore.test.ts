@@ -26,13 +26,6 @@ import type {
 import { toPartyId, toWalletId } from '@partylayer/core';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 // Offline registry: the wallet is supplied via config.adapters, no network fetch.
 vi.mock('@partylayer/registry-client', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/registry-client')>('@partylayer/registry-client');
