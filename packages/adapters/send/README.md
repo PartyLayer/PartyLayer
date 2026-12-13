@@ -7,6 +7,10 @@
 > The instructions below are for explicitly using this standalone compatibility package.
 > Native provider paths and limits are recorded in the [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md).
 
+> **Deprecated.** Send Connect speaks CIP-0103 natively, and `@partylayer/sdk`'s
+> default client connects it through the generic announce path without this package.
+> Remove `SendAdapter` from `adapters`/`additionalAdapters`.
+
 > **Legacy integration.** This package predates the generic bridge and is kept for
 > compatibility; a new wallet should not copy this pattern. New wallets integrate
 > through Path A or Path B with no PartyLayer-specific code, see
@@ -27,7 +31,7 @@
 
 Adapter for [Send](https://cantonwallet.com), a passkey-based Canton wallet. Send is delivered as a browser extension that injects a `window.canton` provider following the splice-wallet-kernel OpenRPC contract; the dApp connection layer is open-sourced as [Sigilry](https://sigilry.org).
 
-> **Note:** This adapter is included in `@partylayer/sdk` by default. You only need to install it separately if you build a custom adapter list.
+> **Note:** The default client does not use this adapter; Send connects through the generic CIP-0103 announce path.
 
 ---
 

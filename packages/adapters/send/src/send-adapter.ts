@@ -79,6 +79,11 @@ const SEND_CAPABILITIES: CapabilityKey[] = [
   'injected',
 ];
 
+/**
+ * @deprecated Send Connect speaks CIP-0103 natively, and `@partylayer/sdk`'s
+ * default client connects it through the generic announce path. Remove this
+ * adapter from `adapters`/`additionalAdapters`. Kept for compatibility only.
+ */
 export class SendAdapter implements WalletAdapter {
   readonly walletId = toWalletId(WALLET_ID);
   readonly name = 'Send';

@@ -1116,8 +1116,9 @@ export class PartyLayerClientBase {
           // network check reports a real mismatch.
           const known = matched && this.listsNetwork(matched.networks) ? matched : undefined;
           if (known) {
-            // A bespoke/registered adapter already represents this wallet (e.g.
-            // Send) → unchanged: its existing entry + adapter serve it.
+            // A registered adapter already represents this wallet (an app-supplied
+            // or still-bundled bespoke adapter, e.g. Nightly) → unchanged: its
+            // existing entry + adapter serve it.
             if (this.adapters.has(known.walletId)) continue;
             // Opt-in (additive): a registry announce wallet (`transport: 'announce'`)
             // with NO registered adapter is served by a CONFIGURED generic announce
