@@ -63,7 +63,7 @@ import { GenericAnnounceAdapter, abortAnnounceRequests, announceConfigFromRegist
 import { normalizeSignedMessage } from './sign-message';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
-import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { nativeAdapterCopies, nativeOwnerBindings, restoreFailureEndsSession } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
 import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
@@ -417,6 +417,10 @@ export class PartyLayerClientBase {
    * `aggregateAnnouncedWallets` re-probes the session the moment that adapter is born.
    */
   private activeSessionNeedsProbe = false;
+  /** Wallet of a saved session kept for a later restore (see {@link deferRestore}). */
+  private deferredRestore: WalletId | null = null;
+  /** Removes the online / visibility listeners that retry a deferred restore. */
+  private wakeUnsubscribe: (() => void) | null = null;
   public readonly registryClient: RegistryClient; // Expose for React hooks
   private logger: import('@partylayer/core').LoggerAdapter;
   /** Configured log verbosity; filtering happens centrally in {@link log}. */
@@ -509,6 +513,20 @@ export class PartyLayerClientBase {
       );
     }
 
+    // A saved session kept because its wallet was unreachable is checked again
+    // when the page comes back online or becomes visible.
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const wake = () => {
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') this.retryDeferredRestore();
+      };
+      window.addEventListener('online', wake);
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', wake);
+      this.wakeUnsubscribe = () => {
+        window.removeEventListener('online', wake);
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake);
+      };
+    }
+
     // Restore session on init
     this.restoreSession().catch((err) => {
       this.emit('error', {
@@ -580,9 +598,10 @@ export class PartyLayerClientBase {
    */
   registerAdapter(adapter: AdapterInput): void {
     if (this.destroyed) throw new Error('PartyLayer client was destroyed');
-    this.addAdapter(adapter);
+    const added = this.addAdapter(adapter);
     this.announceEntriesCache = null;
     this.emit('wallets:changed', { type: 'wallets:changed', reason: 'registered' });
+    this.retryDeferredRestore(added.walletId);
   }
 
   /** Register an adapter instance without announcing it (construction, catalog, announce). */
@@ -836,6 +855,7 @@ export class PartyLayerClientBase {
       await this.warmDiscoveryPlans(registryWallets, revision);
     }
     if (!this.destroyed && revision !== this.registryRevision) return this.listWallets(filter);
+    this.retryDeferredRestore();
     return registryWallets;
   }
 
@@ -1028,6 +1048,7 @@ export class PartyLayerClientBase {
     this.walletsChangedTimer = setTimeout(() => {
       this.walletsChangedTimer = null;
       this.emit('wallets:changed', { type: 'wallets:changed', reason: 'announced' });
+      this.retryDeferredRestore();
     }, WALLETS_CHANGED_DEBOUNCE_MS);
   }
 
@@ -2070,6 +2091,7 @@ export class PartyLayerClientBase {
    */
   async disconnect(): Promise<void> {
     this.restorationBlocked = true;
+    this.deferredRestore = null;
     this.abortConnects();
     ++this.sessionRevision;
     ++this.connectionAttempt;
@@ -2160,7 +2182,9 @@ export class PartyLayerClientBase {
       return this.activeSession;
     }
 
-    // Try to restore from storage
+    // Try to restore from storage. A saved session the wallet could not be
+    // asked about is checked again on its own triggers, not on every read.
+    if (this.deferredRestore) return null;
     return this.restoreSession();
   }
 
@@ -2825,6 +2849,9 @@ export class PartyLayerClientBase {
     // and any pending debounced `wallets:changed` emit (no leak / late fire).
     this.announceUnsubscribe?.();
     this.announceUnsubscribe = null;
+    this.wakeUnsubscribe?.();
+    this.wakeUnsubscribe = null;
+    this.deferredRestore = null;
     this.announceRegistry.clear();
     for (const channel of this.announceChannels.values()) channel.destroy();
     this.announceChannels.clear();
@@ -3120,10 +3147,19 @@ export class PartyLayerClientBase {
           }
         }
 
-        const restored = await adapter.restore(ctx, {
-          ...session,
-          encrypted,
-        });
+        let restored: Session | null;
+        try {
+          restored = await adapter.restore(ctx, {
+            ...session,
+            encrypted,
+          });
+        } catch (error) {
+          if (!current()) return this.activeSession;
+          // Only the wallet's own "this session is over" deletes the saved
+          // session. A wallet that could not be reached keeps it for a retry.
+          if (!restoreFailureEndsSession(error)) return this.deferRestore(session, error, correlationId);
+          restored = null;
+        }
         if (!current()) return this.activeSession;
 
         // A restore may refresh metadata, but must not silently change identity
@@ -3161,7 +3197,13 @@ export class PartyLayerClientBase {
         }
       }
 
-      if (this.nativeOwner && (!adapter || nativeOwnerBindings.has(adapter))) {
+      if (this.nativeOwner && !adapter) {
+        // The wallet is not available yet: an extension that has not announced,
+        // an adapter the app registers after an await, a catalog that could not
+        // be fetched. Keep the saved session and restore it once it appears.
+        return this.deferRestore(session, 'wallet not available', correlationId);
+      }
+      if (this.nativeOwner && adapter && nativeOwnerBindings.has(adapter)) {
         await this.removeSession(session.sessionId);
         this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
         return null;
@@ -3185,6 +3227,38 @@ export class PartyLayerClientBase {
       }, correlationId);
       return null;
     }
+  }
+
+  /**
+   * Keep a saved session the wallet could not be asked about yet, and check it
+   * again when the wallet may have become reachable (its adapter registered, an
+   * extension announced, the wallet list re-read, the page back online or
+   * visible). Nothing is emitted: the session is neither connected nor ended.
+   */
+  private deferRestore(session: Session, reason: unknown, correlationId: string): null {
+    this.deferredRestore = session.walletId;
+    this.log('info', 'session:restore_deferred', 'Saved session kept: the wallet could not be reached yet', {
+      walletId: String(session.walletId),
+      reason: reason instanceof Error ? reason.message : String(reason),
+    }, correlationId);
+    return null;
+  }
+
+  /** Check a deferred saved session again (see {@link deferRestore}). */
+  private retryDeferredRestore(walletId?: WalletId): void {
+    const pending = this.deferredRestore;
+    if (!pending || (walletId !== undefined && walletId !== pending)) return;
+    if (this.destroyed || this.restorationBlocked || this.activeSession) {
+      this.deferredRestore = null;
+      return;
+    }
+    if (this.restoreTask) {
+      // A running restore decides first; retry only if it deferred again.
+      void this.restoreTask.then(() => this.retryDeferredRestore(walletId), () => {});
+      return;
+    }
+    this.deferredRestore = null;
+    void this.restoreSession().catch(() => {});
   }
 
   /**

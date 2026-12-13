@@ -14,6 +14,7 @@ import { detectNetworkMismatch, isUnknownNetworkReport } from '@partylayer/core'
 import { assertConnectionAccepted, assertPrimaryParty, explicitlyDisconnected } from './connection-result';
 import { readWalletNetwork } from './wallet-network';
 import { captureWindowOpen } from './hosted-window';
+import { restoreFailureEndsSession, sessionEndedErrors } from './native-owner-bindings';
 
 export interface NativeIdentity {
   account: CIP0103Account;
@@ -64,6 +65,12 @@ const IDENTITY_METHODS = ['status', 'getPrimaryAccount', 'listAccounts', 'getAct
 
 function disconnected(): Error {
   return new Error('Native wallet connection is no longer active');
+}
+
+/** Mark an error as the wallet's own answer that the session is over. */
+function ended(error: Error): Error {
+  sessionEndedErrors.add(error);
+  return error;
 }
 
 function teardown(source: { teardown?: () => void } | undefined): void {
@@ -153,7 +160,11 @@ async function readIdentity(
     provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
     signal
   );
-  assertPrimaryParty(account);
+  try {
+    assertPrimaryParty(account);
+  } catch (error) {
+    throw ended(error as Error);
+  }
   let status: NativeIdentity['status'];
   try {
     status = await abortable(provider.request({ method: 'status' }), signal);
@@ -161,7 +172,7 @@ async function readIdentity(
     if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
     /* Account-only providers are supported when optional status is unavailable. */
   }
-  if (explicitlyDisconnected(status)) throw disconnected();
+  if (explicitlyDisconnected(status)) throw ended(disconnected());
   // The wallet's own network: status, then the account, then getActiveNetwork.
   // An unrecognized report is kept, so the client reports the mismatch instead of
   // the session silently claiming the dApp's network.
@@ -180,7 +191,7 @@ async function readIdentity(
     (account.partyId !== registration.expected.partyId ||
       detectNetworkMismatch(registration.expected.network, network))
   )
-    throw disconnected();
+    throw ended(disconnected());
   if (signal.aborted) throw disconnected();
   return { account, network, networkReported: reading.reported, status };
 }
@@ -560,13 +571,18 @@ export class NativeConnectionOwner {
         let provider: ActiveNative['provider'] | null = null;
         try {
           provider = (await adapter.restore?.()) ?? null;
-        } catch {
-          return null;
+        } catch (error) {
+          // Only the wallet's own "this session is over" ends the saved session.
+          // A wallet that did not answer in time, or could not be reached, is
+          // reported as a failure so the caller keeps the session for later.
+          if (!operation.abort.signal.aborted && restoreFailureEndsSession(error)) return null;
+          throw error;
         }
         if (!provider) return null;
         if (!operation.identity || operation.abort.signal.aborted || this.disposed || !this.client ||
             this.client.getActiveSession()) {
           teardown(registration.source);
+          if (operation.abort.signal.aborted && !this.disposed) throw disconnected();
           return null;
         }
         this.restored = { providerId: registration.id, adapter, provider };

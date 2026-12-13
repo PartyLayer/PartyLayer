@@ -476,6 +476,61 @@ describe('createRemoteWalletAdapter: session storage and restore', () => {
     expect(localStorage.getItem(HINT)).toBe(foreign);
   });
 
+  it('restores a saved session when the app registers the adapter after an await at boot', async () => {
+    const gw = gateway();
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const session = await connectWithLogin(first, gw);
+    first.destroy();
+
+    // Reload: the saved URLs are read from async storage, so the adapter is
+    // registered only after the client's own restore found no wallet.
+    const second = makeClient([]);
+    const expired = vi.fn();
+    const connected = vi.fn();
+    second.on('session:expired', expired);
+    second.on('session:connected', connected);
+    expect(await second.getActiveSession()).toBeNull();
+    expect(expired).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+
+    second.registerAdapter(createRemoteWalletAdapter(OPTIONS));
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
+    expect(expired).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1); // silent: no new login window
+  });
+
+  it('keeps a saved session while the wallet cannot be reached at reload, and restores it once back online', async () => {
+    let offline = false;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (offline) throw new TypeError('Failed to fetch');
+        return auth === 'Bearer tok-login'
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const session = await connectWithLogin(first, gw);
+    first.destroy();
+
+    offline = true;
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const expired = vi.fn();
+    const connected = vi.fn();
+    second.on('session:expired', expired);
+    second.on('session:connected', connected);
+    expect(await second.getActiveSession()).toBeNull();
+    expect(expired).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+
+    offline = false;
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
+    expect(expired).not.toHaveBeenCalled();
+  });
+
   it('keeps sessions of different URLs apart', async () => {
     const gw = gateway();
     const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);
