@@ -15,7 +15,7 @@ declare function useReviewedTransaction<Input>(parameters: UseReviewedTransactio
 export { type OperationOutcome, type OperationPreparationContext, type OperationReview, OperationStatus, type PreparedOperation, TransferForm, type TransferFormProps, TransferInbox, type TransferInboxAction, type TransferInboxActionKind, type TransferInboxEntry, type TransferInboxProps, type TransferInboxSnapshot, type UseReviewedTransactionParameters, getTransferInboxActions, useReviewedTransaction };
 import * as react_jsx_runtime from 'react/jsx-runtime';
 import { SubmitTransactionParams, TransferIntent, TokenInstrumentId, TokenTransferInstructionV1Ref, TokenTransferInstructionV2Ref } from '@partylayer/core';
-import { U as UseTransactionFlowParameters, T as TransactionFlowRecord } from './use-transaction-flow-mpxw_w_o.js';
+import { U as UseTransactionFlowParameters, T as TransactionFlowRecord } from './use-transaction-flow--kecNj_X.js';
 interface OperationOutcome { sourceId: string; walletId: string; partyId: string; networkId: string; commandId: string; updateId: string; status: 'pendingReceiverAcceptance' | 'pendingWorkflow' | 'completed' | 'failed'; }
 interface OperationPreparationContext { walletId: string; partyId: string; networkId: string; commandId: string; signal: AbortSignal; }
 interface OperationReview<Input> { readonly input: Readonly<Input>; readonly expiresAt: number; }
@@ -28,7 +28,7 @@ interface UseReviewedTransactionParameters<Input> extends UseTransactionFlowPara
 type TransferInboxActionKind = 'accept' | 'reject' | 'withdraw';
 type TransferInboxEntry = { standard: 'v1'; reference: TokenTransferInstructionV1Ref; } | { standard: 'v2'; reference: TokenTransferInstructionV2Ref; };
 
-// Local declaration: "use-transaction-flow-mpxw_w_o.d.ts"
+// Local declaration: "use-transaction-flow--kecNj_X.d.ts"
 declare class UnresolvedTransactionError extends Error { readonly transactionId: string; readonly code = "UNRESOLVED_TRANSACTION"; constructor(transactionId: string); }
 declare function useTransactionFlow(parameters?: UseTransactionFlowParameters): UseTransactionFlowReturn;
 export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowMetadata as b, type TransactionFlowStatus as c, UnresolvedTransactionError as d, type UseTransactionFlowReturn as e, useTransactionFlow as u };
