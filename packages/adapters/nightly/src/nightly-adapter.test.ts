@@ -161,10 +161,16 @@ describe('NightlyAdapter', () => {
           'restore',
           'signMessage',
           'submitTransaction',
-          'events',
           'injected',
         ]),
       );
+    });
+
+    it('does not advertise events: the injected interface emits none and the adapter has no on()', () => {
+      // An app requiring ['events'] would otherwise get Nightly and never hear
+      // a transaction or session event.
+      expect(adapter.getCapabilities()).not.toContain('events');
+      expect((adapter as { on?: unknown }).on).toBeUndefined();
     });
 
     it('advertises Ledger API when the injected provider has ledgerApi', async () => {
