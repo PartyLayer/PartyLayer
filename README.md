@@ -95,10 +95,10 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
-| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| Grofty Wallet | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
+| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
 <!-- WALLETS:END -->
 
 **Beta wallets:** Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are in the stable catalog with a **Beta** badge in the picker. They are still in preview. The [wallet directory](https://partylayer.xyz/wallets) and [release evidence](./docs/releasing.md#default-wallet-release-validation) cover the beta entries and remaining wallet tests. Wallet marks belong to their respective owners; see [notices](./registry/wallets/NOTICE.md).

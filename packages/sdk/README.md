@@ -93,10 +93,10 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
-| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| Grofty Wallet | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
+| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
 <!-- WALLETS:END -->
 
 Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are in the stable catalog and marked beta (`wallet.metadata.beta === 'true'`). The [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md) records integration paths, reviewed versions and restrictions.

@@ -4,7 +4,7 @@
     "schemaVersion": "1.0.0",
     "publishedAt": "2026-12-11T08:19:46Z",
     "channel": "beta",
-    "sequence": 22,
+    "sequence": 23,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -375,7 +375,8 @@
       },
       "adapter": {
         "type": "ekiden-wallet",
-        "transport": "announce"
+        "transport": "announce",
+        "config": { "ledgerApi": false }
       },
       "installation": {
         "windowProperty": "ekidenWallet",
@@ -454,7 +455,7 @@
       "adapter": {
         "type": "grofty-announce",
         "transport": "announce",
-        "config": { "restore": true }
+        "config": { "restore": true, "ledgerApi": false }
       },
       "installation": {
         "windowProperty": "cantonWallet",

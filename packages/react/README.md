@@ -74,10 +74,10 @@ application-owned configuration. Select the dApp network in Send Connect.
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
-| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| Grofty Wallet | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
+| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
 <!-- WALLETS:END -->
 
 > **Try it live:** [PartyLayer Studio](https://studio.partylayer.xyz): runnable, editable scenarios · [Pattern Cookbook](https://partylayer.xyz/docs/cookbook): copy-paste recipes.
