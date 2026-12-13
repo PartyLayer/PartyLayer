@@ -34,6 +34,7 @@ export type { TransactionToastProps, TransactionToastStatus } from './transactio
 export { useTransactionFlow, UnresolvedTransactionError } from './use-transaction-flow';
 export type { UseTransactionFlowParameters, UseTransactionFlowReturn, TransactionFlowRecord, TransactionFlowStatus, TransactionConfirmation, TransactionFlowMetadata } from './use-transaction-flow';
 export { RecentTransactions, useRecentTransactions, useClearRecentTransactions } from './transaction-history';
+export type { ClearRecentTransactionsOptions } from './transaction-history';
 export type { TransactionJournal, TransactionJournalOptions } from './transaction-journal';
 export { TokenBalances } from './token-balances';
 export type { TokenBalancesProps, AccountHoldings } from './token-balances';
