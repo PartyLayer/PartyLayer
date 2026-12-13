@@ -363,6 +363,21 @@ export interface ClientRuntime {
   noWalletsMessage?: string;
 }
 
+/**
+ * A connect that a newer connect or a disconnect replaced. The user moved on,
+ * so it is a cancellation (`USER_REJECTED`, `reason: 'superseded'`), not a
+ * transport failure, and no `error` event is emitted for it.
+ */
+function connectionSuperseded(): UserRejectedError {
+  const error = new UserRejectedError('connection', { reason: 'superseded' });
+  error.message = 'Wallet connection was superseded by a newer connect or a disconnect';
+  return error;
+}
+
+function isSuperseded(error: unknown): boolean {
+  return error instanceof UserRejectedError && error.details?.reason === 'superseded';
+}
+
 export class PartyLayerClientBase {
   private config: PartyLayerConfig;
   private adapters = new Map<WalletId, WalletAdapter>();
@@ -395,6 +410,8 @@ export class PartyLayerClientBase {
   private readonly ownedAdapters = new Set<WalletAdapter>();
   /** Abort handles of every in-flight adapter connect. */
   private readonly connectAborts = new Set<AbortController>();
+  /** The adapter each in-flight connect abort belongs to. */
+  private readonly connectAbortAdapters = new WeakMap<AbortController, WalletAdapter>();
   private readonly disconnecting = new WeakSet<Session>();
   /** One ending per expired session, shared by every reader that noticed it. */
   private readonly expiries = new WeakMap<Session, Promise<void>>();
@@ -1379,7 +1396,8 @@ export class PartyLayerClientBase {
         walletId: options?.walletId ? String(options.walletId) : undefined,
         timeoutMs,
       });
-      this.emit('error', { type: 'error', error }, correlationId);
+      // A superseded attempt is not a failure to show: the newer one decides.
+      if (!isSuperseded(error)) this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
   }
@@ -1640,14 +1658,14 @@ export class PartyLayerClientBase {
     this.restorationBlocked = true;
     const currentAttempt = attempt ?? ++this.connectionAttempt;
     if (attempt === undefined) ++this.sessionRevision;
-    if (this.destroyed || currentAttempt !== this.connectionAttempt) throw new Error('Wallet connection was superseded');
+    if (this.destroyed || currentAttempt !== this.connectionAttempt) throw connectionSuperseded();
     const { selectedWallet, adapter, ctx } = plan;
     // Entropy must succeed before wallet calls/release. Do not await the normal
     // platform path: a prepared browser connect must retain its user gesture.
     const entropy = createSecureSessionId(this.crypto);
     const sessionId = typeof entropy === 'string' ? entropy : await entropy;
     if (options?.signal?.aborted) throw new UserRejectedError('connection');
-    if (this.destroyed || currentAttempt !== this.connectionAttempt) throw new Error('Wallet connection was superseded');
+    if (this.destroyed || currentAttempt !== this.connectionAttempt) throw connectionSuperseded();
     // Nothing of the previous wallet runs before the new wallet is asked: the
     // previous session stays connected until this one is established, so a
     // refused or dismissed switch leaves the user connected (see finishSwitch).
@@ -1661,8 +1679,18 @@ export class PartyLayerClientBase {
     // a caller that had already given up. The signal is how an adapter learns
     // the race is over; adapters that ignore it are no worse off than before.
     // disconnect() and destroy() abort it through the same controller.
+    // A newer connect to another wallet ends the older attempts too, so their
+    // QR code, popup or extension prompt does not stay open beside this one.
+    // An attempt on the same adapter is left alone: the wallet may be serving
+    // both from one prompt.
+    for (const other of [...this.connectAborts]) {
+      if (this.connectAbortAdapters.get(other) === adapter) continue;
+      this.connectAborts.delete(other);
+      other.abort();
+    }
     const abort = new AbortController();
     this.connectAborts.add(abort);
+    this.connectAbortAdapters.set(abort, adapter);
     let connectPromise: Promise<AdapterConnectResult>;
     try {
       connectPromise = adapter.connect(ctx, {
@@ -1687,7 +1715,7 @@ export class PartyLayerClientBase {
         reject(new UserRejectedError('connection'));
         abort.abort();
       };
-      superseded = () => reject(new Error('Wallet connection was superseded'));
+      superseded = () => reject(connectionSuperseded());
       abort.signal.addEventListener('abort', superseded, { once: true });
       if (options?.signal?.aborted) cancel();
       else options?.signal?.addEventListener('abort', cancel, { once: true });
@@ -1719,7 +1747,7 @@ export class PartyLayerClientBase {
     }
     if (this.destroyed || currentAttempt !== this.connectionAttempt) {
       this.releaseAbandonedConnection(adapter, selectedWallet.walletId, result, 1);
-      throw new Error('Wallet connection was superseded');
+      throw connectionSuperseded();
     }
 
     // Create session
@@ -1777,7 +1805,7 @@ export class PartyLayerClientBase {
     this.activeSessionNeedsProbe = false; // fresh connect — no restore re-probe needed
     await this.persistSession(session);
     if (this.destroyed || currentAttempt !== this.connectionAttempt || this.activeSession !== session) {
-      throw new Error('Wallet connection was superseded');
+      throw connectionSuperseded();
     }
 
     // Update registry status (may have changed during fetch)

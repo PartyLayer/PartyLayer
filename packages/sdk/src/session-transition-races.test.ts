@@ -144,3 +144,39 @@ it('does not clear a fresh connection when an earlier disconnect returns late', 
   expect((await client.getActiveSession())?.partyId).toBe('fresh-party');
   expect(JSON.parse(f.data.get('active_session')!).partyId).toBe('fresh-party');
 });
+
+it('reports a connect a newer one replaced as a cancellation, with no error event', async () => {
+  const f = fixture(false);
+  const one = deferred<Awaited<ReturnType<WalletAdapter['connect']>>>();
+  f.adapter.connect = vi.fn().mockReturnValueOnce(one.promise)
+    .mockResolvedValueOnce({ partyId: toPartyId('second'), session: { network: 'devnet' }, capabilities: [] });
+  const client = f.create();
+  const errors: unknown[] = [];
+  client.on('error', event => errors.push(event));
+  const first = client.connect({ walletId }).catch(error => error);
+  await until(() => vi.mocked(f.adapter.connect).mock.calls.length === 1);
+  expect((await client.connect({ walletId })).partyId).toBe('second');
+  one.resolve({ partyId: toPartyId('first'), session: { network: 'devnet' }, capabilities: [] });
+  expect(await first).toMatchObject({ code: 'USER_REJECTED', details: { reason: 'superseded' } });
+  expect(errors).toEqual([]);
+});
+
+it('ends an older connect to another wallet when a newer one starts', async () => {
+  const f = fixture(false);
+  const other: WalletAdapter = { ...f.adapter, walletId: toWalletId('other-fixture'), name: 'Other',
+    connect: vi.fn(async () => ({ partyId: toPartyId('other-party'), session: { network: 'devnet' }, capabilities: ['connect'] })) };
+  let firstSignal: AbortSignal | undefined;
+  f.adapter.connect = vi.fn((_ctx, options?: { signal?: AbortSignal }) => {
+    firstSignal = options?.signal;
+    return new Promise<never>(() => {});
+  }) as WalletAdapter['connect'];
+  const client = createPartyLayer({ network: 'devnet', app: { name: 'Transition tests', origin },
+    discovery: { announce: false }, adapters: [f.adapter, other], storage: f.storage, crypto });
+  clients.push(client);
+  const first = client.connect({ walletId }).catch(error => error);
+  await until(() => firstSignal !== undefined);
+  expect(firstSignal!.aborted).toBe(false);
+  expect((await client.connect({ walletId: other.walletId })).partyId).toBe('other-party');
+  expect(firstSignal!.aborted).toBe(true);
+  expect(await first).toMatchObject({ code: 'USER_REJECTED' });
+});
