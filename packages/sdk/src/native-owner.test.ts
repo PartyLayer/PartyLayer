@@ -330,6 +330,26 @@ describe('native owner with the installed official DiscoveryClient', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('re-probes a user switch even when status() names no user', async () => {
+    const { owner, source, provider, request, changed, setAccount } = fixture();
+    const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } };
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    provider.emit('statusChanged', { ...status, session: { userId: 'alice' } });
+    await Promise.resolve();
+    expect(request).not.toHaveBeenCalled();
+    setAccount({ partyId: 'party::bob', networkId: 'canton:da-devnet', publicKey: 'bob-key' });
+    provider.emit('statusChanged', { ...status, session: { userId: 'bob' } });
+    await vi.waitFor(() => expect(owner.getSession()?.identity.account.partyId).toBe('party::bob'));
+    expect(changed).toHaveBeenCalledTimes(1);
+    request.mockClear();
+    provider.emit('statusChanged', { connection: { isConnected: true, isNetworkConnected: false }, session: { userId: 'bob' } });
+    await Promise.resolve();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('does not re-probe a link report for the same session user', async () => {
     const { owner, source, provider, request, changed, setStatus } = fixture();
     const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' }, session: { userId: 'alice' } };

@@ -19,18 +19,19 @@
  * - otherwise (an acknowledgement, an unknown outcome, or any other error):
  *   the held status is delivered, exactly as it would have been.
  *
- * Statuses for other command ids are never held, and nothing is held for a
- * call whose command id is unknown until it answers (a typed transfer, or a
- * submit without a command id). Whether a delivered failure may end the
- * command is the client's decision: a failure for a command id it dispatched
- * more than once is never reported (see DispatchedCommands). Nothing here
- * submits or retries.
+ * Statuses for other command ids are never held, and the bridge holds nothing
+ * for a call whose command id is unknown until it answers (a submit without a
+ * command id; the client holds for a typed transfer itself). At most one
+ * status per command id and status is held. Whether a delivered failure may
+ * end the command is the client's decision: a failure for a command id it
+ * dispatched again after it may have committed is never reported (see
+ * DispatchedCommands). Nothing here submits or retries.
  */
 import {
   isCantonUpdateId, isTransactionRejected, mapUnknownErrorToPartyLayerError,
 } from '@partylayer/core';
 
-/** At most this many pushed statuses are held at once; the oldest goes first. */
+/** At most this many command ids have pushed statuses held at once. */
 const MAX_HELD = 32;
 
 /** The command id a `submitTransaction` call carries (`signedTx.commandId`, or a direct payload's). */
@@ -66,7 +67,43 @@ export function resultIsVerdict(result: unknown): boolean {
 
 interface Held {
   commandId: string;
+  status: string;
   deliver: () => void;
+}
+
+/**
+ * Pushed terminal statuses waiting for an answer. One entry per command id and
+ * status (a repeated push adds nothing), and at most {@link MAX_HELD} command
+ * ids: past that, the oldest id's statuses are delivered at once rather than
+ * lost, so repeated pushes for one id never evict another id's status.
+ */
+export class HeldStatuses {
+  private entries: Held[] = [];
+
+  get size(): number {
+    return this.entries.length;
+  }
+
+  add(commandId: string, status: string, deliver: () => void): void {
+    if (this.entries.some((entry) => entry.commandId === commandId && entry.status === status)) return;
+    this.entries.push({ commandId, status, deliver });
+    const ids = new Set(this.entries.map((entry) => entry.commandId));
+    if (ids.size <= MAX_HELD) return;
+    const oldest = this.entries[0].commandId;
+    for (const entry of this.take((id) => id === oldest)) entry.deliver();
+  }
+
+  /** Remove and return the entries whose command id matches. */
+  take(matches: (commandId: string) => boolean): Held[] {
+    const taken = this.entries.filter((entry) => matches(entry.commandId));
+    this.entries = this.entries.filter((entry) => !matches(entry.commandId));
+    return taken;
+  }
+
+  /** The distinct command ids held. */
+  ids(): string[] {
+    return [...new Set(this.entries.map((entry) => entry.commandId))];
+  }
 }
 
 /** @internal Each generic bridge's calls in flight, for submissions sent around it (`asProvider()`). */
@@ -76,7 +113,7 @@ export const bridgeInflight = new WeakMap<object, InflightCommands>();
 export class InflightCommands {
   /** Command ids being submitted, with the number of calls for each. */
   private readonly submits = new Map<string, number>();
-  private held: Held[] = [];
+  private readonly held = new HeldStatuses();
 
   /** Whether a pushed status for `commandId` is held while its submit call runs. */
   holds(commandId: unknown, status: unknown): commandId is string {
@@ -85,9 +122,8 @@ export class InflightCommands {
   }
 
   /** Keep a pushed terminal status until the call for its command answers. */
-  hold(commandId: string, deliver: () => void): void {
-    this.held.push({ commandId, deliver });
-    if (this.held.length > MAX_HELD) this.held.shift();
+  hold(commandId: string, status: string, deliver: () => void): void {
+    this.held.add(commandId, status, deliver);
   }
 
   /**
@@ -107,8 +143,7 @@ export class InflightCommands {
         this.submits.set(commandId, count);
         if (!verdict) return;
       } else this.submits.delete(commandId);
-      const mine = this.held.filter((entry) => entry.commandId === commandId);
-      this.held = this.held.filter((entry) => entry.commandId !== commandId);
+      const mine = this.held.take((id) => id === commandId);
       if (!verdict) for (const entry of mine) entry.deliver();
     };
   }

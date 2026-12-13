@@ -34,9 +34,13 @@ type Settled = 'maybe' | 'not-committed';
 
 interface Entry {
   inFlight: boolean;
+  /** The session the dispatch in flight was sent from. */
+  session?: string;
   settled?: Settled;
   /** Dispatched again after an earlier dispatch that may have committed. */
   reused?: boolean;
+  /** The client reported a failure the wallet pushed for the dispatch in flight. */
+  pushedFailure?: boolean;
 }
 
 /** One dispatch of a command id. */
@@ -49,8 +53,8 @@ export interface CommandDispatch {
    * otherwise `error` unchanged. Records the outcome.
    */
   failed(error: PartyLayerError, raw: unknown): PartyLayerError;
-  /** The wallet accepted the dispatch. */
-  accepted(): void;
+  /** The wallet accepted the dispatch; `committed` when it proved a commit. */
+  accepted(committed?: boolean): void;
 }
 
 /**
@@ -86,24 +90,29 @@ export class DispatchedCommands {
    * already in flight (see {@link assertNotInFlight}). Without a command id
    * there is nothing to record.
    */
-  begin(commandId: string | undefined, walletId: string | undefined): CommandDispatch | undefined {
+  begin(commandId: string | undefined, walletId: string | undefined, session?: string): CommandDispatch | undefined {
     if (!commandId) return undefined;
     this.assertNotInFlight(commandId, walletId);
     const previous = this.entries.get(commandId);
     const before = previous?.settled;
     const dispatchedBefore = before === 'maybe';
     const reused = dispatchedBefore || previous?.reused === true;
-    this.put(commandId, { inFlight: true, settled: before, reused });
+    this.put(commandId, { inFlight: true, session, settled: before, reused });
     let done = false;
-    const settle = (outcome: Settled) => {
+    const settle = (outcome: Settled, committed = false) => {
       if (done) return;
       done = true;
       // Once an id may have committed, a later answer cannot prove otherwise.
-      this.put(commandId, { inFlight: false, settled: dispatchedBefore ? 'maybe' : outcome, reused });
+      // A failure the wallet pushed for the only dispatch, reported as its
+      // terminal status, is that dispatch's outcome.
+      const pushed = !committed && this.entries.get(commandId)?.pushedFailure === true;
+      this.put(commandId, {
+        inFlight: false, settled: dispatchedBefore ? 'maybe' : pushed ? 'not-committed' : outcome, reused,
+      });
     };
     return {
       dispatchedBefore,
-      accepted: () => settle('maybe'),
+      accepted: (committed) => settle('maybe', committed),
       failed: (error, raw) => {
         settle(mayHaveCommitted(error) ? 'maybe' : 'not-committed');
         if (!dispatchedBefore || error.code === 'SUBMISSION_OUTCOME_UNKNOWN') return error;
@@ -116,9 +125,29 @@ export class DispatchedCommands {
     };
   }
 
-  /** Whether a dispatch of `commandId` has not answered yet. */
-  inFlight(commandId: string): boolean {
-    return this.entries.get(commandId)?.inFlight === true;
+  /** Whether this client ever dispatched `commandId` (as far as it remembers). */
+  knows(commandId: string): boolean {
+    return this.entries.has(commandId);
+  }
+
+  /**
+   * The client reported a `failed` / `rejected` the wallet pushed for
+   * `commandId` as its terminal status. For an id dispatched once, that is the
+   * dispatch's outcome: it did not commit, so a retry of the same id is a first
+   * dispatch again and its own answers stay definite. A reused id is never
+   * reported this way, and is left unchanged.
+   */
+  failedByWallet(commandId: string): void {
+    const entry = this.entries.get(commandId);
+    if (!entry || entry.reused) return;
+    if (entry.inFlight) entry.pushedFailure = true;
+    else entry.settled = 'not-committed';
+  }
+
+  /** Whether a dispatch of `commandId` sent from `session` has not answered yet. */
+  inFlight(commandId: string, session: string): boolean {
+    const entry = this.entries.get(commandId);
+    return entry?.inFlight === true && entry.session === session;
   }
 
   /**

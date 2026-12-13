@@ -455,10 +455,15 @@ pushes `failed` and then answers the call with the user's refusal (4001) is repo
 terminal status of its own, such as an acknowledgement without an update id, an unknown
 outcome, or an error such as 4100, 4900 or `-32602`. Only the command id of a running
 call is held: statuses for other commands are never held, and nothing is held for a
-typed transfer or a submit without a command id. A `failed` or `rejected` pushed for a
-command id this client submitted again after an earlier submission may have committed is
-never reported, at any time: it may belong to the earlier attempt, so the calls' own
-results stand.
+submit without a command id. A typed transfer's command id is unknown until it answers,
+so while it runs the client holds a `failed` or `rejected` pushed for a command id it
+never dispatched, and passes the others through at once. The transfer then has one
+terminal status: its own answer (with the pushed command id, when exactly one was
+pushed), or the pushed status when the answer has no verdict. A `failed` or `rejected`
+pushed for a command id this client submitted again after an earlier submission may have
+committed is never reported, at any time: it may belong to the earlier attempt, so the
+calls' own results stand. A held status whose call ended the session (4900) is still
+reported for that session, unless another session is already active.
 
 ### Origin validation
 

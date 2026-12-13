@@ -534,7 +534,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       const deliver = () => handler({ status: mapped, commandId, raw: tx });
       // A failure pushed for a command this bridge is still submitting waits
       // for the call's own answer (see InflightCommands).
-      if (this.inflight.holds(commandId, mapped)) this.inflight.hold(commandId, deliver);
+      if (this.inflight.holds(commandId, mapped)) this.inflight.hold(commandId, mapped, deliver);
       else deliver();
     };
     try {

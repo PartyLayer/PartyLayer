@@ -595,10 +595,16 @@ const client = createPartyLayer({
         status is delivered when the call ends without a terminal status of its own, such as an
         acknowledgement without an update id, an unknown outcome, or an error such as 4100, 4900 or{' '}
         <Code>{'-32602'}</Code>. Only the command id of a running call is held: statuses for other
-        commands are never held, and nothing is held for a typed transfer or a submit without a command
-        id. A <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id this client
-        submitted again after an earlier submission may have committed is never reported, at any time: it
-        may belong to the earlier attempt, so the calls&apos; own results stand.
+        commands are never held, and nothing is held for a submit without a command id. A typed
+        transfer&apos;s command id is unknown until it answers, so while it runs the client holds a{' '}
+        <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id it never dispatched,
+        and passes the others through at once. The transfer then has one terminal status: its own answer
+        (with the pushed command id, when exactly one was pushed), or the pushed status when the answer
+        has no verdict. A <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id
+        this client submitted again after an earlier submission may have committed is never reported, at
+        any time: it may belong to the earlier attempt, so the calls&apos; own results stand. A held status
+        whose call ended the session (4900) is still reported for that session, unless another session is
+        already active.
       </P>
 
       <H3 id="origin-validation">Origin validation</H3>

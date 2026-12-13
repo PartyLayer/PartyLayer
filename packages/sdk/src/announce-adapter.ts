@@ -453,7 +453,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         const deliver = () => handler({ status, commandId: tx.commandId, raw: tx });
         // A failure pushed for a command this bridge is still submitting waits
         // for the call's own answer (see InflightCommands).
-        if (this.inflight.holds(tx.commandId, status)) this.inflight.hold(tx.commandId, deliver);
+        if (this.inflight.holds(tx.commandId, status)) this.inflight.hold(tx.commandId, status as string, deliver);
         else deliver();
       };
       // Resolve the provider once and remove the listener from that same object.

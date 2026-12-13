@@ -66,7 +66,7 @@ import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
 import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
-import { bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
+import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
 import {
@@ -2286,7 +2286,7 @@ export class PartyLayerClientBase {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
       // Recorded just before the wallet is asked; refuses an id still in flight.
-      dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId));
+      dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId), String(session.sessionId));
       // The receipt is checked against the command id this call submitted, so
       // a receipt for another command is never reported as this one's.
       const result = enforceReceipt(
@@ -2294,7 +2294,7 @@ export class PartyLayerClientBase {
         String(session.walletId),
         submittedCommandId,
       );
-      dispatch?.accepted();
+      dispatch?.accepted(resultIsVerdict(result));
       this.reportSubmitReceipt(session.sessionId, result, { submittedCommandId, requestCommandId }, correlationId);
       return result;
     } catch (err) {
@@ -2361,7 +2361,7 @@ export class PartyLayerClientBase {
     const submittedCommandId = text(record(params)?.commandId);
     // Refuses a command id still in flight before anything is sent (thrown to
     // the caller as SUBMISSION_OUTCOME_UNKNOWN, -32002).
-    const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId);
+    const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId, String(sessionId));
     this.forgetTx(submittedCommandId);
     // The bridge holds a failure the wallet pushes for this command until the
     // call answers, exactly as for its own submit calls (see InflightCommands).
@@ -2404,7 +2404,7 @@ export class PartyLayerClientBase {
           return surfaced !== err ? surfaced : undefined;
         }
         settleInflight(resultIsVerdict(receipt));
-        dispatch?.accepted();
+        dispatch?.accepted(resultIsVerdict(receipt));
         this.reportSubmitReceipt(sessionId, receipt, ids, correlationId, result);
         return undefined;
       },
@@ -2540,6 +2540,9 @@ export class PartyLayerClientBase {
   private readonly terminalTxReports = new Set<string>();
   /** Command ids this client handed to a wallet (see DispatchedCommands). */
   private readonly dispatchedCommands = new DispatchedCommands();
+  /** Typed transfers awaiting their answer, and the statuses held for them. */
+  private runningTransfers = 0;
+  private readonly transferHeld = new HeldStatuses();
   /**
    * A new request for a command id starts afresh: a resubmission with the same
    * command id (for example after a rejection) reports its own outcome.
@@ -2547,6 +2550,54 @@ export class PartyLayerClientBase {
   private forgetTx(...commandIds: (string | undefined)[]): void {
     for (const commandId of commandIds) if (commandId) this.terminalTxReports.delete(commandId);
   }
+  /**
+   * Report a status the wallet pushed. A failure pushed for a command id
+   * dispatched again after it may have committed may describe either
+   * dispatch: never terminal, the calls' own answers stand. A failure reported
+   * for an id dispatched once is that dispatch's outcome.
+   */
+  private reportPushedTx(sessionId: SessionId, update: Omit<TxStatusEvent, 'type' | 'sessionId'>): void {
+    const failure = update.status === 'failed' || update.status === 'rejected';
+    if (failure && update.commandId && this.dispatchedCommands.reused(update.commandId)) return;
+    if (!this.shouldReportTx(update.commandId, update.status)) return;
+    if (failure && update.commandId) this.dispatchedCommands.failedByWallet(update.commandId);
+    this.emit('tx:status', { type: 'tx:status', sessionId, ...update });
+  }
+
+  /**
+   * While a typed transfer runs, its command id is unknown until it answers.
+   * A failure pushed meanwhile for a command id this client never dispatched
+   * may be the transfer's own, so it waits for the transfer's answer; ids this
+   * client dispatched pass through at once.
+   */
+  private holdForTransfer(sessionId: SessionId, update: Omit<TxStatusEvent, 'type' | 'sessionId'>): boolean {
+    const { commandId, status } = update;
+    if (this.runningTransfers === 0 || (status !== 'failed' && status !== 'rejected') || !commandId ||
+      this.dispatchedCommands.knows(commandId)) return false;
+    this.transferHeld.add(commandId, status, () => this.reportPushedTx(sessionId, update));
+    return true;
+  }
+
+  /**
+   * A transfer answered. `verdict`: it reports a terminal status itself. Its
+   * held statuses are dropped on a verdict and delivered otherwise; other
+   * held statuses are delivered once no transfer runs. When the answer names
+   * no command id, a single command id pushed during the transfer is taken as
+   * the transfer's (several are ambiguous, and are all dropped on a verdict).
+   * Returns the transfer's command id, if known.
+   */
+  private settleTransfer(commandId: string | undefined, verdict: boolean): string | undefined {
+    this.runningTransfers -= 1;
+    const last = this.runningTransfers === 0;
+    const ids = this.transferHeld.ids();
+    const own = commandId ?? (verdict && last && ids.length === 1 ? ids[0] : undefined);
+    const mine = own ? this.transferHeld.take((id) => id === own) : [];
+    const others = last ? this.transferHeld.take(() => true) : [];
+    if (!verdict) for (const entry of mine) entry.deliver();
+    if (!verdict || own) for (const entry of others) entry.deliver();
+    return own;
+  }
+
   private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
     if (!commandId) return true;
     if (this.terminalTxReports.has(commandId)) return false;
@@ -2593,10 +2644,17 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
     let requested = false;
+    let settled = false;
+    const settle = (commandId: string | undefined, verdict: boolean) => {
+      if (!requested || settled) return commandId;
+      settled = true;
+      return this.settleTransfer(commandId, verdict);
+    };
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
       requested = true;
+      this.runningTransfers += 1;
       const result = await adapter.requestTransfer(ctx, session, safeIntent);
 
       const transferCommandId = text(result.commandId);
@@ -2612,6 +2670,7 @@ export class PartyLayerClientBase {
         ...(transferUpdateId ? { updateId: transferUpdateId } : {}),
         raw: result,
       }, correlationId);
+      settle(transferCommandId, !!transferUpdateId);
 
       // A TransferResult promises a committed transfer: only a Canton update id
       // proves it. Without one the transfer may still have committed.
@@ -2642,7 +2701,8 @@ export class PartyLayerClientBase {
       }
       // Exactly one terminal tx:status for a definite failure; none for an
       // unknown outcome.
-      this.reportSubmitFailure(session.sessionId, error, err, {}, correlationId);
+      const own = settle(text(error.details?.commandId), errorIsVerdict(error));
+      this.reportSubmitFailure(session.sessionId, error, err, own ? { submittedCommandId: own } : {}, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
@@ -2803,16 +2863,15 @@ export class PartyLayerClientBase {
     subscribe('txStatus', (payload) => {
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
-      // A status the bridge held for a submit call arrives when that call
-      // answers, which can be after the answer itself ended the session (4900).
-      if (!live() && (this.destroyed || !update.commandId || !this.dispatchedCommands.inFlight(update.commandId))) return;
-      // A failure pushed for a command id dispatched again after it may have
-      // committed may describe either dispatch: never terminal. The calls'
-      // own answers stand.
-      if ((update.status === 'failed' || update.status === 'rejected') && update.commandId &&
-        this.dispatchedCommands.reused(update.commandId)) return;
-      if (!this.shouldReportTx(update.commandId, update.status)) return;
-      this.emit('tx:status', { type: 'tx:status', sessionId, ...update });
+      if (!live()) {
+        // A status the bridge held for a submit call arrives when that call
+        // answers, and that answer can itself end the session (4900). It is
+        // still this session's: reported only while no other session is
+        // active and the command, sent from this session, is still in flight.
+        if (this.destroyed || this.activeSession || !update.commandId ||
+          !this.dispatchedCommands.inFlight(update.commandId, String(sessionId))) return;
+      } else if (this.holdForTransfer(sessionId, update)) return;
+      this.reportPushedTx(sessionId, update);
     });
     subscribe('sessionExpired', () => {
       const active = this.activeSession;

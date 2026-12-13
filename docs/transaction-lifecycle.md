@@ -131,7 +131,8 @@ three guards:
   reported as its terminal status: it may describe either submission.
 
 A command id the wallet proved did not commit (a refusal or `-32003` on its
-first submission) keeps its definite answers.
+first submission, or a `failed` / `rejected` it pushed for that submission and
+the client reported) keeps its definite answers.
 
 To enforce this, opt in with `useTransactionFlow({ blockWhileUnknown: true, confirm })`
 (also accepted by `useReviewedTransaction` and `TransferForm`). While a submission
