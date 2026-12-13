@@ -88,6 +88,11 @@ const CANTON_NETWORK_ALIASES = new Map([
   ['canton:devnet', CANTON_NETWORKS.devnet],
   ['canton:testnet', CANTON_NETWORKS.testnet],
   ['canton:mainnet', CANTON_NETWORKS.mainnet],
+  // Short environment names some CIP-0103 wallets report (`dev`, `test`,
+  // `main`). Only these three: any other name stays unrecognized.
+  ['canton:dev', CANTON_NETWORKS.devnet],
+  ['canton:test', CANTON_NETWORKS.testnet],
+  ['canton:main', CANTON_NETWORKS.mainnet],
   // Console's environment labels (account.networkId / getActiveNetwork().id).
   // @console-wallet/dapp-sdk 2.2.8 dist/esm/types/token.types.js:6-14 maps
   // CANTON_NETWORK_DEV -> canton:devnet, CANTON_NETWORK_TEST -> canton:testnet and
