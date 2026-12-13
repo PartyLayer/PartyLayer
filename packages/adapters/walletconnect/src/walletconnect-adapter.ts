@@ -183,7 +183,17 @@ const EVENT_MAP: Partial<Record<AdapterEventName, string>> = {
   txStatus: 'txChanged',
   connect: 'connected',
   disconnect: 'disconnected',
+  // The official adapter reports a wallet-side disconnect (WalletConnect
+  // session_delete, expiry) only as the standard CIP-0103 statusChanged with
+  // connection.isConnected false; only that form ends the session.
+  sessionExpired: 'statusChanged',
 };
+
+/** A CIP-0103 status that explicitly says the wallet connection has ended. */
+function statusEndsSession(status: unknown): boolean {
+  const value = status as { isConnected?: unknown; connection?: { isConnected?: unknown } } | null | undefined;
+  return value?.isConnected === false || value?.connection?.isConnected === false;
+}
 
 export class WalletConnectAdapter implements WalletAdapter {
   readonly walletId = toWalletId(WALLET_ID);
@@ -590,7 +600,13 @@ export class WalletConnectAdapter implements WalletAdapter {
             if (!status) return;
             handler({ status, commandId: tx.commandId, raw: tx });
           }
-        : (...args: unknown[]) => handler(args[0]);
+        : event === 'sessionExpired'
+          ? (...args: unknown[]) => {
+              if (!statusEndsSession(args[0])) return;
+              const connection = (args[0] as { connection?: { reason?: unknown } }).connection;
+              handler({ reason: typeof connection?.reason === 'string' ? connection.reason : undefined, raw: args[0] });
+            }
+          : (...args: unknown[]) => handler(args[0]);
 
     wc.on(mapped, listener);
     return () => {

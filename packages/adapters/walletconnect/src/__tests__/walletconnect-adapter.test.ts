@@ -338,6 +338,31 @@ describe('WalletConnectAdapter — events (delegation + buffering)', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  // The user removes the dApp session in the mobile wallet: the official adapter
+  // reports statusChanged with connection.isConnected false. That must end the
+  // PartyLayer session (sessionExpired), or every later call fails with 4100.
+  it('maps a disconnected statusChanged to sessionExpired', async () => {
+    const official = makeMockOfficial({});
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    await adapter.connect(createMockContext());
+    const handler = vi.fn();
+    const unsub = adapter.on('sessionExpired', handler);
+    handler.mockClear(); // a buffered connect-time status, if any
+    official.__emit('statusChanged', {
+      provider: { id: 'walletconnect', providerType: 'mobile' },
+      connection: { isConnected: true, isNetworkConnected: true },
+    });
+    expect(handler).not.toHaveBeenCalled();
+    official.__emit('statusChanged', {
+      provider: { id: 'walletconnect', providerType: 'mobile' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Session deleted by wallet' },
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0]).toMatchObject({ reason: 'Session deleted by wallet' });
+    unsub();
+    expect(official.removeListener).toHaveBeenCalledWith('statusChanged', expect.any(Function));
+  });
+
   it('on() before connect is a safe no-op', () => {
     const adapter = new WalletConnectAdapter({ projectId: 'p' });
     expect(() => adapter.on('txStatus', vi.fn())()).not.toThrow();
