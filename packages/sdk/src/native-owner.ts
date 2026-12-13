@@ -312,7 +312,7 @@ export class NativeConnectionOwner {
     if (this.disposed) throw disconnected();
     this.registrations.set(id, { id, source, network });
     if (!this.initialization) {
-      this.initialization = (async () => {
+      const initialization = (async () => {
         const { DiscoveryClient } = await import('@canton-network/core-wallet-discovery');
         const client = await DiscoveryClient.create({ adapters: [] });
         if (this.disposed) {
@@ -321,6 +321,13 @@ export class NativeConnectionOwner {
         }
         this.client = client;
       })();
+      this.initialization = initialization;
+      // A failed load (a chunk that could not be fetched while offline, a
+      // create() that rejected once) must not stick: forget it so the next
+      // prepare or connect loads the discovery client again.
+      initialization.catch(() => {
+        if (this.initialization === initialization) this.initialization = null;
+      });
     }
     await this.initialization;
     if (this.disposed || !this.client) throw disconnected();

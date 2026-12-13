@@ -669,3 +669,25 @@ describe('waiting for the owner to settle', () => {
     expect(owner.getSession()).toBeNull();
   });
 });
+
+describe('loading the official discovery client', () => {
+  it('retries the load after one failed attempt instead of failing every later connect', async () => {
+    const discovery = await import('@canton-network/core-wallet-discovery');
+    const create = vi
+      .spyOn(discovery.DiscoveryClient, 'create')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    try {
+      const { owner, source } = fixture();
+      await expect(owner.prepare('native-fixture', source, 'devnet')).rejects.toThrow(
+        /Failed to fetch/
+      );
+      await owner.prepare('native-fixture', source, 'devnet');
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(await owner.connect('native-fixture')).toMatchObject({
+        account: { partyId: 'party::alice' },
+      });
+    } finally {
+      create.mockRestore();
+    }
+  });
+});
