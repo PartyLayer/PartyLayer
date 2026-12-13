@@ -3,6 +3,7 @@ import type { NetworkId, WalletAdapter } from '@partylayer/core';
 import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { toCAIP2Network } from '@partylayer/core';
+import { markOwnWindowRules } from './hosted-window';
 
 /**
  * Ledger reads are switched on here, by the SDK that implements them, not by a
@@ -28,14 +29,15 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
   },
   oneswap: async (network) => {
     const { createOneSwapHostedAdapter } = await import('#partylayer-hosted-wallet-profiles');
-    return {
+    // The hosted popup channel applies its own window rules.
+    return markOwnWindowRules({
       providerId: 'oneswap',
       create: (host) => createOneSwapHostedAdapter({
         walletUrl: host,
         walletId: 'oneswap',
         networkId: toCAIP2Network(network).networkId,
       }),
-    };
+    });
   },
   vala: async () => {
     const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');

@@ -10,6 +10,7 @@ import {
   popupBlocked,
   rejectWhenClosed,
   windowClosed,
+  markOwnWindowRules,
 } from './hosted-window';
 
 const WALLET_ID = 'vala';
@@ -563,8 +564,8 @@ function createValaHostedAdapter(host: string): ValaHostedAdapter {
   };
 }
 
-export const valaHostedAdapterFactory: OfficialAdapterFactory = {
+export const valaHostedAdapterFactory: OfficialAdapterFactory = markOwnWindowRules({
   providerId: 'vala',
   name: 'Vala',
   create: createValaHostedAdapter,
-};
+});

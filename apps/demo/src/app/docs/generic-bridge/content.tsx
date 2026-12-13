@@ -492,6 +492,33 @@ const pl = createPartyLayer({
         survives the gesture. Your adapter must not insert an <Code>{'await'}</Code> before it opens the
         popup, or the browser will block it.
       </P>
+      <P>
+        The bridge applies the same window rules to every factory-form wallet it reaches, so a wallet
+        needs no PartyLayer-specific code for them:
+      </P>
+      <UL>
+        <LI>
+          <Strong>A blocked window is <Code>{'POPUP_BLOCKED'}</Code></Strong>, never the vendor&apos;s own
+          rejection. Retry from a new click.
+        </LI>
+        <LI>
+          <Strong>A login window closed before approval ends the attempt</Strong> as{' '}
+          <Code>{'USER_REJECTED'}</Code> after a 400 ms grace, instead of holding the picker until the
+          vendor&apos;s own timeout. An approval message from that window (
+          <Code>{'SPLICE_WALLET_IDP_AUTH_SUCCESS'}</Code>, or a JSON-RPC answer with a{' '}
+          <Code>{'result'}</Code>) keeps the attempt alive. Only messages from the wallet&apos;s own host
+          in <Code>{'adapter.networkHosts'}</Code> count.
+        </LI>
+        <LI>
+          <Strong>A connect that is cancelled, times out or fails closes the window it opened</Strong>, so
+          nothing can be approved there after the dApp gave up.
+        </LI>
+        <LI>
+          <Strong>A transaction window that closes never makes a definite failure.</Strong> If the wallet
+          reports its window closed, the submit is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm it
+          on the ledger and do not resubmit.
+        </LI>
+      </UL>
 
       <H3 id="event-streams">Event streams</H3>
       <P>
