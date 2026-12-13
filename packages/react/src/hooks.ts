@@ -102,8 +102,9 @@ export function useRegistryStatus(): {
  *
  * `connect()` calls `client.connect()` synchronously, before any `await`, so a
  * popup wallet opens inside the click that started it. A second `connect()`
- * while one is in flight returns the SAME in-flight promise instead of
- * starting another wallet request.
+ * for the same wallet while one is in flight returns the SAME in-flight promise
+ * instead of starting another wallet request. A `connect()` for a different
+ * wallet cancels the pending attempt and starts its own.
  */
 export function useConnect() {
   const client = usePartyLayer();
@@ -112,6 +113,8 @@ export function useConnect() {
   const connectIdRef = useRef(0);
   const pendingRef = useRef<{
     client: typeof client;
+    /** The wallet this attempt asked for; undefined lets the client choose. */
+    walletId: string | undefined;
     controller: AbortController;
     dispose: () => void;
     promise: Promise<Session | null>;
@@ -141,10 +144,12 @@ export function useConnect() {
 
   const connect = useCallback(
     (options?: ConnectOptions): Promise<Session | null> => {
-      // Never start a second wallet request for the same client: hand back the
+      // Never start a second request for the same wallet: hand back the
       // attempt that is already running so the caller observes its outcome.
+      // A different wallet ends that attempt and starts its own in this click.
+      const walletId = options?.walletId === undefined ? undefined : String(options.walletId);
       const inFlight = pendingRef.current;
-      if (inFlight?.client === client) return inFlight.promise;
+      if (inFlight?.client === client && inFlight.walletId === walletId) return inFlight.promise;
       const id = ++connectIdRef.current;
       abortPending();
       const controller = new AbortController();
@@ -166,6 +171,7 @@ export function useConnect() {
 
       const pending = {
         client,
+        walletId,
         controller,
         dispose: () => externalSignal?.removeEventListener('abort', abort),
         promise: null as unknown as Promise<Session | null>,

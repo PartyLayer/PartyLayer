@@ -127,3 +127,39 @@ it('does not abort a successful session on a later reset or unmount', async () =
   external.abort();
   expect(signal.aborted).toBe(false);
 });
+
+// A custom picker: the user clicks one wallet (its QR is pending), then another.
+// The second click must start that wallet's connect inside its own click and
+// end the first, not hand back the first wallet's attempt.
+it('starts a connect for a different wallet instead of returning the pending one', async () => {
+  const session = { sessionId: 'vala', walletId: 'vala' } as unknown as Session;
+  context.client = { connect: vi.fn()
+    .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+    }))
+    .mockResolvedValueOnce(session) };
+  const hook = renderHook(() => useConnect());
+  let first!: Promise<Session | null>;
+  act(() => { first = hook.result.current.connect({ walletId: 'loop' } as never); });
+  const firstSignal = context.client.connect.mock.calls[0][0].signal as AbortSignal;
+
+  let second!: Promise<Session | null>;
+  act(() => { second = hook.result.current.connect({ walletId: 'vala' } as never); });
+  expect(second).not.toBe(first);
+  expect(context.client.connect).toHaveBeenCalledTimes(2);
+  expect(context.client.connect.mock.calls[1][0].walletId).toBe('vala');
+  expect(firstSignal.aborted).toBe(true);
+  await act(async () => { await second; });
+  await expect(second).resolves.toBe(session);
+  await expect(first).resolves.toBeNull();
+  expect(hook.result.current.error).toBeNull();
+});
+
+it('still returns the pending attempt for a duplicate click on the same wallet', () => {
+  context.client = { connect: vi.fn(() => new Promise<Session>(() => {})) };
+  const hook = renderHook(() => useConnect());
+  let first!: Promise<Session | null>;
+  act(() => { first = hook.result.current.connect({ walletId: 'loop' } as never); });
+  expect(hook.result.current.connect({ walletId: 'loop' } as never)).toBe(first);
+  expect(context.client.connect).toHaveBeenCalledTimes(1);
+});
