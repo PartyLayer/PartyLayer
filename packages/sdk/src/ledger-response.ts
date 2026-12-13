@@ -23,12 +23,61 @@ function isObject(value: unknown): value is Json {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-function parseText(value: string): unknown {
+function parseText(value: string, ndjson = false): unknown {
   if (value.length > MAX_TEXT_LENGTH) throw new Error('Ledger response is too large');
   try {
     return JSON.parse(value);
   } catch {
+    // A streaming endpoint relayed as raw text: one JSON value per line.
+    if (ndjson && value.includes('\n')) {
+      try {
+        return value.split(/\r?\n/).filter((line) => line.trim()).map((line) => JSON.parse(line) as unknown);
+      } catch { /* Not NDJSON either. */ }
+    }
     throw new Error('Ledger response is not JSON');
+  }
+}
+
+/**
+ * A Ledger API error the wallet passed through as the response body: a Canton
+ * JSON API error (`{ code, cause, grpcCodeValue }`) or a JSON-RPC error
+ * envelope. Thrown, never returned as data, so an unavailable read is never
+ * mistaken for an empty one. Keeps the ledger's own code.
+ */
+export class LedgerApiResponseError extends Error {
+  /** The ledger's error code (`NOT_FOUND`) or the JSON-RPC error code. */
+  readonly ledgerCode?: string | number;
+  readonly grpcCodeValue?: number;
+  readonly errorCategory?: number;
+  constructor(message: string, details: { ledgerCode?: string | number; grpcCodeValue?: number; errorCategory?: number }) {
+    super(message);
+    this.name = 'LedgerApiResponseError';
+    this.ledgerCode = details.ledgerCode;
+    this.grpcCodeValue = details.grpcCodeValue;
+    this.errorCategory = details.errorCategory;
+  }
+}
+
+/** Throw when `body` is an error, not a Ledger API result. */
+function assertNotErrorBody(body: Json): void {
+  // Canton JSON API v2 error: a string code and cause, with its gRPC code or
+  // error category.
+  if (typeof body.code === 'string' && typeof body.cause === 'string' &&
+    (typeof body.grpcCodeValue === 'number' || typeof body.errorCategory === 'number')) {
+    throw new LedgerApiResponseError(`Ledger API error ${body.code}: ${body.cause}`, {
+      ledgerCode: body.code,
+      ...(typeof body.grpcCodeValue === 'number' ? { grpcCodeValue: body.grpcCodeValue } : {}),
+      ...(typeof body.errorCategory === 'number' ? { errorCategory: body.errorCategory } : {}),
+    });
+  }
+  // A JSON-RPC error envelope that reached the body.
+  if (body.error !== undefined && body.error !== null && ('jsonrpc' in body || 'id' in body)) {
+    const error = isObject(body.error) ? body.error : {};
+    const code = typeof error.code === 'number' || typeof error.code === 'string' ? error.code : undefined;
+    const message = typeof error.message === 'string' && error.message ? error.message : 'request failed';
+    throw new LedgerApiResponseError(`Ledger API error${code !== undefined ? ` ${code}` : ''}: ${message}`, {
+      ...(code !== undefined ? { ledgerCode: code } : {}),
+    });
   }
 }
 
@@ -45,18 +94,32 @@ function failedStatus(envelope: Json): number | undefined {
  * Accepts a plain object or array, a JSON string, and `response` / `body` /
  * `result` envelopes (string or object) nested up to three levels, including
  * envelopes that also carry transport metadata such as `status` or `headers`.
- * A non-2xx envelope status throws. An envelope with more than one wrapper key,
+ * A non-2xx envelope status throws, and so does a body that is a Canton JSON
+ * API error (`{ code, cause, grpcCodeValue }`) or a JSON-RPC error envelope,
+ * keeping the ledger's code. An envelope with more than one wrapper key,
  * or with unrelated keys beside a wrapper, is returned unchanged only when it
  * has no wrapper key at all; otherwise it throws as ambiguous.
  */
 export function parseLedgerApiResponse<T = unknown>(value: unknown): T {
+  return parseLedgerBody<T>(value, false);
+}
+
+/**
+ * {@link parseLedgerApiResponse}, also accepting a newline-delimited JSON body
+ * (`ndjson`), which a proxy may relay for a streaming endpoint such as
+ * `/v2/commands/completions`. Internal to the reader.
+ */
+export function parseLedgerBody<T = unknown>(value: unknown, ndjson: boolean): T {
   let current = value;
   for (let depth = 0; depth <= MAX_DEPTH; depth += 1) {
-    if (typeof current === 'string') current = parseText(current);
+    if (typeof current === 'string') current = parseText(current, ndjson);
     if (!isObject(current)) return current as T;
     const keys = Object.keys(current);
     const wrappers = keys.filter((key) => (WRAPPER_KEYS as readonly string[]).includes(key));
-    if (wrappers.length === 0) return current as T;
+    if (wrappers.length === 0) {
+      assertNotErrorBody(current);
+      return current as T;
+    }
     if (wrappers.length > 1) throw new Error('Ambiguous ledger response envelope');
     if (keys.some((key) => key !== wrappers[0] && !METADATA_KEYS.has(key))) {
       throw new Error('Unexpected fields beside the ledger response body');
