@@ -175,8 +175,9 @@ function isPureRemoteWallet(wallet: WalletInfo): boolean {
  *  - `install`               a browser extension that is simply not installed
  *                            (nightly, send). Telling the user to install it is correct.
  *  - `extensionThenFallback` a wallet that is EITHER an extension OR mobile/remote
- *                            (console). The extension being absent falls back to its
- *                            other transport (the existing QR-fallback phase).
+ *                            (console). The extension being absent starts a live
+ *                            attempt on its other transport (preferInstalled: false);
+ *                            if that is absent too, the install view with Try Again.
  *  - `deeplink`              never an extension; reached by a mobile deep link
  *                            (cantor8). Its absence needs the link, not an install.
  *  - `pairing`              never an extension; reached remotely by a pairing URI
@@ -662,6 +663,11 @@ export function WalletModal({
   const observerRef = useRef<MutationObserver | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef(0);
+  // True while the running attempt is a dual wallet's non-extension fallback
+  // (preferInstalled: false), so a second "not installed" ends on the install
+  // view instead of falling back again.
+  const mobileAttemptRef = useRef(false);
+  const switchToMobileRef = useRef<() => void>(() => {});
   const successTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -756,11 +762,15 @@ export function WalletModal({
         // Registry-driven: only a wallet that actually HAS a browser extension may
         // ever be told to install one. Everything else gets the path it supports.
         const action = getWalletAbsentAction(selectedWallet!);
-        if (action === 'extensionThenFallback') {
-          // Extension absent for a dual wallet → fall back to its QR phase.
-          setConnectPhase('qr');
-          setConnectError(null);
-        } else if (action === 'install') {
+        if (action === 'extensionThenFallback' && !mobileAttemptRef.current) {
+          // Extension absent for a dual wallet: fall back to its other transport
+          // with a LIVE attempt (preferInstalled: false). The QR phase is only
+          // ever shown while a connect is running that can fill it.
+          switchToMobileRef.current();
+          return;
+        } else if (action === 'install' || action === 'extensionThenFallback') {
+          // A browser extension that is not installed, or a dual wallet whose
+          // other transport is not available here either: install + Try Again.
           setView('not-installed'); // a real browser extension, just not installed
         } else {
           // deeplink / pairing / unavailable: never an extension, so an install
@@ -866,6 +876,7 @@ export function WalletModal({
 
   const handleWalletClick = useCallback(async (wallet: WalletInfo) => {
     invalidateAttempt();
+    mobileAttemptRef.current = false;
     const attempt = attemptRef.current;
     setSelectedWallet(wallet);
     setConnectError(null);
@@ -931,14 +942,15 @@ export function WalletModal({
   }, [selectedWallet, handleWalletClick, resetConnect]);
 
   const handleSwitchToMobile = useCallback(() => {
+    if (!selectedWallet) return;
     // Cancel current connect and restart with QR flow
     invalidateAttempt();
     const attempt = attemptRef.current;
+    mobileAttemptRef.current = true;
     resetConnect();
+    setView('connecting');
     setConnectPhase('qr');
     setConnectError(null);
-
-    if (!selectedWallet) return;
 
     // Start observer before connecting (SDK will inject QR)
     startQrObserver();
@@ -949,6 +961,7 @@ export function WalletModal({
       const session = await connect({
         walletId: selectedWallet.walletId,
         preferInstalled: false,
+        onDisplayUri: uri => { void handleDisplayUri(uri, attempt); },
       });
 
       if (attempt !== attemptRef.current) return;
@@ -957,7 +970,8 @@ export function WalletModal({
 
       if (session) finishConnected(session, attempt);
     })();
-  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt]);
+  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt, handleDisplayUri]);
+  switchToMobileRef.current = handleSwitchToMobile;
 
   const handleBackToList = useCallback(() => {
     invalidateAttempt();
