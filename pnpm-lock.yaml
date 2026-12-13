@@ -886,6 +886,9 @@ importers:
       '@canton-network/dapp-sdk':
         specifier: 0.24.0
         version: 0.24.0
+      '@fivenorth/loop-sdk':
+        specifier: 0.18.0
+        version: 0.18.0(typescript@5.9.3)
       '@k2flabs/walley-dapp-sdk':
         specifier: 1.2.0
         version: 1.2.0(@canton-network/dapp-sdk@0.24.0)

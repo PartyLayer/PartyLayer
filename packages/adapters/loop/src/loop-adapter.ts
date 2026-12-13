@@ -279,6 +279,18 @@ interface LoopRuntime {
  * builds) still initializes Loop once.
  */
 const RUNTIMES_KEY = Symbol.for('@partylayer/adapter-loop/runtimes@1');
+/**
+ * The page key of PartyLayer's generic Loop path (the SDK's hosted Loop
+ * profile). Loop must be initialized once per page, so when that path already
+ * initialized it this adapter refuses instead of initializing it again; the
+ * profile does the same for this adapter's key.
+ */
+const GENERIC_PAGE_KEY = Symbol.for('@partylayer/loop-page@1');
+function genericPathOwns(loop: object): boolean {
+  const pages = (globalThis as unknown as Record<symbol, WeakMap<object, unknown> | undefined>)[GENERIC_PAGE_KEY];
+  return pages?.has(loop) === true;
+}
+
 function runtimes(): WeakMap<object, LoopRuntime> {
   const scope = globalThis as unknown as Record<symbol, WeakMap<object, LoopRuntime> | undefined>;
   return (scope[RUNTIMES_KEY] ??= new WeakMap());
@@ -425,6 +437,9 @@ export class LoopAdapter implements WalletAdapter {
   }
 
   private createRuntime(loop: LoopSdk['loop'], ctx: AdapterContext, network: LoopNetwork): LoopRuntime {
+    if (genericPathOwns(loop)) {
+      throw new Error('Loop is in use on this page by the generic Loop path; reload to switch.');
+    }
     // The callbacks target the current owner, rather than retaining a client
     // that was destroyed and recreated. Do not recreate the vendor singleton.
     const current: { runtime?: LoopRuntime } = {};

@@ -285,9 +285,135 @@ function DiscoveryPanel() {
   );
 }
 
+// ─── Debug-only experiment: Loop on the generic CIP-0103 path ─────────────
+//
+// NOT a supported configuration and NOT how apps should build a client. With
+// the toggle on, this page's client leaves out the bundled LoopAdapter and
+// overrides the registry's `loop` entry to the discovery path, so Loop runs
+// through the SDK's hosted profile over Loop's own CIP-0103 provider. It
+// exists so that path can be tried live on Devnet before the default changes.
+// The client internals it touches are private and may change without notice.
+
+const LOOP_GENERIC_KEY = 'partylayer:debug:loop-generic';
+
+/** Loop's own default wallet origins (pinned against the vendor SDK by an SDK test). */
+const LOOP_HOSTS = {
+  devnet: 'https://wallet.devnet.looptech.io',
+  testnet: 'https://wallet.testnet.looptech.io',
+  mainnet: 'https://wallet.looptech.io',
+};
+
+function loopGenericEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(LOOP_GENERIC_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Before `initialize()`: drop the eagerly registered LoopAdapter and serve a
+ * registry whose `loop` entry routes through the discovery path, so the
+ * client's registry loader builds the hosted Loop profile instead.
+ */
+function routeLoopThroughDiscovery(client: PartyLayerClient): void {
+  const internal = client as unknown as { adapters: Map<string, unknown> };
+  internal.adapters.delete('loop');
+  const registryClient = client.registryClient;
+  const getRegistry = registryClient.getRegistry.bind(registryClient);
+  registryClient.getRegistry = (async (...args: Parameters<typeof getRegistry>) => {
+    const registry = await getRegistry(...args);
+    return {
+      ...registry,
+      wallets: registry.wallets.map((entry) => entry.id !== 'loop' ? entry : {
+        ...entry,
+        capabilities: { ...entry.capabilities, ledgerApi: true, events: true },
+        adapter: {
+          type: '@fivenorth/loop-sdk',
+          transport: 'discovery-adapter',
+          config: { providerId: 'loop', ledgerApi: true },
+          networkHosts: LOOP_HOSTS,
+        },
+      }),
+    } as typeof registry;
+  }) as typeof registryClient.getRegistry;
+}
+
+function LoopGenericPanel({ enabled }: { enabled: boolean }) {
+  const client = usePartyLayer();
+  const [output, setOutput] = useState<string>('');
+  const [transfer, setTransfer] = useState({ receiver: '', amount: '1', id: 'Amulet', admin: '' });
+
+  const run = (label: string, action: () => Promise<unknown>) => {
+    setOutput(`${label}: running...`);
+    action().then(
+      (result) => setOutput(`${label}: ${JSON.stringify(result, null, 2)}`),
+      (error: unknown) => {
+        const e = error as { code?: unknown; message?: unknown; details?: unknown };
+        setOutput(`${label} failed: ${JSON.stringify({ code: e?.code, message: e?.message, details: e?.details }, null, 2)}`);
+      },
+    );
+  };
+
+  const toggle = () => {
+    try {
+      if (enabled) window.localStorage.removeItem(LOOP_GENERIC_KEY);
+      else window.localStorage.setItem(LOOP_GENERIC_KEY, '1');
+    } catch { /* Storage unavailable. */ }
+    // Loop initializes once per page: switching paths needs a fresh page.
+    window.location.reload();
+  };
+
+  const button = { padding: '6px 12px', marginRight: '8px', marginBottom: '8px', cursor: 'pointer' };
+  return (
+    <div style={{ marginTop: '24px', padding: '12px', border: '2px dashed #d32f2f', borderRadius: '4px' }}>
+      <h2>Debug experiment: Loop on the generic CIP-0103 path</h2>
+      <p style={{ fontSize: '13px' }}>
+        Debug only. Not a supported setup. When on, this page drives Loop through the SDK&apos;s hosted
+        profile over Loop&apos;s own CIP-0103 provider instead of the bundled LoopAdapter. It affects only this
+        page&apos;s client. Loop initializes once per page, so while it is on, other pages opened in this tab without a
+        reload refuse Loop with a clear error. Toggling reloads the page.
+      </p>
+      <label style={{ display: 'block', marginBottom: '12px' }}>
+        <input type="checkbox" checked={enabled} onChange={toggle} /> Route Loop through the generic discovery path
+      </label>
+      {enabled && (
+        <div>
+          <button style={button} onClick={() => run('connect', () => client.connect({ walletId: 'loop' as never }))}>Connect Loop</button>
+          <button style={button} onClick={() => run('session', () => client.getActiveSession())}>Session</button>
+          <button style={button} onClick={() => run('signMessage', () => client.signMessage({ message: `PartyLayer debug ${new Date().toISOString()}` }))}>Sign message</button>
+          <button style={button} onClick={() => run('ledgerApi', () => client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))}>Ledger end</button>
+          <button style={button} onClick={() => run('disconnect', () => client.disconnect())}>Disconnect</button>
+          <div style={{ marginTop: '8px' }}>
+            {(['receiver', 'amount', 'id', 'admin'] as const).map((field) => (
+              <input
+                key={field}
+                placeholder={field === 'id' ? 'instrument id' : field === 'admin' ? 'instrument admin party' : field}
+                value={transfer[field]}
+                onChange={(event) => setTransfer({ ...transfer, [field]: event.target.value })}
+                style={{ marginRight: '8px', marginBottom: '8px', padding: '4px' }}
+              />
+            ))}
+            <button
+              style={button}
+              onClick={() => run('requestTransfer', () => client.requestTransfer({
+                receiver: transfer.receiver, amount: transfer.amount,
+                instrumentId: { id: transfer.id, admin: transfer.admin },
+              }))}
+            >
+              Request transfer
+            </button>
+          </div>
+          <pre style={{ fontSize: '12px', background: '#f8f9fa', padding: '8px', whiteSpace: 'pre-wrap' }}>{output}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Debug Page Content ────────────────────────────────────────────────────
 
-function DebugPageContent() {
+function DebugPageContent({ loopGeneric }: { loopGeneric: boolean }) {
   const client = usePartyLayer();
   const { status: registryStatus, refresh: refreshRegistry } = useRegistryStatus();
   const [events, setEvents] = useState<PartyLayerEvent[]>([]);
@@ -334,6 +460,8 @@ function DebugPageContent() {
 
       {/* CIP-0103 Discovery Panel - first section */}
       <DiscoveryPanel />
+
+      <LoopGenericPanel enabled={loopGeneric} />
 
       <div style={{ marginTop: '24px' }}>
         <h2>Registry Status</h2>
@@ -421,11 +549,16 @@ function DebugPageContent() {
 
 function DebugPageWrapper() {
   const [client, setClient] = useState<PartyLayerClient | null>(null);
+  const [loopGeneric, setLoopGeneric] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    const generic = loopGenericEnabled();
+    setLoopGeneric(generic);
     const cantonClient = createPartyLayer({
+      // The Loop experiment adjusts the client before it starts.
+      deferInitialization: generic,
       registryUrl: process.env.NEXT_PUBLIC_REGISTRY_URL || 'http://localhost:3001',
       channel: (process.env.NEXT_PUBLIC_REGISTRY_CHANNEL as 'stable' | 'beta') || 'stable',
       network: (process.env.NEXT_PUBLIC_NETWORK as 'devnet' | 'testnet' | 'mainnet') || 'devnet',
@@ -439,7 +572,12 @@ function DebugPageWrapper() {
       registerAdapter: (adapter: unknown) => void;
     };
     clientInternal.registerAdapter(new ConsoleAdapter());
-    clientInternal.registerAdapter(new LoopAdapter());
+    if (generic) {
+      routeLoopThroughDiscovery(cantonClient);
+      cantonClient.initialize();
+    } else {
+      clientInternal.registerAdapter(new LoopAdapter());
+    }
 
     setClient(cantonClient);
 
@@ -459,7 +597,7 @@ function DebugPageWrapper() {
 
   return (
     <PartyLayerProvider client={client}>
-      <DebugPageContent />
+      <DebugPageContent loopGeneric={loopGeneric} />
     </PartyLayerProvider>
   );
 }

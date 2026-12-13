@@ -572,7 +572,18 @@ module.exports = [
     // transfers, canonical ledger query placement, the native status-blip and
     // user-switch filter, and the discovery bridge's transfer hook and network
     // support. Shortening the new messages saved 40 B. Measured 64.62 kB, then
-    // 65.17 kB after the review follow-ups (N1–N5).
-    limit: '65.5 kB',
+    // 65.17 kB after the review follow-ups (N1–N5), 65.32 kB after F1/F2.
+    // The hosted Loop profile (L1) adds about 1.76 kB, all of it the lazily
+    // loaded `#partylayer-hosted-loop` chunk, which this entry counts with the
+    // other hosted chunks; the initial createPartyLayer path does not load it,
+    // and the default client does not reach it yet (LoopAdapter still
+    // registers eagerly). Loop's own SDK stays in LAZY_WALLET_SDKS. Comes back
+    // down by more than this when LoopAdapter leaves the default list (L4).
+    // The PR #401 review fixes add ~0.35 kB (measured 67.07 -> 67.42 kB): the
+    // Loop chunk reports every post-send 4100 as unknown and Loop's
+    // pre-dispatch refusals as not sent, and LoopAdapter refuses to initialize
+    // Loop a second time after the generic path did. Shortening the new
+    // messages saved ~60 B. ~0.28 kB headroom.
+    limit: '67.7 kB',
   },
 ];

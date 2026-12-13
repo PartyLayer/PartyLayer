@@ -55,6 +55,13 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
     const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
     return { ...valaHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
   },
+  // Not reached by the default client yet: getEagerDefaultAdapters() registers
+  // LoopAdapter, and an adapter already registered under an id shadows its loader.
+  loop: async (network, config) => {
+    const { createLoopHostedFactory } = await import('#partylayer-hosted-loop');
+    // Loop's provider emits txChanged; an explicit registry value still wins.
+    return { ...createLoopHostedFactory(network, config.app.name), defaultCapabilities: { ...LEDGER_READS, events: true } };
+  },
   supanova: async (network, config) => {
     const { createSupanovaHostedAdapter } = await import('#partylayer-hosted-supanova');
     return { ...createSupanovaHostedAdapter(network, config.supanova?.projectId), defaultCapabilities: LEDGER_READS };

@@ -55,6 +55,7 @@
     "@canton-network/core-types": "1.14.0",
     "@canton-network/core-wallet-discovery": "1.20.0",
     "@canton-network/dapp-sdk": "0.24.0",
+    "@fivenorth/loop-sdk": "0.18.0",
     "@k2flabs/walley-dapp-sdk": "1.2.0",
     "@lithiumdigital/cauri-dapp-sdk": "0.2.0",
     "@partylayer/adapter-bron": "workspace:^",
@@ -87,6 +88,11 @@
       "types": "./dist/internal/hosted-cauri.d.ts",
       "import": "./dist/internal/hosted-cauri.mjs",
       "require": "./dist/internal/hosted-cauri.js"
+    },
+    "#partylayer-hosted-loop": {
+      "types": "./dist/internal/hosted-loop.d.ts",
+      "import": "./dist/internal/hosted-loop.mjs",
+      "require": "./dist/internal/hosted-loop.js"
     },
     "#partylayer-hosted-vala": {
       "types": "./dist/internal/hosted-vala.d.ts",
