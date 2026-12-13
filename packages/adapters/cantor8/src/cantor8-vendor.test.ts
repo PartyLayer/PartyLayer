@@ -280,6 +280,88 @@ describe('Cantor8 connect window lifecycle (real SDK)', () => {
   });
 });
 
+describe('Cantor8 signing window closed after it loaded (real SDK)', () => {
+  // The SDK never watches its window after the handshake and drops a request
+  // to a closed window without an error, so the call would wait forever.
+  async function restoredWithWindow(start: (adapter: Awaited<ReturnType<typeof tracked>>, session: Session) => Promise<unknown>, method: string) {
+    seedVendorSession('cantor::alice', Date.now() + 3_600_000);
+    const adapter = await tracked();
+    const session = await adapter.restore(ctx(), persisted());
+    const outcome = start(adapter, session!).then(() => 'resolved', (error: unknown) => error);
+    await vi.waitFor(() => expect(windows).toHaveLength(1));
+    const win = windows[0]!;
+    await vi.waitFor(() => expect(win.sent.some((m) => m.kind === 'handshake')).toBe(true));
+    fromWallet({ kind: 'handshake-ack', ok: true, walletVersion: 'test' });
+    await vi.waitFor(() => expect(win.sent.some((m) => m.method === method)).toBe(true));
+    win.closed = true;
+    await vi.waitFor(async () => expect(await Promise.race([outcome, 'pending'])).not.toBe('pending'), { timeout: 3000 });
+    return outcome;
+  }
+
+  it('ends a message signature as USER_REJECTED', async () => {
+    const error = await restoredWithWindow(
+      (adapter, session) => adapter.signMessage(ctx(), session, { message: 'hello' }),
+      'signMessage',
+    );
+    expect(error).toMatchObject({ code: 'USER_REJECTED' });
+  });
+
+  it('ends a transaction as SUBMISSION_OUTCOME_UNKNOWN, never a rejection', async () => {
+    const error = await restoredWithWindow(
+      (adapter, session) => adapter.submitTransaction(ctx(), session, {
+        signedTx: { partyId: 'cantor::alice', commandId: 'cmd-closed', commandsJson: '[]' },
+      }),
+      'signAndExecute',
+    );
+    expect(error).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-closed' }) });
+  });
+});
+
+describe('Cantor8 reused wallet window closed (real SDK)', () => {
+  it('ends a signature in the window the SDK reused from connect', async () => {
+    const adapter = await tracked();
+    const connecting = adapter.connect(ctx());
+    await vi.waitFor(() => expect(windows).toHaveLength(1));
+    const win = windows[0]!;
+    await approveConnect(win, 'cantor::alice');
+    const connected = await connecting;
+    const session = { partyId: connected.partyId, network: 'devnet' } as unknown as Session;
+    const outcome = adapter.signMessage(ctx(), session, { message: 'hello' }).then(() => 'resolved', (error: unknown) => error);
+    // The SDK posts to the still-open window without calling window.open.
+    await vi.waitFor(() => expect(win.sent.some((m) => m.method === 'signMessage')).toBe(true));
+    expect(windows).toHaveLength(1);
+    win.closed = true;
+    await vi.waitFor(async () => expect(await Promise.race([outcome, 'pending'])).not.toBe('pending'), { timeout: 3000 });
+    expect(await outcome).toMatchObject({ code: 'USER_REJECTED' });
+  });
+});
+
+describe('Cantor8 session ended by the SDK (real SDK)', () => {
+  it('reports the stored login expiring during a live session as sessionExpired', async () => {
+    seedVendorSession('cantor::alice', Date.now() + 1_000);
+    const adapter = await tracked();
+    const session = await adapter.restore(ctx(), persisted());
+    expect(session).not.toBeNull();
+    const expired: unknown[] = [];
+    adapter.on('sessionExpired', (payload) => expired.push(payload));
+    await vi.waitFor(() => expect(expired).toHaveLength(1), { timeout: 3000 });
+    expect(expired[0]).toMatchObject({ walletId: 'cantor8', reason: 'authToken expired' });
+    // The session is over: a later call does not reuse the dead provider.
+    await expect(adapter.signMessage(ctx(), session!, { message: 'hello' })).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+  });
+
+  it('does not report our own disconnect as sessionExpired', async () => {
+    seedVendorSession('cantor::alice', Date.now() + 3_600_000);
+    const adapter = await newAdapter();
+    const session = await adapter.restore(ctx(), persisted());
+    const expired: unknown[] = [];
+    adapter.on('sessionExpired', (payload) => expired.push(payload));
+    await adapter.disconnect(ctx(), session!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(expired).toEqual([]);
+  });
+});
+
 describe('Cantor8 connect with a stored vendor login (real SDK)', () => {
   it('opens the wallet window instead of reusing an expired stored login', async () => {
     seedVendorSession('cantor::alice', Date.now() - 60_000);
