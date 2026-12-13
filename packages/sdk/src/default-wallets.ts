@@ -62,6 +62,16 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
     // Loop's provider emits txChanged; an explicit registry value still wins.
     return { ...createLoopHostedFactory(network, config.app.name), defaultCapabilities: { ...LEDGER_READS, events: true } };
   },
+  // Not listed by any registry channel yet, so the default client never loads
+  // it. The vendor SDK itself loads only on the first connect or restore.
+  'console-mobile': async (network, config) => {
+    const { createConsoleMobileFactory } = await import('#partylayer-hosted-console-mobile');
+    // Console's relay pushes txChanged; an explicit registry value still wins.
+    return {
+      ...createConsoleMobileFactory(network, config.app.name, config.app.origin),
+      defaultCapabilities: { ...LEDGER_READS, events: true },
+    };
+  },
   supanova: async (network, config) => {
     const { createSupanovaHostedAdapter } = await import('#partylayer-hosted-supanova');
     return { ...createSupanovaHostedAdapter(network, config.supanova?.projectId), defaultCapabilities: LEDGER_READS };
