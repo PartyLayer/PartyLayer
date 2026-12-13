@@ -265,7 +265,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
    */
   private readonly executeVerb: ExecuteVerbState = {};
   /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
-  private readonly inflight = new InflightCommands();
+  private readonly inflight = new InflightCommands(this);
 
   // Optional WalletAdapter surface: assigned in the ctor unless switched off, so
   // `getCapabilities()` and `'x' in adapter` feature detection stay honest.

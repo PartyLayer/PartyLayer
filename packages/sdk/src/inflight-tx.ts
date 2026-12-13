@@ -17,7 +17,10 @@
  *   dropped and the call reports the command;
  * - the call ends without a verdict (an acknowledgement without an update id,
  *   or an outcome that stays unknown): the held status is delivered, exactly
- *   as it would have been without holding it.
+ *   as it would have been without holding it, but only when the command id
+ *   was never dispatched from this page before. A failure pushed for a reused
+ *   command id may belong to the earlier attempt, so it is dropped and the
+ *   call's own result stands.
  *
  * Statuses for other commands, and `pending` / `submitted` / `committed`, are
  * never held. Nothing here submits or retries.
@@ -62,7 +65,19 @@ export function resultIsVerdict(result: unknown): boolean {
 interface Held {
   commandId: string;
   deliver: () => void;
+  /** The command id was dispatched from this page before this status arrived. */
+  reused: boolean;
 }
+
+/** At most this many command ids are remembered per bridge. */
+const MAX_HISTORY = 256;
+
+/**
+ * @internal The page's record of dispatched command ids, bound by the client
+ * to each bridge it installs: true when `commandId` was dispatched from this
+ * page before the call now running for it.
+ */
+export const commandHistoryBindings = new WeakMap<object, (commandId: string) => boolean>();
 
 /** One bridge's calls in flight, and the pushed terminal statuses held for them. */
 export class InflightCommands {
@@ -71,6 +86,11 @@ export class InflightCommands {
   /** Calls whose command id is not known until they answer (typed transfers). */
   private anonymous = 0;
   private held: Held[] = [];
+  /** Command ids this bridge has already run, for use without a client binding. */
+  private readonly history = new Set<string>();
+
+  /** @param owner The bridge; the client binds its page record to it. */
+  constructor(private readonly owner: object) {}
 
   /** Whether a pushed status for `commandId` is held while a call runs. */
   holds(commandId: unknown, status: unknown): commandId is string {
@@ -81,7 +101,15 @@ export class InflightCommands {
 
   /** Keep a pushed terminal status until the call it may belong to answers. */
   hold(commandId: string, deliver: () => void): void {
-    this.held.push({ commandId, deliver });
+    const reused = this.history.has(commandId) || commandHistoryBindings.get(this.owner)?.(commandId) === true;
+    this.held.push({ commandId, deliver, reused });
+  }
+
+  private remember(commandId: string | undefined): void {
+    if (!commandId) return;
+    this.history.delete(commandId);
+    this.history.add(commandId);
+    if (this.history.size > MAX_HISTORY) this.history.delete(this.history.values().next().value as string);
   }
 
   /**
@@ -97,9 +125,12 @@ export class InflightCommands {
     } catch (err) {
       const own = commandId ?? text((err as { details?: { commandId?: unknown } } | null)?.details?.commandId);
       this.end(commandId, own, errorIsVerdict(err));
+      this.remember(own);
       throw err;
     }
-    this.end(commandId, commandId ?? idOf?.(result), resultIsVerdict(result));
+    const own = commandId ?? idOf?.(result);
+    this.end(commandId, own, resultIsVerdict(result));
+    this.remember(own);
     return result;
   }
 
@@ -132,7 +163,8 @@ export class InflightCommands {
       // answered without naming its command may own any of them.
       if (verdict && (own === undefined || entry.commandId === own)) return false;
       if (this.anonymous > 0 || submitting) return true;
-      settled.push(entry);
+      // A failure for a reused command id may be the earlier attempt's.
+      if (!entry.reused) settled.push(entry);
       return false;
     });
     for (const entry of settled) entry.deliver();

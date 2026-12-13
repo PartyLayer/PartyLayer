@@ -450,8 +450,10 @@ and announce bridges. A refusal, a definite failure or a committed receipt is re
 once, from the call: a wallet that pushes `failed` and then answers the call with the
 user's refusal (4001) is reported as `rejected`, not `failed`. The pushed status is
 delivered only when the call ends without a verdict of its own, such as an
-acknowledgement without an update id or an unknown outcome. Statuses for other commands
-are never held.
+acknowledgement without an update id or an unknown outcome, and only when this page never
+dispatched that command id before. For a reused command id the pushed failure may belong
+to the earlier attempt, so it is dropped and the call's own result stands. Statuses for
+other commands are never held.
 
 ### Origin validation
 

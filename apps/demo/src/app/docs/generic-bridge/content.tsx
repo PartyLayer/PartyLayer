@@ -589,7 +589,9 @@ const client = createPartyLayer({
         receipt is reported once, from the call: a wallet that pushes <Code>{'failed'}</Code> and then
         answers the call with the user&apos;s refusal (4001) is reported as <Code>{'rejected'}</Code>, not{' '}
         <Code>{'failed'}</Code>. The pushed status is delivered only when the call ends without a verdict
-        of its own, such as an acknowledgement without an update id or an unknown outcome. Statuses for
+        of its own, such as an acknowledgement without an update id or an unknown outcome, and only when
+        this page never dispatched that command id before. For a reused command id the pushed failure may
+        belong to the earlier attempt, so it is dropped and the call&apos;s own result stands. Statuses for
         other commands are never held.
       </P>
 

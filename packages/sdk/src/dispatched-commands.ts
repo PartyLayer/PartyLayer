@@ -30,6 +30,8 @@ type Settled = 'maybe' | 'not-committed';
 interface Entry {
   inFlight: boolean;
   settled?: Settled;
+  /** The id had been dispatched before the call now in flight. */
+  earlier?: boolean;
 }
 
 /** One dispatch of a command id. */
@@ -83,8 +85,9 @@ export class DispatchedCommands {
   begin(commandId: string | undefined, walletId: string | undefined): CommandDispatch | undefined {
     if (!commandId) return undefined;
     this.assertNotInFlight(commandId, walletId);
-    const before = this.entries.get(commandId)?.settled;
-    this.put(commandId, { inFlight: true, settled: before });
+    const previous = this.entries.get(commandId);
+    const before = previous?.settled;
+    this.put(commandId, { inFlight: true, settled: before, earlier: previous !== undefined });
     const dispatchedBefore = before === 'maybe';
     let done = false;
     const settle = (outcome: Settled) => {
@@ -107,6 +110,15 @@ export class DispatchedCommands {
         );
       },
     };
+  }
+
+  /**
+   * Whether `commandId` was dispatched from this page before the call now in
+   * flight for it (or at all, when none is in flight).
+   */
+  dispatchedBefore(commandId: string): boolean {
+    const entry = this.entries.get(commandId);
+    return !!entry && (!entry.inFlight || entry.earlier === true);
   }
 
   private put(commandId: string, entry: Entry): void {

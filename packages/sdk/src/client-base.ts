@@ -66,6 +66,7 @@ import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
 import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
+import { commandHistoryBindings } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
 import {
@@ -603,6 +604,11 @@ export class PartyLayerClientBase {
     this.staleRegistryAdapters.delete(adapter.walletId);
     if (this.nativeOwner && (adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) {
       nativeOwnerBindings.set(adapter, this.nativeOwner);
+    }
+    // A failure the wallet pushes for a reused command id is never delivered
+    // as the later attempt's outcome (see InflightCommands).
+    if (adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter) {
+      commandHistoryBindings.set(adapter, (commandId) => this.dispatchedCommands.dispatchedBefore(commandId));
     }
   }
 

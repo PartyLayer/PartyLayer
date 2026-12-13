@@ -165,7 +165,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    */
   private readonly executeVerb: ExecuteVerbState = {};
   /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
-  private readonly inflight = new InflightCommands();
+  private readonly inflight = new InflightCommands(this);
   /** Registry-declared capabilities; the implemented set is derived per call. */
   private readonly declared?: Partial<Record<CapabilityKey, boolean>>;
   readonly ledgerApi?: WalletAdapter['ledgerApi'];
