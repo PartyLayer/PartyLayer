@@ -16,6 +16,7 @@ vi.mock('@console-wallet/dapp-sdk', () => ({
 }));
 
 import { toWalletId, WalletNotFoundError } from '@partylayer/core';
+import { EXTENSION_APPROVAL_TIMEOUT_MS } from '@partylayer/provider';
 import { createPartyLayer } from './client';
 
 const ANNOUNCE_ID = 'slow-ext';
@@ -30,8 +31,11 @@ const HANDLERS: Record<string, unknown> = {
   getPrimaryAccount: ACCOUNT,
 };
 
-/** A fake extension that answers `connect` only after `connectDelayMs`. */
-function installResponder(connectDelayMs: number) {
+/**
+ * A fake extension that answers `connect` only after `connectDelayMs`. Methods
+ * in `silent` are never answered (a dead extension).
+ */
+function installResponder(connectDelayMs: number, silent: ReadonlySet<string> = new Set()) {
   const onRequest = (event: MessageEvent) => {
     if (event.origin !== '' && event.origin !== window.location.origin) return;
     const data = event.data as { type?: string; request?: { id: string; method: string } } | undefined;
@@ -41,6 +45,7 @@ function installResponder(connectDelayMs: number) {
       data: { type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id, result: HANDLERS[method] ?? null } },
       origin: window.location.origin, source: window,
     }));
+    if (silent.has(method)) return;
     if (method === 'connect') setTimeout(reply, connectDelayMs);
     else reply();
   };
@@ -95,6 +100,58 @@ describe('announced extension connect deadline', () => {
   it("ends at the caller's deadline and names it", async () => {
     const { client, outcome } = await settleAfter(60_000, 45_000, 50_000);
     expect(outcome).toMatchObject({ code: 'TIMEOUT', message: expect.stringContaining('45000ms') });
+    client.destroy();
+  });
+});
+
+/**
+ * Submits and signs over an extension take no caller deadline. A dead extension
+ * (service worker restarted, extension disabled mid-request) never answers; the
+ * submit must still settle, and as outcome unknown, never as failed.
+ */
+describe('announced extension submit that is never answered', () => {
+  let off: (() => void) | undefined;
+  beforeEach(() => { localStorage.clear(); });
+  afterEach(() => { off?.(); off = undefined; vi.useRealTimers(); });
+
+  async function pendingSubmit() {
+    off = installResponder(0, new Set(['prepareExecute', 'prepareExecuteAndWait']));
+    const client = makeClient();
+    window.dispatchEvent(new CustomEvent('canton:announceProvider', {
+      detail: { id: ANNOUNCE_ID, name: 'Slow Extension', target: ANNOUNCE_ID },
+    }));
+    await client.listWallets({ includeExperimental: true });
+    await client.connect({ walletId: WALLET_ID });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const statuses: string[] = [];
+    client.on('tx:status', (event) => { statuses.push((event as { status: string }).status); });
+    let outcome: unknown = 'pending';
+    client.submitTransaction({ signedTx: { commandId: 'cmd-dead-ext', commands: [] } }).then(
+      () => { outcome = 'resolved'; },
+      (error: { code?: string }) => { outcome = { code: error.code }; },
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    return { client, statuses, outcome: () => outcome };
+  }
+
+  it('settles as SUBMISSION_OUTCOME_UNKNOWN at the approval ceiling', async () => {
+    const { client, statuses, outcome } = await pendingSubmit();
+    await vi.advanceTimersByTimeAsync(EXTENSION_APPROVAL_TIMEOUT_MS - 1_000);
+    expect(outcome()).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(outcome()).toEqual({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(statuses).not.toContain('failed');
+    client.destroy();
+  });
+
+  it('settles as SUBMISSION_OUTCOME_UNKNOWN when the app disconnects meanwhile', async () => {
+    const { client, statuses, outcome } = await pendingSubmit();
+    // jsdom delivers postMessage on a timer, so drive the clock while it runs.
+    const disconnected = client.disconnect();
+    await vi.advanceTimersByTimeAsync(10);
+    await disconnected;
+    expect(outcome()).toEqual({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(statuses).not.toContain('failed');
     client.destroy();
   });
 });

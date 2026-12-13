@@ -233,6 +233,19 @@ function toBase64Message(message: string): string {
   return btoa(binary);
 }
 
+/**
+ * @internal End the pending extension requests of an announce adapter's own
+ * channel, for an explicit client disconnect. Each one rejects marked
+ * `delivered`, so a pending submit is reported as outcome unknown, never as
+ * failed. A provider without `abortPending` (not an extension channel) is left
+ * alone.
+ */
+export function abortAnnounceRequests(adapter: unknown, reason: string): void {
+  if (!(adapter instanceof GenericAnnounceAdapter)) return;
+  const raw = adapter['rawProvider'] as { abortPending?: unknown };
+  if (typeof raw.abortPending === 'function') (raw.abortPending as (reason?: string) => void).call(raw, reason);
+}
+
 export class GenericAnnounceAdapter implements WalletAdapter {
   readonly walletId: WalletId;
   readonly name: string;

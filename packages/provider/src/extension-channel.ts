@@ -46,16 +46,29 @@ export interface ExtensionChannelOptions {
   target?: string;
   /**
    * Timeout in ms for silent requests (status, account and network reads,
-   * ledger reads). Default 30000. User-approval requests (`connect`,
-   * `signMessage`, `prepareExecute`, `prepareExecuteAndWait`) are not bounded by
-   * the channel: the user may take longer than any fixed limit, and the caller's
-   * own deadline or abort signal ends the wait. `destroy()` still rejects them.
+   * ledger reads). Default 30000. User-approval requests are not bounded by it:
+   * the user may take longer. `connect` has no channel deadline at all; the
+   * caller's connect deadline or abort signal ends the wait. `signMessage`,
+   * `prepareExecute` and `prepareExecuteAndWait` end after
+   * {@link EXTENSION_APPROVAL_TIMEOUT_MS} (10 minutes) as an error marked
+   * `delivered`, so a submit that never hears back is reported as outcome
+   * unknown, not failed. `destroy()` and `abortPending()` end them sooner.
    */
   timeoutMs?: number;
 }
 
 /**
- * Methods that wait for the user in the wallet. A fixed channel deadline would
+ * Ceiling in ms for a user-approval request (`signMessage`, `prepareExecute`,
+ * `prepareExecuteAndWait`) over an extension channel: 10 minutes. Long enough
+ * for any real approval; it exists so that an extension that died mid-request
+ * (service worker restarted, extension updated or disabled) cannot hold the
+ * caller forever. The request ends as -32603 marked `delivered`, which a submit
+ * reports as SUBMISSION_OUTCOME_UNKNOWN.
+ */
+export const EXTENSION_APPROVAL_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * Methods that wait for the user in the wallet. A 30 s channel deadline would
  * report a timeout while the wallet still shows the approval, and a later
  * approval would then connect or execute without the dApp.
  */
@@ -66,9 +79,18 @@ const APPROVAL_METHODS: ReadonlySet<string> = new Set([
   'prepareExecuteAndWait',
 ]);
 
+/** Approval methods without a channel deadline: the caller's own ends the wait. */
+const CALLER_BOUNDED_METHODS: ReadonlySet<string> = new Set(['connect']);
+
 export interface ExtensionChannelProvider extends CIP0103Provider {
   /** Remove the channel listener, reject pending RPCs and release subscriptions. */
   destroy(): void;
+  /**
+   * End every pending request without destroying the channel. Each one rejects
+   * as -32603 marked `delivered`: the extension had it, so a pending submit is
+   * reported as outcome unknown, never as failed. Later requests work as usual.
+   */
+  abortPending(reason?: string): void;
 }
 
 let channelSeq = 0;
@@ -170,18 +192,19 @@ export function createExtensionChannelProvider(
       listen();
       const id = `${channelId}-${++requestSeq}`;
       return new Promise<T>((resolve, reject) => {
-        const timer = APPROVAL_METHODS.has(args.method) ? undefined : setTimeout(() => {
+        const limitMs = APPROVAL_METHODS.has(args.method) ? EXTENSION_APPROVAL_TIMEOUT_MS : timeoutMs;
+        const timer = CALLER_BOUNDED_METHODS.has(args.method) ? undefined : setTimeout(() => {
           pending.delete(id);
           detachIfIdle();
           // The extension had the request: its outcome is unknown, not refused.
           reject(
             new ProviderRpcError(
-              `Wallet request "${args.method}" timed out after ${timeoutMs}ms`,
+              `Wallet request "${args.method}" timed out after ${limitMs}ms`,
               JSON_RPC_ERRORS.INTERNAL_ERROR,
               { delivered: true },
             ),
           );
-        }, timeoutMs);
+        }, limitMs);
         pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
 
         const message = {
@@ -215,6 +238,16 @@ export function createExtensionChannelProvider(
       detachIfIdle();
       return provider;
     },
+    abortPending(reason = 'Wallet request ended before the extension answered') {
+      const entries = [...pending.values()];
+      pending.clear();
+      for (const entry of entries) {
+        clearTimeout(entry.timer);
+        // Delivered: the extension may still act on it, so the outcome is unknown.
+        entry.reject(new ProviderRpcError(reason, JSON_RPC_ERRORS.INTERNAL_ERROR, { delivered: true }));
+      }
+      detachIfIdle();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -222,7 +255,9 @@ export function createExtensionChannelProvider(
       subscribedEvents.clear();
       for (const entry of pending.values()) {
         clearTimeout(entry.timer);
-        entry.reject(new ProviderRpcError('Extension channel was destroyed', RPC_ERRORS.DISCONNECTED));
+        // Already posted: the extension may still act on it, so mark it
+        // delivered (a pending submit is then outcome unknown, not failed).
+        entry.reject(new ProviderRpcError('Extension channel was destroyed', RPC_ERRORS.DISCONNECTED, { delivered: true }));
       }
       pending.clear();
       detachIfIdle();

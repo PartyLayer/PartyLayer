@@ -64,7 +64,7 @@ export type {
   AnnounceSubscribeOptions,
   WaitForAnnouncedOptions,
 } from './discovery';
-export { createExtensionChannelProvider } from './extension-channel';
+export { createExtensionChannelProvider, EXTENSION_APPROVAL_TIMEOUT_MS } from './extension-channel';
 export type { ExtensionChannelOptions, ExtensionChannelProvider } from './extension-channel';
 
 // ─── Async Wallet ───────────────────────────────────────────────────────────

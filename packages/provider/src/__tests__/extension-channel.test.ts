@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createExtensionChannelProvider } from '../extension-channel';
+import { createExtensionChannelProvider, EXTENSION_APPROVAL_TIMEOUT_MS } from '../extension-channel';
 import { discoverAnnouncedProviders, isCIP0103Provider } from '../discovery';
 import { JSON_RPC_ERRORS, ProviderRpcError } from '../errors';
 import type { CIP0103RequestPayload } from '@partylayer/core';
@@ -190,11 +190,68 @@ describe('createExtensionChannelProvider', () => {
       }
     });
 
-    it('destroy still ends a pending approval', async () => {
+    it('destroy still ends a pending approval, marked delivered', async () => {
       const p = createExtensionChannelProvider({ target: 'nobody' });
       const pending = p.request({ method: 'connect' });
       p.destroy();
       await expect(pending).rejects.toBeInstanceOf(ProviderRpcError);
+      await expect(pending).rejects.toMatchObject({ code: 4900, data: { delivered: true } });
+    });
+
+    /**
+     * A dead extension (service worker restarted, extension disabled mid-request)
+     * never answers. Without a ceiling a submit or a sign waited forever, since
+     * neither takes a caller deadline. connect keeps the caller's deadline only.
+     */
+    it.each(['signMessage', 'prepareExecute', 'prepareExecuteAndWait'])(
+      '%s that is never answered ends at the approval ceiling, marked delivered',
+      async (method) => {
+        vi.useFakeTimers();
+        const p = createExtensionChannelProvider({ target: 'nobody' });
+        try {
+          let settled: unknown = 'pending';
+          p.request({ method, params: {} }).then((v) => { settled = v; }, (e: unknown) => { settled = e; });
+          await vi.advanceTimersByTimeAsync(EXTENSION_APPROVAL_TIMEOUT_MS - 1);
+          expect(settled).toBe('pending');
+          await vi.advanceTimersByTimeAsync(1);
+          expect(settled).toBeInstanceOf(ProviderRpcError);
+          expect(settled).toMatchObject({
+            code: JSON_RPC_ERRORS.INTERNAL_ERROR,
+            message: expect.stringMatching(/timed out after 600000ms/),
+            data: { delivered: true },
+          });
+        } finally {
+          p.destroy();
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('connect has no channel ceiling: the caller bounds it', async () => {
+      vi.useFakeTimers();
+      const p = createExtensionChannelProvider({ target: 'nobody' });
+      try {
+        let settled: unknown = 'pending';
+        p.request({ method: 'connect' }).then((v) => { settled = v; }, (e: unknown) => { settled = e; });
+        await vi.advanceTimersByTimeAsync(EXTENSION_APPROVAL_TIMEOUT_MS + 1_000);
+        expect(settled).toBe('pending');
+      } finally {
+        p.destroy();
+        vi.useRealTimers();
+      }
+    });
+
+    it('abortPending ends pending requests as delivered and keeps the channel usable', async () => {
+      const p = createExtensionChannelProvider({ target: 't' });
+      try {
+        const first = p.request({ method: 'prepareExecute', params: {} });
+        p.abortPending();
+        await expect(first).rejects.toMatchObject({ code: JSON_RPC_ERRORS.INTERNAL_ERROR, data: { delivered: true } });
+        stop = mockExtension(() => ({ result: { ok: true } }));
+        await expect(p.request({ method: 'status' })).resolves.toEqual({ ok: true });
+      } finally {
+        p.destroy();
+      }
     });
   });
 
