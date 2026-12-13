@@ -193,6 +193,11 @@ const adapters = getBuiltinAdapters();
         the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR
         mode, import it from <Code>{'@partylayer/adapter-console'}</Code> and pass it in <Code>{'adapters'}</Code>.
       </P>
+      <P>
+        <Code>{'SendAdapter'}</Code> is deprecated the same way: Send Connect speaks CIP-0103 natively, and the
+        default client connects it through the generic announce path. Remove it from <Code>{'adapters'}</Code> or{' '}
+        <Code>{'additionalAdapters'}</Code>.
+      </P>
 
       <H2 id="custom-adapter">Creating a Custom Adapter</H2>
       <P>

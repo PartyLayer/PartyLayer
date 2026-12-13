@@ -227,6 +227,8 @@ The default client loads Cantor8's adapter on demand, the first time it lists wa
 
 `ConsoleAdapter` is still exported from `@partylayer/sdk` but is deprecated: the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR mode, import it from `@partylayer/adapter-console` and pass it in `adapters`.
 
+`SendAdapter` is deprecated the same way: Send Connect speaks CIP-0103 natively, and the default client connects it through the generic announce path. Remove it from `adapters` or `additionalAdapters`.
+
 ### Nightly Adapter
 
 The Nightly adapter integrates with [Nightly Wallet](https://nightly.app), a multichain wallet with native Canton Network support.
