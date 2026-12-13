@@ -167,7 +167,8 @@ export class NightlyAdapter implements WalletAdapter {
       // admin), and submitTransactionCommand reports an explicit approve or
       // reject and carries the real update id on approval.
       'transfer',
-      'events',
+      // No 'events': window.nightly.canton exposes no event subscription, so
+      // the adapter has no on() and could deliver no tx or session event.
       'injected',
     ];
     if (hasLedgerTransport(getNightlyProvider())) capabilities.push('ledgerApi');
