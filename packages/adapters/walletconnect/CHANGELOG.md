@@ -1,5 +1,18 @@
 # @partylayer/adapter-walletconnect
 
+## 0.5.4
+
+### Patch Changes
+
+- 92fe73e: `client.disconnect()` with WalletConnect emits `session:disconnected` again, not `session:expired`. The official adapter reports the same `statusChanged` with `isConnected: false` during the app's own disconnect as it does when the wallet ends the session, and the adapter now ignores it while its own disconnect runs. A disconnect done in the wallet is still reported as `session:expired`.
+- 578f2af: A disconnect done in the wallet now ends the PartyLayer session. When the user removes the dApp session in the mobile wallet, the official CIP-0103 adapter reports `statusChanged` with `connection.isConnected: false`; the adapter now maps that to `sessionExpired`, so the client emits `session:expired` instead of staying connected while every call fails.
+- 3f2734d: WalletConnect and Send now report a failed submit the same way as every other CIP-0103 wallet. A -32003 from the wallet is a definite failure (`transactionStatus: 'failed'`, a `tx:status failed`, and -32003 on `asProvider()`) instead of a transport error, and an ambiguous error after the request was sent is SUBMISSION_OUTCOME_UNKNOWN, so it is never shown as a failure that invites a resend.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+  - @partylayer/core@0.18.0
+
 ## 0.5.3
 
 ### Patch Changes

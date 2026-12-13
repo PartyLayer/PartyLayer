@@ -1,5 +1,35 @@
 # @partylayer/react-native
 
+## 3.0.1
+
+### Patch Changes
+
+- ee6f2e3: Connects in React Native can now be cancelled, and a stale result no longer overwrites current state.
+  - `ConnectModal` passes an abort signal to every connect and aborts it when the sheet is closed, Cancel is pressed, the modal unmounts or the client changes. A later approval in the wallet app no longer connects a session the user dismissed or calls `onClose` again.
+  - `useConnect` gives each attempt its own id and signal. A new attempt, a client swap or unmount aborts the previous one, and its late success or failure is ignored: the old client's session no longer appears on a new client, and a superseded attempt no longer switches the hook to `error` while another wallet is connected. A caller's own `signal` is still honoured.
+
+- fd0d6fe: The connect modal now marks a wallet that the registry flags as beta with a small "Beta" badge, as the React picker already does, and the row's screen-reader label says "(beta)".
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [861678b]
+- Updated dependencies [fe871ad]
+- Updated dependencies [aa579b0]
+- Updated dependencies [ea0e116]
+- Updated dependencies [f91be92]
+- Updated dependencies [fa3af77]
+- Updated dependencies [d02605b]
+- Updated dependencies [f7f3b56]
+- Updated dependencies [54d8274]
+  - @partylayer/core@0.18.0
+  - @partylayer/provider@0.7.1
+  - @partylayer/sdk@0.23.1
+  - @partylayer/session@1.1.13
+  - @partylayer/registry-client@0.8.1
+
 ## 3.0.0
 
 ### Patch Changes

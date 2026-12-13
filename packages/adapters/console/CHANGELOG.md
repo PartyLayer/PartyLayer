@@ -1,5 +1,18 @@
 # @partylayer/adapter-console
 
+## 0.5.5
+
+### Patch Changes
+
+- 0e27d78: The `ConsoleAdapter` (the opt-in Console integration; the default Console path is not affected) no longer restores a saved session when the wallet is now on another account or reports another network. Before, a signature the wallet made as the new account could be returned under the saved party.
+- 1280896: `ConsoleAdapter.requestTransfer` reports Console's definite answers as definite again, so the client no longer turns them into `SUBMISSION_OUTCOME_UNKNOWN`. A transfer the user declines (the wallet answers `status: false` and signs nothing) rejects with `USER_REJECTED` and `submitted: false`. A failure the wallet reports for the command this call signed rejects with `TRANSPORT_ERROR` carrying `transactionStatus: 'failed'` and the command id, and emits one `tx:status` `failed`. A failure that can only be matched by command id, not by this call's signature, and a missing answer stay `SUBMISSION_OUTCOME_UNKNOWN`: they may belong to another attempt or the transfer may still have been sent.
+- 12bdfca: `ConsoleAdapter.requestTransfer` now reports a transfer the wallet approved but that cannot be tied to a Canton update id as `SUBMISSION_OUTCOME_UNKNOWN` instead of `TRANSPORT_ERROR`: when the wallet reports no command id, reports no execution in time, or reports execution without a `1220…` update id. Such a transfer may have committed and must not be resent. A reported update id that is not a Canton update id is no longer returned as one.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+  - @partylayer/core@0.18.0
+
 ## 0.5.4
 
 ### Patch Changes

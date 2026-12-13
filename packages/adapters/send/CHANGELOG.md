@@ -1,5 +1,19 @@
 # @partylayer/adapter-send
 
+## 1.2.13
+
+### Patch Changes
+
+- 3f2734d: WalletConnect and Send now report a failed submit the same way as every other CIP-0103 wallet. A -32003 from the wallet is a definite failure (`transactionStatus: 'failed'`, a `tx:status failed`, and -32003 on `asProvider()`) instead of a transport error, and an ambiguous error after the request was sent is SUBMISSION_OUTCOME_UNKNOWN, so it is never shown as a failure that invites a resend.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [a51c5c5]
+  - @partylayer/core@0.18.0
+  - @partylayer/provider@0.7.1
+
 ## 1.2.12
 
 ### Patch Changes

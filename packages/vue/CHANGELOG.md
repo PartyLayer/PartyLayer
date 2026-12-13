@@ -1,5 +1,22 @@
 # @partylayer/vue
 
+## 2.1.0
+
+### Minor Changes
+
+- d1bab70: `TransactionToast` no longer shows an unknown outcome as "Transaction failed". It has a new `unknown` status, and an `error` whose code is SUBMISSION_OUTCOME_UNKNOWN is shown as "Transaction outcome unknown. Check the wallet or ledger before submitting again.", the same wording as the React kit, so a submission that may still commit does not invite a resend.
+
+### Patch Changes
+
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [f7f3b56]
+- Updated dependencies [54d8274]
+  - @partylayer/core@0.18.0
+  - @partylayer/session@1.1.13
+
 ## 2.0.4
 
 ### Patch Changes

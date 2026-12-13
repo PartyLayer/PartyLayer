@@ -1,5 +1,51 @@
 # @partylayer/sdk
 
+## 0.23.1
+
+### Patch Changes
+
+- 7388d5a: A wallet error whose JSON-RPC error object sits at `err.error` (`{ code, message, data }`, with no `code` of its own) now keeps its code. A -32003 is reported as a definite failure, 4100 and -32602 keep their meaning on `asProvider()` instead of becoming -32603, and an internal error after the request was sent is an unknown outcome. Core now exports the shared submit-error mapping (`mapSubmitError`, `unknownIfDispatched`, `isTransactionRejected`) and the reader `jsonRpcError`, so every CIP-0103 submit path applies the same rules.
+- 861678b: `client.requestTransfer` now applies the receipt contract to the wallet's answer. Only a Canton update id (`1220…`) counts as a committed transfer: a transfer reported executed without one, and a wallet error with no verdict of its own after the request was sent, reject with SUBMISSION_OUTCOME_UNKNOWN instead of TRANSPORT_ERROR, so the app checks the ledger rather than offering a resend. A definite failure now emits exactly one terminal `tx:status` (`failed`, or `rejected` for a user refusal).
+- fe871ad: `createWalletLedgerReader(...).resolveCommand` no longer reports `failed` from a rejected completion matched by command id alone. Such a rejection may belong to an earlier attempt of the same command id while a later attempt can still commit, so it is now `unknown`, carrying the ledger's reason. `failed` is returned only when a `submissionId` was given and matched, the same rule `confirmTransaction` follows.
+- aa579b0: `client.disconnect()` now ends a submission or signing request that is still waiting on an announced browser extension, instead of leaving the call pending forever. The submission rejects with SUBMISSION_OUTCOME_UNKNOWN, never as failed, because the extension already had it and may still execute it.
+- ea0e116: `client.disconnect()` resolves once the session has ended, even when the wallet's own revoke call fails (an expired token, an unreachable gateway, an error from the wallet window, or a call that never answers). Before, the session was already gone but the call threw, and React `useDisconnect` kept the error. The failure is now reported through the configured logger as a warning, and the wallet adapter's `release()` hook runs so a wallet clears the session it stored.
+- f91be92: Export `configureWindowRules` and its `GenericWindowRules` type. An app that passes an official discovery factory in `adapters` can now turn off the closed-window rule for a wallet that approves outside its window: `configureWindowRules(factory, { closedWindow: false })`. Before, the rule was on for every such factory with no way to turn it off. The default is unchanged, and wallets PartyLayer ships keep their own rules.
+- fa3af77: Popup and remote CIP-0103 wallets reached through the generic discovery bridge get the same window rules as the reviewed hosted wallets, with no wallet-specific code:
+  - A blocked login window is `POPUP_BLOCKED`, not the vendor's own rejection.
+  - A login window closed before approval ends the connect as `USER_REJECTED` after a short grace, instead of holding the picker until the vendor's own timeout. An approval message from the wallet's registry host keeps the attempt alive.
+  - A connect that is cancelled, times out or fails closes the window it opened, for every discovery wallet. A cancelled or timed-out connect no longer leaves an approval window open that could still approve.
+  - A transaction window that the wallet reports closed is `SUBMISSION_OUTCOME_UNKNOWN`, never a definite failure.
+
+- d02605b: Hosted popup wallets (the OneSwap profile) no longer give up on a sign-in after 60 seconds. A connect now waits until the client's own `connect` deadline or cancellation ends it, and the window is then closed, so a slow sign-in (a passkey, an email code) connects instead of being dropped. When a request deadline passes, the approval window is closed, so nothing can be approved there after the app was told the request ended, and the error names the deadline that fired. A transaction cut off by its deadline is still `SUBMISSION_OUTCOME_UNKNOWN`: confirm it on the ledger and do not resubmit.
+- Updated dependencies [bd458aa]
+- Updated dependencies [bd458aa]
+- Updated dependencies [b61c2cc]
+- Updated dependencies [bd458aa]
+- Updated dependencies [0e27d78]
+- Updated dependencies [1280896]
+- Updated dependencies [12bdfca]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [8f2ffeb]
+- Updated dependencies [1280896]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [92fe73e]
+- Updated dependencies [578f2af]
+- Updated dependencies [3f2734d]
+  - @partylayer/adapter-cantor8@0.6.2
+  - @partylayer/adapter-console@0.5.5
+  - @partylayer/core@0.18.0
+  - @partylayer/provider@0.7.1
+  - @partylayer/adapter-nightly@0.3.5
+  - @partylayer/adapter-walletconnect@0.5.4
+  - @partylayer/adapter-send@1.2.13
+  - @partylayer/adapter-bron@0.7.2
+  - @partylayer/adapter-loop@0.7.1
+  - @partylayer/registry-client@0.8.1
+
 ## 0.23.0
 
 ### Minor Changes

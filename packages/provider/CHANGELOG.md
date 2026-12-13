@@ -1,5 +1,18 @@
 # @partylayer/provider
 
+## 0.7.1
+
+### Patch Changes
+
+- 7388d5a: A wallet error whose JSON-RPC error object sits at `err.error` (`{ code, message, data }`, with no `code` of its own) now keeps its code. A -32003 is reported as a definite failure, 4100 and -32602 keep their meaning on `asProvider()` instead of becoming -32603, and an internal error after the request was sent is an unknown outcome. Core now exports the shared submit-error mapping (`mapSubmitError`, `unknownIfDispatched`, `isTransactionRejected`) and the reader `jsonRpcError`, so every CIP-0103 submit path applies the same rules.
+- a51c5c5: Announced browser-extension wallets are no longer cut off after 30 seconds while the user approves. `connect` has no channel deadline: the caller's own `connect({ timeoutMs })` or abort signal ends the wait, instead of a fixed 30 s limit. `signMessage`, `prepareExecute` and `prepareExecuteAndWait` wait up to 10 minutes (`EXTENSION_APPROVAL_TIMEOUT_MS`), so a slow approval (unlock, then a passkey) is no longer reported as a timeout while the extension still shows it, and an extension that died mid-request still ends the call. That ceiling, `destroy()`, and the new `abortPending()` end a pending request marked as delivered, so a submission they interrupt is reported as outcome unknown, never as failed. Silent reads keep the 30 s limit, also marked as delivered.
+- a51c5c5: The provider bridge now passes `walletId`, `timeoutMs`, `signal`, `preferInstalled` and `onDisplayUri` from `connect` params to the client. `useSession().connect({ walletId })` (React and Vue) and `store.connect({ walletId })` connect the wallet that was asked for, instead of the first wallet in the list, and can be cancelled with a signal.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+  - @partylayer/core@0.18.0
+
 ## 0.7.0
 
 ### Minor Changes

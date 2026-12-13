@@ -1,5 +1,31 @@
 # @partylayer/react
 
+## 3.5.1
+
+### Patch Changes
+
+- 11e2c8a: `useTransactionFlow` no longer loses what a wallet reports while its submit call is still running. A `failed` or `rejected` the wallet itself pushes for the command now ends the record when the call settles with only an acknowledgement, an unknown outcome or an error without a verdict (or at `submitTimeoutMs`), instead of leaving it `unknown`. A committed update id the wallet pushed is kept when the call then fails with an unknown outcome: the record moves to `submitted` with that update id and is confirmed read-only, never sent again.
+- 1a12bd0: `useTransactionFlow` no longer lets a wallet's pushed `failed` or `rejected` for a command end a different attempt with the same command id. Such a push names only the command, so after an earlier attempt (for example one that passed `submitTimeoutMs` and was acknowledged) it may be that attempt's outcome. A record now ends on a pushed failure only while it is the only record with its command id, and only for the call it was received during; otherwise a resent command keeps `submitted` (acknowledgement) or `unknown`. A pushed committed update id is handled as before.
+- 2b4d02d: The pending transaction journal now checks each stored record on its own. One expired, damaged or duplicate record is skipped and the rest are restored, so `blockWhileUnknown` keeps blocking a resend while an earlier submission is still unresolved. A record dated in the future (the device clock moved back) is kept, dated now, instead of being thrown away.
+- 292e0d1: `useConnect().connect({ walletId })` for a different wallet while another connect is pending now cancels the pending attempt and starts the new wallet's connect inside the same click. Before, it returned the first wallet's pending promise, so the second wallet never opened. A repeated click on the same wallet still returns the attempt that is already running.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [861678b]
+- Updated dependencies [fe871ad]
+- Updated dependencies [aa579b0]
+- Updated dependencies [ea0e116]
+- Updated dependencies [f91be92]
+- Updated dependencies [fa3af77]
+- Updated dependencies [d02605b]
+- Updated dependencies [f7f3b56]
+- Updated dependencies [54d8274]
+  - @partylayer/core@0.18.0
+  - @partylayer/sdk@0.23.1
+  - @partylayer/session@1.1.13
+  - @partylayer/registry-client@0.8.1
+
 ## 3.5.0
 
 ### Minor Changes

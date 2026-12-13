@@ -1,5 +1,15 @@
 # @partylayer/adapter-bron
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+  - @partylayer/core@0.18.0
+
 ## 0.7.1
 
 ### Patch Changes

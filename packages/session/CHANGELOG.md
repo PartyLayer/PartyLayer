@@ -1,5 +1,17 @@
 # @partylayer/session
 
+## 1.1.13
+
+### Patch Changes
+
+- f7f3b56: A failed `connect()` no longer overwrites a newer state. After a failure the store reads the wallet's live session before it settles; if `disconnect()` or another `connect()` ran meanwhile, that read is now dropped, so the store no longer reports the old session as connected again.
+- 54d8274: A failed or cancelled `connect()` no longer reports the store as disconnected while the wallet is still connected. When the user refuses a switch, the SDK keeps the previous wallet connected; the store now sets `lastError` and re-reads the provider's live session, so the UI keeps showing the connected account and `onDisconnect` does not fire. A failed first connect still ends in `disconnected`.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+  - @partylayer/core@0.18.0
+
 ## 1.1.12
 
 ### Patch Changes

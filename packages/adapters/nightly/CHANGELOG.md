@@ -1,5 +1,17 @@
 # @partylayer/adapter-nightly
 
+## 0.3.5
+
+### Patch Changes
+
+- 8f2ffeb: Nightly no longer advertises the `events` capability. Its injected interface emits no transaction or session events, so an app that requires `events` is no longer offered a wallet that cannot deliver them.
+- 1280896: Nightly failures before anything reaches the wallet for submission (not connected, account changed, the wallet could not build the transfer command) now carry `submitted: false`, so `requestTransfer` and `submitTransaction` report them as definite `TRANSPORT_ERROR`s instead of `SUBMISSION_OUTCOME_UNKNOWN`. Nightly's error answer to a submission now rejects with `SUBMISSION_OUTCOME_UNKNOWN` (with the command id when known) instead of `TRANSPORT_ERROR`: it can come after the wallet sent the command, so it must not be resent blindly.
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+  - @partylayer/core@0.18.0
+
 ## 0.3.4
 
 ### Patch Changes

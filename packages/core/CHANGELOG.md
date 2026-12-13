@@ -1,5 +1,17 @@
 # @partylayer/core
 
+## 0.18.0
+
+### Minor Changes
+
+- 7388d5a: A wallet error whose JSON-RPC error object sits at `err.error` (`{ code, message, data }`, with no `code` of its own) now keeps its code. A -32003 is reported as a definite failure, 4100 and -32602 keep their meaning on `asProvider()` instead of becoming -32603, and an internal error after the request was sent is an unknown outcome. Core now exports the shared submit-error mapping (`mapSubmitError`, `unknownIfDispatched`, `isTransactionRejected`) and the reader `jsonRpcError`, so every CIP-0103 submit path applies the same rules.
+
+### Patch Changes
+
+- d2b4bb2: A wallet error with CIP-0103 code 4100 (unauthorized) now maps to `SESSION_EXPIRED` instead of `TRANSPORT_ERROR`. An app can tell a session the wallet no longer holds apart from a network failure and ask the user to reconnect. The wallet's own message is kept.
+- 2aaa828: A CIP-0103 4100 (unauthorized) wallet error now maps consistently. It is recognised when the code sits at `error.code` as well as `code`, and it is a `SessionExpiredError`, so `instanceof SessionExpiredError` holds. During connect, where no session exists yet, 4100 keeps its earlier mapping, so a hosted wallet that never became ready no longer reads as "Session expired". `SessionExpiredError` also accepts an optional wallet message, cause and details.
+- d2b4bb2: Network comparison accepts the short environment names `canton:dev`, `canton:test` and `canton:main` (and bare `dev`, `test`, `main`) as Devnet, Testnet and Mainnet. A wallet that reports one of them no longer triggers a network mismatch on the matching network. Any other unknown name is still treated as unrecognized.
+
 ## 0.17.0
 
 ### Minor Changes
