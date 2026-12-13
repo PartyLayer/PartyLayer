@@ -65,6 +65,12 @@ await flow.reconcile(result.id);`}</CodeBlock>
       <Code>acknowledgeUnknown(id)</Code> only after the user verified that it did not commit. That marks
       it failed and acknowledged, and a late wallet answer still updates it. The option is off by
       default, because an app without a confirm reader could only continue by acknowledging.</P>
+    <P>A wallet that accepts the request and never answers leaves the record awaitingApproval, and
+      reconcile refuses a record in that state. Set <Code>submitTimeoutMs</Code> (1 to 300000 ms; no
+      deadline by default) to bound the wait: when it passes, the record becomes unknown with a
+      SUBMISSION_OUTCOME_UNKNOWN error and the pending lock is released so the app can reconcile. A
+      timeout is never a failure. The wallet request is not cancelled and is never sent again; a late
+      answer from the wallet still updates the same record.</P>
     <P>Without confirm, an acknowledgement stays submitted. Confirmation defaults to 30 seconds,
       configurable from 1ms to five minutes. Local precondition/duplicate-request errors reject;
       otherwise submitTransaction resolves a status record. A pending response stays attached to
@@ -73,7 +79,11 @@ await flow.reconcile(result.id);`}</CodeBlock>
       that command on the current session. A committed event with a real Canton update id adds the
       id to the receipt and runs the read-only confirm lookup; it never confirms by itself. A failed
       or rejected event pushed by the wallet itself (<Code>{"source: 'wallet'"}</Code>) ends a submitted or
-      unknown record; statuses derived from another call are ignored. The wallet call is pinned to
+      unknown record. One that arrives while the wallet call is still running (awaitingApproval) is
+      kept and applied when that call answers with only an acknowledgement, an unknown outcome or an
+      error without a verdict of its own, or at submitTimeoutMs. A committed update id pushed during
+      the call wins over a later unknown failure: the record becomes submitted with that id and is
+      confirmed read-only. Statuses derived from another call are ignored. The wallet call is pinned to
       the checked session and tags its events with requestCommandId.</P>
     <P>Automatic retry is disabled in useSubmitTransaction, useChoice, transfer/instruction actions,
       allocation creation/actions and allocation-request actions, including global or explicit
@@ -103,7 +113,9 @@ await flow.reconcile(result.id);`}</CodeBlock>
       includes an SSR-safe example.</P>
     <P>Only pending identifiers, identity metadata and the pre-submit ledger end
       (<Code>beginExclusive</Code>, when given) are retained, at most 100 records for seven
-      days. Commands, signatures, credentials and error details are excluded. All restored records
+      days. Each record is checked on its own: an expired, damaged or duplicate record is skipped
+      without dropping the others, and one dated in the future (the clock moved back) is kept, dated
+      now. Commands, signatures, credentials and error details are excluded. All restored records
       become unknown; no write or success is replayed. Call reconcile for an explicit read-only
       check, or useClearRecentTransactions to clear this provider&apos;s activity and journal.</P>
     <Callout type="warning">Browser storage is untrusted. Restored identifiers are lookup hints,
