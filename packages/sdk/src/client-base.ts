@@ -36,6 +36,7 @@ import {
   UserRejectedError,
   SessionExpiredError,
   TransportError,
+  SubmissionOutcomeUnknownError,
   PartyLayerError,
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
@@ -2541,9 +2542,11 @@ export class PartyLayerClientBase {
 
     const correlationId = newCorrelationId();
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
+    let requested = false;
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
+      requested = true;
       const result = await adapter.requestTransfer(ctx, session, safeIntent);
 
       const transferCommandId = text(result.commandId);
@@ -2560,12 +2563,36 @@ export class PartyLayerClientBase {
         raw: result,
       }, correlationId);
 
+      // A TransferResult promises a committed transfer: only a Canton update id
+      // proves it. Without one the transfer may still have committed.
+      if (!transferUpdateId) {
+        const reported = text(result.updateId);
+        throw new SubmissionOutcomeUnknownError(
+          'The wallet reported the transfer without a ledger update id; confirm on the ledger before retrying.',
+          { walletId: String(session.walletId), ...(transferCommandId ? { commandId: transferCommandId } : {}),
+            ...(reported ? { reportedUpdateId: reported } : {}) },
+        );
+      }
       return result;
     } catch (err) {
-      const error = mapUnknownErrorToPartyLayerError(err, {
+      let error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'requestTransfer',
         walletId: String(session.walletId),
       });
+      // Once the wallet has the request, an error with no verdict of its own
+      // (no transaction status, not "nothing was submitted") proves nothing
+      // about the ledger: the transfer may still commit.
+      if (requested && ['TRANSPORT_ERROR', 'INTERNAL_ERROR', 'TIMEOUT'].includes(error.code) &&
+        error.details?.transactionStatus === undefined && error.details?.submitted !== false) {
+        const commandId = text(error.details?.commandId);
+        error = new SubmissionOutcomeUnknownError(
+          'Transfer outcome unknown; confirm on the ledger before retrying.',
+          { walletId: String(session.walletId), ...(commandId ? { commandId } : {}) }, err,
+        );
+      }
+      // Exactly one terminal tx:status for a definite failure; none for an
+      // unknown outcome.
+      this.reportSubmitFailure(session.sessionId, error, err, {}, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
