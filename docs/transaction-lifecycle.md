@@ -110,6 +110,24 @@ an ordinary Send-again action for an unknown transaction until its original
 outcome is reconciled. An explicit new submission is still application intent,
 so applications must manage deduplication/business command ids appropriately.
 
+The client keeps the command ids it handed to a wallet on this page (the most
+recent 256), through `client.submitTransaction` and `asProvider()` alike.
+Resubmitting the same command id is the safe retry, because the ledger
+deduplicates on it, with two guards:
+
+- A second submit of a command id whose earlier call has not answered yet is
+  refused before anything is sent, with SUBMISSION_OUTCOME_UNKNOWN (`-32002`
+  through `asProvider()`): the earlier call may still commit.
+- A definite refusal of a command id this page already handed to the wallet,
+  where the earlier submission may have committed (for example `-32602` "Command
+  ID was already used", a duplicate the ledger rejects as `-32003`, or the user
+  declining the second approval), is reported as SUBMISSION_OUTCOME_UNKNOWN, never
+  as a failure, and no terminal `tx:status` is emitted for it. Confirm on the
+  ledger; never resubmit under a new command id.
+
+A command id the wallet proved did not commit (a refusal or `-32003` on its
+first submission) keeps its definite answers.
+
 To enforce this, opt in with `useTransactionFlow({ blockWhileUnknown: true, confirm })`
 (also accepted by `useReviewedTransaction` and `TransferForm`). While a submission
 for the current wallet, party and network is `unknown`, including one restored

@@ -65,6 +65,7 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
+import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
 import {
@@ -2250,6 +2251,15 @@ export class PartyLayerClientBase {
   async submitTransaction(params: SubmitTransactionParams, options?: SessionCallOptions): Promise<TxReceipt> {
     const submittedCommandId = submittedCommandIdOf(params);
     const requestCommandId = text(options?.requestCommandId);
+    const dispatchId = submittedCommandId ?? requestCommandId;
+    // A command id whose earlier submission is still waiting is refused before
+    // anything changes: its earlier call may still commit.
+    try {
+      this.dispatchedCommands.assertNotInFlight(dispatchId, this.activeSession ? String(this.activeSession.walletId) : undefined);
+    } catch (error) {
+      this.emit('error', { type: 'error', error: error as PartyLayerError });
+      throw error;
+    }
     this.forgetTx(submittedCommandId, requestCommandId);
     const session = await this.getActiveSession();
     if (!session) {
@@ -2269,9 +2279,12 @@ export class PartyLayerClientBase {
 
     const correlationId = newCorrelationId();
     this.log('debug', 'submitTransaction:start', 'submitTransaction', {}, correlationId);
+    let dispatch: CommandDispatch | undefined;
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
+      // Recorded just before the wallet is asked; refuses an id still in flight.
+      dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId));
       // The receipt is checked against the command id this call submitted, so
       // a receipt for another command is never reported as this one's.
       const result = enforceReceipt(
@@ -2279,13 +2292,17 @@ export class PartyLayerClientBase {
         String(session.walletId),
         submittedCommandId,
       );
+      dispatch?.accepted();
       this.reportSubmitReceipt(session.sessionId, result, { submittedCommandId, requestCommandId }, correlationId);
       return result;
     } catch (err) {
-      const error = mapUnknownErrorToPartyLayerError(err, {
+      let error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
+      // A definite refusal of a command id this page already submitted says
+      // nothing about the earlier submission: unknown, never a failure.
+      if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
@@ -2340,19 +2357,28 @@ export class PartyLayerClientBase {
     const sessionId = session.sessionId;
     const walletId = String(session.walletId);
     const submittedCommandId = text(record(params)?.commandId);
+    // Refuses a command id still in flight before anything is sent (thrown to
+    // the caller as SUBMISSION_OUTCOME_UNKNOWN, -32002).
+    const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId);
     this.forgetTx(submittedCommandId);
     const correlationId = newCorrelationId();
     const ids = { submittedCommandId };
-    const failed = (err: unknown) => {
+    const failed = (err: unknown): unknown => {
       const code = record(err)?.code;
-      const error = err instanceof PartyLayerError ? err
+      let error = err instanceof PartyLayerError ? err
         : isTransactionRejected(err)
           ? new TransportError('Wallet reported transaction failed', err, {
             transactionStatus: 'failed', walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}),
           })
           : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
             : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
+      // A definite refusal of a command id this page already submitted says
+      // nothing about the earlier submission: unknown, never a failure.
+      const surfaced = dispatch ? dispatch.failed(error, err) : error;
+      const converted = surfaced !== error;
+      error = surfaced;
       this.reportSubmitFailure(sessionId, error, err, ids, correlationId);
+      return converted ? error : err;
     };
     return {
       settled: (result) => {
@@ -2366,6 +2392,7 @@ export class PartyLayerClientBase {
           failed(err);
           return;
         }
+        dispatch?.accepted();
         this.reportSubmitReceipt(sessionId, receipt, ids, correlationId, result);
       },
       failed,
@@ -2498,6 +2525,8 @@ export class PartyLayerClientBase {
    * listener never moves from a terminal status back to `submitted`.
    */
   private readonly terminalTxReports = new Set<string>();
+  /** Command ids this client handed to a wallet (see DispatchedCommands). */
+  private readonly dispatchedCommands = new DispatchedCommands();
   /**
    * A new request for a command id starts afresh: a resubmission with the same
    * command id (for example after a rejection) reports its own outcome.

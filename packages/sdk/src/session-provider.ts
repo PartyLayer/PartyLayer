@@ -6,8 +6,12 @@ import { assertExecuteCorrelation, unknownIfDispatched } from './prepare-execute
 export interface NativeSubmissionReport {
   /** The wallet answered; `result` is its raw CIP-0103 result. */
   settled(result: unknown): void;
-  /** The request failed, or its result contradicted the request. */
-  failed(error: unknown): void;
+  /**
+   * The request failed, or its result contradicted the request. Returns the
+   * error to surface: `error` itself, or an unknown outcome when a definite
+   * refusal concerns a command id this page already submitted.
+   */
+  failed(error: unknown): unknown;
 }
 
 interface SessionProviderOptions {
@@ -98,14 +102,12 @@ export function createSessionProvider(options: SessionProviderOptions): {
         } catch (error) {
           // Never retried: an error after dispatch is an unknown outcome.
           const surfaced = unknownIfDispatched(error, args.params, walletId);
-          report?.failed(surfaced);
-          throw surfaced;
+          throw report ? report.failed(surfaced) : surfaced;
         }
         try {
           assertExecuteCorrelation(result, args.params, walletId);
         } catch (error) {
-          report?.failed(error);
-          throw error;
+          throw report ? report.failed(error) : error;
         }
         report?.settled(result);
         return result;
