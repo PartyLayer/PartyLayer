@@ -53,7 +53,7 @@ import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
-import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 
 /** Capabilities of the generic announce bridge, including before installation. */
 export function getAnnounceCapabilities(config: AnnounceAdapterConfig = {}): CapabilityKey[] {
@@ -370,9 +370,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     });
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(ctx?: AdapterContext): Promise<void> {
     const owner = nativeOwnerBindings.get(this);
-    if (owner) { await owner.disconnect(); return; }
+    if (owner) { await disconnectThroughOwner(owner, String(this.walletId), ctx); return; }
     try {
       await this.provider.request({ method: 'disconnect' });
     } catch {

@@ -1,7 +1,7 @@
 import { createSupaWallet, SupaWalletError, type SupaWallet } from '@edel-finance/supanova-connect';
 import { detectNetworkMismatch, TransportError, type NetworkId, type OfficialAdapterFactory, type OfficialProvider } from '@partylayer/core';
 import { liveConnection } from './connection-result';
-import { guardHostedProvider, isAuthSuccess } from './hosted-window';
+import { guardHostedProvider, isAuthSuccess, markOwnWindowRules } from './hosted-window';
 
 const services = {
   devnet: { network: 'canton:devnet', host: 'https://connect-devnet.supanova.app' },
@@ -73,7 +73,7 @@ export function createSupanovaHostedAdapter(network: NetworkId, projectId?: stri
   const service = serviceFor(network);
   if (!service) throw new Error('Supanova supports Canton Devnet and Mainnet');
   if (projectId !== undefined && !/^prj_[\da-f]{32}$/.test(projectId)) throw new Error('Invalid Supanova project ID');
-  return {
+  return markOwnWindowRules({
     providerId: 'supanova',
     create(host) {
       if (host !== service.host) throw new Error('Supanova gateway does not match the selected Canton network');
@@ -133,5 +133,5 @@ export function createSupanovaHostedAdapter(network: NetworkId, projectId?: stri
         },
       };
     },
-  };
+  });
 }

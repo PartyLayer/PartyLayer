@@ -20,6 +20,7 @@ import {
   SubmissionOutcomeUnknownError,
   UserRejectedError,
   type OfficialProvider,
+  type OfficialProviderAdapter,
 } from '@partylayer/core';
 
 /** Auth-success message type posted by Splice-style wallet login windows. */
@@ -176,6 +177,13 @@ export interface HostedGuardOptions {
   /** Every window this provider opened, so a teardown can close it. */
   onOpen?(popup: Window): void;
   /**
+   * Whether a connect window closed before approval ends the attempt. Default
+   * true. Turn it off for a wallet that approves outside its window (over its
+   * own socket, for example) and posts no window messages: closing its window
+   * is not a refusal. Blocked-window detection stays on either way.
+   */
+  closedWindow?: boolean;
+  /**
    * For a vendor that, after the user approves a transaction, waits for a pushed
    * outcome event with no deadline of its own. Once the transaction window posts
    * a message `approved` accepts, the request must settle within `timeoutMs`.
@@ -240,9 +248,10 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
     });
 
     if (args.method === 'connect') {
-      const closed = rejectWhenClosed(popup, () => approved, () => windowClosed(options.walletId));
       response.catch(() => {});
       const settled = options.afterApproval ? options.afterApproval(response, approval, popup) : response;
+      if (options.closedWindow === false) return settled.finally(unwatch);
+      const closed = rejectWhenClosed(popup, () => approved, () => windowClosed(options.walletId));
       return Promise.race([settled, closed.promise]).finally(() => {
         closed.stop();
         unwatch();
@@ -271,4 +280,103 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
     emit: (event, ...args) => official.emit(event, ...args),
     removeListener: (event, listener) => official.removeListener(event, listener),
   };
+}
+
+/**
+ * Marks a hosted-wallet factory that applies its own window rules, so the
+ * generic discovery bridge does not guard its provider a second time. A
+ * registered symbol: it survives object spread and separate bundle chunks.
+ */
+export const OWN_WINDOW_RULES: unique symbol = Symbol.for('partylayer.hostedWindowRules') as never;
+
+/** Mark `factory` as applying its own window rules (see {@link OWN_WINDOW_RULES}). */
+export function markOwnWindowRules<T extends object>(factory: T): T {
+  Object.defineProperty(factory, OWN_WINDOW_RULES, { value: true, enumerable: true });
+  return factory;
+}
+
+export function hasOwnWindowRules(value: unknown): boolean {
+  return !!value && typeof value === 'object' && (value as { [OWN_WINDOW_RULES]?: unknown })[OWN_WINDOW_RULES] === true;
+}
+
+/** How the generic bridge applies the window rules to a wallet with no profile. */
+export interface GenericWindowRules {
+  /** See {@link HostedGuardOptions.closedWindow}. Default true. */
+  closedWindow?: boolean;
+}
+
+/** Per-wallet settings for the generic window rules; a registered symbol, like the mark above. */
+const GENERIC_WINDOW_RULES: unique symbol = Symbol.for('partylayer.genericWindowRules') as never;
+
+/**
+ * Configure the generic window rules for a discovery factory, e.g.
+ * `{ closedWindow: false }` for a wallet that reports approval outside its window.
+ */
+export function configureWindowRules<T extends object>(factory: T, rules: GenericWindowRules): T {
+  Object.defineProperty(factory, GENERIC_WINDOW_RULES, { value: { ...rules }, enumerable: true });
+  return factory;
+}
+
+export function windowRulesOf(value: unknown): GenericWindowRules {
+  const rules = value && typeof value === 'object'
+    ? (value as { [GENERIC_WINDOW_RULES]?: GenericWindowRules })[GENERIC_WINDOW_RULES]
+    : undefined;
+  return rules && typeof rules === 'object' ? rules : {};
+}
+
+/** A wallet error that says its window was closed. */
+function reportsClosedWindow(error: unknown): boolean {
+  const e = error as { data?: { windowClosed?: unknown }; details?: { reason?: unknown }; reason?: unknown; message?: unknown } | null;
+  if (!e || typeof e !== 'object') return false;
+  if (e.data?.windowClosed === true) return true;
+  const reason = e.details?.reason ?? e.reason;
+  if (reason === 'window_closed' || reason === 'popup_closed') return true;
+  return typeof e.message === 'string' && /\b(window|popup)\b[^.]{0,40}\bclosed\b|\bclosed\b[^.]{0,40}\b(window|popup)\b/i.test(e.message);
+}
+
+/** A JSON-RPC answer carrying a result: how a wallet window commonly reports approval. */
+function jsonRpcResult(data: unknown): boolean {
+  return !!data && typeof data === 'object' && (data as { jsonrpc?: unknown }).jsonrpc === '2.0' && 'result' in data;
+}
+
+/**
+ * Apply the blocked-window and closed-window rules to a popup or remote wallet
+ * reached through the generic discovery bridge with no hosted profile. Only
+ * windows the vendor opens synchronously inside a request are watched, and only
+ * messages from `origin` (the wallet's registry host) can mark an approval.
+ * Every other member of the official adapter is the vendor's own.
+ */
+export function withWindowRules(
+  official: OfficialProviderAdapter,
+  options: { walletId: string; origin: string; closedWindow?: boolean },
+): OfficialProviderAdapter {
+  const guarded = new WeakMap<object, OfficialProvider>();
+  const guard = (provider: OfficialProvider | null | undefined) => {
+    if (!provider || typeof provider !== 'object') return provider;
+    let wrapped = guarded.get(provider);
+    if (!wrapped) {
+      wrapped = guardHostedProvider(provider, {
+        walletId: options.walletId,
+        origin: options.origin,
+        approved: (data) => isAuthSuccess(data) || jsonRpcResult(data),
+        closedWindow: options.closedWindow,
+        // A transaction window closed after it opened never makes a definite
+        // failure: the wallet may already hold the command.
+        maySubmit: (error) => reportsClosedWindow(error),
+      });
+      guarded.set(provider, wrapped);
+    }
+    return wrapped;
+  };
+  return new Proxy(official, {
+    get(target, key) {
+      if (key === 'provider') return () => guard(target.provider());
+      if (key === 'restore' && typeof target.restore === 'function') {
+        return async () => guard(await target.restore!());
+      }
+      const value = Reflect.get(target, key, target) as unknown;
+      // Vendor methods may use private fields: always call them on the vendor object.
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
 }

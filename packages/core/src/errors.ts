@@ -542,6 +542,16 @@ export function mapUnknownErrorToPartyLayerError(
 
     if (isUserRejection) return new UserRejectedError(context.phase, detail);
 
+    // CIP-0103 4100 (unauthorized): the wallet no longer holds this dApp's
+    // session, for example after the user removed it in the wallet. That is a
+    // session state, not a network failure, so the app can ask to reconnect.
+    if ((err as { code?: unknown }).code === 4100) {
+      return new PartyLayerError(err.message, 'SESSION_EXPIRED', {
+        cause: err,
+        details: { ...detail, phase: context.phase, rpcCode: 4100 },
+      });
+    }
+
     // A refusal that is NOT the user's: keep the wallet's own words.
     if (/reject|denied|declin|refus/.test(message)) {
       return new WalletRefusedError(context.phase, detail);

@@ -370,6 +370,22 @@ reach the wallet's `provider()` and the popup with no awaits in front of it, so 
 survives the gesture. Your adapter must not insert an `await` before it opens the popup,
 or the browser will block it.
 
+The bridge applies the same window rules to every factory-form wallet it reaches, so a
+wallet needs no PartyLayer-specific code for them:
+
+- **A blocked window is `POPUP_BLOCKED`**, never the vendor's own rejection. Retry from a
+  new click.
+- **A login window closed before approval ends the attempt** as `USER_REJECTED` after a
+  400 ms grace, instead of holding the picker until the vendor's own timeout. An approval
+  message from that window (`SPLICE_WALLET_IDP_AUTH_SUCCESS`, or a JSON-RPC answer with a
+  `result`) keeps the attempt alive. Only messages from the wallet's own host in
+  `adapter.networkHosts` count.
+- **A connect that is cancelled, times out or fails closes the window it opened**, so
+  nothing can be approved there after the dApp gave up.
+- **A transaction window that closes never makes a definite failure.** If the wallet
+  reports its window closed, the submit is `SUBMISSION_OUTCOME_UNKNOWN`: confirm it on the
+  ledger and do not resubmit.
+
 ### Event streams
 
 Remote wallets often deliver status over a stream. If the server does not attach event

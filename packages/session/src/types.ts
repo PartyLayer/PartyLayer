@@ -156,7 +156,13 @@ export interface SessionStore {
   getSnapshot(): SessionState;
   /** Subscribe to state changes. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
-  /** Connect via the provider's CIP-0103 `connect` method. */
+  /**
+   * Connect via the provider's CIP-0103 `connect` method. `params` go to the
+   * provider as connect params; the PartyLayer provider reads `walletId`,
+   * `timeoutMs` and `signal` from them. A failed connect sets `lastError` and
+   * keeps the provider's live session: a refused switch stays connected to the
+   * previous wallet.
+   */
   connect(params?: Record<string, unknown>): Promise<SessionState>;
   /** Disconnect via the provider's CIP-0103 `disconnect` method. */
   disconnect(): Promise<void>;

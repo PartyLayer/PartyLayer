@@ -44,9 +44,27 @@ interface SpliceResponseMessage {
 export interface ExtensionChannelOptions {
   /** Routing key (announce `target`) included on every request message. */
   target?: string;
-  /** Per-request timeout in ms. Default 30000. */
+  /**
+   * Timeout in ms for silent requests (status, account and network reads,
+   * ledger reads). Default 30000. User-approval requests (`connect`,
+   * `signMessage`, `prepareExecute`, `prepareExecuteAndWait`) are not bounded by
+   * the channel: the user may take longer than any fixed limit, and the caller's
+   * own deadline or abort signal ends the wait. `destroy()` still rejects them.
+   */
   timeoutMs?: number;
 }
+
+/**
+ * Methods that wait for the user in the wallet. A fixed channel deadline would
+ * report a timeout while the wallet still shows the approval, and a later
+ * approval would then connect or execute without the dApp.
+ */
+const APPROVAL_METHODS: ReadonlySet<string> = new Set([
+  'connect',
+  'signMessage',
+  'prepareExecute',
+  'prepareExecuteAndWait',
+]);
 
 export interface ExtensionChannelProvider extends CIP0103Provider {
   /** Remove the channel listener, reject pending RPCs and release subscriptions. */
@@ -91,7 +109,7 @@ export function createExtensionChannelProvider(
     {
       resolve: (value: unknown) => void;
       reject: (reason: unknown) => void;
-      timer: ReturnType<typeof setTimeout>;
+      timer: ReturnType<typeof setTimeout> | undefined;
     }
   >();
 
@@ -152,13 +170,15 @@ export function createExtensionChannelProvider(
       listen();
       const id = `${channelId}-${++requestSeq}`;
       return new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const timer = APPROVAL_METHODS.has(args.method) ? undefined : setTimeout(() => {
           pending.delete(id);
           detachIfIdle();
+          // The extension had the request: its outcome is unknown, not refused.
           reject(
             new ProviderRpcError(
               `Wallet request "${args.method}" timed out after ${timeoutMs}ms`,
               JSON_RPC_ERRORS.INTERNAL_ERROR,
+              { delivered: true },
             ),
           );
         }, timeoutMs);

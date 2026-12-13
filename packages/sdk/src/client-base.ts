@@ -2072,7 +2072,12 @@ export class PartyLayerClientBase {
     const session = this.activeSession;
     if (!session) {
       try {
-        if (this.nativeOwner?.busy) await this.nativeOwner.disconnect();
+        // The owner ends its connection even when the wallet's revoke fails.
+        if (this.nativeOwner?.busy) await this.nativeOwner.disconnect().catch((error: unknown) => {
+          this.log('warn', 'wallet:revoke_failed', 'The wallet could not revoke its session on disconnect', {
+            error: String(error),
+          });
+        });
         await this.removeSession();
       } finally {
         this.scheduleRewarm();

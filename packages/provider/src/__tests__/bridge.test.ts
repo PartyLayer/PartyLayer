@@ -81,6 +81,28 @@ describe('createProviderBridge', () => {
       });
       expect(result.isConnected).toBe(true);
     });
+
+    // `store.connect({ walletId })` reaches the bridge as connect params. They
+    // used to be dropped, so the client connected the first wallet instead.
+    it('forwards walletId, timeoutMs and signal to client.connect', async () => {
+      const client = createMockClient();
+      const provider = createProviderBridge(client);
+      const controller = new AbortController();
+      await provider.request({
+        method: 'connect',
+        params: { walletId: 'wallet-b', timeoutMs: 300_000, signal: controller.signal, ignored: 'x' },
+      });
+      expect(client.connect).toHaveBeenCalledWith({
+        walletId: 'wallet-b', timeoutMs: 300_000, signal: controller.signal,
+      });
+    });
+
+    it('calls client.connect with no options when no params are given', async () => {
+      const client = createMockClient();
+      const provider = createProviderBridge(client);
+      await provider.request({ method: 'connect' });
+      expect(client.connect).toHaveBeenCalledWith();
+    });
   });
 
   describe('disconnect', () => {

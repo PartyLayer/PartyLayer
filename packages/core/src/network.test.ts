@@ -178,6 +178,24 @@ describe("Console's environment labels", () => {
   });
 });
 
+describe('short environment names (dev / test / main)', () => {
+  it('treats canton:dev / canton:test / canton:main as devnet / testnet / mainnet', () => {
+    expect(detectNetworkMismatch('devnet', 'canton:dev')).toBeNull();
+    expect(detectNetworkMismatch('canton:da-testnet', 'canton:test')).toBeNull();
+    expect(detectNetworkMismatch('mainnet', 'canton:main')).toBeNull();
+    expect(detectNetworkMismatch('devnet', 'dev')).toBeNull();
+    expect(isRecognizedNetwork('canton:main')).toBe(true);
+  });
+  it('still reports a different environment and keeps unknown names unrecognized', () => {
+    expect(detectNetworkMismatch('devnet', 'canton:main')).toEqual({
+      expected: 'canton:da-devnet',
+      actual: 'canton:da-mainnet',
+    });
+    expect(isRecognizedNetwork('canton:staging')).toBe(false);
+    expect(isRecognizedNetwork('canton:prod')).toBe(false);
+  });
+});
+
 describe('resolveReportedNetwork', () => {
   it('prefers the first recognized report', () => {
     expect(resolveReportedNetwork(['canton:splice-x', undefined, 'CANTON_NETWORK'], 'devnet'))

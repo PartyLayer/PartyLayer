@@ -262,7 +262,7 @@ describe('ConnectModal: flow', () => {
       r.root.findByProps({ testID: 'retry' }).props.onPress();
     });
     expect(connect).toHaveBeenCalledTimes(2);
-    expect(connect).toHaveBeenLastCalledWith({ walletId: 'console' });
+    expect(connect).toHaveBeenLastCalledWith(expect.objectContaining({ walletId: 'console' }));
   });
 
   it('clears a previous failure when it is closed and reopened', async () => {
@@ -288,6 +288,63 @@ describe('ConnectModal: flow', () => {
     // Back on the list rather than on the stale error.
     expect(r.root.findAll((n) => n.props.testID === 'state-error').length).toBe(0);
     expect(r.root.findAll((n) => n.props.testID === 'wallet-list').length).toBeGreaterThan(0);
+  });
+});
+
+describe('ConnectModal: cancelling a connect', () => {
+  function pendingConnect() {
+    let finish!: (value: unknown) => void;
+    const connect = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    mockUseConnect.mockReturnValue({ connect, session: null, status: 'idle' });
+    return { connect, finish: (value: unknown) => finish(value) };
+  }
+
+  it('passes an abort signal and aborts it when the sheet is closed', async () => {
+    const { connect, finish } = pendingConnect();
+    const onClose = vi.fn();
+    const r = render(<ConnectModal client={{} as never} theme={theme} visible onClose={onClose} />);
+    await flush();
+    await act(async () => {
+      r.root.findByProps({ testID: 'wallet-row-console' }).props.onPress();
+    });
+    const signal = (connect.mock.calls[0] as unknown as [{ signal?: AbortSignal }])[0].signal;
+    expect(signal).toBeDefined();
+    expect(signal!.aborted).toBe(false);
+
+    await act(async () => {
+      r.update(<ConnectModal client={{} as never} theme={theme} visible={false} onClose={onClose} />);
+    });
+    expect(signal!.aborted).toBe(true);
+
+    // A late approval of the dismissed attempt must not close the sheet again.
+    await act(async () => { finish({}); });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('aborts the attempt when the user presses Cancel', async () => {
+    const { connect } = pendingConnect();
+    const r = render(<ConnectModal client={{} as never} theme={theme} visible onClose={vi.fn()} />);
+    await flush();
+    await act(async () => {
+      r.root.findByProps({ testID: 'wallet-row-console' }).props.onPress();
+    });
+    await act(async () => {
+      r.root.findByProps({ testID: 'cancel' }).props.onPress();
+    });
+    const signal = (connect.mock.calls[0] as unknown as [{ signal?: AbortSignal }])[0].signal;
+    expect(signal!.aborted).toBe(true);
+  });
+
+  it('aborts the attempt on unmount', async () => {
+    const { connect } = pendingConnect();
+    const r = render(<ConnectModal client={{} as never} theme={theme} visible onClose={vi.fn()} />);
+    await flush();
+    await act(async () => {
+      r.root.findByProps({ testID: 'wallet-row-console' }).props.onPress();
+    });
+    act(() => r.unmount());
+    const signal = (connect.mock.calls[0] as unknown as [{ signal?: AbortSignal }])[0].signal;
+    expect(signal!.aborted).toBe(true);
   });
 });
 
