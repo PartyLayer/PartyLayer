@@ -59,6 +59,9 @@ function session(): Session {
   };
 }
 
+/** A Canton update id: `1220` followed by 64 hex digits. */
+const UPDATE_ID = `1220${'ab'.repeat(32)}`;
+
 const INTENT: TransferIntent = {
   receiver: 'party::bob',
   amount: '10.5',
@@ -86,7 +89,7 @@ describe('ConsoleAdapter.requestTransfer', () => {
         emitTx({
           status: 'executed',
           commandId: 'cmd-9',
-          payload: { updateId: 'update-real-1', completionOffset: 77 },
+          payload: { updateId: UPDATE_ID, completionOffset: 77 },
         });
       });
       return { status: true, signature: 'sig-abc' };
@@ -94,7 +97,7 @@ describe('ConsoleAdapter.requestTransfer', () => {
 
     const result = await new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT);
 
-    expect(result.updateId).toBe('update-real-1');
+    expect(result.updateId).toBe(UPDATE_ID);
     expect(result.commandId).toBe('cmd-9');
     expect(result.completionOffset).toBe(77);
     expect(String(result.partyId)).toBe('party::alice');
@@ -104,7 +107,7 @@ describe('ConsoleAdapter.requestTransfer', () => {
     mockConsoleWallet.submitCommands.mockImplementation(async () => {
       queueMicrotask(() => {
         emitTx({ status: 'signed', commandId: 'c1', payload: { signature: 's1' } });
-        emitTx({ status: 'executed', commandId: 'c1', payload: { updateId: 'u1' } });
+        emitTx({ status: 'executed', commandId: 'c1', payload: { updateId: UPDATE_ID } });
       });
       return { status: true, signature: 's1' };
     });
@@ -128,7 +131,7 @@ describe('ConsoleAdapter.requestTransfer', () => {
     mockConsoleWallet.submitCommands.mockImplementation(async () => {
       queueMicrotask(() => {
         emitTx({ status: 'signed', commandId: 'c1', payload: { signature: 's1' } });
-        emitTx({ status: 'executed', commandId: 'c1', payload: { updateId: 'u1' } });
+        emitTx({ status: 'executed', commandId: 'c1', payload: { updateId: UPDATE_ID } });
       });
       return { status: true, signature: 's1' };
     });
@@ -170,7 +173,8 @@ describe('ConsoleAdapter.requestTransfer', () => {
       ).rejects.toThrow(/failed/);
     });
 
-    it('throws when the executed event carries no update id', async () => {
+    it('reports an executed transfer with no update id as outcome unknown, never a plain failure', async () => {
+      // The wallet says it executed: it may have committed, so the app must not resend.
       mockConsoleWallet.submitCommands.mockImplementation(async () => {
         queueMicrotask(() => {
           emitTx({ status: 'signed', commandId: 'c3', payload: { signature: 's3' } });
@@ -181,7 +185,41 @@ describe('ConsoleAdapter.requestTransfer', () => {
 
       await expect(
         new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
-      ).rejects.toThrow(/no update id/);
+      ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c3' } });
+    });
+
+    it('does not accept an update id that is not a Canton update id', async () => {
+      mockConsoleWallet.submitCommands.mockImplementation(async () => {
+        queueMicrotask(() => {
+          emitTx({ status: 'signed', commandId: 'c5', payload: { signature: 's5' } });
+          emitTx({ status: 'executed', commandId: 'c5', payload: { updateId: 'c5' } });
+        });
+        return { status: true, signature: 's5' };
+      });
+
+      await expect(
+        new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
+      ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    });
+
+    it('reports a transfer whose execution is never reported as outcome unknown', async () => {
+      vi.useFakeTimers();
+      try {
+        mockConsoleWallet.submitCommands.mockImplementation(async () => {
+          queueMicrotask(() => {
+            emitTx({ status: 'signed', commandId: 'c6', payload: { signature: 's6' } });
+          });
+          return { status: true, signature: 's6' };
+        });
+        const outcome = new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        await vi.advanceTimersByTimeAsync(120_001);
+        expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c6' } });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('refuses to guess when two transfers are in flight and the signature does not match', async () => {
@@ -193,9 +231,11 @@ describe('ConsoleAdapter.requestTransfer', () => {
         return { status: true, signature: 'no-such-signature' };
       });
 
+      // The wallet approved and sent something; which command is unknown, so
+      // the outcome is too.
       await expect(
         new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
-      ).rejects.toThrow(/command id/);
+      ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', message: expect.stringMatching(/command id/) });
     });
   });
 
@@ -224,7 +264,7 @@ describe('ConsoleAdapter.requestTransfer', () => {
     mockConsoleWallet.submitCommands.mockImplementation(async () => {
       queueMicrotask(() => {
         emitTx({ status: 'signed', commandId: 'c1', payload: { signature: 's1' } });
-        emitTx({ status: 'executed', commandId: 'c1', payload: { updateId: 'u1' } });
+        emitTx({ status: 'executed', commandId: 'c1', payload: { updateId: UPDATE_ID } });
       });
       return { status: true, signature: 's1' };
     });
