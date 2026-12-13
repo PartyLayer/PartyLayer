@@ -81,14 +81,17 @@ function Profile() {
       <H3 id="use-wallets">useWallets</H3>
       <P>
         Fetch and list all available wallets (from both the registry and registered adapters).
+        <Code>{'error'}</Code> is the last wallet-list failure, cleared once a list loads (a failed
+        connect, signature or transaction never appears here), and <Code>{'refetch()'}</Code> loads
+        the list again.
       </P>
       <CodeBlock language="tsx">{`import { useWallets } from '@partylayer/react';
 
 function WalletList() {
-  const { wallets, isLoading, error } = useWallets();
+  const { wallets, isLoading, error, refetch } = useWallets();
 
   if (isLoading) return <p>Loading wallets...</p>;
-  if (error) return <p>Error: {error.message}</p>;
+  if (error) return <button onClick={() => refetch()}>Could not load wallets. Try again</button>;
 
   return (
     <ul>

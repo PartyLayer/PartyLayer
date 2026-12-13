@@ -11,7 +11,8 @@
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo, useId } from 'react';
-import { useClientSession, useConnect, useDisconnect, useWallets } from './hooks';
+import { useClientSession, useDisconnect, useWallets } from './hooks';
+import { usePartyLayerContext } from './context';
 import { useTheme } from './theme';
 import { useLocale } from './localization';
 import { WalletModal } from './modal';
@@ -247,7 +248,12 @@ export function ConnectButton({
   holdings,
 }: ConnectButtonProps) {
   const session = useClientSession();
-  const { isConnecting } = useConnect();
+  // While the saved session is being restored the button is neither
+  // "Connect Wallet" (a click would open a picker the restore then closes) nor
+  // the account: it shows a disabled "Connecting...". The picker's own connect
+  // runs in the modal, so this is the only connecting state the button sees.
+  let isConnecting = false;
+  try { isConnecting = usePartyLayerContext().isRestoring === true; } catch { /* no provider */ }
   const { disconnect } = useDisconnect();
   const { wallets } = useWallets();
   const walletIcons = useWalletIcons();
@@ -281,13 +287,27 @@ export function ConnectButton({
   // established externally, rather than waiting for the modal's success timer.
   // A session on the wrong network (guard/off policy) keeps the picker open so
   // its network-mismatch view can tell the user what to switch.
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
+  const focusAccountRef = useRef(false);
   useEffect(() => {
     if (session) {
-      if (!session.networkMismatch) setModalOpen(false);
+      if (!session.networkMismatch) {
+        // The picker's trigger unmounts with the disconnected branch, so the
+        // dialog cannot return focus to it: move focus to the account button.
+        if (modalOpenRef.current) focusAccountRef.current = true;
+        setModalOpen(false);
+      }
       setDropdownOpen(false);
       setCopied(false);
     }
   }, [session]);
+  useEffect(() => {
+    if (focusAccountRef.current && session && !modalOpen) {
+      focusAccountRef.current = false;
+      triggerRef.current?.focus();
+    }
+  });
 
   useEffect(() => {
     if (dropdownOpen && showDisconnect) {
@@ -402,7 +422,7 @@ export function ConnectButton({
     <WalletModal
       isOpen={modalOpen}
       onClose={() => setModalOpen(false)}
-      onConnect={() => setModalOpen(false)}
+      onConnect={() => { focusAccountRef.current = true; setModalOpen(false); }}
     />
   );
 

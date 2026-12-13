@@ -36,8 +36,14 @@ interface PartyLayerContextValue {
   client: PartyLayerClient | null;
   session: Session | null;
   wallets: WalletInfo[];
+  /** True until the first wallet list has loaded (or failed). */
   isLoading: boolean;
+  /** The last wallet-list failure; cleared when a list loads. Never an operation error. */
   error: Error | null;
+  /** True while the saved session is being restored (the first session read). */
+  isRestoring: boolean;
+  /** Load the wallet list again, for example after a registry failure. */
+  refreshWallets: () => Promise<void>;
   /**
    * Shared framework-agnostic session store (Step 6b). Backed by the client's
    * CIP-0103 provider and a localStorage adapter. Read by `useAccount` /
@@ -86,7 +92,10 @@ export function PartyLayerProvider({
   const [session, setSession] = useState<Session | null>(null);
   const [wallets, setWallets] = useState<WalletInfo[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRestoring, setIsRestoring] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const [refreshWallets] = useState(() => () => refreshRef.current());
 
   // Discard the previous client's snapshot before children render with a new client.
   if (stateClient !== client) {
@@ -94,6 +103,7 @@ export function PartyLayerProvider({
     setSession(null);
     setWallets([]);
     setIsLoading(true);
+    setIsRestoring(true);
     setError(null);
   }
 
@@ -170,36 +180,41 @@ export function PartyLayerProvider({
       walletsApplied = revision;
       setWallets(next);
       setIsLoading(false);
+      // A list that loaded supersedes an earlier failure.
+      setError(null);
       return true;
     };
+    // Every list request: a success is applied if it is the newest so far; a
+    // failure is reported unless a newer list has already been applied.
+    const requestWallets = (): Promise<void> => {
+      const revision = ++walletsRequested;
+      return client.listWallets().then(
+        (next) => { applyWallets(revision, next); },
+        (failure: unknown) => {
+          if (!mounted) return;
+          setIsLoading(false);
+          // A newer list already on screen makes this failure stale.
+          if (revision <= walletsApplied) return;
+          setError(failure instanceof Error ? failure : new Error('Unknown error'));
+        },
+      );
+    };
+    refreshRef.current = requestWallets;
 
-    async function load() {
-      const walletRevision = ++walletsRequested;
+    function load() {
       const revision = sessionRevision;
-      // Registry list + active session in parallel. listWallets() is
-      // resilient: if the registry is unreachable, the SDK falls back
-      // to generating WalletInfo entries from the adapters that are
-      // already registered (so the picker still has something to show).
-      const [sessionResult, walletsResult] = await Promise.allSettled([
-        client.getActiveSession(),
-        client.listWallets(),
-      ]);
-
-      if (!mounted) return;
-
-      if (sessionResult.status === 'fulfilled' && revision === sessionRevision) {
-        setSession(sessionResult.value);
-      }
-      if (walletsResult.status === 'fulfilled') {
-        applyWallets(walletRevision, walletsResult.value);
-      }
-      const failure = walletsResult.status === 'rejected' ? walletsResult.reason
-        : sessionResult.status === 'rejected' ? sessionResult.reason : undefined;
-      if (failure !== undefined) {
-        setError(failure instanceof Error ? failure : new Error('Unknown error'));
-      }
-      // The initial load always ends the loading state, whatever happened.
-      setIsLoading(false);
+      // The wallet list and the saved session load independently: a slow
+      // restore (a hosted wallet re-probe) must not hold the picker on
+      // "Loading wallets..." over a list that has already arrived.
+      void requestWallets();
+      client.getActiveSession().then(
+        (active) => {
+          if (mounted && revision === sessionRevision) setSession(active);
+        },
+        () => { /* no restorable session; the session events still apply */ },
+      ).finally(() => {
+        if (mounted) setIsRestoring(false);
+      });
     }
 
     load();
@@ -210,8 +225,7 @@ export function PartyLayerProvider({
       if (event.type === 'session:connected') {
         ++sessionRevision;
         setSession(event.session);
-        // A successful connection supersedes an earlier attempt's error.
-        setError(null);
+        setIsRestoring(false);
       }
     });
 
@@ -219,24 +233,14 @@ export function PartyLayerProvider({
       if (!mounted) return;
       ++sessionRevision;
       setSession(null);
+      setIsRestoring(false);
     });
 
     const unsubscribeExpired = client.on('session:expired', () => {
       if (!mounted) return;
       ++sessionRevision;
       setSession(null);
-    });
-
-    const unsubscribeError = client.on('error', (event) => {
-      if (!mounted) return;
-      if (event.type === 'error') {
-        // Closing the picker or rejecting in the wallet is a user decision,
-        // not a provider failure: keeping it here would show a stale
-        // rejection from useWallets().error long after the dismissal.
-        const code = (event.error as { code?: unknown } | null)?.code;
-        if (code === 'USER_REJECTED') return;
-        setError(event.error);
-      }
+      setIsRestoring(false);
     });
 
     // Reapply the SDK's wallet eligibility rules when discovery or the catalog changes.
@@ -260,7 +264,6 @@ export function PartyLayerProvider({
       unsubscribeConnect();
       unsubscribeDisconnect();
       unsubscribeExpired();
-      unsubscribeError();
       unsubscribeWalletsChanged();
       unsubscribeRegistryUpdated();
     };
@@ -274,6 +277,8 @@ export function PartyLayerProvider({
         wallets,
         isLoading,
         error,
+        isRestoring,
+        refreshWallets,
         store,
       }}
     >

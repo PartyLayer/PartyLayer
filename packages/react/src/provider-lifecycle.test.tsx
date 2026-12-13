@@ -81,16 +81,38 @@ describe('PartyLayerProvider wallet list', () => {
     expect(result.current.error?.message).toBe('registry down');
   });
 
-  it('does not keep a dismissal as a provider error, and clears errors on connect', async () => {
+  it('keeps operation errors out of the wallet-list error', async () => {
     const client = fakeClient();
     const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Closed'), { code: 'USER_REJECTED' }) }));
     expect(result.current.error).toBeNull();
-    act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Down'), { code: 'TRANSPORT_ERROR' }) }));
-    expect(result.current.error?.message).toBe('Down');
-    act(() => client.emit('session:connected', { type: 'session:connected', session: { sessionId: 's', walletId: 'w', partyId: 'p', network: 'devnet' } }));
+    // A failed signMessage or transaction is not a wallet-list failure.
+    act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Wallet refused signMessage: busy'), { code: 'WALLET_REFUSED' }) }));
     expect(result.current.error).toBeNull();
+  });
+
+  it('clears the list error once a list loads, and refetch loads it again', async () => {
+    const client = fakeClient();
+    client.listWallets.mockRejectedValueOnce(new Error('registry down')).mockResolvedValueOnce([wallet('console')]);
+    const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(result.current.error?.message).toBe('registry down'));
+    await act(async () => { await result.current.refetch(); });
+    expect(result.current.wallets.map(w => w.walletId)).toEqual(['console']);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('applies the wallet list while the saved session is still restoring', async () => {
+    const client = fakeClient();
+    const restore = deferred<unknown>();
+    client.getActiveSession.mockReturnValueOnce(restore.promise);
+    client.listWallets.mockResolvedValueOnce([wallet('console')]);
+    const { result } = renderHook(() => ({ wallets: useWallets(), ctx: usePartyLayerContext() }), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(result.current.wallets.isLoading).toBe(false));
+    expect(result.current.wallets.wallets.map(w => w.walletId)).toEqual(['console']);
+    expect(result.current.ctx.isRestoring).toBe(true);
+    await act(async () => { restore.resolve(null); });
+    expect(result.current.ctx.isRestoring).toBe(false);
   });
 });
 

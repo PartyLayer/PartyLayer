@@ -433,8 +433,14 @@ function useWallets(): {
   wallets: WalletInfo[];
   isLoading: boolean;
   error: Error | null;
+  refetch: () => Promise<void>;
 }
 ```
+
+`error` is the last wallet-list failure, cleared once a list loads; a failed
+connect, signature or transaction never appears here. `refetch()` loads the list
+again. The list loads independently of the saved session, so a slow restore never
+holds the picker on "Loading wallets...".
 
 ### useConnect
 

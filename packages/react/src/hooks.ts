@@ -37,8 +37,9 @@ export function usePartyLayer() {
  * Hook to get available wallets
  */
 export function useWallets() {
-  const { wallets, isLoading, error } = usePartyLayerContext();
-  return { wallets, isLoading, error };
+  const { wallets, isLoading, error, refreshWallets } = usePartyLayerContext();
+  /** `error` is the last wallet-list failure (cleared once a list loads); `refetch` loads the list again. */
+  return { wallets, isLoading, error, refetch: refreshWallets };
 }
 
 /**
