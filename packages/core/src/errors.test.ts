@@ -12,6 +12,7 @@ import {
   UserRejectedError,
   TimeoutError,
   TransportError,
+  SessionExpiredError,
   type ErrorMappingContext,
 } from './errors';
 
@@ -84,5 +85,38 @@ describe('CIP-0103 4100 (unauthorized)', () => {
   it('wins over the timeout and network wording', () => {
     const err = Object.assign(new Error('network connection timed out: unauthorized'), { code: 4100 });
     expect(mapUnknownErrorToPartyLayerError(err, ctx).code).toBe('SESSION_EXPIRED');
+  });
+
+  it('is a SessionExpiredError, so instanceof holds', () => {
+    const err = Object.assign(new Error('session removed in the wallet'), { code: 4100 });
+    const mapped = mapUnknownErrorToPartyLayerError(err, ctx);
+    expect(mapped).toBeInstanceOf(SessionExpiredError);
+    expect(mapped.name).toBe('SessionExpiredError');
+  });
+
+  it('reads a code kept at err.error.code, like the 4001 check', () => {
+    const err = Object.assign(new Error('Wallet request failed'), { error: { code: 4100, message: 'unauthorized' } });
+    const mapped = mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId: 'w' });
+    expect(mapped).toBeInstanceOf(SessionExpiredError);
+    expect(mapped.details).toMatchObject({ rpcCode: 4100, phase: 'submitTransaction' });
+  });
+
+  it('keeps its previous mapping at connect, where no session exists yet', () => {
+    const notReady = Object.assign(new Error('Hosted wallet did not become ready'), { code: 4100 });
+    const mapped = mapUnknownErrorToPartyLayerError(notReady, { phase: 'connect', walletId: 'w' });
+    expect(mapped.code).not.toBe('SESSION_EXPIRED');
+    expect(mapped).not.toBeInstanceOf(SessionExpiredError);
+    expect(mapped).toBeInstanceOf(TransportError);
+    const nested = Object.assign(new Error('requires a browser'), { error: { code: 4100, message: 'requires a browser' } });
+    expect(mapUnknownErrorToPartyLayerError(nested, { phase: 'connect' }).code).toBe('TRANSPORT_ERROR');
+  });
+});
+
+describe('SessionExpiredError', () => {
+  it('keeps its session-id form', () => {
+    const error = new SessionExpiredError('s-1');
+    expect(error.message).toBe('Session "s-1" has expired');
+    expect(error.details).toEqual({ sessionId: 's-1' });
+    expect(error.code).toBe('SESSION_EXPIRED');
   });
 });

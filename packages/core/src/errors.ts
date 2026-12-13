@@ -291,9 +291,18 @@ export class OriginNotAllowedError extends PartyLayerError {
  * Session expired error
  */
 export class SessionExpiredError extends PartyLayerError {
-  constructor(sessionId: string) {
-    super(`Session "${sessionId}" has expired`, 'SESSION_EXPIRED', {
-      details: { sessionId },
+  /**
+   * @param sessionId The expired session, when known.
+   * @param options A wallet's own message, cause and details. Without a message
+   *   the error reads `Session "<sessionId>" has expired`.
+   */
+  constructor(
+    sessionId?: string,
+    options?: { message?: string; cause?: unknown; details?: Record<string, unknown> },
+  ) {
+    super(options?.message ?? `Session "${sessionId ?? ''}" has expired`, 'SESSION_EXPIRED', {
+      cause: options?.cause,
+      details: { ...(sessionId !== undefined ? { sessionId } : {}), ...options?.details },
     });
     this.name = 'SessionExpiredError';
   }
@@ -545,8 +554,11 @@ export function mapUnknownErrorToPartyLayerError(
     // CIP-0103 4100 (unauthorized): the wallet no longer holds this dApp's
     // session, for example after the user removed it in the wallet. That is a
     // session state, not a network failure, so the app can ask to reconnect.
-    if ((err as { code?: unknown }).code === 4100) {
-      return new PartyLayerError(err.message, 'SESSION_EXPIRED', {
+    // Not at connect: no session exists yet, and a hosted channel that never
+    // became ready also says 4100 there, so it keeps the mapping below.
+    if (context.phase !== 'connect' && jsonRpcError(err)?.code === 4100) {
+      return new SessionExpiredError(undefined, {
+        message: err.message,
         cause: err,
         details: { ...detail, phase: context.phase, rpcCode: 4100 },
       });
