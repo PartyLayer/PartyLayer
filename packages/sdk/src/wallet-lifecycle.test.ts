@@ -390,14 +390,44 @@ describe('a wallet switch ends the previous session with reason switched', () =>
     expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
   });
 
-  it('carries no reason for a plain disconnect', async () => {
+  it('reports a strictly refused native switch as a plain end of the previous session, never as a switch', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    b.request.mockImplementation(async ({ method }: { method: string }) => {
+      if (method === 'connect') return { isConnected: true };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::beta', networkId: 'canton:da-mainnet' };
+      if (method === 'status') return { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } };
+      return null;
+    });
+    const client = createPartyLayer({
+      network: 'devnet',
+      app: { name: 'lifecycle', origin: 'https://dapp.example' },
+      adapters: [a.official, b.official] as never,
+      discovery: { announce: false },
+      networkEnforcement: 'strict',
+    });
+    clients.push(client);
+    vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue(registry([]));
+    vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
+    vi.spyOn(client.registryClient, 'getWalletEntry').mockRejectedValue(new WalletNotFoundError('none'));
+    await client.prewarm();
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const events: unknown[] = [];
+    client.on('session:disconnected', (event) => events.push(event));
+    client.on('session:connected', (event) => events.push(event));
+    await expect(client.connect({ walletId: toWalletId('beta') })).rejects.toMatchObject({ code: 'NETWORK_MISMATCH' });
+    expect(events).toEqual([{ type: 'session:disconnected', sessionId: sessionA.sessionId }]);
+    expect(await client.getActiveSession()).toBeNull();
+  });
+
+  it('carries reason disconnect, never switched, when the application disconnects', async () => {
     const a = new PlainAdapter('alpha');
     const client = makeClient([a]);
     await client.connect({ walletId: toWalletId('alpha') });
     const disconnected = vi.fn();
     client.on('session:disconnected', disconnected);
     await client.disconnect();
-    expect(disconnected.mock.calls[0][0]).not.toHaveProperty('reason');
+    expect(disconnected.mock.calls[0][0]).toMatchObject({ reason: 'disconnect' });
   });
 });
 

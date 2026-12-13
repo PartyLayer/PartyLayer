@@ -294,7 +294,8 @@ describe('public SDK native-owner integration', () => {
     expect(disconnected).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: session.sessionId })
     );
-    expect(await f.sharedStorage.get('active_session')).toBeNull();
+    // Removal first checks that the stored session is still this one.
+    await vi.waitFor(async () => expect(await f.sharedStorage.get('active_session')).toBeNull());
   });
 
   it('also clears a disconnected native status observed by an explicit read without a push event', async () => {

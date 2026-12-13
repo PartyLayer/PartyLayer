@@ -49,6 +49,11 @@ export interface SessionConnectedEvent {
 export interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  /**
+   * `disconnect` when the application called `disconnect()`; `switched` when
+   * another wallet's connection replaced this session. Absent when the wallet
+   * ended it.
+   */
   reason?: string;
 }
 

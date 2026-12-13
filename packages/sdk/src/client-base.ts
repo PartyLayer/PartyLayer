@@ -398,6 +398,8 @@ export class PartyLayerClientBase {
   private readonly disconnecting = new WeakSet<Session>();
   /** One ending per expired session, shared by every reader that noticed it. */
   private readonly expiries = new WeakMap<Session, Promise<void>>();
+  /** A native session the owner ended for a switch that is not decided yet. */
+  private switchedEnd: Session | null = null;
   /** Subscriptions to the active session's adapter events. */
   private boundAdapter: { sessionId: SessionId; adapter: WalletAdapter; off: (() => void)[] } | null = null;
   /** Dynamic `browser:ext:*` adapters, reused while their announcement is unchanged. */
@@ -723,6 +725,16 @@ export class PartyLayerClientBase {
       this.nativeOwner?.isPrepared(String(plan.selectedWallet.walletId)) === true;
   }
 
+  /** Report the previous native session's end held by {@link onNativeIdentityChanged}. */
+  private flushSwitchedEnd(switched: boolean): void {
+    const ended = this.switchedEnd;
+    if (!ended) return;
+    this.switchedEnd = null;
+    this.emit('session:disconnected', {
+      type: 'session:disconnected', sessionId: ended.sessionId, ...(switched ? { reason: 'switched' } : {}),
+    });
+  }
+
   private onNativeIdentityChanged(id: string, identity: NativeIdentity | null, reason?: 'switched'): void {
     const active = this.activeSession;
     if (this.destroyed || !active || String(active.walletId) !== id) return;
@@ -731,6 +743,14 @@ export class PartyLayerClientBase {
       this.restorationBlocked = true;
       this.setActiveSession(null);
       void this.removeSession(active.sessionId);
+      if (reason === 'switched' && this.connectingAdapters.size > 0) {
+        // The owner replaced the wallet before this client accepted the new
+        // one (its network check runs next). Report the end once the connect
+        // is decided, so a refused switch is not announced as a switch.
+        this.switchedEnd = active;
+        this.scheduleRewarm();
+        return;
+      }
       this.emit('session:disconnected', {
         type: 'session:disconnected', sessionId: active.sessionId, ...(reason ? { reason } : {}),
       });
@@ -1592,6 +1612,11 @@ export class PartyLayerClientBase {
     this.connectingAdapters.set(adapter, (this.connectingAdapters.get(adapter) ?? 0) + 1);
     try {
       return await this.performConnect(plan, options, correlationId, attempt);
+    } catch (error) {
+      // The switch was refused or abandoned after the owner had already ended
+      // the previous wallet: report that end as a plain disconnect, not a switch.
+      this.flushSwitchedEnd(false);
+      throw error;
     } finally {
       const remaining = this.connectingAdapters.get(adapter)! - 1;
       if (remaining > 0) this.connectingAdapters.set(adapter, remaining);
@@ -1742,6 +1767,7 @@ export class PartyLayerClientBase {
 
     // The new wallet is connected: only now end the previous session.
     this.finishSwitch(adapter);
+    this.flushSwitchedEnd(true);
 
     // Publish the live identity before persistence, so another read cannot start
     // restoring the old disk snapshot while this connection is being saved.
@@ -2167,9 +2193,13 @@ export class PartyLayerClientBase {
       if (expired) {
         this.emit('session:expired', { type: 'session:expired', sessionId });
       } else {
+        // `disconnect`: the application ended the session, which a session
+        // store tells apart from the wallet dropping it (no reconnect; other
+        // tabs are told).
         this.emit('session:disconnected', {
           type: 'session:disconnected',
           sessionId,
+          reason: 'disconnect',
         });
       }
     } finally {
