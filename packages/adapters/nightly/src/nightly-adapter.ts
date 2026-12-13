@@ -39,6 +39,7 @@ import {
   WalletNotInstalledError,
   CapabilityNotSupportedError,
   mapUnknownErrorToPartyLayerError,
+  TransportError,
   UserRejectedError,
 } from '@partylayer/core';
 
@@ -125,8 +126,30 @@ function hasLedgerTransport(provider: NightlyCantonProvider | undefined): boolea
 
 function assertNightlyAccount(partyId: PartyId, wallet: NightlyCantonWallet): void {
   if (wallet.partyId !== partyId || getNightlyProvider()?.partyId !== partyId) {
-    throw new Error('Nightly wallet account changed. Reconnect the wallet and review the operation again.');
+    throw notSubmitted('Nightly wallet account changed. Reconnect the wallet and review the operation again.');
   }
+}
+
+/**
+ * A failure before anything was handed to the wallet for submission. Marked
+ * `submitted: false` so the SDK reports it as definite, not as an unknown
+ * outcome.
+ */
+function notSubmitted(message: string, cause?: unknown): TransportError {
+  return new TransportError(message, cause, { walletId: 'nightly', submitted: false });
+}
+
+/**
+ * Nightly's error answer to `submitTransactionCommand`. It can come after the
+ * wallet signed and sent the command (a ledger or network failure), so it
+ * proves nothing about the outcome.
+ */
+function transactionError(data: unknown, commandId?: string): SubmissionOutcomeUnknownError {
+  const reason = (data as { error?: unknown } | null | undefined)?.error;
+  return new SubmissionOutcomeUnknownError(
+    `Nightly transaction error: ${String(reason)}. It may have been submitted; check the ledger before retrying.`,
+    { walletId: 'nightly', ...(commandId ? { commandId } : {}) },
+  );
 }
 
 declare global {
@@ -402,7 +425,7 @@ export class NightlyAdapter implements WalletAdapter {
     try {
       const wallet = this.wallet;
       if (!wallet) {
-        throw new Error('Not connected to Nightly Wallet');
+        throw notSubmitted('Not connected to Nightly Wallet');
       }
       assertNightlyAccount(session.partyId, wallet);
 
@@ -411,6 +434,8 @@ export class NightlyAdapter implements WalletAdapter {
       });
 
       const txCommand = params.signedTx as TransactionCommand;
+      const requested = (params.signedTx as { commandId?: unknown } | null | undefined)?.commandId;
+      const commandId = typeof requested === 'string' ? requested : undefined;
 
       const result = await new Promise<{ signature?: string; updateId?: string }>(
         (resolve, reject) => {
@@ -427,8 +452,7 @@ export class NightlyAdapter implements WalletAdapter {
               const data = response.data as { reason: string };
               reject(new UserRejectedError('submitTransaction', { walletId: 'nightly', originalMessage: data.reason }));
             } else {
-              const data = response.data as { error: string };
-              reject(new Error(`Transaction error: ${data.error}`));
+              reject(transactionError(response.data, commandId));
             }
           });
         },
@@ -437,9 +461,8 @@ export class NightlyAdapter implements WalletAdapter {
       // Approval and a signature are not ledger identifiers. The shared receipt
       // contract keeps a real update id, the app's command id, and otherwise
       // returns an unconfirmed acknowledgement.
-      const requested = (params.signedTx as { commandId?: unknown } | null | undefined)?.commandId;
       return normalizeWalletReceipt(result, {
-        commandId: typeof requested === 'string' ? requested : undefined,
+        commandId,
         walletId: this.walletId,
       });
     } catch (err) {
@@ -480,7 +503,7 @@ export class NightlyAdapter implements WalletAdapter {
     try {
       const wallet = this.wallet;
       if (!wallet) {
-        throw new Error('Not connected to Nightly Wallet');
+        throw notSubmitted('Not connected to Nightly Wallet');
       }
       assertNightlyAccount(session.partyId, wallet);
 
@@ -488,13 +511,19 @@ export class NightlyAdapter implements WalletAdapter {
         sessionId: session.sessionId,
       });
 
-      const command = await wallet.createTransferCommand({
-        receiverPartyId: safe.receiver,
-        amount: safe.amount,
-        instrument: { id: safe.instrumentId.id, admin: safe.instrumentId.admin },
-        ...(memo === undefined ? {} : { memo }),
-        ...(safe.executeBefore === undefined ? {} : { expiryDate: safe.executeBefore }),
-      });
+      let command: TransactionCommand;
+      try {
+        command = await wallet.createTransferCommand({
+          receiverPartyId: safe.receiver,
+          amount: safe.amount,
+          instrument: { id: safe.instrumentId.id, admin: safe.instrumentId.admin },
+          ...(memo === undefined ? {} : { memo }),
+          ...(safe.executeBefore === undefined ? {} : { expiryDate: safe.executeBefore }),
+        });
+      } catch (err) {
+        // Building the command submits nothing; only submitTransactionCommand does.
+        throw notSubmitted(`Nightly could not build the transfer: ${(err as Error)?.message ?? err}`, err);
+      }
 
       assertNightlyAccount(session.partyId, wallet);
       const approved = await new Promise<{ signature?: string; updateId?: string }>(
@@ -510,8 +539,7 @@ export class NightlyAdapter implements WalletAdapter {
               // what made every wallet-side refusal look like a user cancelling.
               reject(new UserRejectedError('submitTransaction', { walletId: 'nightly', originalMessage: data.reason }));
             } else {
-              const data = response.data as { error: string };
-              reject(new Error(`Transaction error: ${data.error}`));
+              reject(transactionError(response.data));
             }
           });
         },
