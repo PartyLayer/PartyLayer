@@ -46,7 +46,7 @@ interface UseSessionReturn { status: ComputedRef<SessionStatus>; account: Comput
 interface UseTransactionCostEstimateParameters { estimate: (signal?: AbortSignal) => Promise<CostEstimation | null>; input?: MaybeRefOrGetter<unknown>; query?: Omit<UseQueryOptions<CostEstimation | null, Error>, 'queryKey' | 'queryFn'>; }
 type PartyLayerKeys = typeof partyLayerKeys;
 type ProvideSessionConfig = SessionStore | ({ provider: CIP0103Provider; } & Partial<SessionStoreOptions>);
-type TransactionToastStatus = 'idle' | 'pending' | 'success' | 'error';
+type TransactionToastStatus = 'idle' | 'pending' | 'success' | 'error' | 'unknown';
 type UseChoiceReturnType<R, V> = UseMutationReturnType<R, Error, V, unknown> & { exerciseChoice: UseMutationReturnType<R, Error, V, unknown>['mutate']; exerciseChoiceAsync: UseMutationReturnType<R, Error, V, unknown>['mutateAsync']; };
 type UseDamlContractReturnType<T> = UseQueryReturnType<T | null, Error> & { contract: ComputedRef<T | null | undefined>; };
 type UsePaidTrafficCostReturnType = UseQueryReturnType<PaidTrafficCost | null, Error> & { paidTrafficCost: ComputedRef<PaidTrafficCost | null | undefined>; };
