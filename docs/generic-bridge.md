@@ -457,7 +457,8 @@ outcome, or an error such as 4100, 4900 or `-32602`. Only the command id of a ru
 call is held: statuses for other commands are never held, and nothing is held for a
 submit without a command id. A typed transfer's command id is unknown until it answers,
 so while it runs the client holds a `failed` or `rejected` pushed for a command id it
-never dispatched, and passes the others through at once. The transfer then has one
+never dispatched or learned from an earlier transfer's answer, and passes the others
+through at once. The transfer then has one
 terminal status: its own answer (with the pushed command id, when exactly one was
 pushed), or the pushed status when the answer has no verdict. A `failed` or `rejected`
 pushed for a command id this client submitted again after an earlier submission may have

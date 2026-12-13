@@ -115,7 +115,8 @@ await flow.reconcile(result.id);`}</CodeBlock>
       for such a command id is never reported as its terminal status: it may describe either
       submission. Confirm on the ledger; never resubmit under a new command id. A
       command id the wallet proved did not commit (including by a failure it pushed for that
-      submission, as reported on tx:status) keeps its definite answers.</P>
+      submission, as reported on tx:status) keeps its definite answers, unless the wallet also pushed a
+      commit for it: a pushed commit makes the id one that may have committed, for good.</P>
     <H2 id="recent-transactions-and-account-scope">Recent transactions and account scope</H2>
     <P>PartyLayerProvider and PartyLayerKit include the journal. Activity from useTransactionFlow
       appears in the standard ConnectButton account panel automatically, filtered by wallet,

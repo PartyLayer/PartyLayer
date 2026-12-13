@@ -132,7 +132,8 @@ three guards:
 
 A command id the wallet proved did not commit (a refusal or `-32003` on its
 first submission, or a `failed` / `rejected` it pushed for that submission and
-the client reported) keeps its definite answers.
+the client reported) keeps its definite answers, unless the wallet also pushed a
+commit for it: a pushed commit makes the id one that may have committed, for good.
 
 To enforce this, opt in with `useTransactionFlow({ blockWhileUnknown: true, confirm })`
 (also accepted by `useReviewedTransaction` and `TransferForm`). While a submission

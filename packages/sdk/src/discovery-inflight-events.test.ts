@@ -203,6 +203,24 @@ describe('discovery bridge: a typed transfer answers for its own command', () =>
     expect(terminal(events)).toEqual([[status, 'xfer-1']]);
   });
 
+  it.each([
+    ['refused', async () => { throw Object.assign(new Error('User rejected the request'), { code: 4001 }); }, ['rejected', null]],
+    ['committed without naming its id', async () => ({ updateId: UPDATE }), ['committed', null]],
+  ] as const)('never credits a later transfer, %s, with an earlier transfer\'s pushed failure', async (_name, second, own) => {
+    let attempt = 0;
+    const { client, events } = await connectedClient(async () => null, async (emit) => {
+      attempt += 1;
+      // The first transfer is acknowledged without an update id: unknown.
+      if (attempt === 1) return { commandId: 'xfer-1' };
+      // Its genuine failure arrives while the second transfer runs.
+      emit({ status: 'failed', commandId: 'xfer-1' });
+      return second();
+    });
+    await expect(client.requestTransfer(intent)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    await client.requestTransfer(intent).catch(() => undefined);
+    expect(terminal(events)).toEqual([['failed', 'xfer-1'], [...own]]);
+  });
+
   it('delivers the pushed failure when the transfer ends unknown', async () => {
     const { client, events } = await connectedClient(async () => null, async (emit) => {
       emit({ status: 'failed', commandId: 'xfer-1' });
@@ -264,6 +282,23 @@ describe('a failure the wallet pushed for an id dispatched once', () => {
     await client.submitTransaction(submit);
     emitLater({ status: 'failed', commandId: 'c1' });
     expect(statuses(events).filter(([status]) => status === 'failed')).toEqual([['failed', 'c1'], ['failed', 'c1'], ['failed', 'c1']]);
+  });
+});
+
+describe('a commit the wallet pushed after a failure', () => {
+  it('keeps the id as may-have-committed, so a same-id retry\'s refusal stays unknown', async () => {
+    let attempt = 0;
+    let emitLater: (event: unknown) => void = () => {};
+    const { client } = await connectedClient(async (emit) => {
+      attempt += 1;
+      emitLater = emit;
+      if (attempt === 2) throw Object.assign(new Error('Transaction rejected'), { code: -32003 });
+      return null;
+    });
+    await client.submitTransaction(submit);
+    emitLater({ status: 'failed', commandId: 'c1' });
+    emitLater({ status: 'executed', commandId: 'c1', payload: { updateId: UPDATE, completionOffset: 3 } });
+    await expect(client.submitTransaction(submit)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
   });
 });
 

@@ -2584,13 +2584,16 @@ export class PartyLayerClientBase {
    * held statuses are delivered once no transfer runs. When the answer names
    * no command id, a single command id pushed during the transfer is taken as
    * the transfer's (several are ambiguous, and are all dropped on a verdict).
-   * Returns the transfer's command id, if known.
+   * The transfer's command id, if known, is recorded like a dispatched one
+   * (`mayHaveCommitted` unless its answer proved otherwise), so a later push
+   * for it is never taken as another transfer's. Returns that id.
    */
-  private settleTransfer(commandId: string | undefined, verdict: boolean): string | undefined {
+  private settleTransfer(commandId: string | undefined, verdict: boolean, mayHaveCommitted: boolean): string | undefined {
     this.runningTransfers -= 1;
     const last = this.runningTransfers === 0;
     const ids = this.transferHeld.ids();
     const own = commandId ?? (verdict && last && ids.length === 1 ? ids[0] : undefined);
+    if (own) this.dispatchedCommands.record(own, mayHaveCommitted);
     const mine = own ? this.transferHeld.take((id) => id === own) : [];
     const others = last ? this.transferHeld.take(() => true) : [];
     if (!verdict) for (const entry of mine) entry.deliver();
@@ -2645,10 +2648,10 @@ export class PartyLayerClientBase {
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
     let requested = false;
     let settled = false;
-    const settle = (commandId: string | undefined, verdict: boolean) => {
+    const settle = (commandId: string | undefined, verdict: boolean, mayHaveCommitted: boolean) => {
       if (!requested || settled) return commandId;
       settled = true;
-      return this.settleTransfer(commandId, verdict);
+      return this.settleTransfer(commandId, verdict, mayHaveCommitted);
     };
     try {
       this.assertNetworkOk(session);
@@ -2670,7 +2673,7 @@ export class PartyLayerClientBase {
         ...(transferUpdateId ? { updateId: transferUpdateId } : {}),
         raw: result,
       }, correlationId);
-      settle(transferCommandId, !!transferUpdateId);
+      settle(transferCommandId, !!transferUpdateId, true);
 
       // A TransferResult promises a committed transfer: only a Canton update id
       // proves it. Without one the transfer may still have committed.
@@ -2701,7 +2704,8 @@ export class PartyLayerClientBase {
       }
       // Exactly one terminal tx:status for a definite failure; none for an
       // unknown outcome.
-      const own = settle(text(error.details?.commandId), errorIsVerdict(error));
+      const verdict = errorIsVerdict(error);
+      const own = settle(text(error.details?.commandId), verdict, !verdict);
       this.reportSubmitFailure(session.sessionId, error, err, own ? { submittedCommandId: own } : {}, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       throw error;
@@ -2863,6 +2867,12 @@ export class PartyLayerClientBase {
     subscribe('txStatus', (payload) => {
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
+      // A pushed commit (a committed status always carries a Canton update id)
+      // means the command may have committed, whatever the wallet said before
+      // or says later.
+      if (update.commandId && update.updateId) {
+        this.dispatchedCommands.pushedCommit(update.commandId);
+      }
       if (!live()) {
         // A status the bridge held for a submit call arrives when that call
         // answers, and that answer can itself end the session (4900). It is

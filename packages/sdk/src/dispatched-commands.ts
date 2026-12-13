@@ -41,6 +41,8 @@ interface Entry {
   reused?: boolean;
   /** The client reported a failure the wallet pushed for the dispatch in flight. */
   pushedFailure?: boolean;
+  /** The wallet pushed a commit for the id: it may have committed, for good. */
+  committedSeen?: boolean;
 }
 
 /** One dispatch of a command id. */
@@ -97,7 +99,8 @@ export class DispatchedCommands {
     const before = previous?.settled;
     const dispatchedBefore = before === 'maybe';
     const reused = dispatchedBefore || previous?.reused === true;
-    this.put(commandId, { inFlight: true, session, settled: before, reused });
+    const committedSeen = previous?.committedSeen;
+    this.put(commandId, { inFlight: true, session, settled: before, reused, committedSeen });
     let done = false;
     const settle = (outcome: Settled, committed = false) => {
       if (done) return;
@@ -105,9 +108,12 @@ export class DispatchedCommands {
       // Once an id may have committed, a later answer cannot prove otherwise.
       // A failure the wallet pushed for the only dispatch, reported as its
       // terminal status, is that dispatch's outcome.
-      const pushed = !committed && this.entries.get(commandId)?.pushedFailure === true;
+      const current = this.entries.get(commandId);
+      const seen = current?.committedSeen === true;
+      const pushed = !committed && current?.pushedFailure === true;
       this.put(commandId, {
-        inFlight: false, settled: dispatchedBefore ? 'maybe' : pushed ? 'not-committed' : outcome, reused,
+        inFlight: false, settled: dispatchedBefore || seen ? 'maybe' : pushed ? 'not-committed' : outcome,
+        reused, committedSeen: seen,
       });
     };
     return {
@@ -139,9 +145,33 @@ export class DispatchedCommands {
    */
   failedByWallet(commandId: string): void {
     const entry = this.entries.get(commandId);
-    if (!entry || entry.reused) return;
+    if (!entry || entry.reused || entry.committedSeen) return;
     if (entry.inFlight) entry.pushedFailure = true;
     else entry.settled = 'not-committed';
+  }
+
+  /**
+   * The wallet pushed a commit for `commandId` (a committed status or a Canton
+   * update id), reported or not. It may have committed, for good: no earlier
+   * or later pushed failure makes a refusal of it definite.
+   */
+  pushedCommit(commandId: string): void {
+    const entry = this.entries.get(commandId);
+    if (!entry) return;
+    entry.committedSeen = true;
+    if (!entry.inFlight) entry.settled = 'maybe';
+  }
+
+  /**
+   * Record a command id a wallet named for a call that is not dispatched here
+   * by id (a typed transfer's answer). `mayHaveCommitted` false only when the
+   * answer proved it did not commit. An id in flight is left alone.
+   */
+  record(commandId: string, mayHaveCommitted: boolean): void {
+    const entry = this.entries.get(commandId);
+    if (entry?.inFlight) return;
+    const settled: Settled = mayHaveCommitted || entry?.settled === 'maybe' ? 'maybe' : 'not-committed';
+    this.put(commandId, { inFlight: false, settled, reused: entry?.reused, committedSeen: entry?.committedSeen });
   }
 
   /** Whether a dispatch of `commandId` sent from `session` has not answered yet. */
