@@ -9,6 +9,7 @@ export interface HostedPopupOptions {
   /** Namespace prefix; each channel owns a distinct nonce-suffixed browser target. */
   popupName: string;
   readyType: string;
+  /** Readiness deadline, and the default deadline of every request. */
   timeoutMs: number;
   popupFeatures: string;
 }
@@ -17,7 +18,7 @@ export function hostedRpcError(code: number, message: string, data?: unknown): E
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
 }
 
-type Pending = { resolve(value: unknown): void; reject(error: unknown): void; timer: ReturnType<typeof setTimeout> };
+type Pending = { resolve(value: unknown): void; reject(error: unknown): void; timer: ReturnType<typeof setTimeout> | undefined };
 
 /** The user's window closed. A request already posted to it may still have been acted on. */
 const CLOSE_GRACE_MS = 400;
@@ -56,8 +57,14 @@ export class HostedPopupChannel {
   get isOpen(): boolean { return !!this.popup && !this.popup.closed && this.ready; }
 
   /** This method reaches window.open synchronously, before its first await. */
-  /** `operation` names the CIP-0103 method in errors; it defaults to the wire method. */
-  async request(method: string, params?: Record<string, unknown>, operation = method): Promise<unknown> {
+  /**
+   * `operation` names the CIP-0103 method in errors; it defaults to the wire method.
+   * `timeoutMs` overrides the channel's deadline for this request; `null` means
+   * none, for a request the caller bounds itself. At a deadline the window is
+   * closed, so nothing can be approved there after the caller was told it ended.
+   */
+  async request(method: string, params?: Record<string, unknown>, operation = method,
+    timeoutMs: number | null = this.options.timeoutMs): Promise<unknown> {
     const opened = this.open(operation);
     const revision = this.revision;
     await opened;
@@ -66,11 +73,12 @@ export class HostedPopupChannel {
     try { popup.focus(); } catch { /* Browser focus is best effort. */ }
     const id = `${this.identity()}:${this.nextId++}`;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = timeoutMs === null ? undefined : setTimeout(() => {
         this.pending.delete(id);
-        this.stopClosedMonitorIfIdle();
-        reject(hostedRpcError(4900, 'Hosted wallet request timed out', { delivered: true }));
-      }, this.options.timeoutMs);
+        reject(hostedRpcError(4900, `Hosted wallet request "${operation}" timed out after ${timeoutMs}ms`, { delivered: true }));
+        // An approval given in the window after this point would be lost.
+        this.close();
+      }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       this.monitorClosed();
       try { popup.postMessage({ id, method, ...(params === undefined ? {} : { params }) }, this.origin); }

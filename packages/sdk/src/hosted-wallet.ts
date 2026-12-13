@@ -23,6 +23,11 @@ export interface HostedWalletOptions {
   name?: string;
   icon?: string;
   connectPath?: string;
+  /**
+   * Deadline in ms for the window to load and for each request, default 60000.
+   * A connect is bounded only when this is set: by default the connecting
+   * client's own deadline and abort signal end it, and teardown closes the window.
+   */
   timeoutMs?: number;
   popupFeatures?: string;
 }
@@ -39,6 +44,8 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
   const walletId = options.walletId ?? providerId;
   const timeoutMs = Math.max(5_000, options.timeoutMs ?? 60_000);
   if (!Number.isFinite(timeoutMs)) throw new Error('Hosted wallet timeout must be finite');
+  // Signing in can take longer than any fixed limit (a passkey, an email code).
+  const connectTimeoutMs = options.timeoutMs === undefined ? null : timeoutMs;
   const channel = new HostedPopupChannel({ walletId, walletUrl: options.walletUrl, connectPath: options.connectPath ?? profile.connectPath,
     timeoutMs, popupName: profile.popupName, readyType: profile.readyType, popupFeatures: options.popupFeatures ?? profile.popupFeatures });
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -74,7 +81,7 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
               network: options.networkId,
               ...(typeof params.requestId === 'string' || typeof params.requestId === 'number' ? { requestId: params.requestId } : {}),
               origin: window.location.origin,
-            }, 'connect');
+            }, 'connect', connectTimeoutMs);
             if (captured !== revision) throw hostedRpcError(4900, 'Hosted wallet connection was cancelled');
             account = profile.account(connected, options.networkId);
             provider.emit('connected', account);
