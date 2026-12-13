@@ -71,6 +71,13 @@ await flow.reconcile(result.id);`}</CodeBlock>
       SUBMISSION_OUTCOME_UNKNOWN error and the pending lock is released so the app can reconcile. A
       timeout is never a failure. The wallet request is not cancelled and is never sent again; a late
       answer from the wallet still updates the same record.</P>
+    <P>An announced browser extension that never answers a submission or a signing request (for
+      example one that was disabled or updated mid-request) does not hold the call forever: the
+      request ends after 10 minutes (<Code>EXTENSION_APPROVAL_TIMEOUT_MS</Code> from{' '}
+      <Code>@partylayer/provider</Code>), and <Code>client.disconnect()</Code> ends it at once. A
+      submission ended either way rejects with SUBMISSION_OUTCOME_UNKNOWN, never as failed: the
+      extension had the request and may still execute it. A connect is not bounded this way; its own{' '}
+      <Code>timeoutMs</Code> or <Code>signal</Code> ends the wait.</P>
     <P>Without confirm, an acknowledgement stays submitted. Confirmation defaults to 30 seconds,
       configurable from 1ms to five minutes. Local precondition/duplicate-request errors reject;
       otherwise submitTransaction resolves a status record. A pending response stays attached to

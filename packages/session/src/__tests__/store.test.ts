@@ -111,6 +111,67 @@ describe('createSessionStore — connect / disconnect', () => {
     store.destroy();
   });
 
+  // The failed connect reads the live session before it settles. A disconnect
+  // or a newer connect that runs while that read is pending owns the state; the
+  // stale read must not put the old session back.
+  describe('a failed connect whose live-session read is overtaken', () => {
+    function stallStatus(provider: CIP0103Provider) {
+      const original = provider.request;
+      let release!: () => void;
+      const stalled = new Promise<void>((done) => { release = done; });
+      let failConnect = true;
+      let stallNextStatus = false;
+      provider.request = (async (args: Parameters<CIP0103Provider['request']>[0]) => {
+        if (args.method === 'connect' && failConnect) {
+          failConnect = false;
+          stallNextStatus = true;
+          throw new Error('User rejected the request');
+        }
+        if (args.method === 'status' && stallNextStatus) {
+          stallNextStatus = false;
+          const live = await original(args);
+          await stalled;
+          return live;
+        }
+        return original(args);
+      }) as CIP0103Provider['request'];
+      return () => release();
+    }
+
+    it('does not overwrite a disconnect that ran meanwhile', async () => {
+      const provider = createMockWallet();
+      const store = createSessionStore(provider);
+      await store.connect();
+      const release = stallStatus(provider);
+      const failed = store.connect({ walletId: 'wallet-b' });
+      await vi.waitFor(() => expect(store.getSnapshot().status).toBe('connecting'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await store.disconnect();
+      expect(store.getSnapshot().status).toBe('disconnected');
+      release();
+      await failed;
+      expect(store.getSnapshot().status).toBe('disconnected');
+      expect(store.getSnapshot().account).toBeNull();
+      store.destroy();
+    });
+
+    it('does not overwrite a newer connect', async () => {
+      const provider = createMockWallet();
+      const store = createSessionStore(provider);
+      await store.connect();
+      const release = stallStatus(provider);
+      const failed = store.connect({ walletId: 'wallet-b' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const newer = await store.connect();
+      expect(newer.status).toBe('connected');
+      release();
+      await failed;
+      expect(store.getSnapshot().status).toBe('connected');
+      expect(store.getSnapshot().lastError).toBeNull();
+      store.destroy();
+    });
+  });
+
   it('a failed first connect still lands in disconnected with the error', async () => {
     const store = createSessionStore(createMockWallet({ scenarios: { connect: 'userRejected' } }));
     const after = await store.connect();

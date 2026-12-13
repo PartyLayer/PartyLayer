@@ -309,8 +309,33 @@ export interface GenericWindowRules {
 const GENERIC_WINDOW_RULES: unique symbol = Symbol.for('partylayer.genericWindowRules') as never;
 
 /**
- * Configure the generic window rules for a discovery factory, e.g.
- * `{ closedWindow: false }` for a wallet that reports approval outside its window.
+ * Configure the window rules PartyLayer applies to an app-supplied discovery
+ * factory (an official `@canton-network` `ProviderAdapter` factory passed in
+ * `config.adapters`) that has no hosted profile of its own.
+ *
+ * By default a connect window that the user closes before the wallet's own
+ * registry origin reports approval ends the connect as USER_REJECTED. Pass
+ * `{ closedWindow: false }` for a wallet that approves outside its window (over
+ * its own socket, or from another origin) and may close the window itself after
+ * approval. Blocked-window detection (POPUP_BLOCKED) stays on either way, and a
+ * transaction window closed after it opened stays SUBMISSION_OUTCOME_UNKNOWN.
+ *
+ * Call it before the factory is handed to `createPartyLayer`. Built-in wallets
+ * apply their own rules and ignore this setting.
+ *
+ * @example
+ * ```ts
+ * import { createPartyLayer, configureWindowRules } from '@partylayer/sdk';
+ *
+ * const client = createPartyLayer({
+ *   network: 'devnet',
+ *   app: { name: 'My dApp' },
+ *   adapters: [configureWindowRules(factory, { closedWindow: false })],
+ * });
+ * ```
+ *
+ * @param factory The discovery factory. It is marked in place and returned.
+ * @param rules The rules to apply; omitted fields keep their defaults.
  */
 export function configureWindowRules<T extends object>(factory: T, rules: GenericWindowRules): T {
   Object.defineProperty(factory, GENERIC_WINDOW_RULES, { value: { ...rules }, enumerable: true });

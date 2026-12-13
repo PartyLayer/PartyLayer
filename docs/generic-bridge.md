@@ -386,6 +386,25 @@ wallet needs no PartyLayer-specific code for them:
   reports its window closed, the submit is `SUBMISSION_OUTCOME_UNKNOWN`: confirm it on the
   ledger and do not resubmit.
 
+The closed-window rule is on by default. A wallet that approves outside its window (over
+its own socket, or from another origin such as an auth subdomain) and may close the
+window itself after approval would see a successful connect end as `USER_REJECTED`. For
+such a wallet, turn the rule off on the factory you pass in `adapters`:
+
+```ts
+import { createPartyLayer, configureWindowRules } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  adapters: [configureWindowRules(factory, { closedWindow: false })],
+});
+```
+
+`POPUP_BLOCKED` detection stays on, and a closed transaction window stays
+`SUBMISSION_OUTCOME_UNKNOWN`. Wallets PartyLayer ships apply their own window rules and
+ignore this setting.
+
 ### Event streams
 
 Remote wallets often deliver status over a stream. If the server does not attach event

@@ -37,6 +37,8 @@ export {
   getDiscoveryCapabilities,
   type GenericDiscoveryAdapterArgs,
 } from './discovery-adapter';
+// Window rules for an app-supplied discovery factory with no hosted profile.
+export { configureWindowRules, type GenericWindowRules } from './hosted-window';
 // Remote CIP-0103 wallets reached by URL (a Splice Wallet Gateway, a saved wallet
 // URL), with no second discovery client beside PartyLayer.
 export { createRemoteWalletAdapter, type RemoteWalletAdapterOptions } from './remote-wallet';

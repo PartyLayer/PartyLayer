@@ -59,7 +59,7 @@ import {
   type DiscoveredProvider,
 } from '@partylayer/provider';
 import { findMatchingWalletInfo } from '@partylayer/core';
-import { GenericAnnounceAdapter, announceConfigFromRegistry, getAnnounceCapabilities } from './announce-adapter';
+import { GenericAnnounceAdapter, abortAnnounceRequests, announceConfigFromRegistry, getAnnounceCapabilities } from './announce-adapter';
 import { normalizeSignedMessage } from './sign-message';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
@@ -2087,6 +2087,9 @@ export class PartyLayerClientBase {
 
     try {
       const adapter = this.adapters.get(session.walletId);
+      // A submit or sign still waiting on the extension ends now, as outcome
+      // unknown (the extension had it), instead of holding the caller forever.
+      abortAnnounceRequests(adapter, 'The session was disconnected before the wallet answered');
       if (adapter && !this.disconnecting.has(session)) {
         this.disconnecting.add(session);
         const ctx = this.createAdapterContext();

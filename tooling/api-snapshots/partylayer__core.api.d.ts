@@ -23,7 +23,7 @@ declare class RegistryFetchFailedError extends PartyLayerError { constructor(url
 declare class RegistrySchemaInvalidError extends PartyLayerError { constructor(reason: string, details?: Record<string, unknown>); }
 declare class RegistrySignatureMissingError extends PartyLayerError { constructor(url: string, details?: Record<string, unknown>); }
 declare class RegistryVerificationFailedError extends PartyLayerError { constructor(reason: string, details?: Record<string, unknown>); }
-declare class SessionExpiredError extends PartyLayerError { constructor(sessionId: string); }
+declare class SessionExpiredError extends PartyLayerError { constructor(sessionId?: string, options?: { message?: string; cause?: unknown; details?: Record<string, unknown>; }); }
 declare class SubmissionOutcomeUnknownError extends PartyLayerError { constructor(message: string, details?: { walletId?: string; commandId?: string; submissionId?: string; } & Record<string, unknown>, cause?: unknown); }
 declare class SynchronizerError extends PartyLayerError { constructor(message: string, cause?: unknown, details?: Record<string, unknown>); }
 declare class TimeoutError extends PartyLayerError { constructor(operation: string, timeoutMs?: number); }

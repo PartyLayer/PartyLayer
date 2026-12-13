@@ -129,6 +129,15 @@ error and the pending lock is released so the app can reconcile. A timeout is
 never a failure. The wallet request is not cancelled and is never sent again; a
 late answer from the wallet still updates the same record.
 
+An announced browser extension that never answers a submission or a signing
+request (for example one that was disabled or updated mid-request) does not hold
+the call forever: the request ends after 10 minutes
+(`EXTENSION_APPROVAL_TIMEOUT_MS` from `@partylayer/provider`), and
+`client.disconnect()` ends it at once. A submission ended either way rejects with
+SUBMISSION_OUTCOME_UNKNOWN, never as failed: the extension had the request and may
+still execute it. A connect is not bounded this way; its own `timeoutMs` or
+`signal` ends the wait.
+
 Automatic retry is also disabled in the existing write mutations:
 `useSubmitTransaction`, `useChoice`, token transfer/instruction actions, allocation
 creation/actions and allocation-request actions. Global QueryClient and explicit

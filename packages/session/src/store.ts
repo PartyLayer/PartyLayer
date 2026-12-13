@@ -114,6 +114,12 @@ export function createSessionStore(
   // Distinguishes an EXPLICIT user disconnect (never reconnect) from a transient
   // provider-driven drop (`statusChanged(false)`). Set true only by disconnect().
   let explicitDisconnect = false;
+  /**
+   * Bumped by every connect() and disconnect(). A connect's late work (reading
+   * the live session after a failure) applies only while its generation is
+   * still current, so it never overwrites a newer disconnect or connect.
+   */
+  let connectGeneration = 0;
 
   // Idempotency guard for "this connection has been persisted". The connect()
   // and restore() paths AND the provider-event path (statusChanged/accountsChanged)
@@ -605,6 +611,7 @@ export function createSessionStore(
       // a fresh user-initiated connect clears any prior explicit-disconnect
       // intent and cancels any in-flight reconnect backoff.
       explicitDisconnect = false;
+      const generation = ++connectGeneration;
       cancelReconnect();
       setState({ status: 'connecting', lastError: null });
       try {
@@ -625,7 +632,8 @@ export function createSessionStore(
         // assuming the failure disconnected it.
         const error = toError(err);
         const live = await readLiveSession();
-        if (disposed) return state;
+        // A disconnect or a newer connect ran meanwhile: its state stands.
+        if (disposed || explicitDisconnect || generation !== connectGeneration) return state;
         if (live) {
           setState({ status: 'connected', ...live, lastError: error });
           persistOnFirstConnect();
@@ -646,6 +654,7 @@ export function createSessionStore(
       // EXPLICIT user intent — never auto-reconnect after this; cancel any
       // pending backoff + expiry timer.
       explicitDisconnect = true;
+      ++connectGeneration;
       cancelReconnect();
       disarmExpiry();
       setState({ lastError: null });
