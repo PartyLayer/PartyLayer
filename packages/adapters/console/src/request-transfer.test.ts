@@ -151,12 +151,23 @@ describe('ConsoleAdapter.requestTransfer', () => {
   });
 
   describe('real values or an error', () => {
-    it('throws when the user does not approve', async () => {
+    it('reports a decline as a user rejection with nothing submitted', async () => {
       mockConsoleWallet.submitCommands.mockResolvedValue({ status: false });
 
       await expect(
         new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
-      ).rejects.toThrow(/did not approve/);
+      ).rejects.toMatchObject({ code: 'USER_REJECTED', details: expect.objectContaining({ submitted: false }) });
+    });
+
+    it.each([
+      ['no answer', undefined],
+      ['a refusal that carries a signature', { status: false, signature: 'sig-x' }],
+    ])('reports %s as outcome unknown, never a decline', async (_name, response) => {
+      mockConsoleWallet.submitCommands.mockResolvedValue(response);
+
+      await expect(
+        new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
+      ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
     });
 
     it('throws when the transfer fails, rather than returning a placeholder', async () => {
@@ -170,7 +181,27 @@ describe('ConsoleAdapter.requestTransfer', () => {
 
       await expect(
         new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
-      ).rejects.toThrow(/failed/);
+      ).rejects.toMatchObject({
+        code: 'TRANSPORT_ERROR',
+        message: expect.stringMatching(/failed/),
+        details: expect.objectContaining({ transactionStatus: 'failed', commandId: 'c2' }),
+      });
+    });
+
+    it('does not treat a failure it cannot tie to this call\'s signature as definite', async () => {
+      // The only command seen while waiting is correlated by the fallback, not
+      // by this call's signature: its failure may belong to another attempt.
+      mockConsoleWallet.submitCommands.mockImplementation(async () => {
+        queueMicrotask(() => {
+          emitTx({ status: 'signed', commandId: 'c-earlier' });
+          emitTx({ status: 'failed', commandId: 'c-earlier' });
+        });
+        return { status: true, signature: 's-this-call' };
+      });
+
+      await expect(
+        new ConsoleAdapter().requestTransfer(ctx(), session(), INTENT),
+      ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'c-earlier' }) });
     });
 
     it('reports an executed transfer with no update id as outcome unknown, never a plain failure', async () => {

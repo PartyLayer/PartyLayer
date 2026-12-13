@@ -15,9 +15,14 @@
  * - `restore` → the SDK's stored login, re-checked with the wallet backend.
  * - `disconnect` → `C8WalletProvider.disconnect()`, and the stored login is removed.
  * - `submitTransaction` → `signAndExecute()` (the SDK fuses sign + execute).
+ *   A wallet window closed before it answers ends the call as
+ *   SUBMISSION_OUTCOME_UNKNOWN.
  * - tx status → the SDK's `txChanged` event, surfaced as the `events` capability
  *   via `on('txStatus')`, keyed by command id.
- * - `signMessage` → `C8WalletProvider.signMessage()` for the connected party.
+ * - session end → the SDK's `disconnected` event (stored login expired, or the
+ *   wallet's own disconnect), surfaced as `on('sessionExpired')`.
+ * - `signMessage` → `C8WalletProvider.signMessage()` for the connected party. A
+ *   wallet window closed before it answers ends the call as USER_REJECTED.
  * - The SDK's networks are `devnet` and `mainnet` only.
  *
  * Reference: `@cantor8/wallet-connect-sdk` (npm, 0.9.0).
@@ -42,6 +47,7 @@ import {
   toSignature,
   PartyLayerError,
   PopupBlockedError,
+  SubmissionOutcomeUnknownError,
   UserRejectedError,
   isCantonUpdateId,
   mapUnknownErrorToPartyLayerError,
@@ -222,6 +228,54 @@ async function settleBlocked(pending: Promise<unknown>): Promise<void> {
 }
 
 /**
+ * Settle with `pending`, or end it when the wallet window closes or `signal`
+ * aborts. The SDK never watches its window once the handshake is done (its
+ * close watcher is never started, and a request to a closed window is dropped
+ * without an error), so without this a closed window leaves the call pending
+ * forever. A closed window gets a short grace period: an answer the wallet sent
+ * just before closing may still be queued. `onGiveUp` runs before the call
+ * rejects with the error.
+ */
+function untilWindowCloses<T>(
+  pending: Promise<T>,
+  win: Window | null | undefined,
+  closed: () => Error,
+  opts: { signal?: AbortSignal; aborted?: () => Error; onGiveUp?: () => Promise<void> } = {},
+): Promise<T> {
+  const { signal } = opts;
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const finish = (outcome: () => void) => {
+      if (settled) return;
+      settled = true;
+      if (poll !== undefined) clearInterval(poll);
+      if (grace !== undefined) clearTimeout(grace);
+      signal?.removeEventListener('abort', onAbort);
+      outcome();
+    };
+    const giveUp = (error: Error) => {
+      pending.catch(() => {
+        /* superseded by `error` */
+      });
+      finish(() => {
+        void (opts.onGiveUp?.() ?? Promise.resolve()).finally(() => reject(error));
+      });
+    };
+    const onAbort = () => giveUp(opts.aborted?.() ?? closed());
+    signal?.addEventListener('abort', onAbort, { once: true });
+    pending.then((value) => finish(() => resolve(value)), (error: unknown) => finish(() => reject(error)));
+    if (win) {
+      poll = setInterval(() => {
+        if (!win.closed || grace !== undefined) return;
+        grace = setTimeout(() => giveUp(closed()), CLOSED_WINDOW_GRACE_MS);
+      }, WINDOW_POLL_MS);
+    }
+  });
+}
+
+/**
  * Cantor8 adapter configuration.
  */
 export interface Cantor8AdapterConfig {
@@ -241,6 +295,12 @@ export class Cantor8Adapter implements WalletAdapter {
   private providerOff: (() => void) | null = null;
   private readonly txHandlers = new Set<(payload: unknown) => void>();
   private readonly submissions = new Map<string, TrackedSubmission>();
+  private readonly expiryHandlers = new Set<(payload: unknown) => void>();
+  /**
+   * The wallet window the SDK last opened. The SDK reuses an open window for
+   * the next request without calling `window.open`, so a call may not see it.
+   */
+  private walletWindow: Window | null = null;
 
   constructor(config: Cantor8AdapterConfig = {}) {
     this.config = config;
@@ -353,6 +413,7 @@ export class Cantor8Adapter implements WalletAdapter {
       const reusing = stored !== null && !stored.expired && stored.hasToken;
 
       this.releaseProvider();
+      this.walletWindow = null;
       let attempt = await this.connectProvider(create(), opts?.signal);
       if (!attempt.partyId && reusing && attempt.loginDropped && !opts?.signal?.aborted) {
         // The wallet backend refused the stored login and the SDK dropped it:
@@ -425,40 +486,25 @@ export class Cantor8Adapter implements WalletAdapter {
       });
       return Promise.reject(new PopupBlockedError('connect', { walletId }));
     }
-    return new Promise<void>((resolve, reject) => {
-      let settled = false;
-      let poll: ReturnType<typeof setInterval> | undefined;
-      let grace: ReturnType<typeof setTimeout> | undefined;
-      const finish = (outcome: () => void) => {
-        if (settled) return;
-        settled = true;
-        if (poll !== undefined) clearInterval(poll);
-        if (grace !== undefined) clearTimeout(grace);
-        signal?.removeEventListener('abort', onAbort);
-        outcome();
-      };
-      const giveUp = (error: Error) => {
-        pending.catch(() => {
-          /* the transport is being torn down */
-        });
-        finish(() => {
-          void teardown(provider).finally(() => reject(error));
-        });
-      };
-      const onAbort = () => giveUp(new UserRejectedError('connect', { walletId, reason: 'cancelled' }));
-      signal?.addEventListener('abort', onAbort, { once: true });
-      pending.then(() => finish(resolve), (error: unknown) => finish(() => reject(error)));
-      if (win) {
-        poll = setInterval(() => {
-          if (!win.closed || grace !== undefined) return;
-          // A response the wallet sent just before closing may still be queued.
-          grace = setTimeout(
-            () => giveUp(new UserRejectedError('connect', { walletId, reason: 'wallet window closed' })),
-            CLOSED_WINDOW_GRACE_MS,
-          );
-        }, WINDOW_POLL_MS);
-      }
-    });
+    if (win) this.walletWindow = win;
+    return untilWindowCloses(
+      pending,
+      win,
+      () => new UserRejectedError('connect', { walletId, reason: 'wallet window closed' }),
+      {
+        signal,
+        aborted: () => new UserRejectedError('connect', { walletId, reason: 'cancelled' }),
+        // Tearing the provider down closes the window and removes the transport's listeners.
+        onGiveUp: () => teardown(provider),
+      },
+    );
+  }
+
+  /** The window a request just opened, else the still-open window the SDK reuses. */
+  private requestWindow(opened: Window | null): Window | null {
+    if (opened) this.walletWindow = opened;
+    const win = this.walletWindow;
+    return win && !win.closed ? win : null;
   }
 
   /**
@@ -475,14 +521,34 @@ export class Cantor8Adapter implements WalletAdapter {
   private installProvider(provider: C8WalletProviderInstance): void {
     this.releaseProvider();
     this.provider = provider;
-    const off = provider.on('txChanged', (event) => {
+    const offTx = provider.on('txChanged', (event) => {
       void this.forwardTxChanged(provider, event);
     });
+    // The SDK reports the end of its session as `disconnected`: the stored
+    // login's expiry ("authToken expired") or the wallet saying so. Our own
+    // disconnect releases the provider (and this listener) first, so anything
+    // heard here ended outside PartyLayer.
+    const offEnded = provider.on('disconnected', (event) => {
+      if (this.provider !== provider) return;
+      this.releaseProvider();
+      this.submissions.clear();
+      this.walletWindow = null;
+      const reason = typeof event?.reason === 'string' ? event.reason : undefined;
+      for (const handler of [...this.expiryHandlers]) {
+        try {
+          handler({ walletId: String(this.walletId), ...(reason ? { reason } : {}) });
+        } catch {
+          /* a listener's failure is its own */
+        }
+      }
+    });
     this.providerOff = () => {
-      try {
-        off();
-      } catch {
-        /* ignore */
+      for (const off of [offTx, offEnded]) {
+        try {
+          off();
+        } catch {
+          /* ignore */
+        }
       }
     };
   }
@@ -533,6 +599,7 @@ export class Cantor8Adapter implements WalletAdapter {
         if (live?.expired) removeStoredLogin();
         return null;
       }
+      this.walletWindow = null;
       this.installProvider(provider);
       return { ...persisted, walletId: this.walletId };
     } catch {
@@ -549,6 +616,7 @@ export class Cantor8Adapter implements WalletAdapter {
   async disconnect(ctx: AdapterContext, session: Session): Promise<void> {
     const provider = this.releaseProvider();
     this.submissions.clear();
+    this.walletWindow = null;
     if (provider) {
       await teardown(provider);
       removeStoredLogin();
@@ -590,7 +658,12 @@ export class Cantor8Adapter implements WalletAdapter {
         await settleBlocked(signing.pending);
         throw new PopupBlockedError('signMessage', { walletId: String(this.walletId) });
       }
-      const signature = await signing.pending;
+      // Closing the window ends the request: no signature was given.
+      const signature = await untilWindowCloses(
+        signing.pending,
+        this.requestWindow(signing.win),
+        () => new UserRejectedError('signMessage', { walletId: String(this.walletId), reason: 'wallet window closed' }),
+      );
       await assertAccount();
       if (typeof signature !== 'string' || !signature.trim()) {
         throw new Error('Cantor8 returned an invalid message signature');
@@ -659,7 +732,16 @@ export class Cantor8Adapter implements WalletAdapter {
         throw new PopupBlockedError('submitTransaction', { walletId: String(this.walletId) });
       }
       this.trackSubmission(provider, input.commandId, input.partyId);
-      await executing.pending;
+      // A window closed during a transaction proves nothing: the wallet may
+      // already have signed and executed it.
+      await untilWindowCloses(
+        executing.pending,
+        this.requestWindow(executing.win),
+        () => new SubmissionOutcomeUnknownError(
+          'Cantor8 window closed before answering; the transaction may have executed. Check the ledger before retrying.',
+          { walletId: String(this.walletId), commandId: input.commandId },
+        ),
+      );
       // signAndExecute returns no ledger id; retain commandId only for correlation.
       // The status arrives via the txChanged event (see on()).
       return {
@@ -708,17 +790,20 @@ export class Cantor8Adapter implements WalletAdapter {
    * - `failed` is also what the SDK emits when the status endpoint answers 404,
    *   which only means "not indexed yet". It is forwarded only when a fresh
    *   status read says `failed`.
+   * `sessionExpired` fires when the SDK ends its session on its own (the
+   * stored login expired, or the wallet reported a disconnect).
    * Any other event name is a no-op. Returns an unsubscribe function.
    */
   on(event: AdapterEventName, handler: (payload: unknown) => void): () => void {
-    if (event !== 'txStatus') {
+    const handlers = event === 'txStatus' ? this.txHandlers : event === 'sessionExpired' ? this.expiryHandlers : undefined;
+    if (!handlers) {
       return () => {
         /* nothing subscribed */
       };
     }
-    this.txHandlers.add(handler);
+    handlers.add(handler);
     return () => {
-      this.txHandlers.delete(handler);
+      handlers.delete(handler);
     };
   }
 

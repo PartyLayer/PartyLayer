@@ -363,6 +363,31 @@ describe('WalletConnectAdapter — events (delegation + buffering)', () => {
     expect(official.removeListener).toHaveBeenCalledWith('statusChanged', expect.any(Function));
   });
 
+  // The official adapter's own disconnect emits the same isConnected:false
+  // status synchronously, before it deletes the session (@canton-network/dapp-sdk
+  // 1.8.0 dist/index.js, request → disconnect → emitDisconnected).
+  it('does not report our own disconnect as sessionExpired', async () => {
+    const official = makeMockOfficial({});
+    const vendorDisconnect = official.request.getMockImplementation()!;
+    official.request.mockImplementation(async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'disconnect') {
+        official.__emit('statusChanged', {
+          provider: { id: 'walletconnect', providerType: 'mobile' },
+          connection: { isConnected: false, isNetworkConnected: false, reason: 'User disconnected' },
+        });
+      }
+      return vendorDisconnect(args);
+    });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const ctx = createMockContext();
+    await adapter.connect(ctx);
+    const handler = vi.fn();
+    adapter.on('sessionExpired', handler);
+    handler.mockClear();
+    await adapter.disconnect(ctx, {} as never);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('on() before connect is a safe no-op', () => {
     const adapter = new WalletConnectAdapter({ projectId: 'p' });
     expect(() => adapter.on('txStatus', vi.fn())()).not.toThrow();
@@ -841,6 +866,14 @@ describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mappin
 
   it('reports an internal error after dispatch as an unknown outcome', async () => {
     const err = await adapterFailingWith(Object.assign(new Error('Internal error'), { code: -32603 }));
+    expect(err).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-9' }) });
+  });
+
+  // The WalletConnect relay request expired after the request was published:
+  // sign-client rejects with a plain Error, which the official adapter wraps
+  // with toJsonRpcError as -32603. The wallet may still have executed it.
+  it('reports a relay request expiry after dispatch as an unknown outcome', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('Request expired. Please try again.'), { code: -32603 }));
     expect(err).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-9' }) });
   });
 

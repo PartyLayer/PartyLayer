@@ -187,6 +187,8 @@ interface ConsoleTxEvent {
 class ConsoleTransferWaiter {
   private readonly buffer: ConsoleTxEvent[] = [];
   private commandId?: string;
+  /** Whether the command id came from this call's own signature (not the fallback). */
+  private bySignature = false;
   private settled = false;
   private resolveFn?: (value: ConsoleTxEvent) => void;
   private rejectFn?: (err: Error) => void;
@@ -209,7 +211,10 @@ class ConsoleTransferWaiter {
       const signed = this.buffer.find(
         (e) => e.status === 'signed' && e.payload?.signature === signature,
       );
-      if (signed?.commandId) this.commandId = signed.commandId;
+      if (signed?.commandId) {
+        this.commandId = signed.commandId;
+        this.bySignature = true;
+      }
     }
 
     if (!this.commandId) {
@@ -262,7 +267,21 @@ class ConsoleTransferWaiter {
     if (!terminal) return;
     this.settled = true;
     if (terminal.status === 'failed') {
-      this.rejectFn?.(new Error(`Console Wallet reported the transfer failed (commandId ${this.commandId}).`));
+      const commandId = this.commandId!;
+      this.rejectFn?.(this.bySignature
+        // The wallet's own verdict for the command this call signed: a definite
+        // failure, reported once as tx:status failed.
+        ? new TransportError(`Console Wallet reported the transfer failed (commandId ${commandId}).`, undefined, {
+          walletId: 'console', transactionStatus: 'failed', commandId,
+        })
+        // Matched by the fallback (the only command seen while waiting), not by
+        // this call's signature: the failure may belong to another attempt, so
+        // it proves nothing about this one.
+        : new SubmissionOutcomeUnknownError(
+          `Console Wallet reported a failure for command ${commandId}, which could not be tied to this transfer's signature. `
+          + 'The transfer may still have been submitted; check the wallet before retrying.',
+          { walletId: 'console', commandId },
+        ));
       return;
     }
     this.resolveFn?.(terminal);
@@ -958,8 +977,17 @@ export class ConsoleAdapter implements WalletAdapter {
           ...(memo === undefined ? {} : { memo }),
         });
 
+        if (response?.status === false && !response.signature) {
+          // The wallet answered no and signed nothing: nothing was submitted.
+          throw new UserRejectedError('requestTransfer', { walletId: String(this.walletId), submitted: false });
+        }
         if (!response || response.status !== true) {
-          throw new Error('Console Wallet did not approve the transfer.');
+          // No answer, or a refusal that still carries a signature: the
+          // command may have been signed and sent.
+          throw new SubmissionOutcomeUnknownError(
+            'Console Wallet did not confirm the transfer. It may still have been submitted; check the wallet before retrying.',
+            { walletId: String(this.walletId) },
+          );
         }
 
         waiter.correlate(response.signature);
