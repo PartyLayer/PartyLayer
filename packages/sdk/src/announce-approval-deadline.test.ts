@@ -36,6 +36,7 @@ const HANDLERS: Record<string, unknown> = {
  * in `silent` are never answered (a dead extension).
  */
 function installResponder(connectDelayMs: number, silent: ReadonlySet<string> = new Set()) {
+  const seen = { connect: false };
   const onRequest = (event: MessageEvent) => {
     if (event.origin !== '' && event.origin !== window.location.origin) return;
     const data = event.data as { type?: string; request?: { id: string; method: string } } | undefined;
@@ -45,12 +46,14 @@ function installResponder(connectDelayMs: number, silent: ReadonlySet<string> = 
       data: { type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id, result: HANDLERS[method] ?? null } },
       origin: window.location.origin, source: window,
     }));
+    if (method === 'connect') seen.connect = true;
     if (silent.has(method)) return;
     if (method === 'connect') setTimeout(reply, connectDelayMs);
     else reply();
   };
   window.addEventListener('message', onRequest as EventListener);
-  return () => window.removeEventListener('message', onRequest as EventListener);
+  const off = () => window.removeEventListener('message', onRequest as EventListener);
+  return Object.assign(off, { seen });
 }
 
 function makeClient() {
@@ -72,7 +75,8 @@ describe('announced extension connect deadline', () => {
   afterEach(() => { off?.(); off = undefined; vi.useRealTimers(); });
 
   async function settleAfter(connectDelayMs: number, timeoutMs: number, advanceMs: number) {
-    off = installResponder(connectDelayMs);
+    const responder = installResponder(connectDelayMs);
+    off = responder;
     const client = makeClient();
     window.dispatchEvent(new CustomEvent('canton:announceProvider', {
       detail: { id: ANNOUNCE_ID, name: 'Slow Extension', target: ANNOUNCE_ID },
@@ -84,9 +88,14 @@ describe('announced extension connect deadline', () => {
       (session) => { outcome = { partyId: String(session.partyId) }; },
       (error: { code?: string; message?: string }) => { outcome = { code: error.code, message: error.message }; },
     );
+    // The connect path loads code lazily, which takes real time, not fake time:
+    // start the clock only once the request has reached the extension, and let
+    // the steps after the approval finish in real time.
+    await vi.waitFor(() => expect(responder.seen.connect).toBe(true), { timeout: 5_000 });
     for (let elapsed = 0; elapsed < advanceMs && outcome === 'pending'; elapsed += 1_000) {
       await vi.advanceTimersByTimeAsync(1_000);
     }
+    await vi.waitFor(() => expect(outcome).not.toBe('pending'), { timeout: 5_000 });
     return { client, outcome };
   }
 
