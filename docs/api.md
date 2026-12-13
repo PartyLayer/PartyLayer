@@ -264,6 +264,12 @@ import { PartyLayerKit } from '@partylayer/react';
 | `walletIcons` | `Record<string, string>` | `{}` | Custom wallet icon URLs by walletId |
 | `authentication` | `PartyLayerAuthenticationAdapter` | Omitted | Application backend challenge/verify/session/logout integration |
 
+Configuration props written inline (`walletConnect={{ projectId }}`, `sessionOptions={{ storage }}`)
+are compared by content, not by object identity, so a parent re-render never rebuilds the client or
+the session store. The client is rebuilt when `network`, `appName`, `registryUrl`, `channel`, the
+content of `walletConnect`, `bron` or `registryPublicKeys`, or the wallet ids in `adapters` or
+`additionalAdapters` change. Callbacks such as `walletConnect.onUri` always reach the latest render.
+
 With `authentication` configured, `ConnectButton` adds explicit sign-in and app
 sign-out. `useAuthentication()` exposes `status`, `identity`, `isPending`, `canSignIn`, `error`,
 `signIn()`, `signOut()` and `refresh()`. For advanced compositions, nest

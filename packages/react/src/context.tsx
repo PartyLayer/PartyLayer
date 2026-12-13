@@ -29,6 +29,7 @@ import type {
 } from '@partylayer/sdk';
 import { createSessionStore, createMemoryStorage, type SessionStore, type SessionStoreOptions } from '@partylayer/session';
 import { TransactionHistoryProvider } from './transaction-history';
+import { optionsKey, withLatestCallbacks } from './stable-options';
 import type { TransactionJournal } from './transaction-journal';
 
 interface PartyLayerContextValue {
@@ -101,25 +102,32 @@ export function PartyLayerProvider({
   // paint. Recreated if the `client` prop changes. The mount effect below runs
   // init()/destroy(); on a StrictMode remount the ref is nulled by cleanup so
   // the render-phase guard rebuilds a fresh, re-subscribed store.
-  // Re-create the store if the client OR the session options change.
+  // Re-create the store if the client OR the session options' CONTENT change.
+  // Options are often written inline (`sessionOptions={{ storage }}`), so they
+  // are compared by value (callbacks by presence, a storage adapter by
+  // identity), never by object identity: rebuilding the store on every parent
+  // render flickered `useAccount` and fired `onConnect` again. Callbacks such as
+  // `onInvalidate` always reach the latest prop. A replaced store is destroyed by
+  // the mount effect's cleanup, never during render.
   const sessionOptionsRef = useRef(sessionOptions);
-  const storeRef = useRef<{ client: PartyLayerClient; store: SessionStore } | null>(null);
+  sessionOptionsRef.current = sessionOptions;
+  const sessionOptionsKey = optionsKey(sessionOptions);
+  const storeRef = useRef<{ client: PartyLayerClient; key: string; store: SessionStore } | null>(null);
   if (
     storeRef.current === null ||
     storeRef.current.client !== client ||
-    sessionOptionsRef.current !== sessionOptions
+    storeRef.current.key !== sessionOptionsKey
   ) {
-    storeRef.current?.store.destroy();
-    sessionOptionsRef.current = sessionOptions;
     storeRef.current = {
       client,
+      key: sessionOptionsKey,
       // This store is a live UI projection of the SDK's provider, with no
       // independent persisted native identity. Explicit storage overrides remain
       // view caches: restoration still reads the live provider.
       store: createSessionStore(client.asProvider(), {
         storage: createMemoryStorage(),
         persistSnapshot: false,
-        ...sessionOptions,
+        ...withLatestCallbacks(sessionOptions, () => sessionOptionsRef.current),
         deferInitialization: true,
       }),
     };
