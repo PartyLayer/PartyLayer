@@ -13,6 +13,8 @@ import {
   toWalletId,
   toSessionId,
   CapabilityNotSupportedError,
+  TransportError,
+  UserRejectedError,
   type Session,
   type TransferIntent,
   type TransferResult,
@@ -73,7 +75,7 @@ function recordingAdapter(walletId = 'recorder') {
     requestTransfer: async (_ctx, session, intent): Promise<TransferResult> => {
       seen.push(intent);
       return {
-        updateId: 'update-abc',
+        updateId: `1220${'ab'.repeat(32)}`,
         commandId: 'cmd-1',
         completionOffset: 42,
         partyId: session.partyId,
@@ -82,6 +84,8 @@ function recordingAdapter(walletId = 'recorder') {
   };
   return { adapter, seen };
 }
+
+const UPDATE = `1220${'ab'.repeat(32)}`;
 
 const INTENT: TransferIntent = {
   receiver: 'party::bob',
@@ -94,7 +98,7 @@ describe('client.requestTransfer', () => {
     const { adapter } = recordingAdapter();
     const result = await makeClient(adapter).requestTransfer(INTENT);
 
-    expect(result.updateId).toBe('update-abc');
+    expect(result.updateId).toBe(UPDATE);
     expect(result.commandId).toBe('cmd-1');
     expect(result.completionOffset).toBe(42);
     expect(String(result.partyId)).toBe('party::alice');
@@ -161,6 +165,52 @@ describe('client.requestTransfer', () => {
 
       // The adapter was never reached: a malformed intent stops at the boundary.
       expect(seen).toHaveLength(0);
+    });
+  });
+
+  describe('the outcome contract', () => {
+    function failingClient(behaviour: () => Promise<TransferResult>) {
+      const { adapter } = recordingAdapter();
+      adapter.requestTransfer = async () => behaviour();
+      const client = makeClient(adapter);
+      const statuses: Array<Record<string, unknown>> = [];
+      client.on('tx:status', (e) => { statuses.push(e as never); });
+      return { client, statuses };
+    }
+
+    it.each([
+      ['no update id', { commandId: 'cmd-1' }],
+      ['an update id that is not a Canton update id', { commandId: 'cmd-1', updateId: 'update-abc' }],
+    ])('treats an executed transfer with %s as an unknown outcome, never a transport error', async (_name, result) => {
+      const { client, statuses } = failingClient(async () => ({ ...result, partyId: toPartyId('party::alice') }) as TransferResult);
+      const error = await client.requestTransfer(INTENT).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-1' }) });
+      // The wallet handed it on; no terminal status is claimed.
+      expect(statuses.map(e => e.status)).toEqual(['submitted']);
+    });
+
+    it('treats an ambiguous wallet failure as an unknown outcome with no terminal tx:status', async () => {
+      const { client, statuses } = failingClient(async () => {
+        throw new Error('The wallet did not report a command id; the transfer may still have been submitted');
+      });
+      await expect(client.requestTransfer(INTENT)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+      expect(statuses).toEqual([]);
+    });
+
+    it('reports a definite wallet failure with exactly one terminal tx:status', async () => {
+      const { client, statuses } = failingClient(async () => {
+        throw new TransportError('The wallet reported the transfer failed', undefined, { transactionStatus: 'failed', commandId: 'cmd-f' });
+      });
+      await expect(client.requestTransfer(INTENT)).rejects.toMatchObject({
+        code: 'TRANSPORT_ERROR', details: expect.objectContaining({ transactionStatus: 'failed' }),
+      });
+      expect(statuses).toEqual([expect.objectContaining({ status: 'failed', commandId: 'cmd-f' })]);
+    });
+
+    it('reports a user rejection as rejected, once', async () => {
+      const { client, statuses } = failingClient(async () => { throw new UserRejectedError('requestTransfer'); });
+      await expect(client.requestTransfer(INTENT)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+      expect(statuses.map(e => e.status)).toEqual(['rejected']);
     });
   });
 });

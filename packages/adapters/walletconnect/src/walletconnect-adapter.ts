@@ -22,6 +22,7 @@ import {
   detectNetworkMismatch,
   fromCAIP2Network,
   isRecognizedNetwork,
+  mapSubmitError,
   mapUnknownErrorToPartyLayerError,
   resolveReportedNetwork,
   toPartyId,
@@ -504,27 +505,39 @@ export class WalletConnectAdapter implements WalletAdapter {
     session: Session,
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
+    const context = {
+      walletId: this.walletId,
+      phase: 'submitTransaction',
+      transport: 'remote',
+      details: { sessionId: session.sessionId },
+    } as const;
+    let wc: OfficialWcAdapter;
     try {
-      const wc = await this.ensureOfficial();
-      const result = await wc.request<unknown>({ method: 'prepareExecuteAndWait', params: params.signedTx });
-      // The wallet has accepted the command, so the result is read through the
-      // shared receipt contract: no invented id (never "pending"), an explicit
-      // failed/rejected status is terminal, and a contradiction is an unknown
-      // outcome. Absent an updateId it is an acknowledgement, never a failure
-      // that would invite a resubmit.
-      const request = params.signedTx as { commandId?: unknown } | null | undefined;
-      return normalizeWalletReceipt(result, {
-        commandId: typeof request?.commandId === 'string' ? request.commandId : undefined,
-        walletId: this.walletId,
-      });
+      wc = await this.ensureOfficial();
     } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
-        walletId: this.walletId,
-        phase: 'submitTransaction',
-        transport: 'remote',
-        details: { sessionId: session.sessionId },
-      });
+      // Nothing was sent yet.
+      throw mapUnknownErrorToPartyLayerError(err, context);
     }
+    let result: unknown;
+    try {
+      result = await wc.request<unknown>({ method: 'prepareExecuteAndWait', params: params.signedTx });
+    } catch (err) {
+      // CIP-0103 over WalletConnect: the same submit-error mapping as the
+      // generic CIP-0103 path. -32003 is a definite failure, an ambiguous error
+      // after dispatch is an unknown outcome, and a definite wallet answer
+      // (4001, 4100, -32602) keeps its own meaning.
+      throw mapUnknownErrorToPartyLayerError(mapSubmitError(err, params.signedTx, this.walletId), context);
+    }
+    // The wallet has accepted the command, so the result is read through the
+    // shared receipt contract: no invented id (never "pending"), an explicit
+    // failed/rejected status is terminal, and a contradiction is an unknown
+    // outcome. Absent an updateId it is an acknowledgement, never a failure
+    // that would invite a resubmit.
+    const request = params.signedTx as { commandId?: unknown } | null | undefined;
+    return normalizeWalletReceipt(result, {
+      commandId: typeof request?.commandId === 'string' ? request.commandId : undefined,
+      walletId: this.walletId,
+    });
   }
 
   async ledgerApi(

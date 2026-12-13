@@ -121,13 +121,22 @@ command id, a submission id, a signature, or a generated string: a field named
 evidence.
 
 So handle the error. A rejected approval, a failed execution and a missing update
-id all reject rather than resolving with a placeholder.
+id all reject rather than resolving with a placeholder. The client checks the
+result too: only a Canton update id (`1220…`) counts as committed. A transfer the
+wallet reported executed without one, and a wallet error with no verdict of its
+own after the request was sent, reject with `SUBMISSION_OUTCOME_UNKNOWN`: the
+transfer may have committed, so confirm it on the ledger and never send it again
+blindly. A definite failure emits one terminal `tx:status` (`failed`, or
+`rejected` for a user refusal); an unknown outcome emits none.
 
 ```ts
 try {
   const { updateId } = await client.requestTransfer(intent);
 } catch (err) {
   if (err instanceof UserRejectedError) { /* the user declined */ }
+  if (err instanceof PartyLayerError && err.code === 'SUBMISSION_OUTCOME_UNKNOWN') {
+    /* may have committed: check the ledger before offering a resend */
+  }
   throw err;
 }
 ```

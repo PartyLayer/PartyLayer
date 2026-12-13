@@ -790,3 +790,37 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
       .rejects.toMatchObject({ code, details: expect.objectContaining({ commandId: 'cmd-9' }) });
   });
 });
+
+describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mapping', () => {
+  async function adapterFailingWith(error: unknown) {
+    const official = makeMockOfficial({});
+    official.request.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'connect') return { isConnected: true };
+      if (args.method === 'getPrimaryAccount') return { partyId: 'party::wc-1' };
+      if (args.method === 'prepareExecuteAndWait') throw error;
+      return {};
+    });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const ctx = createMockContext();
+    await adapter.connect(ctx);
+    return adapter.submitTransaction(ctx, {} as never, { signedTx: { commandId: 'cmd-9', commands: [] } }).catch((e: unknown) => e);
+  }
+
+  it('reports -32003 as a definite failure carrying the command id', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('Transaction with commandId cmd-9 failed to execute.'), { code: -32003 }));
+    expect(err).toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-9' }),
+    });
+  });
+
+  it('reports an internal error after dispatch as an unknown outcome', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('Internal error'), { code: -32603 }));
+    expect(err).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: expect.objectContaining({ commandId: 'cmd-9' }) });
+  });
+
+  it('keeps a user rejection a user rejection', async () => {
+    const err = await adapterFailingWith(Object.assign(new Error('User rejected'), { code: 4001 }));
+    expect(err).toMatchObject({ code: 'USER_REJECTED' });
+  });
+});

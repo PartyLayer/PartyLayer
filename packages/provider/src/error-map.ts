@@ -5,7 +5,7 @@
  * and provides a reverse path for the bridge.
  */
 
-import { PartyLayerError, SubmissionOutcomeUnknownError, TransportError, type ErrorCode } from '@partylayer/core';
+import { jsonRpcError, PartyLayerError, SubmissionOutcomeUnknownError, TransportError, type ErrorCode } from '@partylayer/core';
 import { ProviderRpcError, RPC_ERRORS, JSON_RPC_ERRORS } from './errors';
 
 // ─── PartyLayer ErrorCode → CIP-0103 numeric code ──────────────────────────
@@ -101,6 +101,13 @@ export function toProviderRpcError(err: unknown): ProviderRpcError {
   // RPC-shaped error from a wallet provider (has numeric code)
   if (isRpcShaped(err)) {
     return new ProviderRpcError(err.message, err.code, err.data);
+  }
+
+  // A JSON-RPC client that keeps the wallet's error object at `err.error`:
+  // its code keeps its meaning (-32003, 4100, -32602 are not -32603).
+  const nested = jsonRpcError(err);
+  if (nested) {
+    return new ProviderRpcError(nested.message, nested.code, nested.data);
   }
 
   // Standard Error

@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
-import type { TxReceipt } from '@partylayer/core';
+import { SubmissionOutcomeUnknownError, type TxReceipt } from '@partylayer/core';
 import { TransactionToast } from '../transaction-toast';
 
 describe('TransactionToast', () => {
@@ -39,6 +39,22 @@ describe('TransactionToast', () => {
     expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('error');
     expect(w.text()).toContain('Transaction failed');
     expect(w.text()).toContain('submit failed');
+  });
+
+  it('never shows an unknown outcome as a failure: it may still commit', () => {
+    const error = new SubmissionOutcomeUnknownError('Submission outcome unknown; confirm on the ledger before retrying.');
+    const w = mount(TransactionToast, { props: { status: 'error', error } });
+    expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('unknown');
+    expect(w.text()).toContain('Transaction outcome unknown. Check the wallet or ledger before submitting again.');
+    expect(w.text()).not.toContain('Transaction failed');
+  });
+
+  it('shows an explicit unknown status with the receipt detail', () => {
+    const receipt: TxReceipt = { submittedAt: 1, commandId: 'cmd-1' };
+    const w = mount(TransactionToast, { props: { status: 'unknown', receipt } });
+    expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('unknown');
+    expect(w.text()).toContain('Transaction outcome unknown');
+    expect(w.text()).toContain('cmd-1');
   });
 
   it('uses a custom message when provided (overrides default text)', () => {

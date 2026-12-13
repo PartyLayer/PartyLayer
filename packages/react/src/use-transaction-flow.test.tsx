@@ -515,6 +515,78 @@ describe('refining from the wallet\'s tx:status', () => {
     expect(view.result.current.transaction).toMatchObject({ status: 'submitted', receipt: { submittedAt: 5, updateId: UPDATE } });
   });
 
+  /** A submission still awaiting the wallet, with the app command id. */
+  async function pendingSubmission(parameters: Parameters<typeof useTransactionFlow>[0] = {}) {
+    state.session = { ...state.session!, sessionId: 'session-1' };
+    const submission = deferred<TxReceipt>();
+    let fail!: (reason: unknown) => void;
+    const request = new Promise<TxReceipt>((resolve, reject) => { submission.promise.then(resolve); fail = reject; });
+    state.client.submitTransaction.mockReturnValue(request);
+    const view = renderHook(() => useTransactionFlow(parameters));
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.submitTransaction(input, { commandId: 'app-command' }); });
+    // Flushes microtasks only, so it also works under fake timers.
+    await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(view.result.current.transaction?.status).toBe('awaitingApproval');
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+    return { view, result: () => result, resolve: submission.resolve, fail };
+  }
+
+  it.each(['failed', 'rejected'] as const)('keeps a wallet %s pushed while awaiting approval and applies it when the call fails without a verdict', async status => {
+    const flow = await pendingSubmission({ blockWhileUnknown: true });
+    await emitTx({ sessionId: 'session-1', status, commandId: 'app-command', source: 'wallet' });
+    expect(flow.view.result.current.transaction?.status).toBe('awaitingApproval');
+    await act(async () => { flow.fail(new Error('Transaction failed: insufficient funds')); await flow.result(); });
+    expect(flow.view.result.current.transaction?.status).toBe(status);
+    expect(flow.view.result.current.hasUnresolved).toBe(false);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies a wallet failure pushed while awaiting approval when the call answers with only an acknowledgement', async () => {
+    const flow = await pendingSubmission();
+    await emitTx({ sessionId: 'session-1', status: 'failed', commandId: 'app-command', source: 'wallet' });
+    await act(async () => { flow.resolve({ submittedAt: 5 }); await flow.result(); });
+    expect(flow.view.result.current.transaction?.status).toBe('failed');
+  });
+
+  it('ignores a pushed failure the client derived rather than the wallet', async () => {
+    const flow = await pendingSubmission();
+    await emitTx({ sessionId: 'session-1', status: 'failed', commandId: 'app-command' });
+    await act(async () => { flow.fail(new Error('lost')); await flow.result(); });
+    expect(flow.view.result.current.transaction?.status).toBe('unknown');
+  });
+
+  it('keeps a committed update id pushed while awaiting approval when the call then fails as unknown', async () => {
+    const confirm = vi.fn(async ({ transaction }: { transaction: TransactionFlowRecord }): Promise<TransactionConfirmation> =>
+      transaction.receipt?.updateId ? { status: 'confirmed', updateId: transaction.receipt.updateId } : { status: 'unknown' });
+    const flow = await pendingSubmission({ confirm });
+    await emitTx({ sessionId: 'session-1', status: 'committed', commandId: 'app-command', updateId: UPDATE, source: 'wallet' });
+    // A contradictory later failure push does not outweigh the committed update id.
+    await emitTx({ sessionId: 'session-1', status: 'failed', commandId: 'app-command', source: 'wallet' });
+    await act(async () => { flow.fail(new SubmissionOutcomeUnknownError('lost', { commandId: 'app-command' })); await flow.result(); });
+    await waitFor(() => expect(flow.view.result.current.transaction?.status).toBe('confirmed'));
+    expect(flow.view.result.current.transaction?.receipt?.updateId).toBe(UPDATE);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let a pushed failure override a definite wallet answer of its own', async () => {
+    const flow = await pendingSubmission();
+    await emitTx({ sessionId: 'session-1', status: 'failed', commandId: 'app-command', source: 'wallet' });
+    await act(async () => { flow.fail(Object.assign(new Error('Declined'), { code: 4001 })); await flow.result(); });
+    expect(flow.view.result.current.transaction?.status).toBe('rejected');
+  });
+
+  it('ends the record with a wallet failure pushed before the submit deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const flow = await pendingSubmission({ submitTimeoutMs: 1_000 });
+      await emitTx({ sessionId: 'session-1', status: 'failed', commandId: 'app-command', source: 'wallet' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); await flow.result(); });
+      expect(flow.view.result.current.transaction?.status).toBe('failed');
+      expect(flow.view.result.current.isPending).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('looks again when the wallet reports the commit during a running lookup', async () => {
     state.session = { ...state.session!, sessionId: 'session-1' };
     const first = deferred<TransactionConfirmation>();

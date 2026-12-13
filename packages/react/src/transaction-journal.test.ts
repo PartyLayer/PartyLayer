@@ -30,15 +30,46 @@ describe('opt-in pending transaction journal', () => {
     expect(j.load()[0]).not.toHaveProperty('updateId');
     expect(j.load()[0]).not.toHaveProperty('error');
   });
-  it.each(['bad-json', 'version', 'duplicate', 'future', 'expired', 'oversized'])('ignores %s storage without stopping the app', kind => {
+  it.each(['bad-json', 'version', 'oversized'])('ignores %s storage without stopping the app', kind => {
     const s = storage(); const onError = vi.fn(); const j = createTransactionJournal({ namespace: 'a', storage: s, onError }); j.save([record()]);
     const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
     if (kind === 'version') data.version = 2;
-    if (kind === 'duplicate') data.records.push(data.records[0]);
-    if (kind === 'future') data.records[0].createdAt = Date.now() + 100000;
-    if (kind === 'expired') data.records[0].createdAt = Date.now() - 8 * 24 * 3600 * 1000;
     s.setItem(key, kind === 'bad-json' ? '{' : kind === 'oversized' ? 'x'.repeat(512001) : JSON.stringify(data));
     expect(j.load()).toEqual([]); expect(onError).toHaveBeenCalledOnce();
+  });
+  it('drops only an expired record and keeps every pending record that is still valid', () => {
+    const s = storage(); const onError = vi.fn(); const j = createTransactionJournal({ namespace: 'a', storage: s, onError });
+    j.save([record('expired'), { ...record('recent'), commandId: 'recent-command', beginExclusive: 42 }]);
+    const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
+    data.records[0].createdAt = Date.now() - 7 * 24 * 3600 * 1000 - 1000;
+    s.setItem(key, JSON.stringify(data));
+    expect(j.load()).toEqual([expect.objectContaining({ id: 'recent', status: 'unknown', restored: true, commandId: 'recent-command', beginExclusive: 42 })]);
+    // Expiry is the journal's normal lifecycle, not a storage error.
+    expect(onError).not.toHaveBeenCalled();
+  });
+  it('keeps a record dated in the future (the clock moved back), with its date clamped to now', () => {
+    const s = storage(); const onError = vi.fn(); const j = createTransactionJournal({ namespace: 'a', storage: s, onError });
+    j.save([record('skewed'), record('other')]);
+    const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
+    data.records[0].createdAt = Date.now() + 100_000;
+    s.setItem(key, JSON.stringify(data));
+    const before = Date.now();
+    const loaded = j.load();
+    expect(loaded.map(r => r.id)).toEqual(['skewed', 'other']);
+    expect(loaded[0].status).toBe('unknown');
+    expect(loaded[0].createdAt).toBeGreaterThanOrEqual(before);
+    expect(loaded[0].createdAt).toBeLessThanOrEqual(Date.now());
+    expect(onError).not.toHaveBeenCalled();
+  });
+  it('skips an invalid or duplicate record, reports it, and keeps the valid ones', () => {
+    const s = storage(); const onError = vi.fn(); const j = createTransactionJournal({ namespace: 'a', storage: s, onError });
+    j.save([record('first'), record('second')]);
+    const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
+    data.records.push({ ...data.records[0] });
+    data.records.push({ ...data.records[1], id: 'bad', networkId: 'not-canton' });
+    s.setItem(key, JSON.stringify(data));
+    expect(j.load().map(r => r.id)).toEqual(['first', 'second']);
+    expect(onError).toHaveBeenCalledOnce();
   });
   it('keeps the pre-submit ledger end, so a reload can still search after the submission', () => {
     const s = storage(); const j = createTransactionJournal({ namespace: 'a', storage: s });

@@ -392,3 +392,39 @@ describe('CIP-0103 -32003 transaction rejected', () => {
       .rejects.toMatchObject({ details: { transactionStatus: 'failed' } });
   });
 });
+
+describe('a JSON-RPC error carried at err.error (gateway clients)', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  // A JSON-RPC client that keeps the wire error object under `.error` and sets no `.code` of its own.
+  const wrapped = (code: number, data?: unknown) =>
+    Object.assign(new Error('gateway answered with an error'), { error: { code, message: `wallet said ${code}`, ...(data ? { data } : {}) } });
+
+  it('reads -32003 at err.error.code as a definite failure', async () => {
+    const { provider, calls } = makeProvider(() => { throw wrapped(-32003); });
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed', rpcCode: -32003, commandId } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reads -32603 at err.error.code as an unknown outcome', async () => {
+    const { provider } = makeProvider(() => { throw wrapped(-32603); });
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId } });
+  });
+
+  it.each([4100, -32602, 4001])('keeps %s at err.error.code definite', async code => {
+    const { provider } = makeProvider(() => { throw wrapped(code); });
+    const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()).catch((e: unknown) => e);
+    expect((error as { code?: unknown }).code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect((error as { error?: { code?: unknown } }).error?.code).toBe(code);
+  });
+
+  it('falls back to the plain verb on 4200 at err.error.code', async () => {
+    const { provider, calls } = makeProvider(method => {
+      if (method === 'prepareExecuteAndWait') throw wrapped(4200);
+      return null;
+    });
+    await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts());
+    expect(calls).toEqual(['prepareExecuteAndWait', 'prepareExecute']);
+  });
+});
