@@ -18,15 +18,6 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// createPartyLayer pulls getBuiltinAdapters → ConsoleAdapter module (SVG imports
-// explode under Node). Stub the SDK; ConsoleAdapter logic is not under test here.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 // Control discoverProviders for the client-level test; keep the rest real.
 const discoverMock = vi.fn();
 vi.mock('@partylayer/provider', async (orig) => {

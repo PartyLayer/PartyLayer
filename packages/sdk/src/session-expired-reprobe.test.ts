@@ -27,13 +27,6 @@ const { ANNOUNCE_ID, WALLET_ID, PARTY, announcedProvider } = vi.hoisted(() => {
   return { ANNOUNCE_ID, WALLET_ID, PARTY, announcedProvider };
 });
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 vi.mock('@partylayer/provider', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/provider')>('@partylayer/provider');
   return {

@@ -15,17 +15,6 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-// Console's SDK imports SVGs which explode under Node. Stub at the
-// module boundary so we can construct a PartyLayerClient that goes
-// through `createPartyLayer` (which imports getBuiltinAdapters
-// transitively even when we pass a custom adapter array).
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import {
   toWalletId,
   type AdapterConnectResult,

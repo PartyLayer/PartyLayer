@@ -7,7 +7,6 @@ import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@
 // Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
 const UPDATE_1 = '1220' + '1a'.repeat(32);
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 const mocks = vi.hoisted(() => {
   const request = vi.fn(async ({ method }: { method: string }) => {
     if (method === 'getPrimaryAccount') return { partyId: 'party::catalog', networkId: 'canton:da-devnet' };

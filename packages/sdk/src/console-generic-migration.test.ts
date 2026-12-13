@@ -18,15 +18,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// createPartyLayer pulls getBuiltinAdapters transitively, which imports the
-// ConsoleAdapter module (its SVG imports explode under Node) — stub the SDK.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import {
   detectNetworkMismatch,
   toWalletId,
