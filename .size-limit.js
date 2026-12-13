@@ -533,6 +533,20 @@ module.exports = [
     // silently, announced extensions restore and read the ledger, and a native
     // asProvider submission reports tx:status. The hosted share loads only when
     // that wallet is used. Measured 60.93 kB; ~0.32 kB headroom.
-    limit: '61.25 kB',
+    // A third round of bug hunts adds ~3.8 kB gzip, again all correctness.
+    // Measured by input against the previous head (minified): Cantor8 adapter
+    // +5.3 kB (restore that checks the live vendor login, closed-window and
+    // abort handling, blocked-window and closed-window error codes, command ids
+    // and update ids on its tx status), client +4.8 kB (closed and blocked
+    // window rules for every discovery wallet, hosted deadlines that close the
+    // window, a best-effort disconnect, requestTransfer's outcome contract),
+    // core +1.6 kB (the shared submit-error mapping, JSON-RPC errors kept at
+    // err.error, 4100 as an expired session, short network aliases), provider
+    // +0.8 kB (approvals no longer cut off at 30 s). Measured 64.74 kB.
+    // EXPECTED TO COME BACK DOWN: Cantor8 has no CIP-0103 support and is the
+    // largest share; it belongs behind a lazy loader like WalletConnect and
+    // Bron, and LoopAdapter leaves the default list when Loop moves onto the
+    // generic discovery path. Lower this limit in that change.
+    limit: '65 kB',
   },
 ];
