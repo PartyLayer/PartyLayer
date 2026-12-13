@@ -148,6 +148,21 @@ describe('a wallet that approves outside its window', () => {
     await expect(attempt).resolves.toMatchObject({ partyId: 'party::gamma' });
   });
 
+  it('can be turned off from the public entry, so an app can reach it', async () => {
+    const sdk = await import('./index');
+    expect(sdk.configureWindowRules).toBe(configureWindowRules);
+    const { factory } = vendorFactory();
+    // The mark survives the copy an app's config may make of its factory.
+    const configured = { ...sdk.configureWindowRules(factory, { closedWindow: false }) };
+    const adapter = new GenericDiscoveryAdapter({ factory: configured, networkHosts: { devnet: HOST } });
+    let outcome: unknown = 'pending';
+    adapter.connect(ctx).then((value) => { outcome = value; }, (error: unknown) => { outcome = error; });
+    await vi.waitFor(() => expect(open).toHaveBeenCalled());
+    popup.closed = true;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(outcome).toBe('pending');
+  });
+
   it('still reports a blocked window as POPUP_BLOCKED', async () => {
     const { factory } = vendorFactory();
     configureWindowRules(factory, { closedWindow: false });

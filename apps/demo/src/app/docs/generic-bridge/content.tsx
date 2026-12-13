@@ -519,6 +519,24 @@ const pl = createPartyLayer({
           on the ledger and do not resubmit.
         </LI>
       </UL>
+      <P>
+        The closed-window rule is on by default. A wallet that approves outside its window (over its own
+        socket, or from another origin such as an auth subdomain) and may close the window itself after
+        approval would see a successful connect end as <Code>{'USER_REJECTED'}</Code>. For such a wallet,
+        turn the rule off on the factory you pass in <Code>{'adapters'}</Code>:
+      </P>
+      <CodeBlock language="typescript">{`import { createPartyLayer, configureWindowRules } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  adapters: [configureWindowRules(factory, { closedWindow: false })],
+});`}</CodeBlock>
+      <P>
+        <Code>{'POPUP_BLOCKED'}</Code> detection stays on, and a closed transaction window stays{' '}
+        <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>. Wallets PartyLayer ships apply their own window rules
+        and ignore this setting.
+      </P>
 
       <H3 id="event-streams">Event streams</H3>
       <P>
