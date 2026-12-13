@@ -19,6 +19,7 @@ import { createSessionStore, type SessionStore, type SessionStoreOptions } from 
 import { createAsyncStorage } from './storage';
 import type { RNAsyncStorage } from './types';
 import { PartyLayerContext } from './party-layer-context';
+import { optionsKey, withLatestCallbacks } from './stable-options';
 
 export {
   usePartyLayerContext,
@@ -33,13 +34,13 @@ export interface PartyLayerProviderProps {
   client: PartyLayerClient;
   children: React.ReactNode;
   /**
-   * AsyncStorage module used to persist the session across app restarts.
+   * AsyncStorage module backing the session store the hooks read.
    *
-   * Without it the session store falls back to in-memory storage on React Native, because
-   * the shared default requires IndexedDB, which React Native does not have. In-memory
-   * means the session is gone the next time the app launches. Pass
-   * `import AsyncStorage from '@react-native-async-storage/async-storage'` to persist it.
-   * An explicit `sessionOptions.storage` takes precedence over this.
+   * This does NOT by itself restore a session after an app restart: the store keeps only a
+   * marker and reads the live client on launch. What restores the session is the client's
+   * storage, `createReactNativeClient({ asyncStorage })`. Pass both, as the README shows.
+   * Without this prop the store falls back to in-memory storage on React Native (the shared
+   * default requires IndexedDB). An explicit `sessionOptions.storage` takes precedence.
    */
   asyncStorage?: RNAsyncStorage;
   /**
@@ -61,28 +62,38 @@ export function PartyLayerProvider({
   const [error, setError] = useState<Error | null>(null);
 
   // One store per client, created during render so the hooks can read it on first paint,
-  // and rebuilt when the client, the options, or the storage module changes. The ref is
-  // cleared by the mount effect's cleanup, so a StrictMode remount builds a fresh,
-  // re-subscribed store rather than reusing a destroyed one.
+  // and rebuilt when the client, the options' CONTENT, or the storage module changes.
+  // Options written inline are compared by value (callbacks by presence, a storage adapter
+  // by identity), so a parent re-render keeps the store; callbacks such as `onInvalidate`
+  // reach the latest prop. A replaced store is destroyed by the mount effect's cleanup,
+  // never during render. The store subscribes to the provider only in `init()`, from the
+  // effect, so a render that never commits (server or static rendering, a discarded
+  // concurrent render) leaves no listener behind.
   const optionsRef = useRef(sessionOptions);
-  const storageRef = useRef(asyncStorage);
-  const storeRef = useRef<{ client: PartyLayerClient; store: SessionStore } | null>(null);
+  optionsRef.current = sessionOptions;
+  const optionsKeyValue = optionsKey(sessionOptions);
+  const storeRef = useRef<{
+    client: PartyLayerClient;
+    key: string;
+    asyncStorage: RNAsyncStorage | undefined;
+    store: SessionStore;
+  } | null>(null);
   if (
     storeRef.current === null ||
     storeRef.current.client !== client ||
-    optionsRef.current !== sessionOptions ||
-    storageRef.current !== asyncStorage
+    storeRef.current.key !== optionsKeyValue ||
+    storeRef.current.asyncStorage !== asyncStorage
   ) {
-    storeRef.current?.store.destroy();
-    optionsRef.current = sessionOptions;
-    storageRef.current = asyncStorage;
     storeRef.current = {
       client,
+      key: optionsKeyValue,
+      asyncStorage,
       store: createSessionStore(client.asProvider(), {
         // An explicit storage in sessionOptions wins; otherwise AsyncStorage when the app
         // supplied it; otherwise the shared default, which is in-memory here.
         ...(asyncStorage ? { storage: createAsyncStorage(asyncStorage) } : {}),
-        ...sessionOptions,
+        ...withLatestCallbacks(sessionOptions, () => optionsRef.current),
+        deferInitialization: true,
       }),
     };
   }
