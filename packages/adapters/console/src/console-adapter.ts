@@ -567,11 +567,14 @@ export class ConsoleAdapter implements WalletAdapter {
   }
 
   /**
-   * Restore session — verify wallet is still connected.
+   * Restore session — verify wallet is still connected, on the saved account
+   * and network.
    *
    * For local mode: checks extension availability and connection status.
    * For remote/combined mode: checks connection status via isConnected(),
    * which internally checks both extension and persisted relay sessions.
+   * Then the wallet's primary account must be the saved party, and a recognised
+   * network it reports must be the saved network; otherwise null.
    */
   async restore(
     ctx: AdapterContext,
@@ -599,6 +602,27 @@ export class ConsoleAdapter implements WalletAdapter {
           'Console Wallet not connected, cannot restore',
           { target: this.target, transportFromSession },
         );
+        return null;
+      }
+
+      // The wallet must still be on the saved account and network. Otherwise a
+      // signature it makes as another account would carry the saved party.
+      const wallet = await getConsoleWallet();
+      const account = await wallet.getPrimaryAccount();
+      if (account?.partyId !== String(persisted.partyId)) {
+        ctx.logger.debug('Console Wallet account changed, cannot restore', { target: this.target });
+        return null;
+      }
+      let reported: unknown;
+      try {
+        reported = (await wallet.getActiveNetwork())?.id;
+      } catch {
+        // Unreadable network: as in connect(), the saved network stands.
+      }
+      // Only a recognised network label can contradict the saved one, the same
+      // rule connect() uses to accept a reported network.
+      if (typeof reported === 'string' && isRecognizedNetwork(reported) && detectNetworkMismatch(persisted.network, reported)) {
+        ctx.logger.debug('Console Wallet network changed, cannot restore', { target: this.target });
         return null;
       }
 
