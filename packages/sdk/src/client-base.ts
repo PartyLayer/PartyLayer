@@ -65,7 +65,7 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
-import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
+import { DispatchedCommands, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
@@ -2283,11 +2283,14 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'submitTransaction:start', 'submitTransaction', {}, correlationId);
     let dispatch: CommandDispatch | undefined;
+    /** The adapter was asked: from here an error without a verdict is an unknown outcome. */
+    let handedOver = false;
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
       // Recorded just before the wallet is asked; refuses an id still in flight.
       dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId), String(session.sessionId));
+      handedOver = true;
       // The receipt is checked against the command id this call submitted, so
       // a receipt for another command is never reported as this one's.
       const result = enforceReceipt(
@@ -2303,8 +2306,12 @@ export class PartyLayerClientBase {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
-      // A definite refusal of a command id this client already submitted says
-      // nothing about the earlier submission: unknown, never a failure.
+      // Once the wallet was asked, a timeout, transport or internal error with
+      // no verdict of its own proves nothing about the ledger.
+      if (handedOver) error = unknownAfterDispatch(error, err, String(session.walletId), submittedCommandId);
+      // A definite refusal of a command id this client already submitted, or
+      // one after the wallet reported the command signed or committed, says
+      // nothing about the ledger: unknown, never a failure.
       if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
@@ -2379,12 +2386,15 @@ export class PartyLayerClientBase {
           })
           : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
             : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
-      // A definite refusal of a command id this client already submitted says
-      // nothing about the earlier submission: unknown, never a failure.
       // Settled while the dispatch is still recorded in flight (see the
       // txStatus subscription).
       settleInflight(errorIsVerdict(error));
-      const surfaced = dispatch ? dispatch.failed(error, err) : error;
+      // The wallet was asked: an error without a verdict is an unknown outcome
+      // (-32002 on asProvider), as on client.submitTransaction. A definite
+      // refusal of a command id this client already submitted, or one after
+      // the wallet reported the command signed or committed, is unknown too.
+      let surfaced = unknownAfterDispatch(error, err, walletId, submittedCommandId);
+      if (dispatch) surfaced = dispatch.failed(surfaced, err);
       const converted = surfaced !== error;
       error = surfaced;
       this.reportSubmitFailure(sessionId, error, err, ids, correlationId);
@@ -2872,7 +2882,10 @@ export class PartyLayerClientBase {
       // means the command may have committed, whatever the wallet said before
       // or says later.
       if (update.commandId && update.updateId) {
-        this.dispatchedCommands.pushedCommit(update.commandId);
+        this.dispatchedCommands.pushedCommit(update.commandId, update.updateId);
+      } else if (update.commandId && update.status === 'submitted') {
+        // Signed or executed (without an update id): the wallet has the command.
+        this.dispatchedCommands.pushedSigned(update.commandId);
       }
       if (!live()) {
         // A status the bridge held for a submit call arrives when that call
