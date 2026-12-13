@@ -1,5 +1,27 @@
 # @partylayer/core
 
+## 0.17.0
+
+### Minor Changes
+
+- 2049393: One receipt contract for every wallet result: `normalizeWalletReceipt()` and `assertReceiptCorrelation()` in core. Status is compared case-insensitively; `failed`/`rejected` or a top-level `error` is a terminal `TransportError` with `details.transactionStatus`. `updateId` is set only from a Canton update id (`1220` + 64 hex); a UUID is never one, and any other wallet value is kept as opaque `reportedUpdateId`. A wallet result whose command id differs from the request, or that names two update ids, is now `SUBMISSION_OUTCOME_UNKNOWN` (was `TRANSPORT_ERROR`) with `commandId`, `reportedCommandId` and `updateId`/`updateIds` in `details`.
+- cc15ac6: Add `POPUP_BLOCKED` (`PopupBlockedError`) and `SUBMISSION_OUTCOME_UNKNOWN` (`SubmissionOutcomeUnknownError`). A blocked approval window is no longer reported as a user rejection, and a transaction whose outcome is unknown is no longer reported as rejected or failed. Never resubmit on `SUBMISSION_OUTCOME_UNKNOWN`; confirm on the ledger instead.
+- f76ab93: A wallet on another network than the app is now reported instead of silently accepted. Announced, discovery and native-owned wallets read their network from `status`, the primary account and, when those name none, `getActiveNetwork`. Console's labels are understood: `CANTON_NETWORK_DEV` is devnet, `CANTON_NETWORK_TEST` is testnet and `CANTON_NETWORK` is mainnet, so a Console on mainnet now raises `session:networkMismatch` in a devnet app, on the announce path and through `ConsoleAdapter` alike. A network the SDK cannot map is kept as the wallet reported it, so the mismatch is raised instead of the session claiming the app's network. Only a wallet that reports no network at all (or `canton:unknown`) records the app's network. A hosted wallet opened on the registry host for that network is bound to it by the host, so it needs no warning: Walley reports `canton:unknown` on every host (`dev.walley.cc`, `staging.walley.cc`, `walley.cc`) and is recorded on the network whose host it used. Any other such wallet records the app's network with a logged warning.
+
+  `@partylayer/core` adds `resolveReportedNetwork` and `isUnknownNetworkReport` for reading a wallet's reported network the same way.
+
+### Patch Changes
+
+- 2c5381a: Verify live Vala and Cauri sessions after hosted approval, and allow cancelled
+  wallet connections to be retried. Reuse Loop's native CIP-0103 provider across
+  client recreation. Preserve Ledger API query parameters and distinguish
+  transaction failures, submission acknowledgements, and ledger update IDs.
+  Discard stale React wallet discovery, approval and Console transport results.
+  Expose Console’s native Ledger API and pass ledger request bodies, paths and
+  queries through the official Walley provider.
+  Keep Walley's reviewed ledger capability available when restoring a wallet
+  session from an earlier cached catalog.
+
 ## 0.16.3
 
 ### Patch Changes
@@ -298,7 +320,6 @@ keyFingerprint: '' }` and returned it as though all was well. Once keys are
   ## Who is affected
 
   The compiler enumerated this, not a grep. Every site that had to change:
-
   - `@partylayer/sdk` — the three `tx:status` emissions in `client.ts` (sign, submit, transfer)
   - `@partylayer/provider` — `BridgeableClient`'s structural type, and the `signed` / `executed` CIP-0103 payloads
   - `@partylayer/react` and `@partylayer/vue` — the `TransactionToast` detail line
@@ -316,7 +337,6 @@ keyFingerprint: '' }` and returned it as though all was well. Once keys are
   Two of the nine were found only while making this change — in our Bron adapter, which an earlier survey of this exact problem had missed because they were ternaries rather than `??` chains. That is the argument in miniature: fixing the sites one at a time finds the ones you already know how to look for, and leaving the field required guarantees the next adapter writes a tenth.
 
   ## Also fixed here
-
   - **`BronAdapter`** omits `transactionHash` instead of reporting the word `'pending'` as one (two sites).
   - **`LoopAdapter`** omits it instead of reporting the command id under it. The command id is still reported as `commandId`, which is true of it. A real value under a wrong name is the same error as a fabricated one for anyone reading the field by its name.
 
@@ -327,14 +347,12 @@ keyFingerprint: '' }` and returned it as though all was well. Once keys are
   This exists so that a transfer does not have to be routed through `ledgerApi`. A generic proxy pointed at the interactive-submission endpoints is a request to sign arbitrary bytes: the wallet cannot decode what was asked for, so it cannot render a meaningful confirmation, so the user approves a hash. `ledgerApi` is unchanged, and this method sits alongside it.
 
   New in `@partylayer/core`:
-
   - `TransferIntent`, `TransferResult`, `TokenInstrumentId`
   - `toTransferIntent()` and `TRANSFER_INTENT_FIELDS` — the field allowlist every adapter builds its wallet request through, so a caller-supplied option cannot reach a wallet
   - `WalletAdapter.requestTransfer?()` — optional; a wallet that cannot both return a real update id and show an explicit user approval does not implement it
   - `CapabilityKey` gains `'transfer'`; `ErrorMappingContext.phase` gains `'requestTransfer'`
 
   New in `@partylayer/sdk`:
-
   - `PartyLayerClient.requestTransfer()`, which narrows the intent through the allowlist before any adapter sees it and throws `CapabilityNotSupportedError` when the active wallet does not implement it
 
   Additive throughout: no existing method signature, adapter contract, or published interface changes. Ask before calling with `session.capabilitiesSnapshot.includes('transfer')`, or require it at connect with `connect({ requiredCapabilities: ['transfer'] })`.
@@ -342,7 +360,6 @@ keyFingerprint: '' }` and returned it as though all was well. Once keys are
   `TransferResult.updateId` is required and always real. An adapter that cannot obtain one throws rather than substituting a command id, a submission id, a signature, or a generated string.
 
   Implemented natively by three adapters, each mapping the intent onto its wallet's own typed transfer:
-
   - **Console** — `submitCommands`, with the update id read from the `txChanged` stream and correlated to the call by signature. Requires `executeBefore`, and carries `meta` only as a single `memo`; both are refused rather than silently dropped.
   - **Nightly** — `createTransferCommand` + `submitTransactionCommand`. The only one of the three that carries the instrument's issuing admin through to the wallet.
   - **Loop** — the SDK's `transfer()` in `wait` mode, which is where `RunTransactionResponse.update_id` is populated.
@@ -448,7 +465,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema
@@ -564,7 +580,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
   The following symbols were already imported by `@partylayer/registry-client`
   and `@partylayer/adapter-send` internally, but were not declared as exports
   in any published version of `@partylayer/core`:
-
   - `matchesProviderDetection`, `isCip0103Native`
   - `findMatchingWallet`, `findMatchingWalletInfo`, `deriveGenericWalletName`
   - type-only: `ProviderDetection`, `ProviderMatcher`, `Cip0103Support`,
@@ -606,7 +621,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
   CantonConnect provides a WalletConnect-like experience for Canton Network dApps, enabling seamless integration with multiple Canton wallets through a unified API.
 
   Features:
-
   - Support for Console Wallet, 5N Loop, Cantor8, and Bron wallets
   - React hooks and components for easy integration
   - TypeScript support with full type definitions

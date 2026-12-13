@@ -1,5 +1,20 @@
 # @partylayer/adapter-nightly
 
+## 0.3.4
+
+### Patch Changes
+
+- 127185f: A Nightly transfer the wallet approved is no longer reported as failed when the account changes afterwards: the post-approval account check that discarded the update id is gone (the pre-submit checks stay). Approval without an update id is now `SUBMISSION_OUTCOME_UNKNOWN`, not a plain failure. `submitTransaction` reads results through core's shared receipt contract and keeps the application's command id. Ledger API is advertised only when the provider has a `ledgerApi` method; a generic `request` alone no longer counts.
+- da52afb: Check the installed Nightly provider for Ledger API transport on connection and
+  session restoration. Preserve path and query arguments on ledger requests.
+  Require the active Nightly party to match the saved session before restoring
+  or requesting a signature, transfer or ledger read.
+- Updated dependencies [2049393]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/core@0.17.0
+
 ## 0.3.3
 
 ### Patch Changes
@@ -109,7 +124,6 @@
 ### Minor Changes
 
 - a0292e5: **These calls now throw where they previously returned a value:**
-
   - **`ConsoleAdapter.connect`** — when the wallet reports no party id.
   - **`ConsoleAdapter.signTransaction`** — when the wallet returns no signature. Note this call _never_ failed before: it generated a hash on every invocation regardless of what the wallet said.
   - **`ConsoleAdapter.submitTransaction`** — when the wallet returns no signature.
@@ -148,14 +162,12 @@
   This exists so that a transfer does not have to be routed through `ledgerApi`. A generic proxy pointed at the interactive-submission endpoints is a request to sign arbitrary bytes: the wallet cannot decode what was asked for, so it cannot render a meaningful confirmation, so the user approves a hash. `ledgerApi` is unchanged, and this method sits alongside it.
 
   New in `@partylayer/core`:
-
   - `TransferIntent`, `TransferResult`, `TokenInstrumentId`
   - `toTransferIntent()` and `TRANSFER_INTENT_FIELDS` — the field allowlist every adapter builds its wallet request through, so a caller-supplied option cannot reach a wallet
   - `WalletAdapter.requestTransfer?()` — optional; a wallet that cannot both return a real update id and show an explicit user approval does not implement it
   - `CapabilityKey` gains `'transfer'`; `ErrorMappingContext.phase` gains `'requestTransfer'`
 
   New in `@partylayer/sdk`:
-
   - `PartyLayerClient.requestTransfer()`, which narrows the intent through the allowlist before any adapter sees it and throws `CapabilityNotSupportedError` when the active wallet does not implement it
 
   Additive throughout: no existing method signature, adapter contract, or published interface changes. Ask before calling with `session.capabilitiesSnapshot.includes('transfer')`, or require it at connect with `connect({ requiredCapabilities: ['transfer'] })`.
@@ -163,7 +175,6 @@
   `TransferResult.updateId` is required and always real. An adapter that cannot obtain one throws rather than substituting a command id, a submission id, a signature, or a generated string.
 
   Implemented natively by three adapters, each mapping the intent onto its wallet's own typed transfer:
-
   - **Console** — `submitCommands`, with the update id read from the `txChanged` stream and correlated to the call by signature. Requires `executeBefore`, and carries `meta` only as a single `memo`; both are refused rather than silently dropped.
   - **Nightly** — `createTransferCommand` + `submitTransactionCommand`. The only one of the three that carries the instrument's issuing admin through to the wallet.
   - **Loop** — the SDK's `transfer()` in `wait` mode, which is where `RunTransactionResponse.update_id` is populated.
@@ -222,7 +233,6 @@
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema

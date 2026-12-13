@@ -1,5 +1,66 @@
 # @partylayer/react-native
 
+## 3.0.0
+
+### Patch Changes
+
+- Updated dependencies [f76ab93]
+- Updated dependencies [b2afa50]
+- Updated dependencies [fb850b6]
+- Updated dependencies [1bdfc91]
+- Updated dependencies [29304bb]
+- Updated dependencies [1d7d069]
+- Updated dependencies [1322175]
+- Updated dependencies [a8ec26d]
+- Updated dependencies [69815ae]
+- Updated dependencies [2daace8]
+- Updated dependencies [cfdfd27]
+- Updated dependencies [5341ff4]
+- Updated dependencies [a31c1d2]
+- Updated dependencies [a50ae97]
+- Updated dependencies [db59186]
+- Updated dependencies [f8d35f2]
+- Updated dependencies [f6a1795]
+- Updated dependencies [f9a86cc]
+- Updated dependencies [8385e89]
+- Updated dependencies [7a0f298]
+- Updated dependencies [01683e7]
+- Updated dependencies [2d60334]
+- Updated dependencies [b6a7f86]
+- Updated dependencies [2049393]
+- Updated dependencies [4f778a4]
+- Updated dependencies [16c83aa]
+- Updated dependencies [c04b450]
+- Updated dependencies [978089f]
+- Updated dependencies [2c5381a]
+- Updated dependencies [d6d4d36]
+- Updated dependencies [9f224c4]
+- Updated dependencies [2dcd6ce]
+- Updated dependencies [32e9137]
+- Updated dependencies [b4ba2ad]
+- Updated dependencies [b2afa50]
+- Updated dependencies [48b0d08]
+- Updated dependencies [885606f]
+- Updated dependencies [fc98cb2]
+- Updated dependencies [e012ddf]
+- Updated dependencies [6495004]
+- Updated dependencies [40adfe0]
+- Updated dependencies [962aeb6]
+- Updated dependencies [68322ea]
+- Updated dependencies [5610be9]
+- Updated dependencies [ef5c56f]
+- Updated dependencies [038392e]
+- Updated dependencies [5bcf8a7]
+- Updated dependencies [b2afa50]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+- Updated dependencies [418d294]
+  - @partylayer/sdk@0.23.0
+  - @partylayer/provider@0.7.0
+  - @partylayer/registry-client@0.8.0
+  - @partylayer/core@0.17.0
+  - @partylayer/session@1.1.12
+
 ## 2.0.0
 
 ### Major Changes
@@ -164,7 +225,6 @@
   installed" error at runtime even when the peer WAS installed. Opening the connect UI on
   web crashed for exactly this reason; the deep link and storage loaders carried the same
   latent pattern.
-
   - The `./ui` entrypoint statically imports react-native-svg. A consumer of `./ui` without
     it now gets a bundler resolution error at build time rather than a runtime crash. The
     headless "." entrypoint still never imports it.

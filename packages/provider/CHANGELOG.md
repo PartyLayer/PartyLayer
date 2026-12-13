@@ -1,5 +1,33 @@
 # @partylayer/provider
 
+## 0.7.0
+
+### Minor Changes
+
+- b2afa50: The provider bridge supports `prepareExecuteAndWait`: it submits once and returns the executed transaction when the wallet reports a ledger update id, otherwise it throws `SUBMISSION_OUTCOME_UNKNOWN` and never resubmits. `session:expired` now produces a disconnected `statusChanged`, and a wallet that reports a different command id no longer causes a second `failed` event.
+- 16c83aa: `toPartyLayerError` takes an optional `{ method }`. A `-32002` error without `data.originalCode` from `prepareExecute`, `prepareExecuteAndWait`, or an unknown method now maps to `SUBMISSION_OUTCOME_UNKNOWN` (a `SubmissionOutcomeUnknownError`) instead of the definite `WALLET_NOT_INSTALLED`: CIP-0103 wallets use `-32002` when a submission's outcome is unconfirmed, so it may still commit and must not be sent again. Other methods keep the previous mapping. Pass the request's method to get it. For the same methods, a bare `-32000` now maps to `SUBMISSION_OUTCOME_UNKNOWN` instead of the retryable `TIMEOUT`, and a bare `-32003` maps to a definite `TRANSPORT_ERROR` with `details.transactionStatus: 'failed'` (the same error the forward map sends out as `-32003`) instead of `USER_REJECTED`. An error that carries `data.originalCode` now comes back with that PartyLayer code (a blocked window stays `POPUP_BLOCKED`), except that a `TIMEOUT` answering a submission comes back as `SUBMISSION_OUTCOME_UNKNOWN` and a `-32003` whose details say the transaction failed stays a `TRANSPORT_ERROR` failure, never `USER_REJECTED`.
+
+### Patch Changes
+
+- fb850b6: The CIP-0103 bridge emits one `executed` or `failed` per command id. Console and Cantor8 report `executed` themselves and the receipt reported it again, so dApps saw `pending, executed, executed`.
+- 1bdfc91: The CIP-0103 bridge no longer forwards a `txChanged` event that names no command id. It used the event's ledger update id as the `commandId` instead, so a dApp could match the event to the wrong command.
+- 4f778a4: The CIP-0103 bridge now reports transaction outcomes with the codes CIP-0103 wallets use. A submission whose outcome is unknown is `-32002` (was `-32603`), so a dApp no longer mistakes it for an internal error it may retry; `data.originalCode` stays `SUBMISSION_OUTCOME_UNKNOWN`, and `toPartyLayerError` maps it back to the same code. A transaction the wallet or ledger reported failed is `-32003` Transaction Rejected (was `-32603`). A user rejection before submission stays `4001`.
+- 2c5381a: Verify live Vala and Cauri sessions after hosted approval, and allow cancelled
+  wallet connections to be retried. Reuse Loop's native CIP-0103 provider across
+  client recreation. Preserve Ledger API query parameters and distinguish
+  transaction failures, submission acknowledgements, and ledger update IDs.
+  Discard stale React wallet discovery, approval and Console transport results.
+  Expose Console’s native Ledger API and pass ledger request bodies, paths and
+  queries through the official Walley provider.
+  Keep Walley's reviewed ledger capability available when restoring a wallet
+  session from an earlier cached catalog.
+- cc15ac6: Add `POPUP_BLOCKED` (`PopupBlockedError`) and `SUBMISSION_OUTCOME_UNKNOWN` (`SubmissionOutcomeUnknownError`). A blocked approval window is no longer reported as a user rejection, and a transaction whose outcome is unknown is no longer reported as rejected or failed. Never resubmit on `SUBMISSION_OUTCOME_UNKNOWN`; confirm on the ledger instead.
+- Updated dependencies [2049393]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/core@0.17.0
+
 ## 0.6.3
 
 ### Patch Changes
@@ -65,7 +93,6 @@
   ## Who is affected
 
   The compiler enumerated this, not a grep. Every site that had to change:
-
   - `@partylayer/sdk` — the three `tx:status` emissions in `client.ts` (sign, submit, transfer)
   - `@partylayer/provider` — `BridgeableClient`'s structural type, and the `signed` / `executed` CIP-0103 payloads
   - `@partylayer/react` and `@partylayer/vue` — the `TransactionToast` detail line
@@ -83,7 +110,6 @@
   Two of the nine were found only while making this change — in our Bron adapter, which an earlier survey of this exact problem had missed because they were ternaries rather than `??` chains. That is the argument in miniature: fixing the sites one at a time finds the ones you already know how to look for, and leaving the field required guarantees the next adapter writes a tenth.
 
   ## Also fixed here
-
   - **`BronAdapter`** omits `transactionHash` instead of reporting the word `'pending'` as one (two sites).
   - **`LoopAdapter`** omits it instead of reporting the command id under it. The command id is still reported as `commandId`, which is true of it. A real value under a wrong name is the same error as a fabricated one for anyone reading the field by its name.
 
@@ -163,7 +189,6 @@
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema
@@ -192,7 +217,6 @@
 ### Minor Changes
 
 - a3f2ea4: Fix the announce-discovery race: a wallet that announces (`canton:announceProvider`) **after** the one-shot request window, or on inject before any request, was missed, surfacing as `Wallet "…" did not announce`.
-
   - **@partylayer/provider** (additive): new `subscribeAnnouncedProviders(onProvider, opts)`, a PERSISTENT (EIP-6963-style) announce subscription that captures late and inject-time announces until the returned unsubscribe runs, and `waitForAnnouncedProvider(predicate, { timeoutMs })`, which resolves the moment a matching announce arrives (vs a fixed window). The existing one-shot `discoverAnnouncedProviders` / `discoverProviders` are **unchanged**.
   - **@partylayer/sdk** (patch): the client mounts one persistent accumulator at construction (read by `aggregateAnnouncedWallets`, torn down in `destroy()`), so a late/inject-time announce surfaces in `listWallets()`. No public API change.
   - **@partylayer/adapter-send** (minor): `SendProvider` resolves its channel via resolve-on-arrival (`waitForProvider`), so a late Send announce is no longer missed. Detect and connect now use **split bounds** mirroring the EIP-6963 reactive-readiness model: `detectInstalled`/`isInstalled` waits ~1000ms (best-effort readiness, won't stall the UI when Send is absent; the persistent accumulator self-corrects a later announce), while the deliberate connect/request path waits 3000ms. New `SendProviderOptions.detectTimeoutMs` (default 1000) alongside `announceTimeoutMs` (default 3000). The legacy `SendProviderOptions.discover` hook is **kept (deprecated)**, wrapped for backward compatibility.
@@ -242,7 +266,6 @@
   wallet's own extension channel. Never a shared/undefined slot.
 - 76972de: A2.1: `discoverProviders` now resolves injected (`window.canton` scan) entries to
   their REAL identity and tags `identityResolved` (additive):
-
   - when a sync `provider.id` or a `status().provider.id` probe yields a real id,
     the entry's `id` IS that id (not the `'canton'` scan path id) and
     `identityResolved: true`, so the SDK identity-bridge matches the right wallet
@@ -282,7 +305,6 @@
   of who owns `window.canton`.
 
   New additive exports on `@partylayer/provider`:
-
   - `discoverAnnouncedProviders(options?)`: dispatches `canton:requestProvider`
     and resolves each `canton:announceProvider` reply to a working CIP-0103
     provider.
@@ -316,7 +338,6 @@
   any other adapter.
 
 - c18a275: Add framework-agnostic session React hooks (Step 6b), additively.
-
   - **@partylayer/react**: new `useAccount()` and `useAccountEffect()` hooks
     (wagmi parity) backed by the `@partylayer/session` core via
     `useSyncExternalStore` (SSR-safe). `PartyLayerProvider` now creates and

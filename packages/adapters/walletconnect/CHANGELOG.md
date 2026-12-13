@@ -1,5 +1,25 @@
 # @partylayer/adapter-walletconnect
 
+## 0.5.3
+
+### Patch Changes
+
+- 1abd768: Send and WalletConnect read `prepareExecuteAndWait` results through core's shared receipt contract. A result with no update id after the wallet accepted the command is now an acknowledgement (no invented id) instead of a failure that invited a resubmit; an explicit `failed`/`rejected` status (any case) or a top-level `error` is terminal; a different command id is `SUBMISSION_OUTCOME_UNKNOWN`; a UUID is never an update id.
+- da52afb: Preserve Ledger API query and path arguments when forwarding wallet requests.
+  Use the pinned Console SDK's serialized proxy request and the connected
+  session's network for its direct Ledger API method.
+  Validate WalletConnect's nested connection status and both reported networks
+  when restoring an existing session.
+- ca0acfb: WalletConnect now proposes the chain ids Canton wallets register: `canton:devnet`, `canton:testnet` and `canton:mainnet`. It used to propose `canton:da-devnet` and the like, which no Canton wallet registers, so pairing failed on every network. Canton WalletConnect chain ids are wallet-defined: if your wallet uses another id, set `chainId`, and a wallet reporting that chain counts as being on your configured network.
+
+  The session's network now comes from the wallet (`status`, the primary account, or `getActiveNetwork`), so a wallet on another network raises `session:networkMismatch`. A transaction the wallet reports as `rejected` reaches `tx:status` as `rejected`, and a status the adapter does not know is no longer reported as `failed`.
+
+- Updated dependencies [2049393]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/core@0.17.0
+
 ## 0.5.2
 
 ### Patch Changes
@@ -75,7 +95,6 @@
 ### Minor Changes
 
 - a0292e5: **These calls now throw where they previously returned a value:**
-
   - **`ConsoleAdapter.connect`** — when the wallet reports no party id.
   - **`ConsoleAdapter.signTransaction`** — when the wallet returns no signature. Note this call _never_ failed before: it generated a hash on every invocation regardless of what the wallet said.
   - **`ConsoleAdapter.submitTransaction`** — when the wallet returns no signature.
@@ -159,7 +178,6 @@
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema
@@ -249,7 +267,6 @@ account.networkId ?? ctx.network`. A1 already constrains the requested WC chain;
   that wraps the official `@canton-network/dapp-sdk` `WalletConnectAdapter`, so
   dApps can connect Canton wallets over WalletConnect (hosted/mobile wallets, e.g.
   Nightly mobile).
-
   - Wraps (does not reimplement) the official adapter: SIWX, the `canton_` method
     mapping, `session_event` handling, and restore all come from dapp-sdk.
   - Config: `projectId` (required), `metadata`, `onUri` (wire to the connect
@@ -274,7 +291,6 @@ account.networkId ?? ctx.network`. A1 already constrains the requested WC chain;
 - 53b1714: WalletConnect / QR-only wallets now show a scannable QR **in the connect modal**
   out of the box (no integrator wiring), with a mobile deep-link, and the official
   dapp-sdk blank `about:blank` popup is suppressed.
-
   - **core / sdk:** add an optional `onDisplayUri(uri)` callback to the adapter
     `connect()` options and to `ConnectOptions`. Adapters call it with a
     pairing/display URI (e.g. a WalletConnect `wc:` URI) the moment one is
@@ -302,7 +318,6 @@ account.networkId ?? ctx.network`. A1 already constrains the requested WC chain;
   `client.ledgerApi(...)` threw `CapabilityNotSupportedError` in
   `@partylayer/sdk`. The request never reached the wallet. Both now delegate to
   the official `@canton-network/dapp-sdk` adapter (mirroring `submitTransaction`):
-
   - `signMessage` → `canton_signMessage` (`SignMessageParams { message }` →
     `SignedMessage { signature, partyId, message, … }`).
   - `ledgerApi` → `canton_ledgerApi` (proxies a JSON Ledger API request; response

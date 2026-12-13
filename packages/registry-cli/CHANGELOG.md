@@ -1,5 +1,13 @@
 # @partylayer/registry-cli
 
+## 0.1.16
+
+### Patch Changes
+
+- Updated dependencies [8385e89]
+- Updated dependencies [2dcd6ce]
+  - @partylayer/registry-client@0.8.0
+
 ## 0.1.15
 
 ### Patch Changes

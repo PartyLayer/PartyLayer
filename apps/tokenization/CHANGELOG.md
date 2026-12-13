@@ -1,5 +1,61 @@
 # partylayer-tokenization
 
+## 0.0.9
+
+### Patch Changes
+
+- Updated dependencies [f76ab93]
+- Updated dependencies [29304bb]
+- Updated dependencies [1d7d069]
+- Updated dependencies [1322175]
+- Updated dependencies [a8ec26d]
+- Updated dependencies [69815ae]
+- Updated dependencies [2daace8]
+- Updated dependencies [cfdfd27]
+- Updated dependencies [5341ff4]
+- Updated dependencies [a31c1d2]
+- Updated dependencies [a50ae97]
+- Updated dependencies [db59186]
+- Updated dependencies [f8d35f2]
+- Updated dependencies [f6a1795]
+- Updated dependencies [f9a86cc]
+- Updated dependencies [8385e89]
+- Updated dependencies [6af6182]
+- Updated dependencies [7a0f298]
+- Updated dependencies [01683e7]
+- Updated dependencies [2d60334]
+- Updated dependencies [b6a7f86]
+- Updated dependencies [2049393]
+- Updated dependencies [30cc248]
+- Updated dependencies [c04b450]
+- Updated dependencies [978089f]
+- Updated dependencies [2c5381a]
+- Updated dependencies [d6d4d36]
+- Updated dependencies [9f224c4]
+- Updated dependencies [3555cab]
+- Updated dependencies [2dcd6ce]
+- Updated dependencies [32e9137]
+- Updated dependencies [b4ba2ad]
+- Updated dependencies [48b0d08]
+- Updated dependencies [8df29f6]
+- Updated dependencies [885606f]
+- Updated dependencies [fc98cb2]
+- Updated dependencies [8f7a30a]
+- Updated dependencies [e012ddf]
+- Updated dependencies [6495004]
+- Updated dependencies [40adfe0]
+- Updated dependencies [962aeb6]
+- Updated dependencies [68322ea]
+- Updated dependencies [5610be9]
+- Updated dependencies [ef5c56f]
+- Updated dependencies [038392e]
+- Updated dependencies [5bcf8a7]
+- Updated dependencies [b2afa50]
+- Updated dependencies [f76ab93]
+- Updated dependencies [418d294]
+  - @partylayer/sdk@0.23.0
+  - @partylayer/react@3.5.0
+
 ## 0.0.8
 
 ### Patch Changes
