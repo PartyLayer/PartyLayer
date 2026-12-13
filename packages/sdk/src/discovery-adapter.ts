@@ -199,6 +199,11 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     return this.factory !== null;
   }
 
+  /** The registry host this factory-form wallet opens for `network`, if any. */
+  private hostFor(network: string): string | undefined {
+    return this.factory ? this.networkHosts[network as keyof NetworkHosts] : undefined;
+  }
+
   /**
    * Inject the registry's network→host map (factory form only). SYNCHRONOUS —
    * the SDK calls this during the async warm phase once the registry entry is
@@ -346,7 +351,11 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     const reading = native
       ? { network: native.network, reported: native.networkReported !== false }
       : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
-    if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+    // A factory-form wallet was opened on the registry host for ctx.network, so the
+    // host already fixes the network; only a wallet with nothing tying it to a
+    // network is unverified. Walley reports `canton:unknown` on every host
+    // (dev.walley.cc, staging.walley.cc, walley.cc), so this is its normal path.
+    if (!reading.reported && !this.hostFor(ctx.network)) warnUnreportedNetwork(ctx, String(this.walletId));
     const network = reading.network;
     const session: Partial<Session> = {
       walletId: this.walletId,

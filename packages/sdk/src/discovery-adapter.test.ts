@@ -192,7 +192,7 @@ describe('GenericDiscoveryAdapter', () => {
   });
 
   it('connect IGNORES an UNRECOGNIZED reported network and uses the recognized ctx.network (the Walley canton:unknown case)', async () => {
-    // Walley devnet reports networkId "canton:unknown" via BOTH getPrimaryAccount
+    // Walley reports networkId "canton:unknown" on every host (devnet, testnet, mainnet) via BOTH getPrimaryAccount
     // and status (observed live). An unrecognized report must NOT override the
     // dApp's recognized ctx.network — else session.network is uninterpretable and
     // the mismatch gate can't protect it.
@@ -203,6 +203,34 @@ describe('GenericDiscoveryAdapter', () => {
     const a = new GenericDiscoveryAdapter({ official });
     const result = await a.connect({ network: 'devnet' } as unknown as AdapterContext);
     expect(result.session.network).toBe('devnet'); // recognized ctx wins, NOT canton:unknown
+  });
+
+  it('treats the registry host as the network for a wallet that reports none (Walley reports canton:unknown on every host)', async () => {
+    // Walley's own app answers connect with networkId "canton:unknown" on
+    // dev.walley.cc, staging.walley.cc and walley.cc alike. The factory form opens
+    // the host registered for ctx.network, so the host fixes the network: no
+    // "unverified" warning. A pre-built adapter with a baked host proves nothing.
+    const unknown = {
+      getPrimaryAccount: { partyId: 'party::walley', networkId: 'canton:unknown' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:unknown' } },
+      getActiveNetwork: { networkId: 'canton:unknown' },
+    };
+    const warn = vi.fn();
+    const logger = { warn, debug: vi.fn(), info: vi.fn(), error: vi.fn() };
+    const hosts: string[] = [];
+    const factory = {
+      providerId: 'walley', name: 'Walley',
+      create: (host: string) => { hosts.push(host); return makeOfficial({}, unknown).official; },
+    };
+    const hosted = new GenericDiscoveryAdapter({ factory, networkHosts: { devnet: 'https://dev.walley.cc' } } as never);
+    const result = await hosted.connect({ network: 'devnet', logger } as unknown as AdapterContext);
+    expect(hosts).toEqual(['https://dev.walley.cc']);
+    expect(result.session.network).toBe('devnet');
+    expect(warn).not.toHaveBeenCalled();
+
+    const baked = new GenericDiscoveryAdapter({ official: makeOfficial({}, unknown).official });
+    await baked.connect({ network: 'devnet', logger } as unknown as AdapterContext);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unverified/), expect.objectContaining({ network: 'devnet' }));
   });
 
   it('connect keeps an unrecognized wallet network instead of substituting ctx.network', async () => {
