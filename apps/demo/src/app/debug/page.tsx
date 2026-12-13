@@ -370,7 +370,9 @@ function LoopGenericPanel({ enabled }: { enabled: boolean }) {
       <h2>Debug experiment: Loop on the generic CIP-0103 path</h2>
       <p style={{ fontSize: '13px' }}>
         Debug only. Not a supported setup. When on, this page drives Loop through the SDK&apos;s hosted
-        profile over Loop&apos;s own CIP-0103 provider instead of the bundled LoopAdapter. Toggling reloads the page.
+        profile over Loop&apos;s own CIP-0103 provider instead of the bundled LoopAdapter. It affects only this
+        page&apos;s client. Loop initializes once per page, so while it is on, other pages opened in this tab without a
+        reload refuse Loop with a clear error. Toggling reloads the page.
       </p>
       <label style={{ display: 'block', marginBottom: '12px' }}>
         <input type="checkbox" checked={enabled} onChange={toggle} /> Route Loop through the generic discovery path

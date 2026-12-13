@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { registryEntryToWalletInfo, type RegistryWalletEntry, type WalletRegistryV1 } from '@partylayer/registry-client';
-import { toWalletId, type StorageAdapter } from '@partylayer/core';
+import { toWalletId, type AdapterContext, type StorageAdapter } from '@partylayer/core';
 import type { TxStatusEvent } from './events';
 
 const vendor = vi.hoisted(() => ({ init: vi.fn(), logout: vi.fn(), getCip103Provider: vi.fn() }));
@@ -72,6 +72,15 @@ function loopEntry(): RegistryWalletEntry {
   } as RegistryWalletEntry;
 }
 
+function adapterContext(): AdapterContext {
+  return {
+    network: 'devnet', appName: 'Loop parity', origin: 'https://dapp.example',
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    registry: { getWallet: vi.fn() }, storage: { get: vi.fn(), set: vi.fn(), remove: vi.fn(), clear: vi.fn() },
+    crypto: { encrypt: vi.fn(), decrypt: vi.fn(), generateKey: vi.fn() }, timeout: vi.fn(),
+  } as unknown as AdapterContext;
+}
+
 function memoryStorage(): StorageAdapter {
   const values = new Map<string, string>();
   return {
@@ -94,6 +103,7 @@ const clients: Array<ReturnType<typeof createPartyLayer>> = [];
 /** A fresh vendor page: the bridge keeps Loop's stored session. */
 function newPage(): void {
   delete (globalThis as Record<symbol, unknown>)[PAGE_KEY];
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for('@partylayer/adapter-loop/runtimes@1')];
   sessionChanged = [];
   vendor.getCip103Provider.mockReturnValue(createLoopCip103Provider({ walletUrl: LOOP_WALLET_HOSTS.devnet, ...bridge }));
 }
@@ -438,6 +448,81 @@ describe('Loop through the hosted profile and the generic discovery path', () =>
     });
   });
 
+  // ── A session Loop ends while a transaction is pending ──
+
+  it.each([
+    ['LOGGED_OUT', false], ['LOGGED_OUT', true],
+    ['SESSION_EXPIRED', false], ['SESSION_EXPIRED', true],
+    ['UNAUTHORIZED', false], ['UNAUTHORIZED', true],
+  ] as const)('keeps a server-sent %s after sending (signed: %s) an unknown outcome', async (code, signed) => {
+    const { c } = await connected();
+    const statuses: TxStatusEvent[] = [];
+    c.on('tx:status', (event) => statuses.push(event as TxStatusEvent));
+    bridge.submitTransaction.mockImplementationOnce(async (_payload: unknown, progress: (data: unknown) => boolean) => {
+      if (signed) progress({ status: 'signed', signature: 'sig', party: 'alice::ns', signed_by: 'ns' });
+      // Loop's Provider rejects a request the server answers with an unauthorized code.
+      throw new errors.UnauthorizedError(code as never);
+    });
+    expect(await submit(c, `cmd-${code}`)).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: `cmd-${code}` } });
+    expect(statuses.some((event) => event.status === 'failed' || event.status === 'rejected')).toBe(false);
+    // Loop remembers the id: a retry stays unknown and is not sent again.
+    expect(await submit(c, `cmd-${code}`)).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the account is not allocated', () => {
+      bridge.account.mockResolvedValue({ ...vendorAccount, cip103: { ...vendorAccount.cip103, status: 'initialized' } });
+    }, {}],
+    ['the parties do not match the account', () => {}, { actAs: ['bob::ns'] }],
+  ])('keeps a 4100 Loop raises before sending, when %s, definite', async (_name, arrange, extra) => {
+    const { c } = await connected();
+    arrange();
+    const error = await c.submitTransaction({ signedTx: { commands: [command], commandId: 'cmd-pre', ...extra } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: unknown }).code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(bridge.submitTransaction).not.toHaveBeenCalled();
+  });
+
+  it('reports "Another transaction is awaiting completion" as not sent, so its command id can still end', async () => {
+    const { c } = await connected();
+    const statuses: TxStatusEvent[] = [];
+    c.on('tx:status', (event) => statuses.push(event as TxStatusEvent));
+    let finish!: (value: unknown) => void;
+    bridge.submitTransaction.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = submit(c, 'cmd-a');
+    await vi.waitFor(() => expect(bridge.submitTransaction).toHaveBeenCalledTimes(1));
+    const busy = await submit(c, 'cmd-b');
+    expect(busy).toMatchObject({ details: { submitted: false } });
+    expect((busy as { code?: unknown }).code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+    finish({ status: 'succeeded', update_id: UPDATE_ID, update_data: { updateId: UPDATE_ID, offset: 1 } });
+    await expect(first).resolves.toMatchObject({ updateId: UPDATE_ID });
+    // cmd-b never left the page: a ledger rejection of its first real send is definite.
+    bridge.submitTransaction.mockImplementationOnce(async () => ({ status: 'failed' }));
+    expect(await submit(c, 'cmd-b')).toMatchObject({ details: { transactionStatus: 'failed' } });
+    expect(statuses.filter((event) => event.status === 'failed' && event.commandId === 'cmd-b')).toHaveLength(1);
+  });
+
+  // ── One Loop integration per page ──
+
+  it('refuses the deprecated LoopAdapter after the generic path initialized Loop', async () => {
+    await connected();
+    const { LoopAdapter } = await import('@partylayer/adapter-loop');
+    await expect(new LoopAdapter().connect(adapterContext())).rejects.toThrow(/generic Loop path/);
+    expect(vendor.init).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses the generic path after the deprecated LoopAdapter initialized Loop', async () => {
+    const { LoopAdapter } = await import('@partylayer/adapter-loop');
+    const legacyAdapter = new LoopAdapter();
+    // LoopAdapter initializes Loop before it waits for the user.
+    void legacyAdapter.connect(adapterContext()).catch(() => {});
+    await vi.waitFor(() => expect(vendor.init).toHaveBeenCalledTimes(1));
+    await expect(client().connect({ walletId })).rejects.toThrow(/deprecated LoopAdapter/);
+    expect(vendor.init).toHaveBeenCalledTimes(1);
+  });
+
   // ── Typed transfer through the profile hook ──
 
   describe('typed transfer', () => {
@@ -553,6 +638,34 @@ describe('Loop through the hosted profile and the generic discovery path', () =>
       const error = await c.requestTransfer(intent as never).catch((e: unknown) => e);
       expect(error).toMatchObject({ details: { stage: 'prepare', submitted: false }, message: expect.stringMatching(/Insufficient balance/) });
       expect((error as { code?: unknown }).code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+      expect(ws.send).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['before', false], ['after', true],
+    ])('reports a server-sent LOGGED_OUT %s a signed frame as an unknown outcome', async (_when, signed) => {
+      const { c } = await connected();
+      const statuses: TxStatusEvent[] = [];
+      c.on('tx:status', (event) => statuses.push(event as TxStatusEvent));
+      const { outcome, request } = await start(c);
+      if (signed) provider.handleResponse({ type: 'transaction_progress', payload: { request_id: request.request_id, status: 'signed' } });
+      provider.handleResponse({ request_id: request.request_id, type: 'error', error: { code: 'LOGGED_OUT' } });
+      expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: request.payload.commandId } });
+      expect(statuses.some((event) => event.status === 'failed' || event.status === 'rejected')).toBe(false);
+    });
+
+    it('reports a reject_request carrying a session-ended code as an unknown outcome, not a refusal', async () => {
+      const { c } = await connected();
+      const { outcome, request } = await start(c);
+      provider.handleResponse({ request_id: request.request_id, type: 'reject_request', payload: { code: 'LOGGED_OUT', message: 'Logged out' } });
+      expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    });
+
+    it('reports a logout before the transfer reaches the wallet as not sent', async () => {
+      const { c } = await connected();
+      connection.prepareTransfer.mockRejectedValueOnce(new errors.UnauthorizedError('LOGGED_OUT' as never));
+      const error = await c.requestTransfer(intent as never).catch((e: unknown) => e);
+      expect(error).toMatchObject({ details: { stage: 'prepare', submitted: false } });
       expect(ws.send).not.toHaveBeenCalled();
     });
 

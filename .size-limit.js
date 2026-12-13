@@ -579,6 +579,11 @@ module.exports = [
     // and the default client does not reach it yet (LoopAdapter still
     // registers eagerly). Loop's own SDK stays in LAZY_WALLET_SDKS. Comes back
     // down by more than this when LoopAdapter leaves the default list (L4).
-    limit: '67.4 kB',
+    // The PR #401 review fixes add ~0.35 kB (measured 67.07 -> 67.42 kB): the
+    // Loop chunk reports every post-send 4100 as unknown and Loop's
+    // pre-dispatch refusals as not sent, and LoopAdapter refuses to initialize
+    // Loop a second time after the generic path did. Shortening the new
+    // messages saved ~60 B. ~0.28 kB headroom.
+    limit: '67.7 kB',
   },
 ];

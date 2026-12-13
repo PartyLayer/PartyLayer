@@ -48,11 +48,10 @@ export const LOOP_WALLET_HOSTS: Readonly<Record<LoopNetwork, string>> = {
 const TRANSFER_TIMEOUT_MS = 300_000;
 /** A transfer without an `executeBefore` expires after a day, as the vendor's own default. */
 const TRANSFER_EXPIRY_MS = 24 * 60 * 60 * 1000;
-const RELOAD = 'Loop was initialized for another network. Reload the page before changing Loop networks.';
 
 interface PageLoop {
   network: LoopNetwork;
-  host?: string;
+  host: string;
   /** The vendor's current legacy Provider, needed only for the typed transfer. */
   legacy(): LegacyProvider | null;
 }
@@ -60,11 +59,14 @@ interface PageLoop {
 /**
  * One `loop.init` per page and vendor singleton: a second init replaces the
  * vendor's connection but keeps its cached CIP-0103 provider, which then fails
- * with 4900. Keyed on a registered symbol so two copies of this module (or a
- * client that still uses the deprecated `LoopAdapter`) share it.
+ * with 4900. Keyed on a registered symbol so two copies of this module share
+ * it. The deprecated `LoopAdapter` keeps its own page key; each side refuses to
+ * initialize Loop when the other already has, instead of initializing twice.
  */
 const PAGE_KEY = Symbol.for('@partylayer/loop-page@1');
 const LEGACY_KEY = Symbol.for('@partylayer/adapter-loop/runtimes@1');
+const RELOAD_NETWORK = 'Loop was initialized for another network. Reload the page before changing Loop networks.';
+const LEGACY_OWNS_LOOP = 'Loop is in use on this page by the deprecated LoopAdapter; reload to switch.';
 
 function pageMap<T>(key: symbol): WeakMap<object, T> | undefined {
   return (globalThis as unknown as Record<symbol, WeakMap<object, T> | undefined>)[key];
@@ -78,27 +80,26 @@ export function loopNetworkOf(network: NetworkId | string): LoopNetwork | undefi
 function ensureInit(network: LoopNetwork, host: string, appName: string): PageLoop {
   const scope = globalThis as unknown as Record<symbol, WeakMap<object, PageLoop> | undefined>;
   const pages = (scope[PAGE_KEY] ??= new WeakMap());
-  let page = pages.get(loop);
-  if (!page) {
-    // The deprecated LoopAdapter initialized Loop on this page already.
-    const legacy = pageMap<{ network?: string; legacy?: LegacyProvider | null }>(LEGACY_KEY)?.get(loop);
-    if (legacy?.network) {
-      page = { network: legacy.network as LoopNetwork, legacy: () => legacy.legacy ?? null };
-      pages.set(loop, page);
-    }
-  }
+  const page = pages.get(loop);
   if (page) {
-    if (page.network !== network || (page.host !== undefined && page.host !== host)) throw new Error(RELOAD);
+    if (page.network !== network || page.host !== host) throw new Error(RELOAD_NETWORK);
     return page;
   }
+  if (pageMap<unknown>(LEGACY_KEY)?.has(loop)) throw new Error(LEGACY_OWNS_LOOP);
   let current: LegacyProvider | null = null;
   const created: PageLoop = { network, host, legacy: () => current };
-  loop.init({
-    appName, network, walletUrl: host,
-    options: { openMode: 'popup', requestSigningMode: 'popup' },
-    onAccept: (provider) => { current = provider; },
-  });
+  // Claimed before init: the deprecated LoopAdapter checks this key.
   pages.set(loop, created);
+  try {
+    loop.init({
+      appName, network, walletUrl: host,
+      options: { openMode: 'popup', requestSigningMode: 'popup' },
+      onAccept: (provider) => { current = provider; },
+    });
+  } catch (error) {
+    pages.delete(loop);
+    throw error;
+  }
   return created;
 }
 
@@ -116,22 +117,54 @@ function approvedSession(): boolean {
 }
 
 /**
- * Loop's CIP-0103 provider reports two endings of a transaction it already
- * sent as 4100, which reads as a definite "not authorized" refusal:
+ * How a failed Loop transaction request is reported. Loop's CIP-0103 provider
+ * (`@fivenorth/loop-sdk` 0.18.0) raises 4100 both before it sends anything and
+ * after: a server-sent LOGGED_OUT / SESSION_EXPIRED / UNAUTHORIZED /
+ * UNAUTHENTICATED answer to a pending request, its own `rejectPendingRequests`
+ * when the session ends ("Wallet session ended", "Connect ticket is ...
+ * Please reconnect."), or "Session changed during transaction". A 4100 reads as
+ * a definite refusal, so after sending it would invite a resubmit of a command
+ * that may commit.
  *
- * - the session ended while the request was pending (`rejectPendingRequests`
- *   rejects only requests registered for sending, with SESSION_EXPIRED, which
- *   the vendor maps to 4100);
- * - the session changed after the wallet answered ("Session changed during
- *   transaction").
- *
- * Either way the wallet may hold the command, so the outcome is unknown.
- * Every other 4100 (no account, wrong parties, a disconnect in progress) is
- * raised before anything is sent and stays definite.
+ * So for the transaction methods every 4100 is an unknown outcome (-32002),
+ * except the messages Loop raises in its account step, before the request is
+ * sent (dist/cip103/loop-adapter.js:61,83,86; dist/cip103/transactions.js:17,20;
+ * the account bridge in dist/index.js:4508,4511). Those stay definite.
  */
-const ENDED_AFTER_SEND = /^(?:Wallet session ended|Session changed during transaction|Connect ticket is \S+\. Please reconnect\.)$/;
+const PRE_DISPATCH_4100 = new Set([
+  'Disconnect in progress',
+  'No authorized account',
+  'Session changed during request',
+  'Session changed during account verification',
+  'Account identity changed; reconnect required',
+  'Account is not allocated',
+  'Transaction parties must match the authorized account',
+]);
+/**
+ * -32002 answers Loop gives before sending (dist/cip103/transactions.js:11 and
+ * dist/cip103/loop-adapter.js:27). Nothing was sent, so they are not unknown
+ * outcomes: the command id stays free to end definitively.
+ */
+const PRE_DISPATCH_32002 = new Set([
+  'Another transaction is awaiting completion',
+  'Account metadata unavailable; the wallet backend requires CIP-0103 support', // full vendor message
+]);
 const TRANSACTION_METHODS = new Set(['prepareExecute', 'prepareExecuteAndWait']);
 const wrapped = new WeakMap<object, OfficialProvider>();
+
+/** Map a failed Loop transaction request by where it failed (see PRE_DISPATCH_4100). */
+function loopTransactionError(error: unknown, commandId?: string): unknown {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  const message = typeof e?.message === 'string' ? e.message : '';
+  if (e?.code === -32002 && PRE_DISPATCH_32002.has(message)) {
+    return new TransportError(`Loop did not send it: ${message}`, error,
+      { walletId: 'loop', stage: 'prepare', submitted: false });
+  }
+  if (e?.code !== 4100 || PRE_DISPATCH_4100.has(message)) return error;
+  return Object.assign(new Error(`Loop session ended after sending (${message})`), {
+    code: -32002, data: { delivered: true, ...(commandId ? { commandId } : {}) }, cause: error,
+  });
+}
 
 function withSentOutcomes(provider: OfficialProvider): OfficialProvider {
   let guarded = wrapped.get(provider);
@@ -143,12 +176,8 @@ function withSentOutcomes(provider: OfficialProvider): OfficialProvider {
         try { response = Promise.resolve(provider.request(args)); } catch (error) { return Promise.reject(error); }
         if (!TRANSACTION_METHODS.has(args?.method)) return response;
         return response.catch((error: unknown) => {
-          const e = error as { code?: unknown; message?: unknown } | null;
-          if (e?.code !== 4100 || typeof e.message !== 'string' || !ENDED_AFTER_SEND.test(e.message)) throw error;
           const commandId = (args.params as { commandId?: unknown } | undefined)?.commandId;
-          throw Object.assign(new Error(`Loop session ended after sending (${e.message})`), {
-            code: -32002, data: { delivered: true, ...(typeof commandId === 'string' ? { commandId } : {}) }, cause: error,
-          });
+          throw loopTransactionError(error, typeof commandId === 'string' ? commandId : undefined);
         });
       },
       on: (event, listener) => provider.on(event, listener),
@@ -159,6 +188,9 @@ function withSentOutcomes(provider: OfficialProvider): OfficialProvider {
   }
   return guarded;
 }
+
+/** Codes Loop uses when it, or its server, ends the session (dist/index.js:2094-2099, :4725, :4831). */
+const SESSION_ENDED_CODES = new Set(['SESSION_EXPIRED', 'LOGGED_OUT', 'UNAUTHORIZED', 'UNAUTHENTICATED']);
 
 function logout(): void {
   try { loop.logout(); } catch { /* Local cleanup only. */ }
@@ -238,10 +270,11 @@ async function requestTransfer(
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
     const message = error instanceof Error ? error.message : String(error);
-    // The wallet's own `reject_request` before any `signed` frame. Loop also
-    // rejects pending requests itself when its session ends (SESSION_EXPIRED);
-    // the wallet may hold the request then.
-    if (!signed && error instanceof RejectRequestError && code !== 'SESSION_EXPIRED') {
+    // The wallet's own `reject_request` before any `signed` frame. A session
+    // that ends while the request is pending (Loop's SESSION_EXPIRED, or a
+    // server-sent LOGGED_OUT / UNAUTHORIZED, which arrives as UnauthorizedError)
+    // is no refusal: the wallet may hold the request then.
+    if (!signed && error instanceof RejectRequestError && !SESSION_ENDED_CODES.has(String(code))) {
       throw new UserRejectedError('requestTransfer', {
         walletId: 'loop', commandId, submitted: false, transactionStatus: 'rejected', originalMessage: message,
       });
@@ -258,7 +291,11 @@ async function requestTransfer(
   const reported = typeof result.command_id === 'string' && result.command_id ? result.command_id : commandId;
   if (result.status === 'failed') {
     const reason = typeof result.error?.error_message === 'string' ? result.error.error_message : 'no reason given';
-    throw Object.assign(new Error(`Loop reported the transfer failed: ${reason}`), { code: -32003, data: { commandId: reported } });
+    // The command id goes in the message only. The generic bridge maps a hook's
+    // -32003 without a command id on purpose: it cannot tell this profile from
+    // any other wallet adapter, and a definite failure attributed by a
+    // wallet-named id could end another command that may have committed.
+    throw Object.assign(new Error(`Loop reported transfer ${reported} failed: ${reason}`), { code: -32003, data: { commandId: reported } });
   }
   const offset = result.update_data?.offset;
   return {
