@@ -20,6 +20,7 @@ import type {
 } from '@partylayer/sdk';
 import { usePartyLayerContext } from './context';
 import { disconnectSession } from './disconnect-session';
+import { connectSuperseding } from './connect-supersede';
 
 /**
  * Hook to access PartyLayer client
@@ -104,7 +105,10 @@ export function useRegistryStatus(): {
  * popup wallet opens inside the click that started it. A second `connect()`
  * for the same wallet while one is in flight returns the SAME in-flight promise
  * instead of starting another wallet request. A `connect()` for a different
- * wallet cancels the pending attempt and starts its own.
+ * wallet cancels the pending attempt and starts its own. If the client refuses
+ * it because the cancelled wallet still holds the connection, the hook waits
+ * for that attempt to settle and asks once more, so the user ends up connected
+ * to the wallet they picked last.
  */
 export function useConnect() {
   const client = usePartyLayer();
@@ -117,6 +121,8 @@ export function useConnect() {
     walletId: string | undefined;
     controller: AbortController;
     dispose: () => void;
+    /** The client request itself, settled when the client has let go of it. */
+    request: Promise<Session>;
     promise: Promise<Session | null>;
   } | null>(null);
   const abortPending = useCallback((expectedClient?: typeof client) => {
@@ -151,6 +157,9 @@ export function useConnect() {
       const inFlight = pendingRef.current;
       if (inFlight?.client === client && inFlight.walletId === walletId) return inFlight.promise;
       const id = ++connectIdRef.current;
+      // The attempt this click replaces: the client may refuse the new one until
+      // that attempt has settled (see connectSuperseding).
+      const superseded = inFlight?.client === client ? inFlight.request : undefined;
       abortPending();
       const controller = new AbortController();
       const connectOptions: ConnectOptions = { ...options };
@@ -162,18 +171,14 @@ export function useConnect() {
 
       // Invoke the client synchronously: no await may precede this call, or
       // browsers stop treating the wallet popup as part of the user's click.
-      let request: Promise<Session>;
-      try {
-        request = client.connect(connectOptions);
-      } catch (err) {
-        request = Promise.reject(err);
-      }
+      const request = connectSuperseding(client, connectOptions, superseded);
 
       const pending = {
         client,
         walletId,
         controller,
         dispose: () => externalSignal?.removeEventListener('abort', abort),
+        request,
         promise: null as unknown as Promise<Session | null>,
       };
       pendingRef.current = pending;
