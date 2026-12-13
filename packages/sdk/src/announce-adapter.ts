@@ -89,6 +89,8 @@ export function announceConfigFromRegistry(entry: {
     ledgerApi: cfg.ledgerApi !== false,
     metadata: cfg.metadata === true,
     signMessageBase64: cfg.signMessageBase64 === true,
+    // Only present when set, so the derived config of every other entry is unchanged.
+    ...(cfg.announceChannel === true && { announceChannel: true }),
   };
   // staticMetadata: declarative string to string only. Non-string values are dropped.
   const sm = cfg.staticMetadata;
@@ -161,6 +163,21 @@ export interface AnnounceAdapterConfig {
    * collision (EIP-6963: the wallet's runtime announce is authoritative).
    */
   staticMetadata?: Record<string, string>;
+  /**
+   * Reach the wallet only over the target channel it announced, even when it
+   * also owns an injected global such as `window.canton`. Read by the client
+   * when it builds the adapter; opt-in, so a wallet without it keeps the
+   * provider discovery found.
+   *
+   * For a wallet whose injected object throws bare errors: its announce channel
+   * carries JSON-RPC error codes, so a failure after the wallet had the command
+   * is reported as an unknown outcome rather than as a plain transport error,
+   * and a submit it never answers ends at the channel's approval ceiling
+   * instead of waiting forever. The channel is also scoped to the wallet's own
+   * target, so another extension that later takes over the injected global
+   * cannot receive its requests.
+   */
+  announceChannel?: boolean;
   /**
    * Optional error-translation hook. Given first crack at a thrown error: return
    * an `Error` to surface it, or `undefined` to fall through to the SDK's

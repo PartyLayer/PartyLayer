@@ -40,7 +40,7 @@ import { ConsoleAdapter as ConsoleAdapter$1 } from '@partylayer/adapter-console'
 import { P as PartyLayerBaseConfig, a as PartyLayerClientBase, T as TelemetryConfig } from './application-ledger-reader-B_FMf8TD.js';
 import { WalletAdapter, WalletId, CIP0103Provider, NetworkId, CapabilityKey, AdapterDetectResult, AdapterContext, AdapterConnectResult, Session, SubmitTransactionParams, TxReceipt, OfficialProviderAdapter, OfficialAdapterFactory, NetworkHosts, PersistedSession, AdapterEventName, SignMessageParams, SignedMessage, TelemetryAdapter } from '@partylayer/core';
 import { WalletConnectAdapterConfig } from '@partylayer/adapter-walletconnect';
-interface AnnounceAdapterConfig { events?: boolean; signMessage?: boolean; restore?: boolean; ledgerApi?: boolean; metadata?: boolean; signMessageBase64?: boolean; staticMetadata?: Record<string, string>; mapError?: (err: unknown) => Error | undefined; }
+interface AnnounceAdapterConfig { events?: boolean; signMessage?: boolean; restore?: boolean; ledgerApi?: boolean; metadata?: boolean; signMessageBase64?: boolean; staticMetadata?: Record<string, string>; announceChannel?: boolean; mapError?: (err: unknown) => Error | undefined; }
 interface GenericAnnounceAdapterArgs { announceId: string; name?: string; icon?: string; provider: CIP0103Provider; walletId?: WalletId; config?: AnnounceAdapterConfig; }
 interface GenericDiscoveryAdapterArgs { official?: OfficialProviderAdapter; capabilities?: Partial<Record<CapabilityKey, boolean>>; factory?: OfficialAdapterFactory; networkHosts?: NetworkHosts; walletId?: WalletId; name?: string; icon?: string; }
 interface GenericWindowRules { closedWindow?: boolean; }
