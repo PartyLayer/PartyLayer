@@ -71,8 +71,7 @@ export class DispatchedCommands {
   assertNotInFlight(commandId: string | undefined, walletId: string | undefined): void {
     if (!commandId || !this.entries.get(commandId)?.inFlight) return;
     throw new SubmissionOutcomeUnknownError(
-      'A submission with this command id is still waiting for the wallet. It may still commit; ' +
-        'wait for its answer and confirm on the ledger before submitting again.',
+      'This command id is still waiting for the wallet and may commit; confirm on the ledger.',
       { ...(walletId ? { walletId } : {}), commandId, reason: 'command_in_flight' },
     );
   }
@@ -103,8 +102,7 @@ export class DispatchedCommands {
         settle(mayHaveCommitted(error) ? 'maybe' : 'not-committed');
         if (!dispatchedBefore || error.code === 'SUBMISSION_OUTCOME_UNKNOWN') return error;
         return new SubmissionOutcomeUnknownError(
-          'The wallet refused a command id this page already submitted. The earlier submission may have ' +
-            'committed; confirm on the ledger before retrying, and never resubmit under a new command id.',
+          'Command id already submitted and may have committed; confirm on the ledger, never resubmit under a new id.',
           { ...(walletId ? { walletId } : {}), commandId, reason: 'command_id_already_submitted' },
           raw instanceof Error ? raw : error,
         );

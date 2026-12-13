@@ -565,6 +565,12 @@ module.exports = [
     // 65.11 kB) and 62.88 kB after: -2.43 kB. 63.4 kB leaves ~0.5 kB of
     // headroom. LoopAdapter is the remaining share expected to leave when Loop
     // moves onto the generic discovery path.
-    limit: '63.4 kB',
+    // G1–G5 generic guards (+~1.7 kB); comes back down when LoopAdapter leaves
+    // the default list (L4). They are the bridges' call-answer-wins holding of
+    // pushed failures, the page's dispatched command id record (in-flight and
+    // reused-id refusals), canonical ledger query placement, the native
+    // status-blip filter and the discovery bridge's transfer hook and network
+    // support. Shortening the new messages saved 40 B. Measured 64.62 kB.
+    limit: '65.02 kB',
   },
 ];
