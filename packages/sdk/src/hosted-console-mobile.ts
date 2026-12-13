@@ -19,12 +19,32 @@
  *   sent unless the relay session this profile approved is still the vendor's.
  * - The vendor settles nothing when a relay session ends, and a send that fails
  *   never settles. After a transaction was sent, every failure except the
- *   phone's own refusal (4001), its ledger rejection (-32003) or its "method
- *   not supported" answer is SUBMISSION_OUTCOME_UNKNOWN.
+ *   phone's own refusal (4001, and only before it pushed `signed` for that
+ *   command), its ledger rejection (-32003) or its "method not supported"
+ *   answer is SUBMISSION_OUTCOME_UNKNOWN.
  * - One vendor relay per page, shared with any other copy of this module. The
  *   deprecated `ConsoleAdapter` pins vendor 2.2.8, which keeps its relay
  *   session in the same IndexedDB key and draws its QR in the same element, so
- *   the two cannot run on one page: each refuses once the other loaded.
+ *   the two cannot run on one page: each refuses once the other loaded. The
+ *   stored session also outlives the page, so while one may be stored this
+ *   profile keeps a marker in localStorage, and ConsoleAdapter refuses to load
+ *   its SDK (which would pick the session up and route to the phone) while the
+ *   marker is set.
+ *
+ * KNOWN VENDOR LIMITATION (3.0.0, to verify live before any registry entry):
+ * every relay request arms a timer (300 s, 1 s for disconnect) that is never
+ * cleared, even after the phone answered, and that ends whatever relay session
+ * is current when it fires. So a session ends about 300 s after it was paired,
+ * in use or not, and a pairing made within a second of a disconnect can be
+ * ended too. This profile reports it honestly: the session ends
+ * (`statusChanged` disconnected) and a transaction in flight then is
+ * SUBMISSION_OUTCOME_UNKNOWN, never a failure. It cannot prevent it.
+ *
+ * Residual, unreproduced race: the vendor reads its relay session again after
+ * an await inside each call. If one of those timers ends the session in that
+ * window the vendor would post the call to the browser extension instead. The
+ * call is then already reported as unknown here (the session ended), and the
+ * extension shows its own approval.
  */
 import {
   detectNetworkMismatch,
@@ -78,6 +98,11 @@ const LEGACY_KEY = Symbol.for('@partylayer/adapter-console/vendor@1');
 const LEGACY_OWNS = 'Console is in use on this page by the deprecated ConsoleAdapter; reload to switch.';
 const RELOAD_NETWORK = 'Console mobile was loaded for another network. Reload the page before changing networks.';
 const SUBSCRIBER = 'partylayer-console-mobile';
+/**
+ * Set in localStorage while this profile may have a relay session stored in the
+ * vendor's IndexedDB; ConsoleAdapter (vendor 2.2.8) refuses to load while it is.
+ */
+export const RELAY_MARKER_KEY = 'partylayer:console-mobile:relay-session';
 
 /** How long restore waits for the vendor's own restore verdict, within the owner's 10 s probe. */
 const RESTORE_WAIT_MS = 3_000;
@@ -101,6 +126,8 @@ interface Page {
   connecting: boolean;
   /** Counts connect attempts, so an abandoned one cannot claim a later session. */
   attempt: number;
+  /** Transactions in flight by command id, and whether the phone pushed `signed`. */
+  signed: Map<string, boolean>;
   /** Relay calls in flight; ended when their session ends. */
   pending: Set<(error: unknown) => void>;
   listeners: Map<string, Set<Listener>>;
@@ -123,6 +150,14 @@ function asError(error: unknown): unknown {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Keep the marker in step with the vendor: set while it holds a relay session. */
+function syncMarker(pairing = false): void {
+  try {
+    if (pairing || relay()?.session) localStorage.setItem(RELAY_MARKER_KEY, '1');
+    else localStorage.removeItem(RELAY_MARKER_KEY);
+  } catch { /* No storage: nothing persists for ConsoleAdapter to trip on either. */ }
 }
 
 function emit(page: Page, event: string, ...args: unknown[]): boolean {
@@ -148,6 +183,7 @@ function sessionEnded(page: Page): void {
   if (!page.live || relay()?.session === page.live) return;
   page.live = null;
   detachEvents(page);
+  syncMarker();
   endPending(page, () => rpcError(4900, 'The Console mobile session ended'));
   emit(page, 'statusChanged', { connection: { isConnected: false, reason: 'Console mobile session ended' } });
 }
@@ -160,7 +196,12 @@ function sessionEnded(page: Page): void {
 function attachEvents(page: Page, cw: ConsoleWallet): void {
   if (page.events.length) return;
   page.events.push(
-    cw.onTxStatusChanged({ id: SUBSCRIBER }, (event) => emit(page, 'txChanged', event)),
+    cw.onTxStatusChanged({ id: SUBSCRIBER }, (event) => {
+      // A refusal after the phone signed may hide a submitted command.
+      const commandId = (event as { commandId?: unknown } | null)?.commandId;
+      if (event?.status === 'signed' && typeof commandId === 'string' && page.signed.has(commandId)) page.signed.set(commandId, true);
+      emit(page, 'txChanged', event);
+    }),
     cw.onConnectionStatusChanged({ id: SUBSCRIBER }, (status) => {
       // A failed status fetch is reported as disconnected; it proves nothing.
       // A session that ended arrives through onSessionDead.
@@ -197,7 +238,7 @@ function loadPage(network: ConsoleNetwork): Page {
   if (scope[LEGACY_KEY]) throw new Error(LEGACY_OWNS);
   let decided!: () => void;
   const page: Page = {
-    network, live: null, connecting: false, attempt: 0, pending: new Set(), listeners: new Map(), events: [],
+    network, live: null, connecting: false, attempt: 0, signed: new Map(), pending: new Set(), listeners: new Map(), events: [],
     verdict: new Promise<void>((resolve) => { decided = resolve; }),
     vendor: undefined as never,
   };
@@ -209,11 +250,16 @@ function loadPage(network: ConsoleNetwork): Page {
     cw.onSessionDead({ id: SUBSCRIBER }, () => {
       decided();
       sessionEnded(page);
+      // Also when nothing was live here: an empty store needs no marker.
+      syncMarker(page.connecting);
     });
     const timeout = (module as { MOBILE_TIMEOUT?: unknown }).MOBILE_TIMEOUT;
     return { cw, timeoutMs: typeof timeout === 'number' && timeout > 0 ? timeout : 300_000 };
   });
-  page.vendor.catch(() => {});
+  page.vendor.catch(() => {
+    // Nothing loaded: give the page back, so ConsoleAdapter or a retry may load.
+    if (scope[PAGE_KEY] === page) delete scope[PAGE_KEY];
+  });
   return page;
 }
 
@@ -275,11 +321,14 @@ function relayed(page: Page, start: () => Promise<unknown>, method: string, para
     start().then((value) => finish(() => resolve(value)), (error: unknown) => end(asError(error)));
   });
   if (!TRANSACTION_METHODS.has(method)) return call;
+  const commandId = commandIdOf(params);
+  if (commandId) page.signed.set(commandId, false);
   return call.catch((error: unknown) => {
     const code = (error as { code?: unknown } | null)?.code;
-    if (typeof code === 'number' && DEFINITE_CODES.has(code)) throw error;
-    throw outcomeUnknown(WALLET_ID, commandIdOf(params), error);
-  });
+    const signed = !!commandId && page.signed.get(commandId) === true;
+    if (typeof code === 'number' && DEFINITE_CODES.has(code) && !(code === 4001 && signed)) throw error;
+    throw outcomeUnknown(WALLET_ID, commandId, error);
+  }).finally(() => { if (commandId) page.signed.delete(commandId); });
 }
 
 async function connect(page: Page, appName: string, icon: string | undefined): Promise<unknown> {
@@ -296,6 +345,8 @@ async function connect(page: Page, appName: string, icon: string | undefined): P
   if (relay()?.session) throw rpcError(4900, 'The previous Console mobile session could not be closed; try again');
   const attempt = ++page.attempt;
   page.connecting = true;
+  // The vendor stores the pairing's session id before the phone approves.
+  syncMarker(true);
   try {
     const result = await cw.connect({ name: appName, ...(icon ? { icon } : {}), target: 'remote' })
       .catch((error: unknown) => { throw asError(error); });
@@ -315,6 +366,7 @@ async function connect(page: Page, appName: string, icon: string | undefined): P
     return result;
   } finally {
     if (attempt === page.attempt) page.connecting = false;
+    syncMarker();
   }
 }
 
@@ -327,6 +379,7 @@ async function disconnect(page: Page, cw: ConsoleWallet): Promise<void> {
   // closes it only after its own one-second wait.
   await Promise.race([cw.disconnect().catch(() => {}), sleep(CLOSE_WAIT_MS)]);
   await closeSession(session);
+  syncMarker();
 }
 
 /** Close a pairing nobody approved: the overlay and its relay session. */
@@ -335,7 +388,7 @@ function abandonPairing(page: Page): void {
   page.attempt += 1;
   if (typeof document !== 'undefined') document.getElementById(OVERLAY_ID)?.remove();
   const session = relay()?.session;
-  if (session && session !== page.live) void closeSession(session);
+  if (session && session !== page.live) void closeSession(session).then(() => syncMarker());
 }
 
 function providerOf(page: Page, appName: string, icon: string | undefined): OfficialProvider {
@@ -407,6 +460,7 @@ export function createConsoleMobileFactory(network: NetworkId, appName: string, 
           if (!page.live || relay()?.session !== page.live) {
             await storedSessionRead(page, RESTORE_WAIT_MS);
             const session = relay()?.session;
+            syncMarker();
             if (!session) return null;
             page.live = session;
             attachEvents(page, cw);
@@ -431,7 +485,7 @@ export function createConsoleMobileFactory(network: NetworkId, appName: string, 
           page.live = null;
           detachEvents(page);
           endPending(page, () => rpcError(4900, 'Console mobile was released'));
-          void closeSession(session);
+          void closeSession(session).then(() => syncMarker());
         },
       } as OfficialProviderAdapter;
     },

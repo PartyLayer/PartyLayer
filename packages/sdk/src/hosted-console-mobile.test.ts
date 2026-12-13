@@ -37,6 +37,8 @@ const relay = vi.hoisted(() => {
     handlers: {} as Record<string, Handler>,
     failSends: false,
     ioCalls: 0,
+    /** Every origin the vendor's HTTP and Socket.IO clients were pointed at. */
+    origins: new Set<string>(),
   };
   class FakeSocket {
     connected = false;
@@ -96,7 +98,8 @@ const relay = vi.hoisted(() => {
       [...state.sockets].filter((socket) => socket.session === id).forEach((socket) => socket.fire('session_closed', { reason }));
     }
   }
-  async function http(config: { url?: string; method?: string; data?: unknown }) {
+  async function http(config: { url?: string; method?: string; data?: unknown; baseURL?: string }) {
+    state.origins.add(config.baseURL ?? '');
     const method = (config.method ?? 'get').toUpperCase();
     const url = config.url ?? '';
     state.log.push(`${method} ${url}`);
@@ -123,7 +126,8 @@ const relay = vi.hoisted(() => {
     receive(match[1], body.method, body.messageId, body.serializedPayload);
     return ok({});
   }
-  function io() {
+  function io(url: string) {
+    state.origins.add(url);
     state.ioCalls += 1;
     return new FakeSocket();
   }
@@ -202,6 +206,15 @@ function consoleMobileEntry(): RegistryWalletEntry {
   } as unknown as RegistryWalletEntry;
 }
 
+function adapterContext(): AdapterContext {
+  return {
+    network: 'devnet', appName: 'Console parity', origin: 'https://dapp.example',
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    registry: { getWallet: vi.fn() }, storage: { get: vi.fn(), set: vi.fn(), remove: vi.fn(), clear: vi.fn() },
+    crypto: { encrypt: vi.fn(), decrypt: vi.fn(), generateKey: vi.fn() }, timeout: vi.fn(),
+  } as unknown as AdapterContext;
+}
+
 function memoryStorage(): StorageAdapter {
   const values = new Map<string, string>();
   return {
@@ -278,6 +291,8 @@ beforeEach(async () => {
   Object.assign(relay.state, { received: [], log: [], failSends: false, ioCalls: 0 });
   relay.state.sockets.clear();
   relay.state.sessions.clear();
+  relay.state.origins.clear();
+  localStorage.clear();
   phoneNetwork = 'CANTON_NETWORK_DEV';
   relay.state.handlers = {
     GET_ACTIVE_ACCOUNT: () => ({ data: account(phoneNetwork) }),
@@ -368,10 +383,11 @@ describe('Console mobile through the hosted profile and the generic discovery pa
   it('refuses a connect the browser extension answered instead of the phone', async () => {
     // With no relay session the vendor asks the extension first; one already
     // connected to this site answers, and the vendor resolves without a QR.
+    const { WALLET_TARGET } = await vendorModule() as { WALLET_TARGET: string };
     const extension = (event: MessageEvent) => {
       const data = event.data as { type?: string; target?: string; id?: string } | null;
-      if (data?.target !== 'consoleWalletPixelplex' || data.type !== 'GET_IS_CONNECTED') return;
-      const answer = { type: 'GET_IS_CONNECTED_RESPONSE', target: 'consoleWalletPixelplex', id: data.id, data: { isConnected: true } };
+      if (data?.target !== WALLET_TARGET || data.type !== 'GET_IS_CONNECTED') return;
+      const answer = { type: 'GET_IS_CONNECTED_RESPONSE', target: WALLET_TARGET, id: data.id, data: { isConnected: true } };
       setTimeout(() => window.dispatchEvent(new MessageEvent('message', { data: answer, source: window })), 0);
     };
     window.addEventListener('message', extension);
@@ -596,6 +612,18 @@ describe('Console mobile through the hosted profile and the generic discovery pa
       expect(terminal(list)).toEqual([expect.objectContaining({ status: 'rejected' })]);
     });
 
+    it('keeps a refusal after the phone pushed signed as an unknown outcome', async () => {
+      const { c } = await connected();
+      const list = statuses(c);
+      const submitting = submit(c, `cmd-signed-${verb}`);
+      const request = await nextRequest(method, 0);
+      relay.push(TX_TRIGGER, { status: 'signed', commandId: `cmd-signed-${verb}`, payload: { signature: 's', signedBy: 'ns', party: 'alice::ns' } });
+      relay.answer(request, { error: { code: 4001, message: 'User rejected the request.' } });
+      expect(await submitting).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: `cmd-signed-${verb}` } });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(list.some((event) => event.status === 'failed' || event.status === 'rejected')).toBe(false);
+    });
+
     it('keeps any other phone error after sending as an unknown outcome', async () => {
       const { c } = await connected();
       const submitting = submit(c, `cmd-other-${verb}`);
@@ -616,6 +644,29 @@ describe('Console mobile through the hosted profile and the generic discovery pa
       expect(await retry).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: `cmd-dup-${verb}` } });
       expect(list.some((event) => event.status === 'failed' || event.status === 'rejected')).toBe(false);
     });
+  });
+
+  // ── Known vendor limitation: Console's SDK 3.0.0 ends every relay session
+  //    300 s after pairing (its relay timers are never cleared) ──
+
+  it('reports the vendor ending the relay session 300 s after pairing: the session ends, a transaction in flight is unknown', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const { c } = await connected();
+    const list = statuses(c);
+    await vi.advanceTimersByTimeAsync(290_000);
+    // Still in use: the phone answers.
+    const signing = c.signMessage({ message: 'still here' });
+    relay.answer(await nextRequest('SIGN_MESSAGE', 0), { data: 'sig-late' });
+    await expect(signing).resolves.toMatchObject({ signature: 'sig-late' });
+    const submitting = submit(c, 'cmd-at-300s');
+    await nextRequest('EXECUTE_AND_WAIT', 0);
+    const ended = new Promise((resolve) => c.on('session:disconnected', resolve));
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await submitting).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-at-300s' } });
+    await ended;
+    expect(await c.getActiveSession()).toBeNull();
+    expect(relaySession()).toBeNull();
+    expect(list.some((event) => event.status === 'failed' || event.status === 'rejected')).toBe(false);
   });
 
   // ── One Console relay per page ──
@@ -640,10 +691,56 @@ describe('Console mobile through the hosted profile and the generic discovery pa
     expect((globalThis as Record<symbol, unknown>)[LEGACY_KEY]).toBeUndefined();
   });
 
-  it('pins the relay host the registry entry must name to the vendor\'s', async () => {
-    const vendor = await import(/* @vite-ignore */ join(vendorDir, 'dist/esm/api/client.api.js')) as { WC_BASE_URL: string };
-    expect(profile.CONSOLE_RELAY_HOST).toBe(vendor.WC_BASE_URL);
-    expect(Object.values(consoleMobileEntry().adapter.networkHosts ?? {})).toEqual(Array(3).fill(vendor.WC_BASE_URL));
+  it('pins the relay host the registry entry must name to the origin the vendor actually uses', async () => {
+    await connected();
+    // Observed on the wire, not read from the vendor's internals.
+    expect([...relay.state.origins]).toEqual([profile.CONSOLE_RELAY_HOST]);
+    expect(Object.values(consoleMobileEntry().adapter.networkHosts ?? {})).toEqual(Array(3).fill(profile.CONSOLE_RELAY_HOST));
+  });
+
+  // ── The stored relay session outlives the page ──
+
+  it('marks the site while a relay session is stored, across a reload, and clears it on disconnect', async () => {
+    const { c } = await connected();
+    expect(localStorage.getItem(profile.RELAY_MARKER_KEY)).not.toBeNull();
+    c.destroy();
+    await newPage();
+    // A later page that only has ConsoleAdapter must not load its SDK, which
+    // would pick the stored session up and send extension calls to the phone.
+    const { ConsoleAdapter } = await import('@partylayer/adapter-console');
+    await expect(new ConsoleAdapter({ target: 'local' }).connect(adapterContext())).rejects.toThrow(/stored on this site/);
+    expect((globalThis as Record<symbol, unknown>)[LEGACY_KEY]).toBeUndefined();
+    // Back on a page with the generic path: it restores, then disconnects.
+    await newPage();
+    const reloaded = client();
+    await vi.waitFor(async () => expect(await reloaded.getActiveSession()).not.toBeNull(), SLOW);
+    await reloaded.disconnect();
+    await vi.waitFor(() => expect(localStorage.getItem(profile.RELAY_MARKER_KEY)).toBeNull());
+    // Let the vendor's own one-second disconnect timer fire on this page, not
+    // on the next test's.
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    expect(localStorage.getItem(profile.RELAY_MARKER_KEY)).toBeNull();
+  });
+
+  it('clears the marker when a pairing is cancelled', async () => {
+    const c = client();
+    const connecting = c.connect({ walletId }).catch((error: unknown) => error);
+    await nextRequest('CONNECT', 0);
+    expect(localStorage.getItem(profile.RELAY_MARKER_KEY)).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector(`#${OVERLAY} img.closeWrapper`)).not.toBeNull(), SLOW);
+    (document.querySelector(`#${OVERLAY} img.closeWrapper`) as HTMLElement).click();
+    expect(await connecting).toMatchObject({ code: 'USER_REJECTED' });
+    await vi.waitFor(() => expect(localStorage.getItem(profile.RELAY_MARKER_KEY)).toBeNull());
+  });
+
+  it('gives the page back when the vendor SDK fails to load', async () => {
+    vi.doMock('@console-wallet/dapp-sdk', () => { throw new Error('chunk load failed'); });
+    await expect(client().connect({ walletId })).rejects.toThrow();
+    expect((globalThis as Record<symbol, unknown>)[PAGE_KEY]).toBeUndefined();
+    // So the deprecated ConsoleAdapter, or a later attempt, may load.
+    const { ConsoleAdapter } = await import('@partylayer/adapter-console');
+    await new ConsoleAdapter().detectInstalled();
+    expect((globalThis as Record<symbol, unknown>)[LEGACY_KEY]).toBe(true);
   });
 });
 

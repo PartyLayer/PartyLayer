@@ -596,7 +596,10 @@ module.exports = [
     // connect or restore. The chunk is larger than Loop's because Console's SDK
     // has no CIP-0103 provider: the profile is the CIP-0103 request adapter, and
     // it settles what the vendor leaves pending (a failed send, an ended relay
-    // session). ~0.3 kB headroom.
+    // session). The PR #402 review fixes add ~0.17 kB to that chunk (a refusal
+    // after a pushed `signed` stays unknown, the stored-session marker for
+    // ConsoleAdapter, giving the page back on a failed load): measured
+    // 69.97 kB, ~0.13 kB headroom.
     limit: '70.1 kB',
   },
 ];
