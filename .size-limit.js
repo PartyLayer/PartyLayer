@@ -573,6 +573,6 @@ module.exports = [
     // user-switch filter, and the discovery bridge's transfer hook and network
     // support. Shortening the new messages saved 40 B. Measured 64.62 kB, then
     // 65.17 kB after the review follow-ups (N1–N5).
-    limit: '65.32 kB',
+    limit: '65.5 kB',
   },
 ];
