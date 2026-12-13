@@ -232,7 +232,7 @@ describe('WalletList', () => {
     mockUseWallets.mockReturnValue({ wallets, walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
     const r = render(<WalletList client={{} as never} theme={theme} visible onClose={vi.fn()} />);
     act(() => (r.root.find((n) => n.props.testID === 'wallet-row-walley').props.onPress as () => void)());
-    expect(connect).toHaveBeenCalledWith({ walletId: 'walley' });
+    expect(connect).toHaveBeenCalledWith(expect.objectContaining({ walletId: 'walley' }));
   });
 
   it('renders the error state and retry calls connect again', async () => {
@@ -252,7 +252,7 @@ describe('WalletList', () => {
       (r.root.find((n) => n.props.testID === 'retry').props.onPress as () => void)();
     });
     expect(connect).toHaveBeenCalledTimes(2);
-    expect(connect).toHaveBeenLastCalledWith({ walletId: 'console' });
+    expect(connect).toHaveBeenLastCalledWith(expect.objectContaining({ walletId: 'console' }));
   });
 
   it('applies the theme background to the panel (not hardcoded)', () => {

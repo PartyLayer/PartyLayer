@@ -44,6 +44,15 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
   const [status, setStatus] = useState<ConnectStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
   const mounted = useRef(true);
+  // One id per connect attempt. A client swap, unmount or newer attempt moves it
+  // on, so a late result from an earlier attempt never overwrites current state.
+  const attemptRef = useRef<{ id: number; controller: AbortController | null }>({ id: 0, controller: null });
+  const endAttempt = useCallback(() => {
+    const attempt = attemptRef.current;
+    attempt.id++;
+    attempt.controller?.abort();
+    attempt.controller = null;
+  }, []);
 
   // Initialize from the current session and keep it current via session events, so a
   // connect or disconnect anywhere is reflected here.
@@ -84,33 +93,49 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
 
     return () => {
       mounted.current = false;
+      // The attempt belongs to this client: end it on a swap or unmount.
+      endAttempt();
       client.off('session:connected', onConnected);
       client.off('session:disconnected', onGone);
       client.off('session:expired', onGone);
     };
-  }, [client]);
+  }, [client, endAttempt]);
 
   const connect = useCallback(
     async (options?: ConnectOptions): Promise<Session> => {
+      // A new attempt ends the previous one; the client is told through the signal.
+      endAttempt();
+      const attempt = attemptRef.current;
+      const id = attempt.id;
+      const controller = new AbortController();
+      attempt.controller = controller;
+      const external = options?.signal;
+      const forward = () => controller.abort();
+      if (external?.aborted) controller.abort();
+      else external?.addEventListener('abort', forward, { once: true });
+      const current = () => mounted.current && attemptRef.current.id === id;
       setStatus('connecting');
       setError(null);
       try {
-        const next = await client.connect(options);
-        if (mounted.current) {
+        const next = await client.connect({ ...options, signal: controller.signal });
+        if (current()) {
           setSession(next);
           setStatus('connected');
         }
         return next;
       } catch (err) {
         const normalized = err instanceof Error ? err : new Error(String(err));
-        if (mounted.current) {
+        if (current()) {
           setError(normalized);
           setStatus('error');
         }
         throw normalized;
+      } finally {
+        external?.removeEventListener('abort', forward);
+        if (attemptRef.current.controller === controller) attemptRef.current.controller = null;
       }
     },
-    [client],
+    [client, endAttempt],
   );
 
   const disconnect = useCallback(async (): Promise<void> => {
