@@ -59,6 +59,10 @@ The application implementation is registry-specific. The contract is:
 4. Use a stable callback, such as `useCallback`, so changing the configured route
    invalidates an earlier review. Preparation receives an AbortSignal and has a
    bounded timeout.
+5. Optionally return `beginExclusive`, the ledger end read during preparation
+   (a non-negative integer offset). It is kept on the transaction record and in
+   the transaction journal, so a read-only status check after a reload searches
+   only after the submission.
 
 Inputs and command payloads use plain JSON data. Use ISO timestamp strings,
 finite JSON numbers where the ledger schema permits numbers, and decimal strings
@@ -159,8 +163,23 @@ themes. These are controlled UI tests, not physical-device or vendor certificati
 
 During development open `/operation-preview`. It is explicitly labeled as a
 fixture preview and returns 404 in production. It never contacts a real wallet or
-participant. Funded wallet/transfer/swap acceptance remains separately recorded
-in [wallet acceptance](wallet-acceptance.md), as requested by the maintainer.
+participant.
+
+To exercise Canton Coin with a connected wallet, open the Transfer test in the
+PartyLayer Kit playground, or go straight to `/kit-demo/transfer/devnet`,
+`/kit-demo/transfer/testnet`, or `/kit-demo/transfer/mainnet` (also on
+partylayer.xyz). One transfer is at most 1 CC. Each route uses its network's
+Scan registry and requires a funded wallet with transaction submission and
+Ledger API access. The recipient should be a second wallet you control. Explicit Mainnet approval moves real Canton Coin and may
+incur fees. Review the network, recipient and amount before approving. The
+Mainnet route checks the native wallet network during preparation and again just
+before approval.
+
+Verified ledger inclusion, recipient acceptance and settlement are displayed
+according to the recorded transfer result. If the result is unknown, use the
+read-only status check for the same update ID. Unresolved activity stays visible
+after reload on the same wallet account and network. Funded wallet, transfer and swap
+acceptance are recorded in [wallet acceptance](wallet-acceptance.md).
 
 ## Standard references
 

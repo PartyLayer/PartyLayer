@@ -243,6 +243,13 @@ test.describe('Send Connect registry and discovery', () => {
     await page.getByRole('button', { name: 'Connect Wallet', exact: true }).first().click();
     await page.getByRole('dialog').getByRole('button', { name: /^Send CIP-0103/i }).click();
     await expect(page.getByText('canton:mainnet', { exact: true })).toBeVisible();
+    // The picker stays open on its network-mismatch view instead of closing
+    // on the new session, so the user sees what to switch.
+    const dialog = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
+    await expect(dialog.getByText('Wrong network', { exact: true })).toBeVisible();
+    await expect(dialog).toContainText(/canton:(da-)?mainnet/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
     const wrongNetwork = page.getByRole('button', { name: 'Wrong network', exact: true });
     await expect(wrongNetwork).toBeVisible();
     await wrongNetwork.click();

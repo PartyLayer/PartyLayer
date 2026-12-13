@@ -932,6 +932,9 @@ importers:
         specifier: ^2.26.0
         version: 2.26.0
     devDependencies:
+      '@edel-finance/supanova-connect':
+        specifier: 0.9.0
+        version: 0.9.0(react@19.3.1)
       '@oneswap/wallet-cip0103-adapter':
         specifier: 0.2.0
         version: 0.2.0(@partylayer/core@packages+core)
@@ -1228,6 +1231,12 @@ packages:
   '@canton-network/core-ledger-proto@1.13.0':
     resolution: {integrity: sha512-f7cQlAGO79Iy7QUEmFVWZazwdifIzjkTxq+EqthnsLs1hqI9NvMO31+Z11x+zwrA7NnkwgFLjojxkrNNnoOaGw==}
 
+  '@canton-network/core-ledger-proto@1.19.0':
+    resolution: {integrity: sha512-EZXzk+RLbyv/b+8dGJ8wrHUogKP2NraRSY442WUV3NumcnmDCK2v2uXs/cL9Cyvm1Ot5Honkwotl8qJ07If8xA==}
+
+  '@canton-network/core-ledger-proto@1.20.0':
+    resolution: {integrity: sha512-0wb3WJCOdRdSQyUGi3KiLim917hZriBlOYv83vg/pR2QBnN9Y2NYW3ekO1rwTzyiOH8tJJgxx6LH2BiQrdshKw==}
+
   '@canton-network/core-provider-dapp@0.4.1':
     resolution: {integrity: sha512-SP6B7UKL5Rp+mfWMZxh5EvEJxO/ywOhF0QliMzZlbmuveATNxLvtdY5toYiZqw8gvDG77LazXemC3WABPRH51g==}
 
@@ -1288,6 +1297,9 @@ packages:
   '@canton-network/core-token-standard@1.14.0':
     resolution: {integrity: sha512-bai2fKdwmXu1cFJ9505WFRWTc2JniJTi0W0PfUpMTmJiwx72Ub24hqpWsG7n4U4bkCqduZj+GFijs+kwB7Knsg==}
 
+  '@canton-network/core-tx-hashing@2.0.0':
+    resolution: {integrity: sha512-jFo0OLo8GM6s+IGdLT25K2gHSgsZ2py5d7t2JCfKtgnBogDEeZZM42uNPEtRBU/xuk/8MskTIBEy2W3SUDB9XA==}
+
   '@canton-network/core-tx-parser@1.14.0':
     resolution: {integrity: sha512-1BYqJsH5MfXdZBlpr0HjJ+r6i/4WVrvxbO3OlBVfOnRulwGo8CSH0sg/uAYVOYvNMPOAK0SN7Km9Iqfu+JNIRg==}
 
@@ -1296,6 +1308,9 @@ packages:
 
   '@canton-network/core-tx-visualizer@1.13.0':
     resolution: {integrity: sha512-vHGnLsfNQhFLthKH9Ifz5dG40L3kBDksTius9VphpQtW3GqlN9jPtEfNPFkYHhMtvD7dCxombmkIxreS5IkvBg==}
+
+  '@canton-network/core-tx-visualizer@2.1.0':
+    resolution: {integrity: sha512-6RVL6NRY9iO9JC/8rtviq2oUfJqWHK1E0e1O9uZK02aGxcJdy3UQH18uRf3XEwc4EQpCTJ16YWZrurLUmj5qWw==}
 
   '@canton-network/core-types@0.22.1':
     resolution: {integrity: sha512-yhCHmd6ASPtm5A/oh2r20orcq46uZrvBM1wXE2OMSYU5qAZshNhCGvHgt4ep2X14cEUm1V3odJnGzgKDM34GIg==}
@@ -1532,6 +1547,20 @@ packages:
 
   '@daml/types@3.7.4':
     resolution: {integrity: sha512-hQpfs1mYVqfoa/Wd4lRi/Znb9lXij4xcGrPMlEk6IcrRLgUvRI0DrcbEEqkRkbS+Ih4IQ4dCfGuOJvkK1q4mng==}
+
+  '@edel-finance/supanova-connect@0.9.0':
+    resolution: {integrity: sha512-ECJrp/WW/vYh5Xg0egQ5k+JiissaZumtHGeWPTjMXdcRh2r41os+6mxQPxx3JOv7Fj8Z6Yo0Gdmq4f4pEWZZCA==}
+    peerDependencies:
+      react: ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+
+  '@edel-finance/supanova-core@0.9.0':
+    resolution: {integrity: sha512-TA7YEHdcUV5Len2Ll4nHG+xfyOdYQuyECslTEktD+h2GfEA9MdcWjHmgXGaoyN/sIWUdMuqCrT850ICWCxKg4g==}
+
+  '@edel-finance/supanova-sub-accounts@0.9.0':
+    resolution: {integrity: sha512-x3p9cTgYPD67RKcy+e5Tv+haK63W1vQSSP8Ah1jc1Q0KvEo2TUQYygvqEp/YExRpV4OEuqhK3+r8PLyITiurQw==}
 
   '@electric-sql/pglite@0.5.13':
     resolution: {integrity: sha512-4rZuxK1k07w6sSpJzjMri0B9+HuXuC7V9pxVB51pR0T9KPqXg6TD0mdaEwBA9rkcL4jdht4tGDf/wYzAiGhT7g==}
@@ -6971,6 +7000,16 @@ snapshots:
       '@protobuf-ts/runtime': 2.11.1
       '@protobuf-ts/runtime-rpc': 2.11.1
 
+  '@canton-network/core-ledger-proto@1.19.0':
+    dependencies:
+      '@protobuf-ts/runtime': 2.11.1
+      '@protobuf-ts/runtime-rpc': 2.11.1
+
+  '@canton-network/core-ledger-proto@1.20.0':
+    dependencies:
+      '@protobuf-ts/runtime': 2.11.1
+      '@protobuf-ts/runtime-rpc': 2.11.1
+
   '@canton-network/core-provider-dapp@0.4.1':
     dependencies:
       '@canton-network/core-rpc-transport': 0.8.1
@@ -7143,6 +7182,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@canton-network/core-tx-hashing@2.0.0':
+    dependencies:
+      '@canton-network/core-ledger-proto': 1.19.0
+
   '@canton-network/core-tx-parser@1.14.0':
     dependencies:
       '@canton-network/core-ledger-client-types': 1.14.0
@@ -7170,6 +7213,10 @@ snapshots:
       '@canton-network/core-ledger-proto': 1.13.0
       '@types/node': 25.9.5
       camelcase-keys: 10.0.2
+
+  '@canton-network/core-tx-visualizer@2.1.0':
+    dependencies:
+      '@canton-network/core-ledger-proto': 1.20.0
 
   '@canton-network/core-types@0.22.1':
     dependencies:
@@ -7720,6 +7767,29 @@ snapshots:
       '@mojotech/json-type-validation': 3.1.0
       '@types/lodash': 4.17.24
       lodash: 4.18.1
+
+  '@edel-finance/supanova-connect@0.9.0(react@19.3.1)':
+    dependencies:
+      '@edel-finance/supanova-core': 0.9.0
+      '@edel-finance/supanova-sub-accounts': 0.9.0
+    optionalDependencies:
+      react: 19.3.1
+    transitivePeerDependencies:
+      - supports-color
+
+  '@edel-finance/supanova-core@0.9.0':
+    dependencies:
+      '@canton-network/core-ledger-proto': 1.19.0
+      '@canton-network/core-rpc-errors': 1.19.0
+      '@canton-network/core-tx-hashing': 2.0.0
+      '@canton-network/core-tx-visualizer': 2.1.0
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - supports-color
+
+  '@edel-finance/supanova-sub-accounts@0.9.0':
+    dependencies:
+      zod: 4.6.7
 
   '@electric-sql/pglite@0.5.13': {}
 
@@ -9064,7 +9134,7 @@ snapshots:
       pathe: 1.1.2
       picocolors: 1.1.1
       sirv: 2.0.4
-      vitest: 1.6.1(@types/node@20.19.30)(@vitest/ui@1.6.1)(happy-dom@14.12.3)(jsdom@24.1.3)(terser@5.49.0)
+      vitest: 1.6.1(@types/node@25.9.5)(@vitest/ui@1.6.1)(happy-dom@14.12.3)(jsdom@24.1.3)(terser@5.49.0)
 
   '@vitest/utils@1.6.1':
     dependencies:

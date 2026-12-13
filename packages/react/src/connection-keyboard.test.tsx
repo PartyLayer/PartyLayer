@@ -7,11 +7,11 @@ import { ConnectButton } from './connect-button';
 import { WalletModal } from './modal';
 import { useDialogFocus } from './dialog-focus';
 
-const state = vi.hoisted(() => ({ session: null as Session | null, disconnect: vi.fn() }));
+const state = vi.hoisted(() => ({ session: null as Session | null, disconnect: vi.fn(), connect: vi.fn(), reset: vi.fn() }));
 vi.mock('./hooks', () => ({
   useClientSession: () => state.session,
   useWallets: () => ({ wallets: [], isLoading: false }),
-  useConnect: () => ({ connect: vi.fn(), error: null, reset: vi.fn(), isConnecting: false }),
+  useConnect: () => ({ connect: state.connect, error: null, reset: state.reset, isConnecting: false }),
   useDisconnect: () => ({ disconnect: state.disconnect }),
 }));
 vi.mock('./kit', () => ({
@@ -108,6 +108,28 @@ function FocusHarness({ view }: { view: string }) {
 }
 
 describe('connected account menu', () => {
+  it('does not reopen an old picker after an external connection and disconnect', () => {
+    const view = render(<ConnectButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Wallet' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    connected();
+    view.rerender(<ConnectButton />);
+    state.session = null;
+    view.rerender(<ConnectButton />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes the previous account menu when a connected session is replaced', () => {
+    connected();
+    const view = render(<ConnectButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'party::keyboard' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    state.session = { ...state.session!, partyId: toPartyId('party::next') };
+    view.rerender(<ConnectButton />);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('button', { name: 'party::next' })).toBeTruthy();
+  });
+
   it('shows the actual network and wallet-side recovery for a mismatched connection', () => {
     connected();
     state.session = { ...state.session!, network: 'mainnet',

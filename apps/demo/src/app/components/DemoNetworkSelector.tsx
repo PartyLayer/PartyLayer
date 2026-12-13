@@ -17,6 +17,9 @@ function isDemoNetwork(value: string | null): value is DemoNetwork {
   return value !== null && Object.hasOwn(networks, value);
 }
 
+// Restores the reader's place after the reload a network change performs.
+const switchMarker = 'partylayer-demo:network-switch';
+
 export function useDemoNetwork() {
   const [network, setNetwork] = useState<DemoNetwork>('devnet');
 
@@ -25,12 +28,14 @@ export function useDemoNetwork() {
     if (isDemoNetwork(requested)) setNetwork(requested);
   }, []);
 
+  // A network change loads the page again instead of swapping the client in
+  // place: some wallet SDKs (Loop) bind to one Canton network per page, so an
+  // in-page switch would leave them unusable until a reload anyway.
   function onChange(next: DemoNetwork) {
     if (next === network) return;
-    setNetwork(next);
     const url = new URL(window.location.href);
     url.searchParams.set('network', next);
-    window.history.replaceState(window.history.state, '', url);
+    window.location.assign(url.toString());
   }
 
   return { network, networkLabel: networks[network].name, onChange };
@@ -54,6 +59,39 @@ export function DemoNetworkSelector({
   const open = active !== null;
   const theme = dark ? 'dark' : 'light';
   const selected = networkOrder.indexOf(network);
+
+  // After a network change reloads the page, put this control back where the
+  // reader left it on screen, with focus on it.
+  useEffect(() => {
+    let saved: { path?: unknown; top?: unknown } | null = null;
+    try {
+      saved = JSON.parse(window.sessionStorage.getItem(switchMarker) ?? 'null');
+    } catch { return; }
+    if (!saved || saved.path !== window.location.pathname) return;
+    const top = saved.top;
+    let frame = 0;
+    const restore = () => {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          const button = trigger.current;
+          if (!button) return;
+          // Consumed only once applied, so a development StrictMode effect
+          // replay still finds it.
+          try { window.sessionStorage.removeItem(switchMarker); } catch { /* ignore */ }
+          if (typeof top === 'number') {
+            window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' });
+          }
+          button.focus({ preventScroll: true });
+        });
+      });
+    };
+    if (document.readyState === 'complete') restore();
+    else window.addEventListener('load', restore, { once: true });
+    return () => {
+      window.removeEventListener('load', restore);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!open || !trigger.current || !list.current) return;
@@ -111,6 +149,13 @@ export function DemoNetworkSelector({
   function choose(index: number) {
     trigger.current?.focus({ preventScroll: true });
     setActive(null);
+    if (networkOrder[index] !== network && trigger.current) {
+      try {
+        window.sessionStorage.setItem(switchMarker, JSON.stringify({
+          path: window.location.pathname, top: trigger.current.getBoundingClientRect().top,
+        }));
+      } catch { /* storage unavailable: the page still loads on the new network */ }
+    }
     onChange(networkOrder[index]);
   }
 

@@ -275,3 +275,25 @@ describe('SCENARIO-7: enqueue during re-auth — resume / overflow / failure', (
     store.destroy();
   });
 });
+
+describe('wallet switch reported as a disconnect followed by a connect', () => {
+  it('passes through a disconnected edge and does not run a reconnect for the replaced session', async () => {
+    const p = mockProvider();
+    const store = makeStore(p, { reconnect: FAST });
+    const events = collect(store);
+    await establishConnected(store, p);
+    const statuses: string[] = [];
+    store.subscribe(() => statuses.push(store.getSnapshot().status));
+
+    p.emit('statusChanged', { connection: { isConnected: false } });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [{ ...ACCT, partyId: 'party::b' }]);
+
+    expect(statuses).toContain('disconnected');
+    expect(store.getSnapshot()).toMatchObject({ status: 'connected', account: { partyId: 'party::b' } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(events.map((e) => e.type)).toEqual(['reconnect:scheduled']);
+    expect(p.request).not.toHaveBeenCalledWith({ method: 'status' });
+    store.destroy();
+  });
+});

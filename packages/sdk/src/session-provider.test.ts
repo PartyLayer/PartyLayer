@@ -139,3 +139,28 @@ describe('session provider request validation', () => {
     } finally { f.destroy(); }
   });
 });
+
+describe('native execute results are raw', () => {
+  // The facade does not apply the receipt contract to native results: rewriting
+  // `payload.updateId` would leave an `executed` result outside the CIP-0103
+  // shape, and turning it into an error could invite a retry of a write the
+  // wallet already accepted. Only a contradiction is rejected.
+  it.each(['prepareExecute', 'prepareExecuteAndWait'])('%s returns the wallet result unchanged', async (method) => {
+    const f = fixture();
+    try {
+      const result = { tx: { status: 'executed', commandId: 'cmd', payload: { updateId: 'not-a-canton-id', completionOffset: 1 } } };
+      vi.mocked(f.native.request).mockResolvedValueOnce(result);
+      await expect(f.provider.request({ method, params: { commandId: 'cmd', commands: [] } })).resolves.toBe(result);
+      expect(result.tx.payload.updateId).toBe('not-a-canton-id');
+    } finally { f.destroy(); }
+  });
+
+  it('rejects a native result for another command as an unknown outcome', async () => {
+    const f = fixture();
+    try {
+      vi.mocked(f.native.request).mockResolvedValueOnce({ tx: { status: 'executed', commandId: 'other' } });
+      await expect(f.provider.request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd', commands: [] } }))
+        .rejects.toMatchObject({ data: { originalCode: 'SUBMISSION_OUTCOME_UNKNOWN' } });
+    } finally { f.destroy(); }
+  });
+});

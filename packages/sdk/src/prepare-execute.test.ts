@@ -13,6 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { CIP0103Provider, LoggerAdapter } from '@partylayer/core';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
+import { TimeoutError, TransportError, UserRejectedError } from '@partylayer/core';
 
 /** A wallet that rejects a method it does not implement, the way a real one does. */
 function unsupported(code = 4200): Error {
@@ -47,8 +48,13 @@ function makeLogger(): LoggerAdapter & { warn: ReturnType<typeof vi.fn> } {
   } as unknown as LoggerAdapter & { warn: ReturnType<typeof vi.fn> };
 }
 
+// Canton update ids are SHA-256 multihashes; only those are receipts' updateId.
+const UPDATE_1 = '1220' + '1a'.repeat(32);
+const ONESWAP_UPDATE = '1220' + '2b'.repeat(32);
+const LEDGER_UPDATE = '1220' + '3c'.repeat(32);
+
 const EXECUTED = {
-  tx: { commandId: 'cmd-1', payload: { updateId: 'update-1', completionOffset: 9 } },
+  tx: { commandId: 'cmd-1', payload: { updateId: UPDATE_1, completionOffset: 9 } },
 };
 
 const PARAMS = { signedTx: { commands: [{ CreateCommand: {} }] } };
@@ -113,10 +119,10 @@ describe('submitViaPrepareExecute', () => {
 
       const receipt = await submitViaPrepareExecute(provider, PARAMS, opts());
 
-      expect(receipt.updateId).toBe('update-1');
+      expect(receipt.updateId).toBe(UPDATE_1);
       expect(receipt.completionOffset).toBe(9);
       expect(receipt.commandId).toBe('cmd-1');
-      expect(String(receipt.transactionHash)).toBe('update-1');
+      expect(String(receipt.transactionHash)).toBe(UPDATE_1);
       expect(receipt.submittedAt).toBeTypeOf('number');
     });
 
@@ -133,7 +139,7 @@ describe('submitViaPrepareExecute', () => {
   });
 
   it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '9'])('omits an invalid ledger completion offset: %j', completionOffset => {
-    const { provider } = makeProvider(() => ({ tx: { payload: { updateId: 'real-update', completionOffset } } }));
+    const { provider } = makeProvider(() => ({ tx: { payload: { updateId: UPDATE_1, completionOffset } } }));
     return expect(submitViaPrepareExecute(provider, PARAMS, opts())).resolves.not.toHaveProperty('completionOffset');
   });
 
@@ -141,7 +147,7 @@ describe('submitViaPrepareExecute', () => {
     it('normalizes a plain receipt without changing its ledger identifiers', async () => {
       // The OneSwap shape returns an ISO timestamp; normalize its type while
       // preserving the wallet-reported identifiers.
-      const plain = { transactionHash: '0xabc', updateId: 'oneswap-1', submittedAt: '2026-01-01' };
+      const plain = { transactionHash: '0xabc', updateId: ONESWAP_UPDATE, submittedAt: '2026-01-01' };
       const { provider, calls } = makeProvider((m) => {
         if (m === 'prepareExecuteAndWait') throw unsupported(4200);
         return plain;
@@ -181,14 +187,14 @@ describe('submitViaPrepareExecute', () => {
       actAs: ['alice'], readAs: ['bob'], disclosedContracts: [{ contractId: 'contract-2' }], synchronizerId: 'sync' };
     const { provider, request } = makeProvider(method => {
       if (method === 'prepareExecuteAndWait') throw unsupported();
-      return { updateId: 'ledger-update', submittedAt: '2026-01-01T00:00:00Z' };
+      return { updateId: LEDGER_UPDATE, submittedAt: '2026-01-01T00:00:00Z' };
     });
     const receipt = await submitViaPrepareExecute(provider, { signedTx: payload }, opts());
     expect(request.mock.calls.map(([args]) => args)).toEqual([
       { method: 'prepareExecuteAndWait', params: payload }, { method: 'prepareExecute', params: payload },
     ]);
-    expect(receipt.updateId).toBe('ledger-update');
-    expect(receipt.transactionHash).toBeUndefined();
+    expect(receipt.updateId).toBe(LEDGER_UPDATE);
+    expect(receipt.transactionHash).toBe(LEDGER_UPDATE);
     expect(receipt.submittedAt).toBeTypeOf('number');
   });
 
@@ -244,5 +250,145 @@ describe('submitViaPrepareExecute', () => {
         transactionHash: '0xabc', submittedAt: expect.any(Number),
       });
     });
+  });
+});
+
+
+describe('execution receipt evidence', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  const updateId = '1220' + 'ab'.repeat(32);
+  it.each(['failed', 'rejected'])('surfaces explicit %s instead of returning an acknowledgement', async status => {
+    const { provider, calls } = makeProvider(() => ({ tx: { status, commandId, payload: { updateId } } }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: status, commandId } });
+    expect(calls).toEqual(['prepareExecuteAndWait']);
+  });
+  it.each([
+    { updateId: commandId }, { transactionHash: commandId },
+    { tx: { commandId, payload: { updateId: commandId, completionOffset: 10 } } },
+    { updateId: 'a744f0dc-bb37-4b14-b8b1-f3a2ac653dae' },
+  ])('keeps a command identifier out of ledger receipt fields: %j', async result => {
+    const { provider, calls } = makeProvider(() => result);
+    const receipt = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts());
+    expect(receipt).toMatchObject({ commandId });
+    expect(receipt.updateId).toBeUndefined();
+    expect(receipt.transactionHash).toBeUndefined();
+    expect(calls).toEqual(['prepareExecuteAndWait']);
+  });
+  it.each(['transactionHash', 'txId'])('recognizes a Canton update hash in the %s alias without requiring a status', async alias => {
+    const { provider } = makeProvider(() => ({ [alias]: updateId }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .resolves.toMatchObject({ commandId, updateId, transactionHash: updateId });
+  });
+  it.each(['awaited', 'plain'] as const)('rejects contradictory explicit update IDs from the %s verb without retrying', async verb => {
+    const { provider, calls } = makeProvider(() => ({
+      updateId: 'different-ledger-update',
+      tx: { commandId, payload: { updateId, completionOffset: 4 } },
+    }));
+    // A valid ledger update ID is still opaque even when no command was supplied.
+    const params = verb === 'plain' ? { signedTx: { commandId } } : PARAMS;
+    await expect(submitViaPrepareExecute(provider, params, opts({ verb }))).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', message: expect.stringMatching(/conflicting update IDs.*outcome is unknown/i),
+      details: { walletId: 'testwallet', commandId, updateIds: ['different-ledger-update', updateId].sort() },
+    });
+    expect(calls).toEqual([verb === 'plain' ? 'prepareExecute' : 'prepareExecuteAndWait']);
+  });
+
+  it('preserves equal explicit update IDs and their completion offset', async () => {
+    const { provider } = makeProvider(() => ({
+      commandId, updateId, transactionHash: 'legacy-transaction-hash',
+      tx: { commandId, payload: { updateId, completionOffset: 4 } },
+    }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).resolves.toMatchObject({
+      commandId, updateId, completionOffset: 4, transactionHash: 'legacy-transaction-hash',
+    });
+  });
+
+  it('keeps the real update when another field contains only a command acknowledgement', async () => {
+    const { provider } = makeProvider(() => ({
+      updateId: commandId, tx: { commandId, payload: { updateId, completionOffset: 4 } },
+    }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).resolves.toMatchObject({
+      commandId, updateId, completionOffset: 4, transactionHash: updateId,
+    });
+  });
+
+  it('reports a rewritten command id as an unknown outcome with every identifier, without retrying', async () => {
+    const { provider, calls } = makeProvider(() => ({ tx: { commandId: 'wallet-cmd', payload: { updateId } } }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts())).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+      details: { walletId: 'testwallet', commandId, reportedCommandId: 'wallet-cmd', updateId },
+    });
+    expect(calls).toEqual(['prepareExecuteAndWait']);
+  });
+
+  it('preserves request correlation when a nested receipt omits commandId', async () => {
+    const { provider } = makeProvider(() => ({ tx: { payload: { updateId, completionOffset: 4 } } }));
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .resolves.toMatchObject({ commandId, updateId, completionOffset: 4 });
+  });
+});
+
+describe('a failure after the request reached the wallet', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  const rpc = (code: number, data?: unknown) => Object.assign(new Error('wallet error'), { code, ...(data ? { data } : {}) });
+
+  it.each([
+    ['a timeout', () => new TimeoutError('submitTransaction', 30_000)],
+    ['a transport failure', () => new TransportError('socket closed')],
+    ['a JSON-RPC internal error', () => rpc(-32603)],
+    ['a JSON-RPC server error', () => rpc(-32001)],
+    // PartyLayer's own provider reports a TIMEOUT as -32000.
+    ['an invalid-input/timeout server error', () => rpc(-32000)],
+    // Loop's "outcome unknown".
+    ['a resource-unavailable server error', () => rpc(-32002)],
+    ['a disconnect after delivery', () => rpc(4900, { delivered: true })],
+    ['an abort', () => Object.assign(new Error('aborted'), { name: 'AbortError' })],
+  ])('turns %s into an unknown outcome carrying the command id, never resubmitting', async (_name, make) => {
+    for (const verb of [undefined, 'plain'] as const) {
+      const { provider, calls } = makeProvider(() => { throw make(); });
+      await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts(verb ? { verb } : {})))
+        .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { walletId: 'testwallet', commandId } });
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    ['a user rejection', () => rpc(4001), 4001],
+    ['an unauthorized session', () => rpc(4100), 4100],
+    ['a disconnect before sending', () => rpc(4900), 4900],
+    ['invalid params', () => rpc(-32602), -32602],
+    ['a typed rejection', () => new UserRejectedError('submitTransaction'), 'USER_REJECTED'],
+    ['a session owner refusing an inactive session', () => new Error('Native wallet connection is no longer active'), undefined],
+    ['a transport error that states nothing was submitted', () => new TransportError('refused before sending', undefined, { submitted: false, stage: 'prepare' }), 'TRANSPORT_ERROR'],
+  ])('keeps %s definite', async (_name, make, code) => {
+    const { provider } = makeProvider(() => { throw make(); });
+    const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()).catch((e: unknown) => e);
+    expect((error as { code?: unknown }).code).toBe(code);
+  });
+});
+
+describe('CIP-0103 -32003 transaction rejected', () => {
+  const commandId = '9beaf047-87ad-422e-a4f7-487010432af7';
+  const rejected = (data?: unknown) =>
+    Object.assign(new Error('Transaction rejected by the ledger'), { code: -32003, ...(data ? { data } : {}) });
+
+  it.each([undefined, 'plain'] as const)('is a definite failure, not an unknown outcome (verb %s)', async (verb) => {
+    const { provider, calls } = makeProvider(() => { throw rejected(); });
+    const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts(verb ? { verb } : {}))
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TransportError);
+    expect(error).toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      details: { transactionStatus: 'failed', rpcCode: -32003, walletId: 'testwallet', commandId },
+    });
+    expect((error as { cause?: unknown }).cause).toMatchObject({ code: -32003 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stays definite even when the transport marks the request delivered', async () => {
+    const { provider } = makeProvider(() => { throw rejected({ delivered: true }); });
+    await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
+      .rejects.toMatchObject({ details: { transactionStatus: 'failed' } });
   });
 });

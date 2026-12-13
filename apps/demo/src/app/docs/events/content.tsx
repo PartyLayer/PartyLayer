@@ -105,8 +105,11 @@ type TransactionStatus = 'pending' | 'submitted' | 'committed' | 'rejected' | 'f
       <P><Strong>Triggered by:</Strong></P>
       <UL>
         <LI><Code>{'client.signTransaction()'}</Code> → status: {"'"}pending{"'"}</LI>
-        <LI><Code>{'client.submitTransaction()'}</Code> → status: {"'"}submitted{"'"}</LI>
+        <LI><Code>{'client.submitTransaction()'}</Code> → {"'"}committed{"'"} when the receipt names a real ledger update id, otherwise {"'"}submitted{"'"}; {"'"}failed{"'"} or {"'"}rejected{"'"} when the wallet{"'"}s answer proves it. An unknown outcome reports nothing.</LI>
+        <LI><Code>{"client.asProvider().request({ method: 'prepareExecute' | 'prepareExecuteAndWait' })"}</Code> → the same statuses by the same rules, for every wallet, including browser-native ones.</LI>
+        <LI>The wallet{"'"}s own transaction events, where the wallet pushes them.</LI>
       </UL>
+      <P>A command is reported as terminal ({"'"}committed{"'"}, {"'"}failed{"'"}, {"'"}rejected{"'"}) at most once, and never moves back to {"'"}submitted{"'"}.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI>No direct metric (transaction counts not tracked for privacy)</LI>
@@ -196,16 +199,17 @@ interface PartyLayerError extends Error {
 
       <H3>wallets:changed</H3>
       <P>
-        Emitted when the available wallet list changes, currently only from late or inject-time
-        announce discovery.
+        Emitted when the available wallet list changes: late or inject-time announce discovery, or an
+        adapter added at runtime.
       </P>
       <CodeBlock language="ts">{`interface WalletsChangedEvent {
   type: 'wallets:changed';
-  reason: 'announced';
+  reason: 'announced' | 'registered';
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI>A <Code>{'canton:announceProvider'}</Code> wallet appearing after the initial list was built</LI>
+        <LI>A <Code>{'canton:announceProvider'}</Code> wallet appearing after the initial list was built ({"'"}announced{"'"})</LI>
+        <LI><Code>{'client.registerAdapter(...)'}</Code>, for example a remote wallet URL the user saved ({"'"}registered{"'"})</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>

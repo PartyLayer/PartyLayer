@@ -1,4 +1,3 @@
-import { toCAIP2Network } from '@partylayer/core';
 import { createScopedLedgerReader, type WalletLedgerClient, type WalletLedgerReaderOptions } from './wallet-ledger-reader';
 
 export interface ApplicationLedgerReaderOptions extends WalletLedgerReaderOptions {
@@ -32,7 +31,7 @@ export function createApplicationLedgerReader(client: WalletLedgerClient, option
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       signal,
       body: JSON.stringify({ version: 1, sourceId: options.sourceId, partyId: String(session.partyId),
-        networkId: toCAIP2Network(session.network).networkId, resource, ...(body ? { body } : {}) }),
+        networkId: options.networkId, resource, ...(body ? { body } : {}) }),
     });
     if (!response.ok || !/^application\/json\b/i.test(response.headers.get('content-type') ?? '')) throw new Error('Authorized application ledger read is unavailable');
     const raw = await response.text();

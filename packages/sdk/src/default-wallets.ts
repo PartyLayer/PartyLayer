@@ -1,18 +1,30 @@
 /** Reviewed official SDKs and hosted profiles. Registry metadata never becomes executable imports. */
-import type { NetworkId, OfficialAdapterFactory, WalletAdapter } from '@partylayer/core';
+import type { NetworkId, WalletAdapter } from '@partylayer/core';
+import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { toCAIP2Network } from '@partylayer/core';
 
+/**
+ * Ledger reads are switched on here, by the SDK that implements them, not by a
+ * registry flag. Published SDKs up to 0.22.x honour `capabilities.ledgerApi`
+ * from the registry but strip `query` from the call, so a registry flag would
+ * turn on a broken proxy for them the moment the CDN deploys. An explicit
+ * registry value still wins (it can switch reads off).
+ */
+const LEDGER_READS = { ledgerApi: true } as const;
+
 // Keep these imports dynamic: official SDKs may be ESM-only or browser-only.
 // Loading completes during discovery, before the user's popup-opening click.
-const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFactory>> = {
+const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => Promise<DefaultWalletFactory>> = {
   walley: async () => {
-    const { WalleyAdapter } = await import('@k2flabs/walley-dapp-sdk');
-    return { providerId: 'walley', create: (host) => new WalleyAdapter({ host }) };
+    const { walleyHostedAdapterFactory } = await import('#partylayer-hosted-walley');
+    // The shipped provider supports ledger reads even if a saved registry
+    // entry predates the capability. An explicit registry value still wins.
+    return { ...walleyHostedAdapterFactory, defaultCapabilities: { ledgerApi: true } };
   },
   cauri: async () => {
-    const { cauriAdapterFactory } = await import('@lithiumdigital/cauri-dapp-sdk');
-    return cauriAdapterFactory as unknown as OfficialAdapterFactory;
+    const { cauriHostedAdapterFactory } = await import('#partylayer-hosted-cauri');
+    return { ...cauriHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
   },
   oneswap: async (network) => {
     const { createOneSwapHostedAdapter } = await import('#partylayer-hosted-wallet-profiles');
@@ -20,13 +32,18 @@ const loaders: Record<string, (network: NetworkId) => Promise<OfficialAdapterFac
       providerId: 'oneswap',
       create: (host) => createOneSwapHostedAdapter({
         walletUrl: host,
+        walletId: 'oneswap',
         networkId: toCAIP2Network(network).networkId,
       }),
     };
   },
   vala: async () => {
-    const { valaAdapterFactory } = await import('@vala-wallet/dapp-sdk');
-    return valaAdapterFactory as unknown as OfficialAdapterFactory;
+    const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
+    return { ...valaHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
+  },
+  supanova: async (network, config) => {
+    const { createSupanovaHostedAdapter } = await import('#partylayer-hosted-supanova');
+    return { ...createSupanovaHostedAdapter(network, config.supanova?.projectId), defaultCapabilities: LEDGER_READS };
   },
 };
 
@@ -34,7 +51,7 @@ export async function loadDefaultWallet(
   id: string,
   config: PartyLayerConfig,
   origin: string,
-): Promise<OfficialAdapterFactory | WalletAdapter | undefined> {
+): Promise<DefaultWalletFactory | WalletAdapter | undefined> {
   if (id === 'walletconnect' && config.walletConnect?.projectId.trim()) {
     const { WalletConnectAdapter } = await import('@partylayer/adapter-walletconnect');
     return new WalletConnectAdapter({
@@ -49,5 +66,5 @@ export async function loadDefaultWallet(
     const { BronAdapter } = await import('@partylayer/adapter-bron');
     return new BronAdapter(config.bron);
   }
-  return Object.prototype.hasOwnProperty.call(loaders, id) ? loaders[id](config.network) : undefined;
+  return Object.prototype.hasOwnProperty.call(loaders, id) ? loaders[id](config.network, config) : undefined;
 }

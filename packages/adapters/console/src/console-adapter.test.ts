@@ -22,6 +22,7 @@ import { ConsoleAdapter } from './console-adapter';
 import type { ConsoleAdapterConfig } from './console-adapter';
 import type { AdapterContext, PersistedSession, Session } from '@partylayer/core';
 import {
+  detectNetworkMismatch,
   CapabilityNotSupportedError,
   toWalletId,
   toPartyId,
@@ -493,6 +494,82 @@ describe('ConsoleAdapter', () => {
       },
     );
 
+    it('does not start a vendor request if cancelled during extension discovery', async () => {
+      let completeDiscovery!: (availability: { status: string }) => void;
+      mockConsoleWallet.checkExtensionAvailability.mockImplementationOnce(() =>
+        new Promise(resolve => { completeDiscovery = resolve; }));
+      const controller = new AbortController();
+      const adapter = new ConsoleAdapter();
+      const connection = adapter.connect(ctx, { signal: controller.signal });
+      const rejected = expect(connection).rejects.toMatchObject({ code: 'USER_REJECTED' });
+
+      await vi.waitFor(() => expect(mockConsoleWallet.checkExtensionAvailability).toHaveBeenCalled());
+      controller.abort();
+      completeDiscovery({ status: 'installed' });
+
+      await rejected;
+      expect(mockConsoleWallet.connect).not.toHaveBeenCalled();
+    });
+
+    it.each(['approved', 'rejected'])('ignores a cancelled extension reply after mobile succeeds (%s)', async reply => {
+      setupSuccessfulConnect();
+      mockConsoleWallet.checkExtensionAvailability.mockResolvedValue({ status: 'installed' });
+      mockConsoleWallet.signMessage.mockResolvedValue('signature');
+      let settleExtension!: () => void;
+      mockConsoleWallet.connect.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        settleExtension = () => {
+          if (reply === 'approved') resolve({ isConnected: true });
+          else reject(new Error('Extension rejected'));
+        };
+      }));
+      const controller = new AbortController();
+      const adapter = new ConsoleAdapter();
+      const old = adapter.connect(ctx, { signal: controller.signal });
+      const rejected = expect(old).rejects.toMatchObject({ code: 'USER_REJECTED' });
+      await vi.waitFor(() => expect(mockConsoleWallet.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ target: 'local' }),
+      ));
+
+      controller.abort();
+      const mobile = await adapter.connect(ctx, { preferInstalled: false });
+      settleExtension();
+      await rejected;
+      expect(mobile.session.metadata?.transport).toBe('remote');
+
+      const session = createPersistedSession({ ...mobile.session, partyId: mobile.partyId });
+      await adapter.signMessage(ctx, session, { message: 'Test message' });
+      expect(ctx.logger.debug).toHaveBeenCalledWith(
+        'Signing message with Console Wallet', expect.objectContaining({ transport: 'remote' }),
+      );
+      expect(mockConsoleWallet.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('preserves an active mobile transport when an extension attempt is cancelled', async () => {
+      setupSuccessfulConnect();
+      const adapter = new ConsoleAdapter();
+      const mobile = await adapter.connect(ctx, { preferInstalled: false });
+      mockConsoleWallet.checkExtensionAvailability.mockResolvedValue({ status: 'installed' });
+      mockConsoleWallet.signMessage.mockResolvedValue('signature');
+      let rejectExtension!: (reason: Error) => void;
+      mockConsoleWallet.connect.mockImplementationOnce(() =>
+        new Promise((_resolve, reject) => { rejectExtension = reject; }));
+      const controller = new AbortController();
+      const extension = adapter.connect(ctx, { signal: controller.signal });
+      const rejected = expect(extension).rejects.toMatchObject({ code: 'USER_REJECTED' });
+      await vi.waitFor(() => expect(mockConsoleWallet.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ target: 'local' }),
+      ));
+
+      controller.abort();
+      rejectExtension(new Error('Extension rejected'));
+      await rejected;
+      await adapter.signMessage(ctx, createPersistedSession(mobile.session), { message: 'Previous session' });
+      expect(ctx.logger.debug).toHaveBeenCalledWith(
+        'Signing message with Console Wallet', expect.objectContaining({ transport: 'remote' }),
+      );
+      expect(mockConsoleWallet.disconnect).not.toHaveBeenCalled();
+    });
+
     it(
       'should include appName and icon in connect request',
       async () => {
@@ -532,16 +609,27 @@ describe('ConsoleAdapter', () => {
 
     // ── isRecognizedNetwork fallback (network resolution; target 'remote' needs
     //    no window so these run unconditionally) ───────────────────────────────
-    it('connect: unrecognized wallet network ("CANTON_NETWORK") falls back to ctx.network', async () => {
+    it('connect: Console\'s CANTON_NETWORK label is mainnet, not the dApp\'s devnet', async () => {
       setupSuccessfulConnect();
-      // The real Console extension reports the env-agnostic label "CANTON_NETWORK".
+      // Console's SDK maps CANTON_NETWORK to canton:mainnet (and _DEV / _TEST to
+      // devnet / testnet), so a devnet dApp must see a mismatch, not its own network.
       mockConsoleWallet.getActiveNetwork.mockResolvedValue({ id: 'CANTON_NETWORK' });
 
       const adapter = new ConsoleAdapter({ target: 'remote' });
       const result = await adapter.connect(ctx); // ctx.network === 'devnet'
 
-      expect(result.session.network).toBe('devnet'); // fell back, no false mismatch
-      expect(result.session.network).not.toBe('CANTON_NETWORK');
+      expect(result.session.network).toBe('CANTON_NETWORK');
+      expect(detectNetworkMismatch('devnet', String(result.session.network))).not.toBeNull();
+    });
+
+    it('connect: Console\'s CANTON_NETWORK_DEV label matches a devnet dApp', async () => {
+      setupSuccessfulConnect();
+      mockConsoleWallet.getActiveNetwork.mockResolvedValue({ id: 'CANTON_NETWORK_DEV' });
+
+      const adapter = new ConsoleAdapter({ target: 'remote' });
+      const result = await adapter.connect(ctx);
+
+      expect(detectNetworkMismatch('devnet', String(result.session.network))).toBeNull();
     });
 
     it('connect: a RECOGNIZED wallet network is used (no regression)', async () => {
@@ -998,6 +1086,49 @@ describe('ConsoleAdapter', () => {
       );
     });
 
+    it('unsubscribing stops delivery and binds the vendor stream only once', async () => {
+      const adapter = new ConsoleAdapter();
+      const first = vi.fn();
+      const second = vi.fn();
+      const unsubFirst = adapter.on('connect', first);
+      adapter.on('disconnect', second);
+      await vi.waitFor(() =>
+        expect(mockConsoleWallet.onConnectionStatusChanged).toHaveBeenCalled(),
+      );
+      // The vendor listener cannot be removed, so it must be installed once.
+      expect(mockConsoleWallet.onConnectionStatusChanged).toHaveBeenCalledTimes(1);
+      const cb = mockConsoleWallet.onConnectionStatusChanged.mock.calls[0][0];
+
+      unsubFirst();
+      cb({ isConnected: false });
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledWith({ isConnected: false });
+
+      // Re-binding a session does not stack another vendor listener.
+      const third = vi.fn();
+      const unsubThird = adapter.on('connect', third);
+      await Promise.resolve();
+      expect(mockConsoleWallet.onConnectionStatusChanged).toHaveBeenCalledTimes(1);
+      unsubThird();
+      cb({ isConnected: true });
+      expect(third).not.toHaveBeenCalled();
+    });
+
+    it('unsubscribing a txStatus handler stops its delivery', async () => {
+      const adapter = new ConsoleAdapter();
+      const handler = vi.fn();
+      const unsub = adapter.on('txStatus', handler);
+      await vi.waitFor(() =>
+        expect(mockConsoleWallet.onTxStatusChanged).toHaveBeenCalled(),
+      );
+      const cb = mockConsoleWallet.onTxStatusChanged.mock.calls[0][0];
+      cb({ status: 'pending' });
+      expect(handler).toHaveBeenCalledTimes(1);
+      unsub();
+      cb({ status: 'executed' });
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
+
     it('should return unsubscribe function', () => {
       const adapter = new ConsoleAdapter();
       const unsub = adapter.on('error', vi.fn());
@@ -1110,7 +1241,7 @@ describe('ConsoleAdapter', () => {
     });
   });
 
-  describe('ledgerApi normalization (CIP-0103: lower-case verb + OBJECT body)', () => {
+  describe('ledgerApi request dialects', () => {
     const session = {
       sessionId: toSessionId('s1'),
       walletId: toWalletId('console'),
@@ -1118,38 +1249,99 @@ describe('ConsoleAdapter', () => {
       network: 'devnet' as const,
       createdAt: 0,
       origin: 'https://test.com',
-      capabilitiesSnapshot: [] as string[],
-    } as unknown as Session;
+      capabilitiesSnapshot: ['ledgerApi'],
+    } as Session;
 
-    it('lower-cases the verb + parses a string body to an object on the wire', async () => {
+    it('serializes body and query using the pinned SDK proxy contract', async () => {
       mockConsoleWallet.ledgerApi.mockResolvedValue({ response: 'ok' });
       const adapter = new ConsoleAdapter({ target: 'local' });
       await adapter.ledgerApi(createMockContext(), session, {
-        requestMethod: 'POST',
-        resource: '/v2/state/active-contracts',
-        body: '{"filter":{"x":1}}',
-      });
-      expect(mockConsoleWallet.ledgerApi).toHaveBeenCalledWith({
         requestMethod: 'post',
         resource: '/v2/state/active-contracts',
-        body: { filter: { x: 1 } },
+        body: '{"activeAtOffset":42}',
+        query: { limit: 100, stream_idle_timeout_ms: 500 },
+      });
+      expect(mockConsoleWallet.ledgerApi).toHaveBeenCalledWith({
+        requestMethod: 'POST',
+        resource: '/v2/state/active-contracts',
+        network: 'CANTON_NETWORK_DEV',
+        body: '{"activeAtOffset":42}',
+        query: '{"limit":100,"stream_idle_timeout_ms":500}',
       });
     });
 
-    it('passes an object body through unchanged (lower-case verb)', async () => {
+    it.each([
+      ['canton:da-devnet', 'CANTON_NETWORK_DEV'],
+      ['canton:testnet', 'CANTON_NETWORK_TEST'],
+      ['mainnet', 'CANTON_NETWORK'],
+    ])('uses the connected network %s and serializes path arguments', async (network, wireNetwork) => {
       mockConsoleWallet.ledgerApi.mockResolvedValue({ response: 'ok' });
       const adapter = new ConsoleAdapter({ target: 'local' });
-      const body = { filter: { y: 2 } };
-      await adapter.ledgerApi(createMockContext(), session, {
-        requestMethod: 'get',
-        resource: '/v2/state/active-contracts',
-        body,
+      await adapter.ledgerApi(createMockContext(), { ...session, network }, {
+        requestMethod: 'GET',
+        resource: '/v2/packages/{packageId}',
+        path: { packageId: 'package-id' },
       });
       expect(mockConsoleWallet.ledgerApi).toHaveBeenCalledWith({
-        requestMethod: 'get',
-        resource: '/v2/state/active-contracts',
-        body,
+        requestMethod: 'GET',
+        resource: '/v2/packages/{packageId}',
+        network: wireNetwork,
+        path: '{"packageId":"package-id"}',
       });
+    });
+
+    it('passes structured fields through the generic CIP-0103 fallback', async () => {
+      const original = mockConsoleWallet.ledgerApi;
+      const wallet = mockConsoleWallet as Record<string, unknown>;
+      const request = vi.fn().mockResolvedValue({ response: 'ok' });
+      delete wallet.ledgerApi;
+      wallet.request = request;
+      try {
+        await new ConsoleAdapter().ledgerApi(createMockContext(), session, {
+          requestMethod: 'POST',
+          resource: '/v2/state/active-contracts',
+          body: { activeAtOffset: 42 },
+          query: { limit: 100 },
+        });
+        await new ConsoleAdapter().ledgerApi(createMockContext(), session, {
+          requestMethod: 'GET',
+          resource: '/v2/packages/{packageId}',
+          path: { packageId: 'package-id' },
+        });
+        expect(request).toHaveBeenNthCalledWith(1, {
+          method: 'ledgerApi',
+          params: {
+            requestMethod: 'post',
+            resource: '/v2/state/active-contracts',
+            body: { activeAtOffset: 42 },
+            query: { limit: 100 },
+          },
+        });
+        expect(request).toHaveBeenNthCalledWith(2, {
+          method: 'ledgerApi',
+          params: {
+            requestMethod: 'get',
+            resource: '/v2/packages/{packageId}',
+            path: { packageId: 'package-id' },
+          },
+        });
+      } finally {
+        mockConsoleWallet.ledgerApi = original;
+        delete wallet.request;
+      }
+    });
+
+    it('does not send an unsupported method or network to the legacy proxy', async () => {
+      const adapter = new ConsoleAdapter();
+      await expect(adapter.ledgerApi(createMockContext(), session, {
+        requestMethod: 'PATCH',
+        resource: '/v2/users/user-id',
+      })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+      await expect(adapter.ledgerApi(createMockContext(), { ...session, network: 'custom' }, {
+        requestMethod: 'GET',
+        resource: '/v2/state/ledger-end',
+      })).rejects.toMatchObject({ code: 'CAPABILITY_NOT_SUPPORTED' });
+      expect(mockConsoleWallet.ledgerApi).not.toHaveBeenCalled();
     });
   });
 });

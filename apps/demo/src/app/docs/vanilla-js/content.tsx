@@ -26,7 +26,7 @@ const client = createPartyLayer({
 
       <H2 id="config">Configuration Options</H2>
       <PropsTable data={[
-        { prop: 'network', type: '"devnet" | "testnet" | "mainnet"', description: 'Canton network to connect to.' },
+        { prop: 'network', type: '"devnet" | "testnet" | "mainnet"', description: 'Canton network to connect to. A CAIP-2 id of a known Canton network (canton:da-devnet, canton:devnet) is accepted and read as its short name.' },
         { prop: 'app.name', type: 'string', description: 'Your application name, shown during wallet connection.' },
         { prop: 'app.origin', type: 'string', default: 'window.location.origin', description: 'Origin URL for session binding.' },
         { prop: 'registryUrl', type: 'string', default: '"https://registry.partylayer.xyz"', description: 'Wallet registry URL.' },

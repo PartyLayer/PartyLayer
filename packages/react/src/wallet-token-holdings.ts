@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import { createWalletLedgerReader, createApplicationLedgerReader, type ApplicationLedgerReaderOptions, type WalletHoldingsSnapshot, type WalletHoldingsV2Snapshot, type WalletLedgerReader, type WalletLedgerReaderOptions } from '@partylayer/sdk';
-import { toCAIP2Network } from '@partylayer/core';
+import { detectNetworkMismatch, toCAIP2Network } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 
 let serial = 0;
@@ -46,25 +46,30 @@ function useScopedHoldings<T extends WalletHoldingsSnapshot | WalletHoldingsV2Sn
   readSnapshot: (reader: WalletLedgerReader, signal: AbortSignal) => Promise<T>,
 ) {
   const { client, session } = usePartyLayerContext();
-  const { networkId, holdingInterfaceId, holdingV2InterfaceId, timeoutMs, maxContracts } = options;
-  const reader = useMemo(() => client ? application
-    ? createApplicationLedgerReader(client, { networkId, holdingInterfaceId, holdingV2InterfaceId, timeoutMs, maxContracts, ...application })
-    : createWalletLedgerReader(client, { networkId, holdingInterfaceId, holdingV2InterfaceId, timeoutMs, maxContracts }) : null,
-    [client, networkId, holdingInterfaceId, holdingV2InterfaceId, timeoutMs, maxContracts, application]);
+  const { networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts } = options;
+  const reader = useMemo(() => {
+    if (!client) return null;
+    const config = { networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts };
+    return application
+      ? createApplicationLedgerReader(client, { ...config, ...application })
+      : createWalletLedgerReader(client, config);
+  }, [client, networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts, application]);
   const activeNetwork = session ? toCAIP2Network(session.network).networkId : null;
+  const onExpectedNetwork = Boolean(activeNetwork && !detectNetworkMismatch(networkId, activeNetwork));
   const result = useQuery<T, Error>({
     ...query,
     queryKey: ['partylayer', 'wallet-holdings', client ? sourceId(client) : null, session?.sessionId ?? null,
       session?.walletId ?? null, session?.partyId ?? null, activeNetwork, networkId, holdingInterfaceId, maxContracts ?? 1000,
       application?.endpoint ?? null, application?.sourceId ?? null, version, holdingV2InterfaceId ?? null,
-      application?.origin ?? null, application?.fetch ? sourceId(application.fetch) : null],
+      application?.origin ?? null, application?.fetch ? sourceId(application.fetch) : null,
+      holdingQueryInterfaceId ?? null, holdingV2QueryInterfaceId ?? null],
     queryFn: ({ signal }) => { if (!reader) throw new Error('PartyLayer client is not ready'); return readSnapshot(reader, signal); },
-    enabled: Boolean(client && session && !session.networkMismatch && activeNetwork === networkId) && query?.enabled !== false,
+    enabled: Boolean(client && session && !session.networkMismatch && onExpectedNetwork) && query?.enabled !== false,
     // A failing authorization, schema or snapshot check must not be hidden by retries.
     retry: false,
   });
   // Mask stale data on disconnect/mismatch even if a consumer manually refetches a disabled query.
-  const snapshot = session && !session.networkMismatch && activeNetwork === networkId && result.data?.partyId === String(session.partyId) &&
+  const snapshot = session && !session.networkMismatch && onExpectedNetwork && result.data?.partyId === String(session.partyId) &&
     result.data.walletId === String(session.walletId) && result.data.networkId === networkId ? result.data : undefined;
   return { ...result, data: snapshot, snapshot, holdings: snapshot?.holdings as T['holdings'] | undefined };
 }

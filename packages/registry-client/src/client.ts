@@ -81,6 +81,8 @@ export interface RegistryClientOptions {
   fetch?: typeof fetch;
   /** Fetch timeout in milliseconds (default: 8000) */
   fetchTimeout?: number;
+  /** Notify after the network replaces an existing accepted catalog. */
+  onUpdate?: (previous: WalletRegistryV1, current: WalletRegistryV1) => void;
   /** Storage adapter for persistent cache */
   storage?: {
     get(key: string): Promise<string | null>;
@@ -94,6 +96,17 @@ export interface RegistryClientOptions {
  */
 const DEFAULT_REGISTRY_URL = 'https://registry.partylayer.xyz';
 
+/** Options for a catalog read. */
+export interface RegistryReadOptions {
+  /**
+   * Whether a usable cached catalog starts a background revalidation. Default
+   * `true`. With `false` it does so at most once per cache TTL (counted from
+   * the last network fetch), for background callers that read often. A missing
+   * or expired catalog is fetched either way.
+   */
+  revalidate?: boolean;
+}
+
 /**
  * Registry client
  */
@@ -106,9 +119,12 @@ export class RegistryClient {
   private enableCache: boolean;
   private fetchFn: typeof fetch;
   private fetchTimeout: number;
+  private readonly onUpdate?: RegistryClientOptions['onUpdate'];
   private storage?: RegistryClientOptions['storage'];
   private storageLoad: Promise<void>;
   private cacheGeneration = 0;
+  /** When the last network fetch started; throttles `revalidate: false` reads. */
+  private lastNetworkFetchAt = 0;
 
   // In-memory cache
   private memoryCache: {
@@ -143,6 +159,7 @@ export class RegistryClient {
       this.fetchFn = fetch;
     }
     this.fetchTimeout = options.fetchTimeout || 8000;
+    this.onUpdate = options.onUpdate;
     this.storage = options.storage;
 
     // Load from persistent storage if available
@@ -413,17 +430,18 @@ export class RegistryClient {
    * - Returns cached immediately if available
    * - Refreshes in background
    */
-  async getRegistry(): Promise<WalletRegistryV1> {
+  async getRegistry(options: RegistryReadOptions = {}): Promise<WalletRegistryV1> {
     await this.storageLoad;
     // Return cached immediately if available
     if (this.memoryCache.lastKnownGood) {
       const now = Date.now();
       const age = now - this.memoryCache.lastKnownGood.fetchedAt;
+      const revalidate = options.revalidate !== false || now - this.lastNetworkFetchAt >= this.cacheTtl;
 
       // If cache is fresh, return it
       if (age < this.cacheTtl) {
         // Trigger background refresh if not already refreshing
-        if (!this.memoryCache.refreshPromise) {
+        if (revalidate && !this.memoryCache.refreshPromise) {
           this.memoryCache.refreshPromise = this.refreshRegistry();
           void this.memoryCache.refreshPromise.catch(() => { /* Error remains available through getStatus(). */ });
         }
@@ -433,7 +451,7 @@ export class RegistryClient {
       // Cache is stale but usable
       if (age < this.staleTtl) {
         // Trigger refresh
-        if (!this.memoryCache.refreshPromise) {
+        if (revalidate && !this.memoryCache.refreshPromise) {
           this.memoryCache.refreshPromise = this.refreshRegistry();
           void this.memoryCache.refreshPromise.catch(() => { /* Error remains available through getStatus(). */ });
         }
@@ -454,6 +472,7 @@ export class RegistryClient {
       return await this.memoryCache.refreshPromise;
     }
 
+    this.lastNetworkFetchAt = Date.now();
     const refreshPromise = (async () => {
       try {
         const { registry, outcome, etag, registryJson } = await this.fetchFromNetwork();
@@ -492,6 +511,7 @@ export class RegistryClient {
         const verified = outcome.kind === 'verified' || outcome.kind === 'reused-verified';
 
         // Update cache
+        const previous = this.memoryCache.lastKnownGood;
         const cached: CachedRegistry = {
           registry,
           verified,
@@ -518,6 +538,12 @@ export class RegistryClient {
           fetchedAt: cached.fetchedAt,
           etag,
         });
+
+        if (this.onUpdate && previous && previous.registry !== registry &&
+            (previous.registryJson ?? JSON.stringify(previous.registry)) !== registryJson) {
+          try { this.onUpdate?.(previous.registry, registry); }
+          catch { /* A consumer notification cannot invalidate an accepted registry. */ }
+        }
 
         // Persist to storage
         if (this.storage) {
@@ -714,8 +740,8 @@ export class RegistryClient {
   /**
    * Get wallet entry (includes adapter config)
    */
-  async getWalletEntry(walletId: string): Promise<RegistryWalletEntry> {
-    const registry = await this.getRegistry();
+  async getWalletEntry(walletId: string, options?: RegistryReadOptions): Promise<RegistryWalletEntry> {
+    const registry = await this.getRegistry(options);
     const entry = registry.wallets.find((w) => w.id === walletId);
 
     if (!entry) {
@@ -740,6 +766,7 @@ export class RegistryClient {
     this.memoryCache.lastKnownGood = null;
     this.memoryCache.lastAttempt = null;
     this.memoryCache.refreshPromise = null;
+    this.lastNetworkFetchAt = 0;
     this.currentStatus = null;
 
     if (this.storage) {

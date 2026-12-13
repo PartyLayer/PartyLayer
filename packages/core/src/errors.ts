@@ -37,7 +37,20 @@ export type ErrorCode =
    * something untrue. The wallet's own words are preserved in
    * `details.originalMessage` and repeated in `message`.
    */
-  | 'WALLET_REFUSED';
+  | 'WALLET_REFUSED'
+  /**
+   * The browser blocked the wallet's approval window. Nobody saw a prompt, so
+   * this is not a cancellation: the dApp should offer a button that retries
+   * the connect inside a fresh click.
+   */
+  | 'POPUP_BLOCKED'
+  /**
+   * A transaction was handed to the wallet but its outcome is unknown: the
+   * wallet stopped answering, its window closed after approval, or it returned
+   * no ledger update id and no definite failure. The command may still commit.
+   * Never resubmit on this code; confirm on the ledger instead.
+   */
+  | 'SUBMISSION_OUTCOME_UNKNOWN';
 
 /**
  * Error mapping context
@@ -193,6 +206,38 @@ export class WalletRefusedError extends PartyLayerError {
       details: { operation, ...details },
     });
     this.name = 'WalletRefusedError';
+  }
+}
+
+/**
+ * The browser blocked the wallet's approval window.
+ *
+ * Distinct from {@link UserRejectedError}: the user never saw a prompt. Retry
+ * `connect` from a new click; the wallet only accepts approval from the window
+ * it opened itself, so do not open a captured URL in a separate tab.
+ */
+export class PopupBlockedError extends PartyLayerError {
+  constructor(operation: string, details?: { walletId?: string } & Record<string, unknown>) {
+    super(`The browser blocked the wallet window for ${operation}`, 'POPUP_BLOCKED', {
+      details: { operation, ...details },
+    });
+    this.name = 'PopupBlockedError';
+  }
+}
+
+/**
+ * The wallet accepted a transaction for submission but PartyLayer cannot tell
+ * whether it committed. Never resubmit on this error: the same command may
+ * still land on the ledger. Confirm by update id or command id instead.
+ */
+export class SubmissionOutcomeUnknownError extends PartyLayerError {
+  constructor(
+    message: string,
+    details?: { walletId?: string; commandId?: string; submissionId?: string } & Record<string, unknown>,
+    cause?: unknown,
+  ) {
+    super(message, 'SUBMISSION_OUTCOME_UNKNOWN', { cause, details });
+    this.name = 'SubmissionOutcomeUnknownError';
   }
 }
 

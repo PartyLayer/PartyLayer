@@ -62,3 +62,16 @@ it('selects the explicit application transport and isolates a changed source', a
   application = { ...application, sourceId: 'source-b' }; view.rerender();
   expect(view.result.current.holdings).toBeUndefined(); await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
 });
+
+it('reads equivalent wallet network IDs and keys cached holdings by the query identifier', async () => {
+  state.session = { ...state.session!, network: 'canton:devnet' as Session['network'] };
+  let holdingQueryInterfaceId = '#token-holding:Splice.Api.Token.HoldingV1:Holding';
+  const view = renderHook(() => useWalletTokenHoldings({ ...options, holdingQueryInterfaceId }), { wrapper: wrapper() });
+  await waitFor(() => expect(view.result.current.snapshot?.networkId).toBe(options.networkId));
+  expect(state.factory).toHaveBeenCalledWith(state.client, expect.objectContaining({ holdingQueryInterfaceId }));
+  holdingQueryInterfaceId = '#updated-holding:Splice.Api.Token.HoldingV1:Holding';
+  view.rerender();
+  expect(view.result.current.snapshot).toBeUndefined();
+  await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
+  expect(state.factory).toHaveBeenLastCalledWith(state.client, expect.objectContaining({ holdingQueryInterfaceId }));
+});

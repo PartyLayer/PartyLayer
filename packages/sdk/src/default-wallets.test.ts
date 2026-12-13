@@ -4,6 +4,8 @@ import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/re
 import { createPartyLayer } from './client';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@partylayer/core';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const UPDATE_1 = '1220' + '1a'.repeat(32);
 
 vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 const mocks = vi.hoisted(() => {
@@ -11,7 +13,7 @@ const mocks = vi.hoisted(() => {
     if (method === 'getPrimaryAccount') return { partyId: 'party::catalog', networkId: 'canton:da-devnet' };
     if (method === 'status') return { network: { networkId: 'canton:da-devnet' } };
     if (method === 'signMessage') return { signature: 'signed' };
-    if (method === 'prepareExecuteAndWait') return { tx: { commandId: 'cmd', payload: { updateId: 'update-1' } } };
+    if (method === 'prepareExecuteAndWait') return { tx: { commandId: 'cmd', payload: { updateId: UPDATE_1 } } };
     return {};
   });
   const provider = { request, on() { return provider; }, emit() { return false; }, removeListener() { return provider; } };
@@ -21,13 +23,13 @@ const mocks = vi.hoisted(() => {
   }));
   return { request, create };
 });
-vi.mock('@k2flabs/walley-dapp-sdk', () => ({ WalleyAdapter: class {
-  constructor({ host }: { host: string }) { return mocks.create(host, 'walley'); }
+vi.mock('#partylayer-hosted-walley', () => ({ walleyHostedAdapterFactory: {
+  providerId: 'walley', create: (host: string) => mocks.create(host, 'walley'),
 } }));
-vi.mock('@lithiumdigital/cauri-dapp-sdk', () => ({ cauriAdapterFactory: {
+vi.mock('#partylayer-hosted-cauri', () => ({ cauriHostedAdapterFactory: {
   providerId: 'cauri', create: (host: string) => mocks.create(host, 'cauri'),
 } }));
-vi.mock('@vala-wallet/dapp-sdk', () => ({ valaAdapterFactory: {
+vi.mock('#partylayer-hosted-vala', () => ({ valaHostedAdapterFactory: {
   providerId: 'vala', create: (host: string) => mocks.create(host, 'vala'),
 } }));
 vi.mock('#partylayer-hosted-wallet-profiles', () => ({
@@ -157,12 +159,78 @@ describe('public default wallet catalog', () => {
     expect(session.capabilitiesSnapshot).toEqual(wallets.find(w => String(w.walletId) === 'vala')!.capabilities);
     expect(session.capabilitiesSnapshot).not.toContain('events');
     await c.signMessage({ message: 'hello' });
-    expect((await c.submitTransaction({ signedTx: { commands: [] } })).updateId).toBe('update-1');
+    expect((await c.submitTransaction({ signedTx: { commands: [] } })).updateId).toBe(UPDATE_1);
     await c.disconnect();
     expect(mocks.request).toHaveBeenCalledWith({ method: 'disconnect' });
   });
 
-  it('reloads an official default through its live provider without app registration', async () => {
+  it('preserves the live registry wallet and retires its obsolete connect plans', async () => {
+    const registryUrl = 'https://registry.example';
+    const cached = registry('beta');
+    const fresh = structuredClone(cached);
+    ++fresh.metadata.sequence;
+    const host = 'https://wallet.devnet.example';
+    fresh.wallets.find(wallet => wallet.id === 'walley')!.adapter.networkHosts!.devnet = host;
+    const key = `registry_v2_${encodeURIComponent(`${registryUrl}/v1/beta/registry.json`)}`;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let approve!: () => void;
+    const approval = new Promise<void>(resolve => { approve = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await pending;
+      return Response.json(fresh);
+    }));
+    try {
+      const c = createPartyLayer({
+        network: 'devnet',
+        channel: 'beta',
+        registryUrl,
+        app: { name: 'Catalog test', origin: 'https://dapp.example' },
+        discovery: { announce: false },
+        storage: {
+          get: async requested => requested === key
+            ? JSON.stringify({ registry: cached, sequence: cached.metadata.sequence, fetchedAt: Date.now(), verified: false })
+            : null,
+          set: async () => {},
+          remove: async () => {},
+          clear: async () => {},
+        },
+      });
+      clients.push(c);
+      const updated = vi.fn();
+      c.on('registry:updated', updated);
+      const walletId = toWalletId('walley');
+      const obsolete = await c.prepareConnect({ walletId });
+      const liveAdapter = c.getAdapter(walletId);
+      mocks.request.mockImplementationOnce(async () => {
+        await approval;
+        return {};
+      });
+      const connecting = c.connect({ walletId });
+      expect(mocks.request).toHaveBeenCalledWith({ method: 'connect' });
+      release();
+      await vi.waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+      expect(c.getAdapter(walletId)).toBe(liveAdapter);
+      approve();
+      const liveSession = await connecting;
+      expect(c.getAdapter(walletId)).toBe(liveAdapter);
+      expect(await c.getActiveSession()).toEqual(liveSession);
+      await c.disconnect();
+      const current = await c.prepareConnect({ walletId });
+      expect(c.getAdapter(walletId)).not.toBe(liveAdapter);
+      expect(mocks.create).toHaveBeenCalledWith(host, 'walley');
+      mocks.request.mockClear();
+      await expect(obsolete.connect()).rejects.toThrow(/Wallet configuration changed/);
+      expect(mocks.request).not.toHaveBeenCalledWith({ method: 'connect' });
+      await expect(current.connect()).resolves.toMatchObject({ walletId });
+    } finally {
+      release();
+      approve();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['vala', 'walley'])('reloads %s through its live provider without app registration', async wallet => {
     const values = new Map<string, string>();
     const storage = {
       get: async (key: string) => values.get(key) ?? null,
@@ -171,11 +239,76 @@ describe('public default wallet catalog', () => {
       clear: async () => { values.clear(); },
     };
     const crypto = { encrypt: async (s: string) => s, decrypt: async (s: string) => s, generateKey: async () => 'test-key' };
-    const { c } = client({ storage, crypto });
-    await c.connect({ walletId: toWalletId('vala') });
-    const { c: reloaded } = client({ storage, crypto });
+    const { c, r } = client({ storage, crypto });
+    if (wallet === 'walley') {
+      // Model a session persisted before the SDK exposed Walley's ledger API.
+      r.wallets.find(entry => entry.id === wallet)!.capabilities.ledgerApi = false;
+    }
+    const previous = await c.connect({ walletId: toWalletId(wallet) });
+    if (wallet === 'walley') expect(previous.capabilitiesSnapshot).not.toContain('ledgerApi');
+    c.destroy();
+    const { c: reloaded, r: reused } = client({ storage, crypto });
+    if (wallet === 'walley') delete reused.wallets.find(entry => entry.id === wallet)?.adapter.config?.ledgerApi;
     await vi.waitFor(async () => expect((await reloaded.getActiveSession())?.partyId).toBe('party::catalog'));
+    if (wallet === 'walley') expect((await reloaded.getActiveSession())?.capabilitiesSnapshot).toContain('ledgerApi');
     expect((await reloaded.signMessage({ message: 'after reload' })).signature).toBe('signed');
+  });
+
+  it.each(['vala', 'cauri'])('preserves ledger query fields through the default %s provider', async (id) => {
+    const { c } = client();
+    const session = await c.connect({ walletId: toWalletId(id) });
+    expect(session.capabilitiesSnapshot).toContain('ledgerApi');
+    const params = {
+      requestMethod: 'post' as const,
+      resource: '/v2/commands/completions',
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+      body: { beginExclusive: 10, parties: [String(session.partyId)] },
+    };
+    await c.ledgerApi(params);
+    expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
+  });
+
+  it('offers Walley ledger access through the default adapter and session even with an older registry', async () => {
+    const { c, r } = client();
+    delete r.wallets.find(w => w.id === 'walley')?.adapter.config?.ledgerApi;
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).toContain('walley');
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('oneswap');
+    const session = await c.connect({ walletId: toWalletId('walley') });
+    expect(session.capabilitiesSnapshot).toContain('ledgerApi');
+    const params = {
+      requestMethod: 'post' as const, resource: '/v2/state/active-contracts',
+      body: { activeAtOffset: 42, eventFormat: { filtersByParty: {} } },
+    };
+    await c.ledgerApi(params);
+    expect(mocks.request).toHaveBeenCalledWith({ method: 'ledgerApi', params });
+  });
+
+  it('keeps ledger reads for hosted wallets out of the registry flags that published 0.22.x SDKs honour', () => {
+    // sdk <= 0.22.x turns on capabilities.ledgerApi but strips `query`, so the
+    // flag lives in this SDK's loaders; a CDN deploy cannot enable a broken proxy.
+    for (const channel of ['stable', 'beta'] as const) {
+      for (const entry of registry(channel).wallets as Array<{ id: string; capabilities: Record<string, unknown> }>) {
+        if (['vala', 'cauri', 'supanova'].includes(entry.id)) expect(entry.capabilities.ledgerApi).toBeUndefined();
+      }
+    }
+  });
+
+  it('respects an explicit registry opt-out for Cauri ledger access', async () => {
+    const { c, r } = client();
+    r.wallets.find(w => w.id === 'cauri')!.capabilities.ledgerApi = false;
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('cauri');
+  });
+
+  it('respects an explicit registry opt-out for Walley ledger access', async () => {
+    const { c, r } = client();
+    const entry = r.wallets.find(w => w.id === 'walley')!;
+    entry.capabilities.ledgerApi = false;
+    const wallets = await c.listWallets({ requiredCapabilities: ['ledgerApi'] });
+    expect(wallets.map(wallet => String(wallet.walletId))).not.toContain('walley');
+    const session = await c.connect({ walletId: toWalletId('walley') });
+    expect(session.capabilitiesSnapshot).not.toContain('ledgerApi');
   });
 
   it('does not import or synthesize Vala on stable/mainnet, including capability queries', async () => {

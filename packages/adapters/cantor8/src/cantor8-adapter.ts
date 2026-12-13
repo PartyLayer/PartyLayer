@@ -37,9 +37,22 @@ import {
   toPartyId,
   toSignature,
   PartyLayerError,
+  PopupBlockedError,
   mapUnknownErrorToPartyLayerError,
   type CapabilityKey,
 } from '@partylayer/core';
+
+/**
+ * The Cantor8 SDK reports a window the browser refused to open as an
+ * initialization failure ("browser blocked the popup window"). Name it: it is
+ * neither a user rejection nor a transport failure, and a new click may retry.
+ */
+function namePopupBlocked(error: unknown, walletId: string, operation: string): unknown {
+  const value = error as { code?: unknown; message?: unknown } | null;
+  return value?.code === 'POPUP_BLOCKED' || (typeof value?.message === 'string' && /blocked the popup/i.test(value.message))
+    ? new PopupBlockedError(operation, { walletId })
+    : error;
+}
 
 // Lazy, SSR-safe access to the wallet's own SDK: the provider touches `window`
 // (it opens a popup), so the import is deferred to first use, mirroring the
@@ -199,7 +212,7 @@ export class Cantor8Adapter implements WalletAdapter {
         capabilities: this.getCapabilities(),
       };
     } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
+      throw mapUnknownErrorToPartyLayerError(namePopupBlocked(err, String(this.walletId), 'connect'), {
         walletId: this.walletId,
         phase: 'connect',
         transport: 'popup',
@@ -246,7 +259,7 @@ export class Cantor8Adapter implements WalletAdapter {
         domain: params.domain,
       };
     } catch (error) {
-      throw mapUnknownErrorToPartyLayerError(error, {
+      throw mapUnknownErrorToPartyLayerError(namePopupBlocked(error, String(this.walletId), 'signMessage'), {
         walletId: this.walletId,
         phase: 'signMessage',
         transport: 'popup',
@@ -301,7 +314,7 @@ export class Cantor8Adapter implements WalletAdapter {
         commandId: input.commandId,
       };
     } catch (err) {
-      throw mapUnknownErrorToPartyLayerError(err, {
+      throw mapUnknownErrorToPartyLayerError(namePopupBlocked(err, String(this.walletId), 'submitTransaction'), {
         walletId: this.walletId,
         phase: 'submitTransaction',
         transport: 'popup',

@@ -35,7 +35,10 @@ all clients. Neither surface certifies full wallet-independent conformance.
 For native browser connections, `client.asProvider()` forwards the wallet
 account, network, status, execution and Ledger API methods directly. Message
 signing keeps the reviewed SDK encoding/normalization policy. Lifecycle calls
-use the one official connection owner. The table describes the explicit legacy
+use the one official connection owner. Native `prepareExecute` and
+`prepareExecuteAndWait` are reported on the client's `tx:status` like
+`client.submitTransaction`, and a failure after the request may have reached the
+wallet is `SUBMISSION_OUTCOME_UNKNOWN`, as on the bridge. The table describes the explicit legacy
 `createProviderBridge` and compatibility integrations; its limits do not apply
 to raw native account/ledger passthrough.
 
@@ -49,6 +52,26 @@ to raw native account/ledger passthrough.
 | `signMessage` | Wallet signing request/result | Public client signing; application authentication separately verifies exact bytes and independently authorized party keys |
 | `prepareExecute` | Wallet execution flow | Uses combined submission when sign-only is absent; separate signing only for that capability, with the same-session check before submission |
 | `ledgerApi` | Forwards the attached wallet's response | Existing SDK contract returns `{ response: string }` and supports its documented method/resource/body fields |
+
+Errors from the compatibility bridge are `ProviderRpcError`s with the PartyLayer
+code kept in `data.originalCode`. A submission whose outcome is unknown is
+`-32002` with `originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'`: it may still commit,
+so confirm on the ledger and never send it again. A transaction the wallet or
+ledger reported failed (`details.transactionStatus: 'failed'`) is `-32003`
+Transaction Rejected. A user rejection before submission stays `4001`. Other
+`-32002` causes (a blocked approval window, a missing wallet) sent nothing; tell
+them apart by `data.originalCode`. `toPartyLayerError(error, { method })` maps a
+`-32002` without `originalCode` back to `SUBMISSION_OUTCOME_UNKNOWN` when the
+method is `prepareExecute`, `prepareExecuteAndWait` or not given, since CIP-0103
+wallets use that code for an unconfirmed submission; only other methods get the
+definite `WALLET_NOT_INSTALLED`. For the same methods, a bare `-32000` maps to
+`SUBMISSION_OUTCOME_UNKNOWN` rather than the retryable `TIMEOUT`, and a bare
+`-32003` maps to a definite `TRANSPORT_ERROR` with
+`details.transactionStatus: 'failed'` rather than `USER_REJECTED`. An error that
+carries `data.originalCode` comes back with that PartyLayer code, except that a
+`TIMEOUT` answering one of those methods comes back as
+`SUBMISSION_OUTCOME_UNKNOWN`, and a `-32003` whose details say the transaction
+failed stays a failure.
 
 The current legacy Ledger API response wrapper is different from the standard's
 raw JSON Ledger API response. Its shared request type also does not yet model all

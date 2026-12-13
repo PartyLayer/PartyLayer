@@ -73,7 +73,9 @@ Discovery follows the same pattern as EIP-6963 in Ethereum, adapted to Canton.
 2. Each installed wallet replies with a `canton:announceProvider` event carrying its
    metadata.
 3. PartyLayer collects the replies, deduplicates by stable id, and registers one adapter
-   per wallet under the provider id `browser:ext:<id>`.
+   per wallet under the provider id `browser:ext:<id>`. A wallet the catalog knows is
+   listed under its catalog entry instead, unless that entry does not list the dApp's
+   network: an installed extension is never hidden by the catalog.
 
 The announce payload is:
 
@@ -109,8 +111,9 @@ With just these, the wallet exposes three capabilities through PartyLayer: `conn
 `signMessage`, and `submitTransaction`. That is a complete connect-and-transact surface,
 adapterless.
 
-Each of the following is feature-detected. Implement it and the matching capability
-turns on; leave it out and the baseline is unaffected.
+CIP-0103 also makes the following mandatory, so every announced wallet gets them too,
+including one the catalog does not know. A registry entry can switch one off for a
+wallet that does not honor it; it is never needed to switch one on.
 
 - `ledgerApi`: proxy Canton Ledger API reads and writes through the wallet. Adds the
   `ledgerApi` capability.
@@ -119,6 +122,10 @@ turns on; leave it out and the baseline is unaffected.
 - `txChanged` event: lets the dApp observe transaction status transitions. Adds the
   `events` capability.
 
+The session's network is the wallet's own: from `status`, the primary account, or
+`getActiveNetwork`. A network the SDK cannot map is kept as reported, so the client
+raises `session:networkMismatch` instead of assuming the dApp's network.
+
 ### Capability mapping reference
 
 | PartyLayer capability | CIP-0103 method(s) it calls | Baseline |
@@ -126,15 +133,15 @@ turns on; leave it out and the baseline is unaffected.
 | `connect`           | `connect` (plus `getPrimaryAccount`, `status`) | yes |
 | `signMessage`       | `signMessage`        | yes |
 | `submitTransaction` | `prepareExecute`     | yes |
-| `ledgerApi`         | `ledgerApi`          | no  |
-| `restore`           | `status`, `getPrimaryAccount` | no |
-| `events`            | `txChanged`          | no  |
+| `ledgerApi`         | `ledgerApi`          | yes, can be switched off |
+| `restore`           | `status`, `getPrimaryAccount` | yes, can be switched off |
+| `events`            | `txChanged`          | yes, can be switched off |
 
 ### Optional registry entry
 
 A Path A wallet works with no registry presence at all. A small entry is additive: it
-adds the wallet's name and icon to the picker and can opt the wallet into optional
-capabilities declaratively, still with no code.
+adds the wallet's name and icon to the picker and can switch off a capability the
+wallet does not honor, declaratively, still with no code.
 
 ```jsonc
 {
@@ -148,7 +155,9 @@ capabilities declaratively, still with no code.
 
 - `adapter.transport: "announce"` routes the entry through the generic announce path.
 - `cip0103.native: true` is the canonical marker that the wallet speaks CIP-0103.
-- `capabilities` and any `adapter.config` flags enable the optional surface above.
+- `capabilities.events: false`, `capabilities.signMessage: false`,
+  `adapter.config.restore: false` or `adapter.config.ledgerApi: false` switch that
+  capability off. Leaving a flag out keeps it on.
 
 ---
 
@@ -371,6 +380,15 @@ bridge does not depend on a wallet emitting events at all; it never reports the 
 capability for a discovery-adapter wallet, and it re-probes state rather than trusting
 continuity.
 
+When a discovery-adapter wallet does emit `txChanged`, the bridge forwards each event
+that names a command to the client's `tx:status`. `txChanged` is session-wide, so an
+event without a command id is dropped: it could belong to any command. A wallet that
+assigns its own command id is reported under the application's `commandId` once the
+bridge has proven both name the same command. A dropped stream is not a disconnect: the
+session ends only when the wallet confirms it. If a wallet approves a transaction and
+its outcome event never arrives, the request ends as `SUBMISSION_OUTCOME_UNKNOWN` after
+60 seconds instead of waiting forever.
+
 ### Origin validation
 
 A popup that returns its result to the opener by `postMessage` must validate both the
@@ -381,6 +399,78 @@ opened and where the expected origin and window reference are known. Getting it 
 not cosmetic: any window that can post to the opener, including an unrelated page or a
 malicious frame, could otherwise supply a forged result and the opener would accept it as
 the wallet's answer.
+
+### Wallet gateways and saved wallet URLs
+
+Some remote wallets ship no adapter package at all: a Splice Wallet Gateway, or any
+wallet service that speaks the CIP-0103 remote dApp API (JSON-RPC over HTTP, events over
+SSE) at a URL. For those, the dApp creates the adapter from the URL with
+`createRemoteWalletAdapter` and passes it in `additionalAdapters`. No second discovery
+client is needed next to PartyLayer.
+
+```ts
+import { createPartyLayer, createRemoteWalletAdapter } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [
+    createRemoteWalletAdapter({
+      id: 'my-gateway',                               // PartyLayer wallet id
+      name: 'My Wallet Gateway',                      // picker label
+      url: 'https://gateway.example.com/api/v0/dapp', // remote dApp API endpoint
+      networks: ['devnet'],                           // optional: devnet, testnet, mainnet, local
+    }),
+  ],
+});
+```
+
+A URL a user saved works the same way: create one adapter per saved URL, each with its own
+`id`. Pass the URLs saved before startup in `additionalAdapters`, and add one the user saves
+during the session with `client.registerAdapter(createRemoteWalletAdapter({ ... }))`. That
+call emits `wallets:changed`, so the picker lists the wallet without a new client. What the
+adapter guarantees:
+
+- **The login window opens inside the click.** It opens synchronously, before the
+  `connect` request is answered, and navigates to the login page the wallet names, so
+  browsers do not block it.
+- **A closed window ends the attempt.** Closing the login window before approval ends the
+  connect as `USER_REJECTED` after a 400 ms grace. An auth-success message from that same
+  window keeps the attempt alive, because a wallet may close its own window once it is done.
+  When the session token is already known, the adapter checks `status` for up to 3 seconds
+  before it ends the attempt.
+- **A blocked window is `POPUP_BLOCKED`**, never a cancellation. Retry from a new click.
+- **The session token comes from either place a wallet puts it:** the `connect` result
+  (`sessionToken`) or the login window's `SPLICE_WALLET_IDP_AUTH_SUCCESS` message (`token`).
+  Only messages from the window the adapter opened, and from the wallet's origin, count.
+- **Every wait is bounded.** After approval, the wallet has 15 seconds to report a live
+  session through `status`; there is no five-minute wait for a `statusChanged` event.
+- **Its session is its own.** The token is stored under a key scoped to the adapter's `id`
+  and `url`, and the page reload restores it silently through `status`. The page-global
+  `splice_discovery_client_session` key is never read or cleared by the adapter. A new login
+  revokes the adapter's earlier session, and a token whose connect fails the identity check
+  is revoked and not kept.
+- **Events arrive over a `fetch` stream.** The token goes in the protocol's `token` query
+  parameter and in an `Authorization` header, with no referrer and no cookies. A dropped
+  stream is reopened up to three times. If the wallet refuses the stream as unauthorized,
+  the session ends.
+- **Ledger API calls keep `query` and `path`**, so `/v2/commands/completions` reads work.
+- **Transactions use the shared receipt contract.** The adapter sends `prepareExecute`,
+  opens the approval page, and waits for the wallet's `txChanged` outcome. Only a Canton
+  update id (`1220…`) becomes `updateId`; a UUID never does. A wallet-reported failure is
+  terminal. A refusal before the wallet created the command carries
+  `details.submitted: false`: `SESSION_EXPIRED` when the wallet no longer accepts the
+  session, otherwise `WALLET_REFUSED`. Once the wallet has accepted the command, a closed
+  window, a lost connection or a timeout is `SUBMISSION_OUTCOME_UNKNOWN`: confirm on the
+  ledger and do not resubmit. After the wallet reports the command signed, a closed window
+  waits up to two more minutes for the outcome.
+- **The URL must be `https:`.** `http:` is accepted only for `localhost`, `127.0.0.1` and
+  `[::1]`, for a local development gateway. A login or approval page that is not `https:`
+  is never opened.
+
+With `networks`, connecting on another network fails with `WALLET_NOT_FOUND` before any
+window opens, and a saved session from another network is not restored; `canton:devnet` and `devnet` name the same network. Message signing is not exposed
+for these wallets yet.
 
 ---
 

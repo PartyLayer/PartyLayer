@@ -7,6 +7,13 @@ import { hostedRpcError } from './hosted-popup';
  * https://www.npmjs.com/package/@oneswap/wallet-cip0103-adapter
  * See Low-level popup client, provider methods, options, and popup security model.
  * The published 0.2.0 package is a dev-only blackbox interoperability oracle.
+ *
+ * Wallet limit: `canton_prepareSignExecute` takes only `{ commands }`, as the
+ * vendor does. The application's `commandId` never reaches the wallet, which
+ * submits under its own command id, so a completions lookup by the app's id
+ * (`resolveCommand`, or an app's own ledger query) can never find a OneSwap
+ * command. Correlate by the receipt's update id or the operation's own
+ * business reference instead.
  */
 const profile: HostedWalletProfile = {
   providerId: 'oneswap-v2', name: 'OneSwap V2 Wallet', version: '0.1.0',

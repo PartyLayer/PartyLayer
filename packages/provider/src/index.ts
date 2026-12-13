@@ -44,6 +44,7 @@ export {
 // ─── Error Mapping ──────────────────────────────────────────────────────────
 
 export { toProviderRpcError, toPartyLayerError } from './error-map';
+export type { ToPartyLayerErrorOptions } from './error-map';
 
 // ─── Discovery ──────────────────────────────────────────────────────────────
 

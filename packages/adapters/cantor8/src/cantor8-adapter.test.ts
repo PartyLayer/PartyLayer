@@ -34,6 +34,7 @@ const h = vi.hoisted(() => ({
   },
   discover: true,
   discoveredCount: 0,
+  connectError: undefined as Error | undefined,
 }));
 
 vi.mock('@cantor8/wallet-connect-sdk', () => {
@@ -43,7 +44,7 @@ vi.mock('@cantor8/wallet-connect-sdk', () => {
     }
     connect() {
       h.calls.connect += 1;
-      return Promise.resolve();
+      return h.connectError ? Promise.reject(h.connectError) : Promise.resolve();
     }
     disconnect() {
       h.calls.disconnect += 1;
@@ -105,6 +106,7 @@ beforeEach(() => {
   h.accounts = { accounts: [{ partyId: 'cantor::alice', holdings: [] }] };
   h.discover = true;
   h.discoveredCount = 0;
+  h.connectError = undefined;
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -128,6 +130,14 @@ describe('Cantor8Adapter: connect maps party from getAccounts()', () => {
     expect(h.calls.getAccounts).toBe(1);
     expect(String(res.partyId)).toBe('cantor::alice');
     expect(h.calls.ctor[0]).toMatchObject({ dappName: 'TestApp', network: 'devnet' });
+  });
+
+  it('reports the SDK\'s blocked window as POPUP_BLOCKED, not a rejection or transport failure', async () => {
+    // What @cantor8/wallet-connect-sdk 0.9.0 rejects with when window.open returns null.
+    h.connectError = Object.assign(new Error('browser blocked the popup window'), { code: 'INITIALIZATION_FAILED' });
+    await expect(new Cantor8Adapter().connect(ctx('devnet'))).rejects.toMatchObject({
+      code: 'POPUP_BLOCKED', details: { walletId: 'cantor8', operation: 'connect' },
+    });
   });
 
   it('throws if the wallet returns no account', async () => {

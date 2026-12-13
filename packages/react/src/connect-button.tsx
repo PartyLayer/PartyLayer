@@ -276,6 +276,19 @@ export function ConnectButton({
   const openAtEndRef = useRef(false);
   const disconnectFocusRef = useRef(false);
 
+  // A connection can replace another connection without passing through null.
+  // Close transient picker/account UI for every new session, including one
+  // established externally, rather than waiting for the modal's success timer.
+  // A session on the wrong network (guard/off policy) keeps the picker open so
+  // its network-mismatch view can tell the user what to switch.
+  useEffect(() => {
+    if (session) {
+      if (!session.networkMismatch) setModalOpen(false);
+      setDropdownOpen(false);
+      setCopied(false);
+    }
+  }, [session]);
+
   useEffect(() => {
     if (dropdownOpen && showDisconnect) {
       const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
@@ -382,10 +395,22 @@ export function ConnectButton({
     <bdi dir="auto">{t('authenticationFailed', { reason: authentication.error.message })}</bdi>
   </span>;
 
+  // The picker keeps the same tree position in every state, so a session that
+  // lands while it is open (for example on the wrong network) does not unmount
+  // it and drop its current view. Once connected it is mounted only while open.
+  const walletModal = (
+    <WalletModal
+      isOpen={modalOpen}
+      onClose={() => setModalOpen(false)}
+      onConnect={() => setModalOpen(false)}
+    />
+  );
+
   // ─── Disconnected State ───────────────────────────────────────────
 
   if (!session && !isConnecting) {
     return (
+      <>
       <>
         <button
           type="button"
@@ -435,12 +460,9 @@ export function ConnectButton({
           <bdi dir="auto">{label ?? t('connectWallet')}</bdi>
         </button>
         {authenticationError}
-        <WalletModal
-          isOpen={modalOpen}
-          onClose={() => setModalOpen(false)}
-          onConnect={() => setModalOpen(false)}
-        />
         <style>{`@keyframes partylayer-spin { to { transform: rotate(360deg); } }`}</style>
+      </>
+      {walletModal}
       </>
     );
   }
@@ -449,6 +471,7 @@ export function ConnectButton({
 
   if (isConnecting) {
     return (
+      <>
       <button
         type="button"
         lang={locale}
@@ -495,6 +518,8 @@ export function ConnectButton({
           }
         `}</style>
       </button>
+      {modalOpen && walletModal}
+      </>
     );
   }
 
@@ -510,6 +535,7 @@ export function ConnectButton({
   );
 
   return (
+    <>
     <div lang={locale} dir={direction} ref={dropdownRef} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropdownOpen(false);
     }} style={{ position: 'relative', display: 'inline-flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -841,5 +867,7 @@ export function ConnectButton({
         }
       `}</style>
     </div>
+    {modalOpen && walletModal}
+    </>
   );
 }

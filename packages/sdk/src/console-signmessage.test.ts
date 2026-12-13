@@ -68,7 +68,7 @@ function recorder(signResponse: unknown): CIP0103Provider & { calls: SignArgs[] 
       if (args.method === 'signMessage') return signResponse;
       if (args.method === 'connect') return { isConnected: true };
       if (args.method === 'getPrimaryAccount')
-        return { partyId: 'party::user', publicKey: 'pk', networkId: 'CANTON_NETWORK' };
+        return { partyId: 'party::user', publicKey: 'pk', networkId: 'CANTON_NETWORK_DEV' };
       if (args.method === 'status') return { provider: { id: CONSOLE_ID } };
       return {};
     },

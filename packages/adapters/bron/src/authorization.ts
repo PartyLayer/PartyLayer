@@ -1,4 +1,4 @@
-import { UserRejectedError } from '@partylayer/core';
+import { PopupBlockedError, UserRejectedError } from '@partylayer/core';
 import type { BronAuthClient } from './auth';
 
 const CALLBACK = 'partylayer:bron:authorization-callback';
@@ -27,7 +27,8 @@ export async function authorizeBronPopup(auth: BronAuthClient, redirectUri: stri
   if (expected.origin !== window.location.origin) throw new Error('Register a same-origin OAuth callback page');
   const url = await auth.startAuth();
   const popup = window.open(url, 'partylayer-bron-authorization', 'width=500,height=650');
-  if (!popup) { auth.cancelAuthorization(); throw new Error('Allow the wallet authorization popup and try again'); }
+  // Blocked, not refused: the next click can open it (POPUP_BLOCKED, never USER_REJECTED).
+  if (!popup) { auth.cancelAuthorization(); throw new PopupBlockedError('connect', { walletId: 'bron' }); }
   return new Promise<void>((resolve, reject) => {
     const signal = auth.getAuthorizationSignal();
     let callbackReceived = false;

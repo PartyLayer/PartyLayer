@@ -19,6 +19,7 @@ import { useWallets, useConnect } from './hooks';
 import { useTheme } from './theme';
 import { useLocale, type Translate } from './localization';
 import { useDialogFocus } from './dialog-focus';
+import { usePartyLayerContext } from './context';
 import { useWalletIcons, useWalletOrder, useAttribution, resolveWalletIcon } from './kit';
 import type { WalletInfo } from '@partylayer/sdk';
 import { isCip0103Native } from '@partylayer/sdk';
@@ -36,6 +37,9 @@ export interface WalletModalProps {
    * needed if you want the session id directly at connect time.
    */
   onConnect?: (sessionId: string) => void;
+  // `onConnect` fires as soon as the wallet connects. Only `onClose` waits for
+  // the short success animation, so a host that closes the modal on the
+  // session event still receives the session id.
   /** Custom wallet icon URLs (merged with PartyLayerKit context) */
   walletIcons?: WalletIconMap;
   /**
@@ -207,8 +211,31 @@ function getWalletAbsentAction(wallet: WalletInfo): WalletAbsentAction {
   return 'unavailable';
 }
 
+function errorCode(error: Error | null | undefined): string {
+  return error && 'code' in error ? String((error as { code: unknown }).code) : '';
+}
+
+/**
+ * Re-warm the client's connect plans so the next click can open a popup wallet
+ * inside the user gesture. Uses `client.prewarm()` when the SDK provides it and
+ * falls back to `listWallets()`, which warms the same plans on older SDKs.
+ */
+function prewarmClient(client: unknown): void {
+  if (!client || typeof client !== 'object') return;
+  const target = client as { prewarm?: () => unknown; listWallets?: () => unknown };
+  try {
+    const result = typeof target.prewarm === 'function' ? target.prewarm()
+      : typeof target.listWallets === 'function' ? target.listWallets() : undefined;
+    if (result && typeof (result as Promise<unknown>).then === 'function') {
+      (result as Promise<unknown>).then(undefined, () => { /* best effort */ });
+    }
+  } catch {
+    /* Warming is best effort; a cold click still connects on the slow path. */
+  }
+}
+
 function getErrorMessage(error: Error, t: Translate): string {
-  const code = 'code' in error ? (error as { code: string }).code : '';
+  const code = errorCode(error);
   switch (code) {
     case 'WALLET_NOT_INSTALLED':
       return t('notDetected');
@@ -587,6 +614,12 @@ export function WalletModal({
 }: WalletModalProps) {
   const { wallets, isLoading } = useWallets();
   const { connect, error, reset: resetConnect } = useConnect();
+  // The modal also renders in isolated tests and custom hosts without a
+  // provider; warming is skipped there.
+  let client: unknown = null;
+  try { client = usePartyLayerContext().client; } catch { /* no provider */ }
+  const clientRef = useRef(client);
+  clientRef.current = client;
   const theme = useTheme();
   const { t, locale, direction } = useLocale();
 
@@ -628,6 +661,9 @@ export function WalletModal({
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const attemptRef = useRef(0);
+  const successTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Cleanup MutationObserver and timeout
   const cleanupConnectResources = useCallback(() => {
@@ -642,21 +678,40 @@ export function WalletModal({
     removeSdkQrContainer();
   }, []);
 
-  // Reset state when modal opens
+  const invalidateAttempt = useCallback(() => {
+    attemptRef.current++;
+    if (successTimeoutRef.current) clearTimeout(successTimeoutRef.current);
+    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    successTimeoutRef.current = null;
+    closeTimeoutRef.current = null;
+    cleanupConnectResources();
+  }, [cleanupConnectResources]);
+
+  // Closing, reopening, or replacing the client retires all previous UI work.
   useEffect(() => {
+    invalidateAttempt();
+    resetConnect();
+    setClosing(false);
     if (isOpen) {
       setView('list');
       setDisplayedView('list'); // start on the list with no transition
       setViewExiting(false);
       setSelectedWallet(null);
-      setClosing(false);
+      setConnectError(null);
+      setMismatchInfo(null);
       setConnectPhase('default');
       setQrSvgHtml(null);
       setDeepLinkUrl(null);
       setWalletQuery('');
-      cleanupConnectResources();
     }
-  }, [isOpen, cleanupConnectResources]);
+    return invalidateAttempt;
+  }, [isOpen, invalidateAttempt, resetConnect]);
+
+  // Opening the picker warms connect plans so the first click on a popup wallet
+  // reaches window.open synchronously, inside the user gesture.
+  useEffect(() => {
+    if (isOpen) prewarmClient(client);
+  }, [isOpen, client]);
 
   // Cross-fade between views: when `view` changes, exit the currently-displayed
   // view, then swap. Skipped while closing (the panel exit handles that) and under
@@ -691,9 +746,6 @@ export function WalletModal({
     return () => clearTimeout(t);
   }, [view, displayedView, closing]);
 
-  // Cleanup on unmount
-  useEffect(() => cleanupConnectResources, [cleanupConnectResources]);
-
   // Transition to error/not-installed view when connect fails
   useEffect(() => {
     if (error && view === 'connecting') {
@@ -719,11 +771,14 @@ export function WalletModal({
       } else {
         setView('error');
       }
+      // A failed or cancelled attempt consumes the warm plan. Re-warm now so
+      // "Try again" / "Open {wallet}" opens the wallet inside its own click.
+      prewarmClient(clientRef.current);
     }
   }, [error, view, selectedWallet, cleanupConnectResources]);
 
   const handleClose = useCallback(() => {
-    cleanupConnectResources();
+    invalidateAttempt();
     resetConnect();
     setView('list');
     setSelectedWallet(null);
@@ -732,11 +787,11 @@ export function WalletModal({
     setQrSvgHtml(null);
     setDeepLinkUrl(null);
     setClosing(true);
-    setTimeout(() => {
+    closeTimeoutRef.current = setTimeout(() => {
       setClosing(false);
       onClose();
     }, 150);
-  }, [onClose, resetConnect, cleanupConnectResources]);
+  }, [onClose, resetConnect, invalidateAttempt]);
 
   useDialogFocus(modalRef, isOpen || closing, displayedView, handleClose);
 
@@ -776,7 +831,8 @@ export function WalletModal({
    * as a mobile deep-link. Only adapters that emit a URI (WalletConnect) trigger
    * this; everything else keeps its existing flow.
    */
-  const handleDisplayUri = useCallback(async (uri: string) => {
+  const handleDisplayUri = useCallback(async (uri: string, attempt: number) => {
+    if (attempt !== attemptRef.current) return;
     // This callback is the WalletConnect pairing path, never an arbitrary browser URL.
     if (!uri.startsWith('wc:') || uri.length > 8192) return;
     setDeepLinkUrl(uri);
@@ -784,13 +840,33 @@ export function WalletModal({
     try {
       const QRCode = await import('qrcode');
       const svg = await QRCode.toString(uri, { type: 'svg', margin: 1, width: 240 });
-      setQrSvgHtml(svg);
+      if (attempt === attemptRef.current) setQrSvgHtml(svg);
     } catch {
       // Keep the "Generating QR code..." spinner; the deep-link still works.
     }
   }, []);
 
+  // Notify the host at once; only the close waits for the success animation.
+  // A host that closes the modal on the session event (as ConnectButton does)
+  // would otherwise cancel the timer and never receive `onConnect`.
+  const finishConnected = useCallback((session: { sessionId: string; networkMismatch?: { expected: string; actual: string } | null }, attempt: number) => {
+    if (session.networkMismatch) {
+      setMismatchInfo(session.networkMismatch);
+      setView('network-mismatch');
+      return;
+    }
+    setView('success');
+    onConnect?.(session.sessionId);
+    if (attempt !== attemptRef.current) return;
+    successTimeoutRef.current = setTimeout(() => {
+      if (attempt !== attemptRef.current) return;
+      onClose();
+    }, 800);
+  }, [onConnect, onClose]);
+
   const handleWalletClick = useCallback(async (wallet: WalletInfo) => {
+    invalidateAttempt();
+    const attempt = attemptRef.current;
     setSelectedWallet(wallet);
     setConnectError(null);
     setView('connecting');
@@ -828,40 +904,36 @@ export function WalletModal({
       // QR-only / remote-signer wallets (e.g. WalletConnect): when the adapter
       // emits a pairing URI, render the QR in-modal. Wallets that drive their
       // own QR never call onDisplayUri, so their flow is unchanged.
-      connectOptions.onDisplayUri = handleDisplayUri;
+      connectOptions.onDisplayUri = uri => { void handleDisplayUri(uri, attempt); };
     }
 
     const session = await connect(connectOptions);
+
+    if (attempt !== attemptRef.current) return;
 
     cleanupConnectResources();
 
     if (session) {
       // 'guard'/'off' policy: connect succeeds but the wallet is on the wrong
       // network → show the switch-network state instead of success.
-      if (session.networkMismatch) {
-        setMismatchInfo(session.networkMismatch);
-        setView('network-mismatch');
-      } else {
-        setView('success');
-        setTimeout(() => {
-          onConnect?.(session.sessionId);
-          onClose();
-        }, 800);
-      }
+      finishConnected(session, attempt);
     }
     // If session is null, the useConnect hook's error state will trigger
     // the useEffect above to route to the appropriate error view ('strict'
     // policy throws NetworkMismatchError → handled there via getErrorMessage).
-  }, [connect, onConnect, onClose, startQrObserver, cleanupConnectResources, handleDisplayUri]);
+  }, [connect, finishConnected, startQrObserver, cleanupConnectResources, handleDisplayUri, invalidateAttempt]);
 
   const handleRetry = useCallback(() => {
     if (selectedWallet) {
+      resetConnect();
       handleWalletClick(selectedWallet);
     }
-  }, [selectedWallet, handleWalletClick]);
+  }, [selectedWallet, handleWalletClick, resetConnect]);
 
   const handleSwitchToMobile = useCallback(() => {
     // Cancel current connect and restart with QR flow
+    invalidateAttempt();
+    const attempt = attemptRef.current;
     resetConnect();
     setConnectPhase('qr');
     setConnectError(null);
@@ -879,32 +951,25 @@ export function WalletModal({
         preferInstalled: false,
       });
 
+      if (attempt !== attemptRef.current) return;
+
       cleanupConnectResources();
 
-      if (session) {
-        if (session.networkMismatch) {
-          setMismatchInfo(session.networkMismatch);
-          setView('network-mismatch');
-        } else {
-          setView('success');
-          setTimeout(() => {
-            onConnect?.(session.sessionId);
-            onClose();
-          }, 800);
-        }
-      }
+      if (session) finishConnected(session, attempt);
     })();
-  }, [selectedWallet, connect, resetConnect, onConnect, onClose, startQrObserver, cleanupConnectResources]);
+  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt]);
 
   const handleBackToList = useCallback(() => {
-    cleanupConnectResources();
+    invalidateAttempt();
     resetConnect();
     setView('list');
     setSelectedWallet(null);
     setConnectPhase('default');
     setQrSvgHtml(null);
     setDeepLinkUrl(null);
-  }, [resetConnect, cleanupConnectResources]);
+    // Back cancels the attempt, which consumes its warm plan.
+    prewarmClient(clientRef.current);
+  }, [resetConnect, invalidateAttempt]);
 
   if (!isOpen && !closing) return null;
 
@@ -2082,6 +2147,10 @@ export function WalletModal({
     const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
     const surfacedError = connectError || error;
     const isAuthTimeout = isSendAuthTimeoutError(surfacedError);
+    // A blocked approval window is not a cancellation: nothing reached the
+    // wallet. Offer a button that opens it again inside a fresh click.
+    const isPopupBlocked = errorCode(surfacedError) === 'POPUP_BLOCKED';
+    const walletName = selectedWallet.name;
     const helpUrl = (() => {
       if (!isAuthTimeout || !surfacedError) return 'https://cantonwallet.com';
       const details = (surfacedError as unknown as { details?: { helpUrl?: unknown } }).details;
@@ -2094,7 +2163,7 @@ export function WalletModal({
     // Amber-toned palette for the auth-timeout case, reads as "external
     // hiccup, please retry" rather than the red "fatal failure" tone we
     // use for unrecognised connection errors.
-    const badgeColor = isAuthTimeout ? '#F59E0B' : theme.colors.error;
+    const badgeColor = isAuthTimeout || isPopupBlocked ? '#F59E0B' : theme.colors.error;
 
     return (
       <>
@@ -2134,7 +2203,8 @@ export function WalletModal({
             color: theme.colors.text,
             marginBottom: '8px',
           }}>
-            <bdi dir="auto">{isAuthTimeout ? t('authTimedOut') : t('connectionFailed')}</bdi>
+            <bdi dir="auto">{isPopupBlocked ? t('popupBlocked', { wallet: walletName })
+              : isAuthTimeout ? t('authTimedOut') : t('connectionFailed')}</bdi>
           </div>
 
           {surfacedError && (
@@ -2145,7 +2215,9 @@ export function WalletModal({
               maxWidth: '320px',
               margin: '0 auto 16px',
             }}>
-              <bdi dir="auto">{isAuthTimeout
+              <bdi dir="auto">{isPopupBlocked
+                ? t('popupBlockedHint', { wallet: walletName })
+                : isAuthTimeout
                 ? t('sendAuthExplanation')
                 : getErrorMessage(surfacedError, t)}</bdi>
             </div>
@@ -2185,7 +2257,7 @@ export function WalletModal({
                 e.currentTarget.style.transform = 'translateY(0)';
               }}
             >
-              <bdi dir="auto">{t('tryAgain')}</bdi>
+              <bdi dir="auto">{isPopupBlocked ? t('openWalletWindow', { wallet: walletName }) : t('tryAgain')}</bdi>
             </button>
             {isAuthTimeout && (
               <a

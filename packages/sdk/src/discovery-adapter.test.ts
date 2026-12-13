@@ -16,6 +16,9 @@ import type {
 } from '@partylayer/core';
 import { toWalletId } from '@partylayer/core';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const UPDATE_1 = '1220' + '1a'.repeat(32);
+const ONESWAP_UPDATE = '1220' + '2b'.repeat(32);
 
 /** Eventless CIP-0103 provider: methods present, emit never used. */
 function makeEventlessProvider(handlers: Record<string, unknown>): CIP0103Provider {
@@ -43,7 +46,7 @@ function makeOfficial(
     // adapter now prefers the awaited verb, so the fixture models what a real
     // wallet returns from it: the executed txChanged event.
     prepareExecuteAndWait: {
-      tx: { commandId: 'cmd-1', payload: { updateId: 'update-1', completionOffset: 7 } },
+      tx: { commandId: 'cmd-1', payload: { updateId: UPDATE_1, completionOffset: 7 } },
     },
     ...providerHandlers,
   });
@@ -109,10 +112,19 @@ describe('GenericDiscoveryAdapter', () => {
     expect(adapter.getCapabilities()).toEqual(['connect', 'disconnect', 'ledgerApi']);
     expect(await adapter.ledgerApi!(ctx, session, {
       requestMethod: 'GET', resource: '/v2/version', body: '{"test":1}',
+      query: { limit: 100, stream_idle_timeout_ms: 500 }, path: { party: 'alice' },
     })).toEqual({ response: '{"ok":true}' });
     expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({
-      method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/version', body: { test: 1 } },
+      method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/version', body: { test: 1 },
+        query: { limit: 100, stream_idle_timeout_ms: 500 }, path: { party: 'alice' } },
     });
+  });
+
+  it('omits absent optional ledger fields for strict provider validators', async () => {
+    const { official, providerFactory } = makeOfficial({}, { ledgerApi: { response: '{}' } });
+    const adapter = new GenericDiscoveryAdapter({ official, capabilities: { ledgerApi: true } });
+    await adapter.ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/state/ledger-end' });
+    expect(providerFactory.mock.results[0].value.request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
   });
 
   it('does NOT call official.provider() at construction (SSR-safe / lazy)', () => {
@@ -180,7 +192,7 @@ describe('GenericDiscoveryAdapter', () => {
   });
 
   it('connect IGNORES an UNRECOGNIZED reported network and uses the recognized ctx.network (the Walley canton:unknown case)', async () => {
-    // Walley devnet reports networkId "canton:unknown" via BOTH getPrimaryAccount
+    // Walley reports networkId "canton:unknown" on every host (devnet, testnet, mainnet) via BOTH getPrimaryAccount
     // and status (observed live). An unrecognized report must NOT override the
     // dApp's recognized ctx.network — else session.network is uninterpretable and
     // the mismatch gate can't protect it.
@@ -191,6 +203,69 @@ describe('GenericDiscoveryAdapter', () => {
     const a = new GenericDiscoveryAdapter({ official });
     const result = await a.connect({ network: 'devnet' } as unknown as AdapterContext);
     expect(result.session.network).toBe('devnet'); // recognized ctx wins, NOT canton:unknown
+  });
+
+  it('treats the registry host as the network for a wallet that reports none (Walley reports canton:unknown on every host)', async () => {
+    // Walley's own app answers connect with networkId "canton:unknown" on
+    // dev.walley.cc, staging.walley.cc and walley.cc alike. The factory form opens
+    // the host registered for ctx.network, so the host fixes the network: no
+    // "unverified" warning. A pre-built adapter with a baked host proves nothing.
+    const unknown = {
+      getPrimaryAccount: { partyId: 'party::walley', networkId: 'canton:unknown' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:unknown' } },
+      getActiveNetwork: { networkId: 'canton:unknown' },
+    };
+    const warn = vi.fn();
+    const logger = { warn, debug: vi.fn(), info: vi.fn(), error: vi.fn() };
+    const hosts: string[] = [];
+    const factory = {
+      providerId: 'walley', name: 'Walley',
+      create: (host: string) => { hosts.push(host); return makeOfficial({}, unknown).official; },
+    };
+    const hosted = new GenericDiscoveryAdapter({ factory, networkHosts: { devnet: 'https://dev.walley.cc' } } as never);
+    const result = await hosted.connect({ network: 'devnet', logger } as unknown as AdapterContext);
+    expect(hosts).toEqual(['https://dev.walley.cc']);
+    expect(result.session.network).toBe('devnet');
+    expect(warn).not.toHaveBeenCalled();
+
+    const baked = new GenericDiscoveryAdapter({ official: makeOfficial({}, unknown).official });
+    await baked.connect({ network: 'devnet', logger } as unknown as AdapterContext);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unverified/), expect.objectContaining({ network: 'devnet' }));
+  });
+
+  it('connect keeps an unrecognized wallet network instead of substituting ctx.network', async () => {
+    // A remote wallet on a network the SDK cannot map is not on the dApp's network
+    // as far as anyone can tell: the client must report the mismatch.
+    const { official } = makeOfficial({}, {
+      getPrimaryAccount: { partyId: 'party::remote', networkId: 'canton:splice-mainnet' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:splice-mainnet' } },
+    });
+    const a = new GenericDiscoveryAdapter({ official });
+    const result = await a.connect({ network: 'devnet' } as unknown as AdapterContext);
+    expect(result.session.network).toBe('canton:splice-mainnet');
+  });
+
+  it('connect asks getActiveNetwork when status and the account name no recognized network', async () => {
+    const { official, providerFactory } = makeOfficial({}, {
+      getPrimaryAccount: { partyId: 'party::remote' },
+      status: { connection: { isConnected: true } },
+      getActiveNetwork: { networkId: 'canton:mainnet' },
+    });
+    const a = new GenericDiscoveryAdapter({ official });
+    const result = await a.connect({ network: 'devnet' } as unknown as AdapterContext);
+    const provider = providerFactory.mock.results[0].value as CIP0103Provider;
+    expect(vi.mocked(provider.request).mock.calls.map(c => c[0].method)).toContain('getActiveNetwork');
+    expect(result.session.network).toBe('canton:mainnet');
+  });
+
+  it('restore refuses a session whose wallet now reports an unrecognized other network', async () => {
+    const { official } = makeOfficial({}, {
+      getPrimaryAccount: { partyId: 'party::demo-1', networkId: 'canton:splice-mainnet' },
+      status: { connection: { isConnected: true }, network: { networkId: 'canton:splice-mainnet' } },
+    });
+    const a = new GenericDiscoveryAdapter({ official });
+    const persisted = { partyId: 'party::demo-1', network: 'devnet' } as never;
+    expect(await a.restore({ network: 'devnet' } as unknown as AdapterContext, persisted)).toBeNull();
   });
 
   it('signMessage and submitTransaction delegate to the provider', async () => {
@@ -210,8 +285,8 @@ describe('GenericDiscoveryAdapter', () => {
     expect(reqMock).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'prepareExecuteAndWait' }),
     );
-    expect(receipt.updateId).toBe('update-1');
-    expect(String(receipt.transactionHash)).toBe('update-1');
+    expect(receipt.updateId).toBe(UPDATE_1);
+    expect(String(receipt.transactionHash)).toBe(UPDATE_1);
     expect(receipt.commandId).toBe('cmd-1');
   });
 
@@ -226,7 +301,7 @@ describe('GenericDiscoveryAdapter', () => {
     req.mockImplementation(async (args: { method: string }) => {
       if (args.method === 'prepareExecuteAndWait') throw unsupported;
       if (args.method === 'prepareExecute') {
-        return { transactionHash: '0xabc', updateId: 'oneswap-update' };
+        return { transactionHash: '0xabc', updateId: ONESWAP_UPDATE };
       }
       return undefined;
     });
@@ -236,7 +311,7 @@ describe('GenericDiscoveryAdapter', () => {
     expect(req).toHaveBeenCalledWith(expect.objectContaining({ method: 'prepareExecuteAndWait' }));
     expect(req).toHaveBeenCalledWith(expect.objectContaining({ method: 'prepareExecute' }));
     // Preserve identifiers and complete the public receipt contract.
-    expect(receipt).toEqual({ transactionHash: '0xabc', updateId: 'oneswap-update', submittedAt: expect.any(Number) });
+    expect(receipt).toEqual({ transactionHash: '0xabc', updateId: ONESWAP_UPDATE, submittedAt: expect.any(Number) });
   });
 
   it('asks the wallet for the awaited verb only once', async () => {
@@ -258,5 +333,54 @@ describe('GenericDiscoveryAdapter', () => {
       (c: unknown[]) => (c[0] as { method: string }).method === 'prepareExecuteAndWait',
     );
     expect(awaited).toHaveLength(1);
+  });
+});
+
+describe('GenericDiscoveryAdapter — wallet transaction events', () => {
+  function evented() {
+    const listeners = new Set<(...args: unknown[]) => void>();
+    const provider: CIP0103Provider = {
+      request: vi.fn(async () => null) as CIP0103Provider['request'],
+      on: ((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === 'txChanged') listeners.add(listener);
+        return provider;
+      }) as CIP0103Provider['on'],
+      emit: ((event: string, ...args: unknown[]) => {
+        if (event === 'txChanged') for (const listener of listeners) listener(...args);
+        return listeners.size > 0;
+      }) as CIP0103Provider['emit'],
+      removeListener: ((_event: string, listener: (...args: unknown[]) => void) => {
+        listeners.delete(listener);
+        return provider;
+      }) as CIP0103Provider['removeListener'],
+    };
+    const { official } = makeOfficial({ provider: (() => provider) as unknown as OfficialProviderAdapter['provider'] });
+    return { adapter: new GenericDiscoveryAdapter({ official }), provider, listeners };
+  }
+
+  it('forwards txChanged as txStatus for events that name a command', () => {
+    const { adapter, provider, listeners } = evented();
+    const seen: unknown[] = [];
+    const off = adapter.on('txStatus', (payload) => seen.push(payload));
+    const executed = { status: 'executed', commandId: 'cmd-1', payload: { updateId: UPDATE_1 } };
+    provider.emit('txChanged', { status: 'pending', commandId: 'cmd-1' });
+    provider.emit('txChanged', executed);
+    expect(seen).toEqual([
+      { status: 'pending', commandId: 'cmd-1', raw: { status: 'pending', commandId: 'cmd-1' } },
+      { status: 'committed', commandId: 'cmd-1', raw: executed },
+    ]);
+    off();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('drops session-wide events that name no command, and other adapter events', () => {
+    const { adapter, provider } = evented();
+    const seen: unknown[] = [];
+    adapter.on('txStatus', (payload) => seen.push(payload));
+    adapter.on('sessionExpired', (payload) => seen.push(payload));
+    provider.emit('txChanged', { status: 'executed', payload: { updateId: UPDATE_1 } });
+    provider.emit('txChanged', { status: 'unknown-status', commandId: 'cmd-1' });
+    provider.emit('txChanged', null);
+    expect(seen).toEqual([]);
   });
 });

@@ -125,3 +125,10 @@ it('relays the callback only to its own origin and removes codes from the redire
   expect(ui.window.opener.postMessage).toHaveBeenCalledWith(expect.objectContaining({ callbackUrl: ui.window.location.href }), 'https://app.example');
   expect(ui.window.history.replaceState).toHaveBeenCalledWith(null, '', '/callback'); expect(ui.window.close).toHaveBeenCalledOnce();
 });
+
+it('reports a blocked authorization window as POPUP_BLOCKED, not as a refusal or transport failure', async () => {
+  const ui = browser(); ui.window.open.mockReturnValue(null as never); const auth = new BronAuthClient(config);
+  await expect(authorizeBronPopup(auth, config.redirectUri, 5000)).rejects.toMatchObject({
+    code: 'POPUP_BLOCKED', details: { walletId: 'bron', operation: 'connect' },
+  });
+});

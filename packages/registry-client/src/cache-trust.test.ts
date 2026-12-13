@@ -78,3 +78,31 @@ it('allows a verified cached startup refresh to finish without waiting on itself
   expect((await client.getRegistry()).metadata.sequence).toBe(1);
   await vi.waitFor(() => expect(client.getStatus()?.sequence).toBe(2));
 });
+
+it('notifies once for an accepted change and ignores unchanged or unverified bytes', async () => {
+  const cached = await signed();
+  const next = await signed(2);
+  const saved = storage(cached);
+  const onUpdate = vi.fn();
+  let served = next;
+  const client = new RegistryClient({
+    registryUrl: 'https://registry.test',
+    registryPublicKeys: [publicKey],
+    storage: saved,
+    onUpdate,
+    fetch: vi.fn(async input => Response.json(String(input).endsWith('.sig') ? served.signature : served.registry)),
+  });
+
+  expect((await client.getRegistry()).metadata.sequence).toBe(1);
+  await vi.waitFor(() => expect(saved.set).toHaveBeenCalledTimes(1));
+  expect(onUpdate.mock.calls).toEqual([[cached.registry, next.registry]]);
+
+  expect((await client.getRegistry()).metadata.sequence).toBe(2);
+  await vi.waitFor(() => expect(saved.set).toHaveBeenCalledTimes(2));
+  expect(onUpdate).toHaveBeenCalledTimes(1);
+
+  served = { ...next, registry: registry(3) };
+  expect((await client.getRegistry()).metadata.sequence).toBe(2);
+  await vi.waitFor(() => expect(client.getStatus()?.error).toBeDefined());
+  expect(onUpdate).toHaveBeenCalledTimes(1);
+});

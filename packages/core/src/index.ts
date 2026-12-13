@@ -29,3 +29,5 @@ export { PostMessageTransport } from './transport/postmessage';
 export { MockTransport } from './transport/mock';
 // Re-export legacy transport interface if needed
 export type { Transport } from './transport';
+export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } from './receipt';
+export type { NormalizedTxReceipt, WalletReceiptOptions } from './receipt';

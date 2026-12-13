@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import * as React from 'react';
+import { createMockWallet } from '@partylayer/testing';
+import type { CIP0103Provider } from '@partylayer/core';
+import type { PartyLayerClient, WalletInfo } from '@partylayer/sdk';
+import { PartyLayerProvider } from './context';
+import { useLedgerApi, useWallets } from './hooks';
+import { useAccountEffect } from './session-hooks';
+
+afterEach(cleanup);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+function fakeClient(provider: CIP0103Provider = createMockWallet()) {
+  const handlers = new Map<string, Set<(event: unknown) => void>>();
+  const client = {
+    asProvider: () => provider,
+    getActiveSession: vi.fn(async () => null as unknown),
+    listWallets: vi.fn(async () => [] as WalletInfo[]),
+    ledgerApi: vi.fn(),
+    on(name: string, handler: (event: unknown) => void) {
+      let set = handlers.get(name);
+      if (!set) handlers.set(name, set = new Set());
+      set.add(handler);
+      return () => { set!.delete(handler); };
+    },
+    emit(name: string, event: unknown) { for (const handler of [...(handlers.get(name) ?? [])]) handler(event); },
+  };
+  return client;
+}
+type FakeClient = ReturnType<typeof fakeClient>;
+const wrapperFor = (client: FakeClient) => function Wrapper({ children }: { children: React.ReactNode }) {
+  return <PartyLayerProvider client={client as unknown as PartyLayerClient}>{children}</PartyLayerProvider>;
+};
+const wallet = (id: string) => ({ walletId: id, name: id }) as unknown as WalletInfo;
+
+describe('PartyLayerProvider wallet list', () => {
+  it('keeps the initial list when a refresh started during load fails', async () => {
+    const client = fakeClient();
+    const initial = deferred<WalletInfo[]>();
+    const refresh = deferred<WalletInfo[]>();
+    client.listWallets.mockReturnValueOnce(initial.promise).mockReturnValueOnce(refresh.promise);
+    const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(client.listWallets).toHaveBeenCalledTimes(1));
+    act(() => client.emit('wallets:changed', { type: 'wallets:changed' }));
+    await act(async () => { refresh.reject(new Error('transient')); });
+    await act(async () => { initial.resolve([wallet('console')]); });
+    expect(result.current.wallets.map(w => w.walletId)).toEqual(['console']);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('does not let an older list overwrite a newer applied one', async () => {
+    const client = fakeClient();
+    const initial = deferred<WalletInfo[]>();
+    client.listWallets.mockReturnValueOnce(initial.promise).mockResolvedValueOnce([wallet('newer')]);
+    const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(client.listWallets).toHaveBeenCalledTimes(1));
+    await act(async () => { client.emit('registry:updated', { type: 'registry:updated' }); });
+    expect(result.current.wallets.map(w => w.walletId)).toEqual(['newer']);
+    await act(async () => { initial.resolve([wallet('older')]); });
+    expect(result.current.wallets.map(w => w.walletId)).toEqual(['newer']);
+  });
+
+  it('ends loading when the initial load fails after a refresh was requested', async () => {
+    const client = fakeClient();
+    const initial = deferred<WalletInfo[]>();
+    const refresh = deferred<WalletInfo[]>();
+    client.listWallets.mockReturnValueOnce(initial.promise).mockReturnValueOnce(refresh.promise);
+    const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(client.listWallets).toHaveBeenCalledTimes(1));
+    act(() => client.emit('wallets:changed', { type: 'wallets:changed' }));
+    await act(async () => { initial.reject(new Error('registry down')); });
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error?.message).toBe('registry down');
+  });
+
+  it('does not keep a dismissal as a provider error, and clears errors on connect', async () => {
+    const client = fakeClient();
+    const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Closed'), { code: 'USER_REJECTED' }) }));
+    expect(result.current.error).toBeNull();
+    act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Down'), { code: 'TRANSPORT_ERROR' }) }));
+    expect(result.current.error?.message).toBe('Down');
+    act(() => client.emit('session:connected', { type: 'session:connected', session: { sessionId: 's', walletId: 'w', partyId: 'p', network: 'devnet' } }));
+    expect(result.current.error).toBeNull();
+  });
+});
+
+describe('useAccountEffect across a wallet switch', () => {
+  it('fires onConnect for wallet B when the store stays connected through A → B', async () => {
+    const provider = createMockWallet();
+    const client = fakeClient(provider);
+    const onConnect = vi.fn();
+    const onDisconnect = vi.fn();
+    renderHook(() => useAccountEffect({ onConnect, onDisconnect }), { wrapper: wrapperFor(client) });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await provider.request({ method: 'connect' });
+      client.emit('session:connected', { type: 'session:connected', session: { sessionId: 'a' } });
+    });
+    expect(onConnect).toHaveBeenCalledTimes(1);
+    // Wallet B replaces A with no disconnected edge in between.
+    await act(async () => {
+      client.emit('session:connected', { type: 'session:connected', session: { sessionId: 'b' } });
+      await Promise.resolve();
+    });
+    expect(onConnect).toHaveBeenCalledTimes(2);
+    expect(onDisconnect).not.toHaveBeenCalled();
+    // A repeated event for the same session does not fire again.
+    await act(async () => {
+      client.emit('session:connected', { type: 'session:connected', session: { sessionId: 'b' } });
+      await Promise.resolve();
+    });
+    expect(onConnect).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useLedgerApi', () => {
+  it('discards a read that finishes after the wallet session changed', async () => {
+    const client = fakeClient();
+    const read = deferred<{ response: string }>();
+    client.ledgerApi.mockReturnValueOnce(read.promise);
+    const { result } = renderHook(() => useLedgerApi(), { wrapper: wrapperFor(client) });
+    let pending!: Promise<unknown>;
+    act(() => { pending = result.current.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }); });
+    act(() => client.emit('session:connected', { type: 'session:connected', session: { sessionId: 'b', walletId: 'b', partyId: 'p', network: 'devnet' } }));
+    await act(async () => { read.resolve({ response: '{"offset":1}' }); });
+    await expect(pending).resolves.toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('returns a read that finishes on the same session', async () => {
+    const client = fakeClient();
+    client.ledgerApi.mockResolvedValueOnce({ response: '{"offset":2}' });
+    const { result } = renderHook(() => useLedgerApi(), { wrapper: wrapperFor(client) });
+    let value: unknown;
+    await act(async () => { value = await result.current.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }); });
+    expect(value).toEqual({ response: '{"offset":2}' });
+  });
+});

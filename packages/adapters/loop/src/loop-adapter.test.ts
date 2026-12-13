@@ -735,12 +735,12 @@ describe('LoopAdapter', () => {
         mockProvider.submitTransaction.mockResolvedValue({
           command_id: 'cmd-42',
           submission_id: 'sub-42',
-          update_id: 'update-42',
+          update_id: '1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         });
         const receipt = await adapter.submitTransaction(ctx, createMockSession(), {
           signedTx: { commands: [{}] },
         });
-        expect(receipt.updateId).toBe('update-42');
+        expect(receipt.updateId).toBe('1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
         expect(receipt.updateId).not.toBe('sub-42');
       });
 
@@ -822,14 +822,19 @@ describe('LoopAdapter', () => {
       party_id: 'party::testnet',
       getAccount: async () => ({ has_preapproval: true }),
     } as Parameters<NonNullable<Parameters<typeof loop.init>[0]['onAccept']>>[0];
-    const init = vi.spyOn(loop, 'init').mockImplementation(({ onAccept }) => onAccept?.(provider));
-    const connect = vi.spyOn(loop, 'connect').mockResolvedValue();
+    const init = vi.spyOn(loop, 'init').mockImplementation(() => {});
+    const native = vi.spyOn(loop, 'getCip103Provider').mockReturnValue({ request: vi.fn(async ({ method }) => {
+      if (method === 'connect') { init.mock.calls[0][0].onAccept?.(provider); return { isConnected: true, isNetworkConnected: true }; }
+      if (method === 'status') return { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:testnet' } };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::testnet', networkId: 'canton:testnet' };
+      return null;
+    }) } as unknown as ReturnType<typeof loop.getCip103Provider>);
     try {
       const result = await adapter.connect({ ...createMockContext(), network: 'testnet' });
       expect(init).toHaveBeenCalledWith(expect.objectContaining({ network: 'testnet' }));
       expect(result.session).toMatchObject({ network: 'testnet', hasPreapproval: true });
     } finally {
-      connect.mockRestore();
+      native.mockRestore();
       init.mockRestore();
       vi.unstubAllGlobals();
     }
@@ -844,17 +849,30 @@ describe('LoopAdapter.requestTransfer', () => {
     amount: '10.5',
     instrumentId: { admin: 'party::registry', id: 'CC' },
   };
+  const PREPARED = {
+    actAs: ['party::test'], readAs: ['party::test'], synchronizerId: 'sync::1',
+    commands: [{ ExerciseCommand: { templateId: '#t:M:T', choice: 'TransferFactory_Transfer' } }],
+    disclosedContracts: [], packageIdSelectionPreference: [],
+  };
 
   let adapter: LoopAdapter;
   let ctx: AdapterContext;
   let session: Session;
-  let provider: { transfer: ReturnType<typeof vi.fn> };
+  let provider: {
+    connection: { prepareTransfer: ReturnType<typeof vi.fn> };
+    getAuthToken: ReturnType<typeof vi.fn>;
+    submitCip103Transaction: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
     adapter = new LoopAdapter({ apiKey: 'test-key' });
     ctx = createMockContext();
     session = createMockSession();
-    provider = { transfer: vi.fn() };
+    provider = {
+      connection: { prepareTransfer: vi.fn().mockResolvedValue(PREPARED) },
+      getAuthToken: vi.fn().mockReturnValue('auth-token'),
+      submitCip103Transaction: vi.fn(),
+    };
     (adapter as unknown as { currentProvider: unknown }).currentProvider = provider;
   });
 
@@ -866,22 +884,22 @@ describe('LoopAdapter.requestTransfer', () => {
     // The submitTransaction path on this adapter reports submission_id as its
     // updateId. A submission id is not an update id, and this path reads the
     // field that actually holds one.
-    provider.transfer.mockResolvedValue({
+    provider.submitCip103Transaction.mockResolvedValue({
       command_id: 'cmd-7',
       submission_id: 'sub-should-be-ignored',
-      update_id: 'update-real-9',
+      update_id: '1220bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       status: 'succeeded',
     });
 
     const result = await adapter.requestTransfer(ctx, session, INTENT);
 
-    expect(result.updateId).toBe('update-real-9');
+    expect(result.updateId).toBe('1220bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
     expect(result.updateId).not.toBe('sub-should-be-ignored');
     expect(result.commandId).toBe('cmd-7');
   });
 
-  it('passes the intent to the SDK transfer, in wait mode, with the instrument admin', async () => {
-    provider.transfer.mockResolvedValue({ command_id: 'c', update_id: 'u', status: 'succeeded' });
+  it('asks Loop to prepare the intent, with the instrument admin, then sends that command in wait mode once', async () => {
+    provider.submitCip103Transaction.mockResolvedValue({ command_id: 'c', update_id: '1220cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', status: 'succeeded' });
 
     await adapter.requestTransfer(ctx, session, {
       ...INTENT,
@@ -889,21 +907,23 @@ describe('LoopAdapter.requestTransfer', () => {
       executeBefore: '2026-12-31T23:59:59Z',
     });
 
-    expect(provider.transfer).toHaveBeenCalledWith(
-      'party::bob',
-      '10.5',
-      { instrument_id: 'CC', instrument_admin: 'party::registry' },
-      expect.objectContaining({
-        // 'wait' is what makes update_id present at all.
-        executionMode: 'wait',
-        memo: 'invoice-7',
-        executeBefore: '2026-12-31T23:59:59Z',
-      }),
-    );
+    expect(provider.connection.prepareTransfer).toHaveBeenCalledWith('auth-token', expect.objectContaining({
+      recipient: 'party::bob',
+      amount: '10.5',
+      instrument: { instrument_id: 'CC', instrument_admin: 'party::registry' },
+      memo: 'invoice-7',
+      execute_before: '2026-12-31T23:59:59Z',
+    }));
+    expect(provider.submitCip103Transaction).toHaveBeenCalledTimes(1);
+    const [payload, progress, timeout] = provider.submitCip103Transaction.mock.calls[0];
+    // The prepared command, unchanged, under a command id this page can confirm.
+    expect(payload).toEqual({ ...PREPARED, commandId: expect.stringMatching(/\S/) });
+    expect(typeof progress).toBe('function');
+    expect(timeout).toBe(300_000);
   });
 
   it('does not forward a caller-supplied option to the wallet', async () => {
-    provider.transfer.mockResolvedValue({ command_id: 'c', update_id: 'u', status: 'succeeded' });
+    provider.submitCip103Transaction.mockResolvedValue({ command_id: 'c', update_id: '1220cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', status: 'succeeded' });
 
     await adapter.requestTransfer(ctx, session, {
       ...INTENT,
@@ -912,41 +932,46 @@ describe('LoopAdapter.requestTransfer', () => {
       sender: 'party::mallory',
     } as never);
 
-    const [recipient, , , options] = provider.transfer.mock.calls[0];
-    expect(recipient).toBe('party::bob');
-    expect(options).not.toHaveProperty('skipConfirmation');
-    expect(options).not.toHaveProperty('sender');
-    // A caller cannot downgrade the mode to one that skips the committed result.
-    expect(options.executionMode).toBe('wait');
+    const [, request] = provider.connection.prepareTransfer.mock.calls[0];
+    expect(request.recipient).toBe('party::bob');
+    expect(request).not.toHaveProperty('skipConfirmation');
+    expect(request).not.toHaveProperty('sender');
+    expect(request).not.toHaveProperty('executionMode');
+    const [payload] = provider.submitCip103Transaction.mock.calls[0];
+    expect(Object.keys(payload).sort()).toEqual(
+      ['actAs', 'commandId', 'commands', 'disclosedContracts', 'packageIdSelectionPreference', 'readAs', 'synchronizerId'],
+    );
   });
 
   describe('real values or an error', () => {
     it('throws when the wallet reports the transfer failed', async () => {
-      provider.transfer.mockResolvedValue({
+      provider.submitCip103Transaction.mockResolvedValue({
         command_id: 'c',
         status: 'failed',
         error: { error_message: 'insufficient funds' },
       });
 
-      await expect(adapter.requestTransfer(ctx, session, INTENT)).rejects.toThrow(
-        /insufficient funds/,
-      );
+      await expect(adapter.requestTransfer(ctx, session, INTENT)).rejects.toMatchObject({
+        message: expect.stringMatching(/insufficient funds/),
+        details: { transactionStatus: 'failed', commandId: 'c' },
+      });
     });
 
     it('throws when no update_id comes back, rather than using submission_id', async () => {
-      provider.transfer.mockResolvedValue({ command_id: 'c', submission_id: 'sub-1' });
+      provider.submitCip103Transaction.mockResolvedValue({ command_id: 'c', submission_id: 'sub-1' });
 
       await expect(adapter.requestTransfer(ctx, session, INTENT)).rejects.toThrow(
         /did not return an update_id/,
       );
     });
 
-    it('throws when the popup closes without a response', async () => {
-      provider.transfer.mockResolvedValue(undefined);
+    it('throws an unknown outcome when the wallet answers with no response', async () => {
+      provider.submitCip103Transaction.mockResolvedValue(undefined);
 
-      await expect(adapter.requestTransfer(ctx, session, INTENT)).rejects.toThrow(
-        /no response/,
-      );
+      await expect(adapter.requestTransfer(ctx, session, INTENT)).rejects.toMatchObject({
+        code: 'SUBMISSION_OUTCOME_UNKNOWN',
+        message: expect.stringMatching(/no response/),
+      });
     });
 
     it('throws when not connected', async () => {
@@ -961,7 +986,8 @@ describe('LoopAdapter.requestTransfer', () => {
       await expect(
         adapter.requestTransfer(ctx, session, { ...INTENT, meta: { ref: 'a', note: 'b' } }),
       ).rejects.toThrow(/single "memo" string/);
-      expect(provider.transfer).not.toHaveBeenCalled();
+      expect(provider.connection.prepareTransfer).not.toHaveBeenCalled();
+      expect(provider.submitCip103Transaction).not.toHaveBeenCalled();
     });
   });
 });
@@ -1003,14 +1029,14 @@ describe('LoopAdapter events', () => {
     fire(adapter, {
       command_id: 'cmd-1',
       submission_id: 'sub-1',
-      update_id: 'upd-1',
+      update_id: '1220dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
       update_data: { events: ['tree'] },
     });
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       status: 'committed',
-      txId: 'upd-1',
+      txId: '1220dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
       commandId: 'cmd-1',
       raw: { events: ['tree'] },
     });
@@ -1030,6 +1056,16 @@ describe('LoopAdapter events', () => {
 
     expect(seen[0]?.status).toBe('failed');
     expect(seen[0]?.error).toBe('insufficient funds');
+  });
+
+  it('does not claim committed for an update id that is not a Canton update id', () => {
+    const adapter = new LoopAdapter();
+    const seen: Array<Record<string, unknown>> = [];
+    adapter.on('txStatus', (p) => seen.push(p as Record<string, unknown>));
+    fire(adapter, { command_id: 'cmd-9', update_id: '5c8b6fab-44aa-4ad2-b473-32d0b3fced42' });
+    expect(seen[0]).toMatchObject({ status: 'submitted', commandId: 'cmd-9' });
+    expect(seen[0]).not.toHaveProperty('txId');
+    expect(seen[0]).not.toHaveProperty('updateId');
   });
 
   it('unsubscribes, and a throwing handler cannot break the wallet callback', () => {

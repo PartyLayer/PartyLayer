@@ -16,7 +16,7 @@ vi.mock('@console-wallet/dapp-sdk', () => ({
   },
 }));
 
-import { toWalletId, type WalletAdapter } from '@partylayer/core';
+import { toPartyId, toWalletId, type WalletAdapter } from '@partylayer/core';
 import { createPartyLayer, DEFAULT_CONNECT_TIMEOUT_MS } from './client';
 
 /** An adapter that never resolves, and records whether it was cancelled. */
@@ -84,5 +84,55 @@ describe('D2: connect deadline', () => {
 
     expect(adapter.sawSignal).toBe(true);
     expect(adapter.aborted).toBe(true);
+  });
+
+  it('cancels a pending adapter promptly when the caller closes the picker', async () => {
+    const adapter = hangingAdapter();
+    const client = makeClient(adapter);
+    const controller = new AbortController();
+    try {
+      const result = expect(client.connect({ walletId: adapter.walletId, signal: controller.signal }))
+        .rejects.toMatchObject({ code: 'USER_REJECTED' });
+      await vi.waitFor(() => expect(adapter.sawSignal).toBe(true));
+      controller.abort();
+      await result;
+      expect(adapter.aborted).toBe(true);
+      expect(await client.getActiveSession()).toBeNull();
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('does not open a wallet after the caller has already cancelled', async () => {
+    const adapter = hangingAdapter();
+    const client = makeClient(adapter);
+    const controller = new AbortController();
+    try {
+      controller.abort();
+      await expect(client.connect({ walletId: adapter.walletId, signal: controller.signal }))
+        .rejects.toMatchObject({ code: 'USER_REJECTED' });
+      expect(adapter.sawSignal).toBe(false);
+    } finally {
+      client.destroy();
+    }
+  });
+
+  it('ignores cancellation from UI cleanup after a session is published', async () => {
+    const adapter = hangingAdapter();
+    const cancelled = vi.fn();
+    adapter.connect = async (_ctx, opts) => {
+      opts?.signal?.addEventListener('abort', cancelled);
+      return { partyId: toPartyId('party::session'), session: { network: 'devnet' }, capabilities: ['connect'] };
+    };
+    const client = makeClient(adapter);
+    const controller = new AbortController();
+    try {
+      client.on('session:connected', () => controller.abort());
+      const session = await client.connect({ walletId: adapter.walletId, signal: controller.signal });
+      expect(await client.getActiveSession()).toEqual(session);
+      expect(cancelled).not.toHaveBeenCalled();
+    } finally {
+      client.destroy();
+    }
   });
 });

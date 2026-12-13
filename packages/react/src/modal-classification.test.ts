@@ -15,7 +15,7 @@
  * schema.ts. React.createElement (no JSX) matches the package's test toolchain.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createElement, useState } from 'react';
+import { createElement, useState, useCallback } from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { toWalletId } from '@partylayer/core';
 
@@ -60,12 +60,12 @@ vi.mock('./hooks', () => ({
   useConnect: () => {
     const [error, setError] = useState<Error | null>(null);
     return {
-      connect: async () => {
+      connect: useCallback(async () => {
         setError(Object.assign(new Error('not installed'), { code: 'WALLET_NOT_INSTALLED' }));
         return null;
-      },
+      }, []),
       error,
-      reset: () => setError(null),
+      reset: useCallback(() => setError(null), []),
     };
   },
   useRegistryStatus: () => ({ status: { verified: true }, refresh: vi.fn() }),

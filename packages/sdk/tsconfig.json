@@ -5,6 +5,10 @@
     "rootDir": "./src",
     "baseUrl": ".",
     "paths": {
+      "#partylayer-hosted-cauri": ["src/hosted-cauri.ts"],
+      "#partylayer-hosted-supanova": ["src/hosted-supanova.ts"],
+      "#partylayer-hosted-vala": ["src/hosted-vala.ts"],
+      "#partylayer-hosted-walley": ["src/hosted-walley.ts"],
       "#partylayer-hosted-wallet-profiles": [
         "src/hosted-wallet-profiles.ts"
       ]

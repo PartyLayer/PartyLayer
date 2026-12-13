@@ -355,6 +355,10 @@ export class BronAdapter implements WalletAdapter {
         requestMethod: normalizeLedgerMethodUpper(params.requestMethod),
         resource: params.resource,
         body: ledgerApiBodyToString(params.body),
+        // Was dropped, so e.g. a completions read lost its limit and idle
+        // timeout. Serialized like `body`, the proxy DTO's string convention.
+        ...(params.query !== undefined ? { query: JSON.stringify(params.query) } : {}),
+        ...(params.path !== undefined ? { path: JSON.stringify(params.path) } : {}),
         sessionId,
       });
 

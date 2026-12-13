@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { OneSwapCip0103Provider, type OneSwapWalletClient } from '@oneswap/wallet-cip0103-adapter';
 import type { AdapterContext, OfficialProviderAdapter, Session } from '@partylayer/core';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const LEDGER_UPDATE = '1220' + '3c'.repeat(32);
 
 // Exercise the actual pinned vendor provider. Only the popup transport is fake;
 // this is protocol interoperability evidence, not a live wallet/ledger test.
@@ -10,7 +12,7 @@ describe('published OneSwap 0.2.0 provider interoperability', () => {
     const popup = {
       connect: vi.fn(async () => ({ primaryAccount: { partyId: 'party::oneswap', publicKey: 'pk', network: 'devnet' } })),
       signMessage: vi.fn(async () => ({ signature: 'vendor-signature', partyId: 'party::oneswap', publicKey: 'pk', encoding: 'utf8' })),
-      prepareSignExecute: vi.fn(async () => ({ transactionHash: 'ledger-update', updateId: 'ledger-update', submittedAt: '2026-10-23T12:00:00Z' })),
+      prepareSignExecute: vi.fn(async () => ({ transactionHash: LEDGER_UPDATE, updateId: LEDGER_UPDATE, submittedAt: '2026-10-23T12:00:00Z' })),
       disconnect: vi.fn(async () => undefined),
     };
     const provider = new OneSwapCip0103Provider(popup as unknown as OneSwapWalletClient, 'canton:da-devnet', 'oneswap');
@@ -28,7 +30,7 @@ describe('published OneSwap 0.2.0 provider interoperability', () => {
     const receipt = await adapter.submitTransaction(ctx, session, { signedTx: { commands } });
     expect(popup.prepareSignExecute).toHaveBeenCalledTimes(1);
     expect(popup.prepareSignExecute).toHaveBeenCalledWith(commands);
-    expect(receipt).toEqual({ transactionHash: 'ledger-update', updateId: 'ledger-update', submittedAt: Date.parse('2026-10-23T12:00:00Z') });
+    expect(receipt).toEqual({ transactionHash: LEDGER_UPDATE, updateId: LEDGER_UPDATE, submittedAt: Date.parse('2026-10-23T12:00:00Z') });
     await adapter.disconnect();
     expect(popup.disconnect).toHaveBeenCalledTimes(1);
   });

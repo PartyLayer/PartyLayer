@@ -33,8 +33,9 @@ import { normalizeLedgerMethodLower, ledgerApiBodyToObject, toTransferIntent } f
 import {
   toWalletId,
   toPartyId,
-  toTransactionHash,
   toSignature,
+  normalizeWalletReceipt,
+  SubmissionOutcomeUnknownError,
   WalletNotInstalledError,
   CapabilityNotSupportedError,
   mapUnknownErrorToPartyLayerError,
@@ -95,11 +96,37 @@ interface NightlyCantonWallet {
   getHoldingUtxos: () => Promise<unknown[] | null>;
 }
 
+type NightlyLedgerRequest = Pick<LedgerApiParams, 'resource' | 'path' | 'query'> & {
+  requestMethod: ReturnType<typeof normalizeLedgerMethodLower>;
+  body?: Record<string, unknown>;
+};
+
 /** The injected provider at window.nightly.canton */
 interface NightlyCantonProvider extends NightlyCantonWallet {
   connect: () => Promise<{ partyId: string; publicKey: string }>;
   disconnect: () => Promise<void>;
-  isConnected: () => boolean;
+  isConnected: () => boolean | Promise<boolean>;
+  ledgerApi?: (params: NightlyLedgerRequest) => Promise<unknown>;
+  request?: (args: { method: 'ledgerApi'; params: NightlyLedgerRequest }) => Promise<unknown>;
+}
+
+function getNightlyProvider(): NightlyCantonProvider | undefined {
+  return typeof window === 'undefined' ? undefined : window.nightly?.canton;
+}
+
+/**
+ * Advertise Ledger API only for a provider that names the method. A generic
+ * `request` may reject 'ledgerApi', so its presence alone proves nothing;
+ * `ledgerApi()` still tries it when called directly.
+ */
+function hasLedgerTransport(provider: NightlyCantonProvider | undefined): boolean {
+  return typeof provider?.ledgerApi === 'function';
+}
+
+function assertNightlyAccount(partyId: PartyId, wallet: NightlyCantonWallet): void {
+  if (wallet.partyId !== partyId || getNightlyProvider()?.partyId !== partyId) {
+    throw new Error('Nightly wallet account changed. Reconnect the wallet and review the operation again.');
+  }
 }
 
 declare global {
@@ -129,13 +156,12 @@ export class NightlyAdapter implements WalletAdapter {
   private wallet: NightlyCantonWallet | null = null;
 
   getCapabilities(): CapabilityKey[] {
-    return [
+    const capabilities: CapabilityKey[] = [
       'connect',
       'disconnect',
       'restore',
       'signMessage',
       'submitTransaction',
-      'ledgerApi',
       // Nightly satisfies both halves of the transfer contract:
       // createTransferCommand takes the intent verbatim (instrument AND its
       // admin), and submitTransactionCommand reports an explicit approve or
@@ -144,6 +170,8 @@ export class NightlyAdapter implements WalletAdapter {
       'events',
       'injected',
     ];
+    if (hasLedgerTransport(getNightlyProvider())) capabilities.push('ledgerApi');
+    return capabilities;
   }
 
   /**
@@ -264,16 +292,20 @@ export class NightlyAdapter implements WalletAdapter {
       const provider = window.nightly?.canton;
       if (!provider) return null;
 
-      // Check if the wallet reports being connected
-      if (typeof provider.isConnected === 'function' && provider.isConnected()) {
-        this.wallet = provider;
-        ctx.logger.debug('Restored Nightly Wallet session', {
-          partyId: provider.partyId,
-        });
-        return { ...persisted, walletId: this.walletId };
-      }
+      // Connection alone does not establish that the saved account is still active.
+      if (typeof provider.isConnected !== 'function' || await provider.isConnected() !== true ||
+          provider.partyId !== persisted.partyId || getNightlyProvider()?.partyId !== persisted.partyId) return null;
 
-      return null;
+      this.wallet = provider;
+      ctx.logger.debug('Restored Nightly Wallet session', { partyId: provider.partyId });
+      const capabilitiesSnapshot: CapabilityKey[] = persisted.capabilitiesSnapshot.filter(capability => capability !== 'ledgerApi');
+      if (hasLedgerTransport(provider)) capabilitiesSnapshot.push('ledgerApi');
+      return {
+        ...persisted,
+        walletId: this.walletId,
+        capabilitiesSnapshot,
+        metadata: { ...persisted.metadata, publicKey: provider.publicKey },
+      };
     } catch (err) {
       ctx.logger.warn('Failed to restore Nightly wallet session', err);
       return null;
@@ -292,9 +324,11 @@ export class NightlyAdapter implements WalletAdapter {
     params: SignMessageParams,
   ): Promise<SignedMessage> {
     try {
-      if (!this.wallet) {
+      const wallet = this.wallet;
+      if (!wallet) {
         throw new Error('Not connected to Nightly Wallet');
       }
+      assertNightlyAccount(session.partyId, wallet);
 
       ctx.logger.debug('Signing message with Nightly Wallet', {
         sessionId: session.sessionId,
@@ -302,7 +336,7 @@ export class NightlyAdapter implements WalletAdapter {
       });
 
       const signature = await new Promise<string>((resolve, reject) => {
-        this.wallet!.signMessage(params.message, (response) => {
+        wallet.signMessage(params.message, (response) => {
           if (response.type === SignRequestResponseType.SIGN_REQUEST_APPROVED) {
             const data = response.data as { signature?: string };
             resolve(data.signature || '');
@@ -318,6 +352,7 @@ export class NightlyAdapter implements WalletAdapter {
         });
       });
 
+      assertNightlyAccount(session.partyId, wallet);
       return {
         signature: toSignature(signature),
         partyId: session.partyId,
@@ -364,9 +399,11 @@ export class NightlyAdapter implements WalletAdapter {
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
     try {
-      if (!this.wallet) {
+      const wallet = this.wallet;
+      if (!wallet) {
         throw new Error('Not connected to Nightly Wallet');
       }
+      assertNightlyAccount(session.partyId, wallet);
 
       ctx.logger.debug('Submitting transaction with Nightly Wallet', {
         sessionId: session.sessionId,
@@ -376,7 +413,7 @@ export class NightlyAdapter implements WalletAdapter {
 
       const result = await new Promise<{ signature?: string; updateId?: string }>(
         (resolve, reject) => {
-          this.wallet!.submitTransactionCommand(txCommand, (response) => {
+          wallet.submitTransactionCommand(txCommand, (response) => {
             if (
               response.type === SignRequestResponseType.SIGN_REQUEST_APPROVED
             ) {
@@ -396,16 +433,14 @@ export class NightlyAdapter implements WalletAdapter {
         },
       );
 
-      // Approval and a signature are not ledger identifiers. Keep a real
-      // updateId when reported; otherwise return an unconfirmed acknowledgement.
-      const updateId =
-        typeof result?.updateId === 'string' && result.updateId.length > 0
-          ? result.updateId
-          : undefined;
-      return {
-        submittedAt: Date.now(),
-        ...(updateId ? { transactionHash: toTransactionHash(updateId), updateId } : {}),
-      };
+      // Approval and a signature are not ledger identifiers. The shared receipt
+      // contract keeps a real update id, the app's command id, and otherwise
+      // returns an unconfirmed acknowledgement.
+      const requested = (params.signedTx as { commandId?: unknown } | null | undefined)?.commandId;
+      return normalizeWalletReceipt(result, {
+        commandId: typeof requested === 'string' ? requested : undefined,
+        walletId: this.walletId,
+      });
     } catch (err) {
       throw mapUnknownErrorToPartyLayerError(err, {
         walletId: this.walletId,
@@ -442,15 +477,17 @@ export class NightlyAdapter implements WalletAdapter {
     const memo = this.nightlyMemoFor(safe);
 
     try {
-      if (!this.wallet) {
+      const wallet = this.wallet;
+      if (!wallet) {
         throw new Error('Not connected to Nightly Wallet');
       }
+      assertNightlyAccount(session.partyId, wallet);
 
       ctx.logger.debug('Requesting transfer via Nightly Wallet', {
         sessionId: session.sessionId,
       });
 
-      const command = await this.wallet.createTransferCommand({
+      const command = await wallet.createTransferCommand({
         receiverPartyId: safe.receiver,
         amount: safe.amount,
         instrument: { id: safe.instrumentId.id, admin: safe.instrumentId.admin },
@@ -458,9 +495,10 @@ export class NightlyAdapter implements WalletAdapter {
         ...(safe.executeBefore === undefined ? {} : { expiryDate: safe.executeBefore }),
       });
 
+      assertNightlyAccount(session.partyId, wallet);
       const approved = await new Promise<{ signature?: string; updateId?: string }>(
         (resolve, reject) => {
-          this.wallet!.submitTransactionCommand(command, (response) => {
+          wallet.submitTransactionCommand(command, (response) => {
             if (response.type === SignRequestResponseType.SIGN_REQUEST_APPROVED) {
               resolve(response.data as { signature?: string; updateId?: string });
             } else if (response.type === SignRequestResponseType.SIGN_REQUEST_REJECTED) {
@@ -478,14 +516,19 @@ export class NightlyAdapter implements WalletAdapter {
         },
       );
 
-      if (!approved.updateId) {
-        throw new Error(
-          'Nightly Wallet approved the transfer but supplied no update id, so the transfer cannot be reported as committed.',
+      // The wallet has approved and submitted. No account check here: one that
+      // throws now would discard the update id and report a committed transfer
+      // as failed, inviting a duplicate. The pre-submit checks above guard what
+      // the user approves.
+      const receipt = normalizeWalletReceipt(approved, { walletId: this.walletId });
+      if (!receipt.updateId) {
+        throw new SubmissionOutcomeUnknownError(
+          'Nightly Wallet approved the transfer but supplied no ledger update id; its outcome is unknown. Reconcile before retrying.',
+          { walletId: this.walletId, ...(receipt.reportedUpdateId ? { reportedUpdateId: receipt.reportedUpdateId } : {}) },
         );
       }
-
       return {
-        updateId: approved.updateId,
+        updateId: receipt.updateId,
         partyId: session.partyId,
       };
     } catch (err) {
@@ -519,9 +562,8 @@ export class NightlyAdapter implements WalletAdapter {
   /**
    * Proxy a Ledger API request through the Nightly Wallet.
    *
-   * Nightly's canton provider may expose ledgerApi or a generic request()
-   * method. We check at runtime — the interface is cast to include these
-   * optional methods that may be present in newer wallet versions.
+   * Recent Nightly providers may expose a dedicated ledgerApi or a generic
+   * request method. Inspect the injected transport before forwarding a call.
    */
   async ledgerApi(
     ctx: AdapterContext,
@@ -529,17 +571,13 @@ export class NightlyAdapter implements WalletAdapter {
     params: LedgerApiParams,
   ): Promise<LedgerApiResult> {
     try {
-      const provider = window.nightly?.canton as unknown as
-        | (NightlyCantonProvider & {
-            ledgerApi?: (p: { requestMethod: string; resource: string; body?: string | Record<string, unknown> }) => Promise<unknown>;
-            request?: (args: { method: string; params?: unknown }) => Promise<unknown>;
-          })
-        | undefined;
+      const provider = getNightlyProvider();
 
       if (!provider) {
         throw new Error('Not connected to Nightly Wallet');
       }
 
+      assertNightlyAccount(session.partyId, provider);
       // Nightly is a CIP-0103 RPC wallet — canonical dApp API shape: lower-case
       // verb + an OBJECT body. The SDK boundary accepts both cases + a string
       // body, so normalize here.
@@ -552,41 +590,28 @@ export class NightlyAdapter implements WalletAdapter {
         resource: params.resource,
       });
 
+      const request: NightlyLedgerRequest = {
+        requestMethod,
+        resource: params.resource,
+        ...(body !== undefined ? { body } : {}),
+        ...(params.path !== undefined ? { path: params.path } : {}),
+        ...(params.query !== undefined ? { query: params.query } : {}),
+      };
+      let result: unknown;
       if (typeof provider.ledgerApi === 'function') {
-        const result = await provider.ledgerApi({
-          requestMethod,
-          resource: params.resource,
-          body,
-        });
-        const response = result as { response?: string } | string;
-        return {
-          response: typeof response === 'string'
-            ? response
-            : (response?.response ?? JSON.stringify(response)),
-        };
+        result = await provider.ledgerApi(request);
+      } else if (typeof provider.request === 'function') {
+        result = await provider.request({ method: 'ledgerApi', params: request });
+      } else {
+        throw new CapabilityNotSupportedError(
+          this.walletId,
+          'ledgerApi — update Nightly Wallet to a version that supports CIP-0103 ledgerApi',
+        );
       }
-
-      if (typeof provider.request === 'function') {
-        const result = await provider.request({
-          method: 'ledgerApi',
-          params: {
-            requestMethod,
-            resource: params.resource,
-            body,
-          },
-        });
-        const response = result as { response?: string } | string;
-        return {
-          response: typeof response === 'string'
-            ? response
-            : (response?.response ?? JSON.stringify(response)),
-        };
-      }
-
-      throw new CapabilityNotSupportedError(
-        this.walletId,
-        'ledgerApi — update Nightly Wallet to a version that supports CIP-0103 ledgerApi',
-      );
+      assertNightlyAccount(session.partyId, provider);
+      const response = result !== null && typeof result === 'object' && 'response' in result
+        ? result.response : result;
+      return { response: typeof response === 'string' ? response : JSON.stringify(response) };
     } catch (err) {
       throw mapUnknownErrorToPartyLayerError(err, {
         walletId: this.walletId,

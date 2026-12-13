@@ -43,7 +43,9 @@ await flow.reconcile(result.id);`}</CodeBlock>
       correlate the lookup to the original command or business intent. Return confirmed with a
       real updateId only for the intended ledger transaction, failed with a reason for an
       authoritative failure, or unknown when no definitive result is available. With no wallet
-      identifier, use the app&apos;s original command/intent or keep the result unknown.</P>
+      identifier, use the app&apos;s original command/intent or keep the result unknown. OneSwap
+      submits under its own command id (its hosted protocol does not carry the app&apos;s), so for
+      OneSwap look up the business intent, not the app&apos;s command id.</P>
     <H2 id="status-and-retry-semantics">Status and retry semantics</H2>
     <P><Code>awaitingApproval</Code> means a wallet request is pending, not that a prompt was
       definitely displayed. <Code>submitted</Code> means a receipt/acknowledgement returned.
@@ -54,10 +56,25 @@ await flow.reconcile(result.id);`}</CodeBlock>
     <Callout type="warning">A command id, signature, local UI id or elapsed time does not confirm a
       transaction. Do not offer Send again for an unknown transaction until its original result
       is reconciled. The timeout/AbortSignal stops a read; it does not cancel an issued wallet write.</Callout>
+    <P>To enforce this, opt in with <Code>{'useTransactionFlow({ blockWhileUnknown: true, confirm })'}</Code>
+      (also accepted by useReviewedTransaction and TransferForm). While a submission for the current
+      wallet, party and network is <Code>unknown</Code>, including one restored from the journal,
+      submitTransaction rejects with <Code>UnresolvedTransactionError</Code>
+      (<Code>UNRESOLVED_TRANSACTION</Code>) without calling the wallet, and <Code>hasUnresolved</Code> is
+      true so you can disable the Send button. Resolve the record with <Code>reconcile(id)</Code>, or call
+      <Code>acknowledgeUnknown(id)</Code> only after the user verified that it did not commit. That marks
+      it failed and acknowledged, and a late wallet answer still updates it. The option is off by
+      default, because an app without a confirm reader could only continue by acknowledging.</P>
     <P>Without confirm, an acknowledgement stays submitted. Confirmation defaults to 30 seconds,
       configurable from 1ms to five minutes. Local precondition/duplicate-request errors reject;
       otherwise submitTransaction resolves a status record. A pending response stays attached to
       the original wallet/party/network, and a new identity cannot reconcile it.</P>
+    <P>With <Code>{'{ commandId }'}</Code>, the flow also follows the client&apos;s <Code>tx:status</Code> for
+      that command on the current session. A committed event with a real Canton update id adds the
+      id to the receipt and runs the read-only confirm lookup; it never confirms by itself. A failed
+      or rejected event pushed by the wallet itself (<Code>{"source: 'wallet'"}</Code>) ends a submitted or
+      unknown record; statuses derived from another call are ignored. The wallet call is pinned to
+      the checked session and tags its events with requestCommandId.</P>
     <P>Automatic retry is disabled in useSubmitTransaction, useChoice, transfer/instruction actions,
       allocation creation/actions and allocation-request actions, including global or explicit
       per-mutation retry settings. Query retry policies remain available. A separate explicit
@@ -84,7 +101,8 @@ await flow.reconcile(result.id);`}</CodeBlock>
       subpath belongs to the same package. Choose an app/environment namespace and explicit
       storage. The <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/transaction-lifecycle.md#optional-pending-journal-and-reload-recovery">full guide</A>
       includes an SSR-safe example.</P>
-    <P>Only pending identifiers and identity metadata are retained, at most 100 records for seven
+    <P>Only pending identifiers, identity metadata and the pre-submit ledger end
+      (<Code>beginExclusive</Code>, when given) are retained, at most 100 records for seven
       days. Commands, signatures, credentials and error details are excluded. All restored records
       become unknown; no write or success is replayed. Call reconcile for an explicit read-only
       check, or useClearRecentTransactions to clear this provider&apos;s activity and journal.</P>
@@ -95,8 +113,14 @@ await flow.reconcile(result.id);`}</CodeBlock>
     <P><Code>{'createWalletLedgerReader(client, { networkId }).confirmTransaction'}</Code> can supply
       the read-only confirmer for compatible CIP-0103 ledger proxies. Capture the original
       commandId before submission and pass it as the second submitTransaction argument:
-      <Code>{'{ commandId: payload.commandId }'}</Code>. The helper compares that command id and
-      real update id against the ledger; missing correlation stays unknown. See the
+      <Code>{'{ commandId: payload.commandId }'}</Code>, plus <Code>beginExclusive</Code>, the ledger end
+      read before submitting (or return it from a reviewed <Code>prepare</Code>), so a check after a
+      reload still searches only after the submission. The helper compares that command id and
+      real update id against the ledger; missing correlation stays unknown. When the wallet only
+      acknowledged (no update id), it finds the command{"'"}s completion after{' '}
+      <Code>{'beginExclusive'}</Code> and confirms the update it names. A rejected completion stays
+      unknown, with the ledger{"'"}s reason: found by command id alone, it may belong to an earlier
+      attempt of the same id. See the
       <A href="https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md">reader contract</A>.</P>
     <H2 id="transfers-swaps-and-holdings">Transfers, swaps and holdings</H2>
     <P>Acceptance requires a valid operation, supported wallet/network, required preapprovals and

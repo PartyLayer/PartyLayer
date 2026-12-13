@@ -47,6 +47,8 @@ describe('GenericAnnounceAdapter ledgerApi normalization (CIP-0103: lower-case v
       requestMethod: 'POST',
       resource: '/v2/state/active-contracts',
       body: '{"filter":{"x":1}}',
+      query: { limit: 100, stream_idle_timeout_ms: 500 },
+      path: { party: 'alice' },
     });
     expect(request).toHaveBeenCalledWith({
       method: 'ledgerApi',
@@ -54,6 +56,8 @@ describe('GenericAnnounceAdapter ledgerApi normalization (CIP-0103: lower-case v
         requestMethod: 'post',
         resource: '/v2/state/active-contracts',
         body: { filter: { x: 1 } },
+        query: { limit: 100, stream_idle_timeout_ms: 500 },
+        path: { party: 'alice' },
       },
     });
   });
@@ -76,4 +80,11 @@ describe('GenericAnnounceAdapter ledgerApi normalization (CIP-0103: lower-case v
       },
     });
   });
+});
+
+
+it('omits absent optional ledger fields for strict provider validators', async () => {
+  const { provider, request } = spyProvider();
+  await adapterWith(provider).ledgerApi!(ctx, session, { requestMethod: 'GET', resource: '/v2/state/ledger-end' });
+  expect(request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
 });

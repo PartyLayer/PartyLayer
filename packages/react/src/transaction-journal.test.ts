@@ -40,6 +40,21 @@ describe('opt-in pending transaction journal', () => {
     s.setItem(key, kind === 'bad-json' ? '{' : kind === 'oversized' ? 'x'.repeat(512001) : JSON.stringify(data));
     expect(j.load()).toEqual([]); expect(onError).toHaveBeenCalledOnce();
   });
+  it('keeps the pre-submit ledger end, so a reload can still search after the submission', () => {
+    const s = storage(); const j = createTransactionJournal({ namespace: 'a', storage: s });
+    j.save([{ ...record(), beginExclusive: 4821 }]);
+    expect(JSON.parse([...s.values.values()][0]).records[0].beginExclusive).toBe(4821);
+    expect(j.load()[0]).toMatchObject({ status: 'unknown', restored: true, commandId: 'app-command', beginExclusive: 4821 });
+  });
+  it.each([-1, 1.5, '12', Number.MAX_SAFE_INTEGER + 1])('drops an unreadable beginExclusive (%s) but keeps the record', value => {
+    const s = storage(); const onError = vi.fn(); const j = createTransactionJournal({ namespace: 'a', storage: s, onError }); j.save([record()]);
+    const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
+    data.records[0].beginExclusive = value; s.setItem(key, JSON.stringify(data));
+    const [restored] = j.load();
+    expect(restored).toMatchObject({ id: 'local-ui-id', status: 'unknown' });
+    expect(restored).not.toHaveProperty('beginExclusive');
+    expect(onError).not.toHaveBeenCalled();
+  });
   it('isolates application namespaces and supports deletion', () => {
     const s = storage(); const a = createTransactionJournal({ namespace: 'a', storage: s }); const b = createTransactionJournal({ namespace: 'b', storage: s });
     a.save([record()]); expect(b.load()).toEqual([]); a.clear(); expect(a.load()).toEqual([]);

@@ -6,6 +6,7 @@ import {
   isValidCAIP2,
   detectNetworkMismatch,
   isRecognizedNetwork,
+  resolveReportedNetwork,
 } from './network';
 
 describe('CANTON_NETWORKS', () => {
@@ -159,5 +160,36 @@ describe('isRecognizedNetwork', () => {
     expect(isRecognizedNetwork('someCustom')).toBe(false); // → canton:someCustom
     expect(isRecognizedNetwork('eip155:1')).toBe(false);
     expect(isRecognizedNetwork('')).toBe(false);
+  });
+});
+
+describe("Console's environment labels", () => {
+  it('maps CANTON_NETWORK_DEV / _TEST / CANTON_NETWORK to devnet / testnet / mainnet', () => {
+    expect(detectNetworkMismatch('devnet', 'CANTON_NETWORK_DEV')).toBeNull();
+    expect(detectNetworkMismatch('testnet', 'CANTON_NETWORK_TEST')).toBeNull();
+    expect(detectNetworkMismatch('mainnet', 'CANTON_NETWORK')).toBeNull();
+    expect(isRecognizedNetwork('CANTON_NETWORK')).toBe(true);
+  });
+  it('treats CANTON_NETWORK as mainnet, so a devnet dApp sees a mismatch', () => {
+    expect(detectNetworkMismatch('devnet', 'CANTON_NETWORK')).toEqual({
+      expected: 'canton:da-devnet',
+      actual: 'canton:da-mainnet',
+    });
+  });
+});
+
+describe('resolveReportedNetwork', () => {
+  it('prefers the first recognized report', () => {
+    expect(resolveReportedNetwork(['canton:splice-x', undefined, 'CANTON_NETWORK'], 'devnet'))
+      .toEqual({ network: 'CANTON_NETWORK', reported: true });
+  });
+  it('keeps an unrecognized report instead of substituting the fallback', () => {
+    const reading = resolveReportedNetwork([undefined, 'canton:splice-mainnet'], 'devnet');
+    expect(reading).toEqual({ network: 'canton:splice-mainnet', reported: true });
+    expect(detectNetworkMismatch('devnet', reading.network)).not.toBeNull();
+  });
+  it('uses the fallback, marked unreported, when the wallet reports nothing usable', () => {
+    expect(resolveReportedNetwork([undefined, 'canton:unknown', '', 42], 'devnet'))
+      .toEqual({ network: 'devnet', reported: false });
   });
 });

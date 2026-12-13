@@ -63,6 +63,28 @@ export interface WalletNote {
 
 
 export const WALLET_NOTES: Record<string, WalletNote> = {
+  supanova: {
+    summary:
+      'PartyLayer includes Supanova Wallet through its official CIP-0103 provider. Choose Devnet or Mainnet and the beta channel.',
+    installPackage: '',
+    construct: '',
+    requiresConfig: false,
+    connectionFlow:
+      'Choose Supanova in Connect Wallet and approve the dApp in the Supanova window. PartyLayer verifies the active account and network and can restore an approved session when you return.',
+    transportImplication:
+      'Start connection, message signing and transaction approval from a user click. For a verified app identity, register the app domain with Supanova and pass its public project ID in the supanova option.',
+    notAvailable: [
+      { what: 'Testnet', why: 'The beta entry uses the Devnet and Mainnet gateways documented by Supanova.' },
+      { what: 'Detached transaction signing', why: 'PartyLayer requests approval and submission together through prepareExecuteAndWait.' },
+    ],
+    gotchas: [
+      { title: 'Scope ledger queries to the connected party', body: 'Specify named templates or interfaces in the Ledger API event format. The wallet controls which endpoints and party data it authorizes.' },
+      { title: 'Read wallet events through the provider', body: 'Use client.asProvider() for CIP-0103 account, connection and transaction events, or await a submission receipt and reconcile its update ID.' },
+    ],
+    troubleshooting: [
+      { symptom: 'The approval window does not open', cause: 'The browser can block popups opened outside user activation.', fix: 'Allow wallet popups for the site and retry directly from Connect Wallet.' },
+    ],
+  },
   grofty: {
     summary:
       'Connect to Grofty Wallet through standard CIP-0103 browser discovery. Select Mainnet and the beta channel. The Grofty team documents support for extension version 2.0.4 and newer.',

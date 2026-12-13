@@ -148,4 +148,14 @@ describe('TransactionToast', () => {
       expect((container.firstElementChild as HTMLElement).style.backgroundColor).toBe(normalizeColor(lightTheme.colors.surface));
     }
   });
+
+  it.each(['error', 'failed'] as const)('never shows an unknown submission outcome as a retryable failure (%s)', status => {
+    const error = Object.assign(new Error('Lost response'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    const { container } = renderToast(<TransactionToast status={status} error={error} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('data-status')).toBe('unknown');
+    expect(root.getAttribute('role')).toBe('status');
+    expect(root.textContent).toContain('Check the wallet or ledger before submitting again');
+    expect(root.textContent).not.toContain('Transaction failed');
+  });
 });

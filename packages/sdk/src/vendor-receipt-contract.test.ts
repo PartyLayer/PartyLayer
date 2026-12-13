@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ValaProvider, memorySessionStore } from '@vala-wallet/dapp-sdk';
 import type { CIP0103Provider } from '@partylayer/core';
 import { submitViaPrepareExecute } from './prepare-execute';
+// Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
+const CONTROLLED_UPDATE = '1220' + '4d'.repeat(32);
 
 // Exercise the installed official runtime, with only HTTP and popup boundaries
 // controlled. No vendor private fields, live credentials or ledger writes.
@@ -30,7 +32,7 @@ describe('Vala published runtime receipt correlation', () => {
             : {
                 commandId: matching ? 'requested-command' : 'unrelated-command',
                 status: 'executed',
-                payload: { updateId: 'controlled-ledger-update' },
+                payload: { updateId: CONTROLLED_UPDATE },
               };
         return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
       }),
@@ -44,7 +46,7 @@ describe('Vala published runtime receipt correlation', () => {
       if (matching)
         await expect(result).resolves.toMatchObject({
           commandId: 'requested-command',
-          updateId: 'controlled-ledger-update',
+          updateId: CONTROLLED_UPDATE,
         });
       else await expect(result).rejects.toThrow(/commandId.*outcome.*unknown/i);
       expect(methods).toEqual(['prepareExecute', 'txChanged']);

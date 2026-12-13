@@ -163,6 +163,32 @@ and [MahaWallet's declaration](https://wallets.canton.foundation/wallet.html?id=
 Record the supported network and each PartyLayer approval result before adding
 catalog capability claims for those integrations.
 
+## Canton Coin transfer lab
+
+On 2026-12-11, Walley authorized a 0.01 CC Devnet transfer through the local
+PartyLayer lab. An independent ledger read confirmed the exact sender,
+recipient, issuer and amount, including creation of the recipient's holding.
+A second live Devnet run completed with the same outcome. The authenticated
+Ledger API returned a different command ID from the one originally sent to
+Walley. The lab now reconciles that response using the exact reviewed transfer
+inputs, including the factory, input holdings and transfer timestamps. The
+Walley browser fixture reproduces the two command IDs and checks that one
+wallet submission produces a verified completion.
+
+The transfer lab checks scoped ledger read access before showing the form.
+It includes the review reference in the CIP-0056 choice metadata. Confirmation
+requires the same update ID, reference, sender, recipient, issuer, amount,
+input holding contracts and transfer timestamps. A confirmed transfer also
+requires a recipient holding in the ledger result. This rule applies to every
+wallet connection path.
+
+The local Devnet, Testnet and Mainnet paths use separate Scan registries and
+bind the wallet session to the selected network. Chromium exercises the full
+review, simulated approval and ledger confirmation sequence on all three
+networks. Testnet and Mainnet live wallet approvals remain unverified in this
+run. Compatibility on each wallet and network also depends on the provider
+offering the necessary submission and authenticated ledger reads.
+
 ## Final live acceptance procedure
 
 For each supported wallet/network, record wallet/runtime version, origin, time,

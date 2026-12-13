@@ -124,7 +124,9 @@ export default function GenericBridgeContent() {
         </LI>
         <LI>
           PartyLayer collects the replies, deduplicates by stable id, and registers one adapter per
-          wallet under the provider id <Code>{'browser:ext:<id>'}</Code>.
+          wallet under the provider id <Code>{'browser:ext:<id>'}</Code>. A wallet the catalog knows
+          is listed under its catalog entry instead, unless that entry does not list the dApp{"'"}s
+          network: an installed extension is never hidden by the catalog.
         </LI>
       </OL>
       <P>The announce payload is:</P>
@@ -170,8 +172,9 @@ export default function GenericBridgeContent() {
         connect-and-transact surface, adapterless.
       </P>
       <P>
-        Each of the following is feature-detected. Implement it and the matching capability turns on;
-        leave it out and the baseline is unaffected.
+        CIP-0103 also makes the following mandatory, so every announced wallet gets them too,
+        including one the catalog does not know. A registry entry can switch one off for a wallet that
+        does not honor it; it is never needed to switch one on.
       </P>
       <UL>
         <LI>
@@ -187,6 +190,12 @@ export default function GenericBridgeContent() {
           the <Code>{'events'}</Code> capability.
         </LI>
       </UL>
+      <P>
+        The session&apos;s network is the wallet&apos;s own: from <Code>{'status'}</Code>, the primary
+        account, or <Code>{'getActiveNetwork'}</Code>. A network the SDK cannot map is kept as reported,
+        so the client raises <Code>{'session:networkMismatch'}</Code> instead of assuming the
+        dApp&apos;s network.
+      </P>
 
       <H3 id="capability-mapping-reference">Capability mapping reference</H3>
       <P>How each PartyLayer capability maps to the CIP-0103 method or methods it calls:</P>
@@ -202,22 +211,22 @@ export default function GenericBridgeContent() {
           <Strong><Code>{'submitTransaction'}</Code></Strong> calls <Code>{'prepareExecute'}</Code>. Baseline.
         </LI>
         <LI>
-          <Strong><Code>{'ledgerApi'}</Code></Strong> calls <Code>{'ledgerApi'}</Code>. Optional.
+          <Strong><Code>{'ledgerApi'}</Code></Strong> calls <Code>{'ledgerApi'}</Code>. On by default; can be switched off.
         </LI>
         <LI>
           <Strong><Code>{'restore'}</Code></Strong> calls <Code>{'status'}</Code> and{' '}
-          <Code>{'getPrimaryAccount'}</Code>. Optional.
+          <Code>{'getPrimaryAccount'}</Code>. On by default; can be switched off.
         </LI>
         <LI>
-          <Strong><Code>{'events'}</Code></Strong> uses <Code>{'txChanged'}</Code>. Optional.
+          <Strong><Code>{'events'}</Code></Strong> uses <Code>{'txChanged'}</Code>. On by default; can be switched off.
         </LI>
       </UL>
 
       <H3 id="optional-registry-entry">Optional registry entry</H3>
       <P>
         A Path A wallet works with no registry presence at all. A small entry is additive: it adds the
-        wallet&apos;s name and icon to the picker and can opt the wallet into optional capabilities
-        declaratively, still with no code.
+        wallet&apos;s name and icon to the picker and can switch off a capability the wallet does not
+        honor, declaratively, still with no code.
       </P>
       <CodeBlock language="json">{`{
   "name": "Your Wallet",
@@ -234,8 +243,9 @@ export default function GenericBridgeContent() {
           <Code>{'cip0103.native: true'}</Code> is the canonical marker that the wallet speaks CIP-0103.
         </LI>
         <LI>
-          <Code>{'capabilities'}</Code> and any <Code>{'adapter.config'}</Code> flags enable the optional
-          surface above.
+          <Code>{'capabilities.events: false'}</Code>, <Code>{'capabilities.signMessage: false'}</Code>,{' '}
+          <Code>{'adapter.config.restore: false'}</Code> or <Code>{'adapter.config.ledgerApi: false'}</Code>{' '}
+          switch that capability off. Leaving a flag out keeps it on.
         </LI>
       </UL>
 
@@ -492,6 +502,16 @@ const pl = createPartyLayer({
         on a wallet emitting events at all; it never reports the <Code>{'events'}</Code> capability for a
         discovery-adapter wallet, and it re-probes state rather than trusting continuity.
       </P>
+      <P>
+        When a discovery-adapter wallet does emit <Code>{'txChanged'}</Code>, the bridge forwards each
+        event that names a command to the client&apos;s <Code>{'tx:status'}</Code>.{' '}
+        <Code>{'txChanged'}</Code> is session-wide, so an event without a command id is dropped: it could
+        belong to any command. A wallet that assigns its own command id is reported under the
+        application&apos;s <Code>{'commandId'}</Code> once the bridge has proven both name the same command.
+        A dropped stream is not a disconnect: the session ends only when the wallet confirms it. If a
+        wallet approves a transaction and its outcome event never arrives, the request ends as{' '}
+        <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> after 60 seconds instead of waiting forever.
+      </P>
 
       <H3 id="origin-validation">Origin validation</H3>
       <P>
@@ -503,6 +523,108 @@ const pl = createPartyLayer({
         reference are known. Getting it wrong is not cosmetic: any window that can post to the opener,
         including an unrelated page or a malicious frame, could otherwise supply a forged result and the
         opener would accept it as the wallet&apos;s answer.
+      </P>
+
+      <H3 id="wallet-gateways-and-saved-wallet-urls">Wallet gateways and saved wallet URLs</H3>
+      <P>
+        Some remote wallets ship no adapter package at all: a Splice Wallet Gateway, or any wallet
+        service that speaks the CIP-0103 remote dApp API (JSON-RPC over HTTP, events over SSE) at a URL.
+        For those, the dApp creates the adapter from the URL with{' '}
+        <Code>{'createRemoteWalletAdapter'}</Code> and passes it in <Code>{'additionalAdapters'}</Code>.
+        No second discovery client is needed next to PartyLayer.
+      </P>
+      <CodeBlock language="typescript">{`import { createPartyLayer, createRemoteWalletAdapter } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [
+    createRemoteWalletAdapter({
+      id: 'my-gateway',                               // PartyLayer wallet id
+      name: 'My Wallet Gateway',                      // picker label
+      url: 'https://gateway.example.com/api/v0/dapp', // remote dApp API endpoint
+      networks: ['devnet'],                           // optional: devnet, testnet, mainnet, local
+    }),
+  ],
+});`}</CodeBlock>
+      <P>
+        A URL a user saved works the same way: create one adapter per saved URL, each with its own{' '}
+        <Code>{'id'}</Code>. Pass the URLs saved before startup in <Code>{'additionalAdapters'}</Code>,
+        and add one the user saves during the session with{' '}
+        <Code>{'client.registerAdapter(createRemoteWalletAdapter({ ... }))'}</Code>. That call emits{' '}
+        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. What the
+        adapter guarantees:
+      </P>
+      <UL>
+        <LI>
+          <Strong>The login window opens inside the click.</Strong> It opens synchronously, before the{' '}
+          <Code>{'connect'}</Code> request is answered, and navigates to the login page the wallet names,
+          so browsers do not block it.
+        </LI>
+        <LI>
+          <Strong>A closed window ends the attempt.</Strong> Closing the login window before approval ends
+          the connect as <Code>{'USER_REJECTED'}</Code> after a 400 ms grace. An auth-success message from
+          that same window keeps the attempt alive, because a wallet may close its own window once it is
+          done. When the session token is already known, the adapter checks <Code>{'status'}</Code> for up
+          to 3 seconds before it ends the attempt.
+        </LI>
+        <LI>
+          <Strong>A blocked window is <Code>{'POPUP_BLOCKED'}</Code></Strong>, never a cancellation. Retry
+          from a new click.
+        </LI>
+        <LI>
+          <Strong>The session token comes from either place a wallet puts it:</Strong> the{' '}
+          <Code>{'connect'}</Code> result (<Code>{'sessionToken'}</Code>) or the login window&apos;s{' '}
+          <Code>{'SPLICE_WALLET_IDP_AUTH_SUCCESS'}</Code> message (<Code>{'token'}</Code>). Only messages
+          from the window the adapter opened, and from the wallet&apos;s origin, count.
+        </LI>
+        <LI>
+          <Strong>Every wait is bounded.</Strong> After approval, the wallet has 15 seconds to report a
+          live session through <Code>{'status'}</Code>; there is no five-minute wait for a{' '}
+          <Code>{'statusChanged'}</Code> event.
+        </LI>
+        <LI>
+          <Strong>Its session is its own.</Strong> The token is stored under a key scoped to the
+          adapter&apos;s <Code>{'id'}</Code> and <Code>{'url'}</Code>, and the page reload restores it
+          silently through <Code>{'status'}</Code>. The page-global{' '}
+          <Code>{'splice_discovery_client_session'}</Code> key is never read or cleared by the adapter. A
+          new login revokes the adapter&apos;s earlier session, and a token whose connect fails the
+          identity check is revoked and not kept.
+        </LI>
+        <LI>
+          <Strong>Events arrive over a <Code>{'fetch'}</Code> stream.</Strong> The token goes in the
+          protocol&apos;s <Code>{'token'}</Code> query parameter and in an <Code>{'Authorization'}</Code>{' '}
+          header, with no referrer and no cookies. A dropped stream is reopened up to three times. If
+          the wallet refuses the stream as unauthorized, the session ends.
+        </LI>
+        <LI>
+          <Strong>Ledger API calls keep <Code>{'query'}</Code> and <Code>{'path'}</Code></Strong>, so{' '}
+          <Code>{'/v2/commands/completions'}</Code> reads work.
+        </LI>
+        <LI>
+          <Strong>Transactions use the shared receipt contract.</Strong> The adapter sends{' '}
+          <Code>{'prepareExecute'}</Code>, opens the approval page, and waits for the wallet&apos;s{' '}
+          <Code>{'txChanged'}</Code> outcome. Only a Canton update id (<Code>{'1220…'}</Code>) becomes{' '}
+          <Code>{'updateId'}</Code>; a UUID never does. A wallet-reported failure is terminal. A refusal
+          before the wallet created the command carries <Code>{'details.submitted: false'}</Code>:{' '}
+          <Code>{'SESSION_EXPIRED'}</Code> when the wallet no longer accepts the session, otherwise{' '}
+          <Code>{'WALLET_REFUSED'}</Code>. Once the wallet has accepted the command, a closed window, a
+          lost connection or a timeout is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm on the
+          ledger and do not resubmit. After the wallet reports the command signed, a closed window
+          waits up to two more minutes for the outcome.
+        </LI>
+        <LI>
+          <Strong>The URL must be <Code>{'https:'}</Code>.</Strong> <Code>{'http:'}</Code> is accepted only
+          for <Code>{'localhost'}</Code>, <Code>{'127.0.0.1'}</Code> and <Code>{'[::1]'}</Code>, for a
+          local development gateway. A login or approval page that is not <Code>{'https:'}</Code> is never
+          opened.
+        </LI>
+      </UL>
+      <P>
+        With <Code>{'networks'}</Code>, connecting on another network fails with{' '}
+        <Code>{'WALLET_NOT_FOUND'}</Code> before any window opens, and a saved session from another network
+        is not restored; <Code>{'canton:devnet'}</Code> and <Code>{'devnet'}</Code> name the same network.
+        Message signing is not exposed for these wallets yet.
       </P>
 
       <H2 id="verifying-your-wallet">Verifying your wallet</H2>

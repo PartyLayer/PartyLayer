@@ -1,5 +1,6 @@
 'use client';
 
+import { detectNetworkMismatch } from '@partylayer/core';
 import type { TransactionFlowRecord } from './use-transaction-flow';
 import { TransactionToast } from './transaction-toast';
 import { useOperationLocale } from './operation-messages';
@@ -23,7 +24,8 @@ export function OperationStatus({ transaction, outcome }: { transaction: Transac
   if (!transaction) return null;
   const bound = transaction.status === 'confirmed' && transaction.commandId && transaction.updateId && typeof outcome?.sourceId === 'string' && outcome.sourceId.trim() &&
     outcome.commandId === transaction.commandId && outcome.updateId === transaction.updateId &&
-    outcome.walletId === transaction.walletId && outcome.partyId === transaction.partyId && outcome.networkId === transaction.networkId;
+    outcome.walletId === transaction.walletId && outcome.partyId === transaction.partyId &&
+    !detectNetworkMismatch(transaction.networkId, outcome.networkId);
   const message = !bound ? 'unknownOutcome' : outcome.status === 'completed' ? 'completedTransfer'
     : outcome.status === 'failed' ? 'failedTransfer' : outcome.status === 'pendingReceiverAcceptance' ? 'pendingAcceptance' : 'pendingWorkflow';
   const failed = bound && outcome.status === 'failed';

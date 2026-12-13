@@ -37,6 +37,24 @@
   text-decoration: none;
 }
 
+.networkLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.networkLinks a {
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  text-decoration: none;
+}
+
+.networkLinks a:hover,
+.networkLinks a[aria-current="page"] {
+  background: #eeeae0;
+  text-decoration: underline;
+}
+
 .header {
   margin-block: clamp(1.6rem, 5vw, 3rem) 1.4rem;
 }

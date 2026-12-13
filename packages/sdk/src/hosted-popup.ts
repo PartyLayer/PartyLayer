@@ -1,5 +1,9 @@
+import { popupBlocked } from './hosted-window';
+
 /** Persistent, origin-bound hosted RPC channel. Wallet wire names are profile data. */
 export interface HostedPopupOptions {
+  /** PartyLayer wallet id, reported in POPUP_BLOCKED errors. */
+  walletId?: string;
   walletUrl: string;
   connectPath: string;
   /** Namespace prefix; each channel owns a distinct nonce-suffixed browser target. */
@@ -14,6 +18,15 @@ export function hostedRpcError(code: number, message: string, data?: unknown): E
 }
 
 type Pending = { resolve(value: unknown): void; reject(error: unknown): void; timer: ReturnType<typeof setTimeout> };
+
+/** The user's window closed. A request already posted to it may still have been acted on. */
+const CLOSE_GRACE_MS = 400;
+const windowClosed = (delivered: boolean) =>
+  hostedRpcError(4001, 'The wallet window was closed', { windowClosed: true, delivered });
+/** Set on errors for requests the wallet window had already received. */
+export function wasDelivered(error: unknown): boolean {
+  return (error as { data?: { delivered?: unknown } } | null)?.data?.delivered === true;
+}
 type Handshake = { promise: Promise<void>; resolve(): void; reject(error: unknown): void; timer: ReturnType<typeof setTimeout> };
 
 export class HostedPopupChannel {
@@ -28,6 +41,7 @@ export class HostedPopupChannel {
   private nextId = 1;
   private revision = 0;
   private closedTimer: ReturnType<typeof setInterval> | undefined;
+  private closedAt: number | undefined;
 
   constructor(private readonly options: HostedPopupOptions) {
     const base = new URL(options.walletUrl);
@@ -42,8 +56,9 @@ export class HostedPopupChannel {
   get isOpen(): boolean { return !!this.popup && !this.popup.closed && this.ready; }
 
   /** This method reaches window.open synchronously, before its first await. */
-  async request(method: string, params?: Record<string, unknown>): Promise<unknown> {
-    const opened = this.open();
+  /** `operation` names the CIP-0103 method in errors; it defaults to the wire method. */
+  async request(method: string, params?: Record<string, unknown>, operation = method): Promise<unknown> {
+    const opened = this.open(operation);
     const revision = this.revision;
     await opened;
     const popup = this.popup;
@@ -54,7 +69,7 @@ export class HostedPopupChannel {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         this.stopClosedMonitorIfIdle();
-        reject(hostedRpcError(4900, 'Hosted wallet request timed out'));
+        reject(hostedRpcError(4900, 'Hosted wallet request timed out', { delivered: true }));
       }, this.options.timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       this.monitorClosed();
@@ -68,24 +83,25 @@ export class HostedPopupChannel {
     });
   }
 
-  close(): void {
+  /** `byUser`: the window was closed by the user rather than by PartyLayer. */
+  close(byUser = false): void {
     ++this.revision;
     this.ready = false;
     const popup = this.popup;
     this.popup = null;
     if (this.listening && typeof window !== 'undefined') window.removeEventListener('message', this.receive);
     this.listening = false;
-    this.finishHandshake(hostedRpcError(4900, 'Hosted wallet connection closed'));
+    this.finishHandshake(byUser ? windowClosed(false) : hostedRpcError(4900, 'Hosted wallet connection closed'));
     for (const request of this.pending.values()) {
       clearTimeout(request.timer);
-      request.reject(hostedRpcError(4900, 'Hosted wallet connection closed'));
+      request.reject(byUser ? windowClosed(true) : hostedRpcError(4900, 'Hosted wallet connection closed', { delivered: true }));
     }
     this.pending.clear();
     this.stopClosedMonitorIfIdle();
     try { popup?.close(); } catch { /* Cleanup must still reject every waiter. */ }
   }
 
-  private open(): Promise<void> {
+  private open(method: string): Promise<void> {
     if (typeof window === 'undefined') return Promise.reject(hostedRpcError(4100, 'Hosted wallet requires a browser'));
     if (this.isOpen) return Promise.resolve();
     if (this.handshake && this.popup && !this.popup.closed) return this.handshake.promise;
@@ -103,7 +119,8 @@ export class HostedPopupChannel {
     try { this.popup = window.open(this.url, `${this.options.popupName}-${this.identity()}`, this.options.popupFeatures); }
     catch (error) { this.finishHandshake(error); this.close(); return promise; }
     if (!this.popup) {
-      this.finishHandshake(hostedRpcError(4100, 'Hosted wallet popup was blocked'));
+      // Not a refusal and not a transport failure: the browser kept the window shut.
+      this.finishHandshake(popupBlocked(this.options.walletId ?? 'hosted-wallet', method));
       this.close();
     } else this.monitorClosed();
     return promise;
@@ -157,12 +174,22 @@ export class HostedPopupChannel {
 
   private monitorClosed(): void {
     if (this.closedTimer !== undefined) return;
-    this.closedTimer = setInterval(() => { if (this.popup?.closed) this.close(); }, 100);
+    this.closedAt = undefined;
+    this.closedTimer = setInterval(() => {
+      if (!this.popup?.closed) {
+        this.closedAt = undefined;
+        return;
+      }
+      // A reply posted just before the window closed still arrives first.
+      this.closedAt ??= Date.now();
+      if (Date.now() - this.closedAt >= CLOSE_GRACE_MS) this.close(true);
+    }, 100);
   }
 
   private stopClosedMonitorIfIdle(): void {
     if (this.handshake || this.pending.size) return;
     if (this.closedTimer !== undefined) clearInterval(this.closedTimer);
     this.closedTimer = undefined;
+    this.closedAt = undefined;
   }
 }

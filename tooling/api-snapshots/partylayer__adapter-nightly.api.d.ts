@@ -11,11 +11,12 @@ declare class NightlyAdapter implements WalletAdapter { readonly walletId: _part
 declare enum SignRequestResponseType { SIGN_REQUEST_APPROVED = "sign_request_approved", SIGN_REQUEST_REJECTED = "sign_request_rejected", SIGN_REQUEST_ERROR = "sign_request_error" }
 export { NightlyAdapter };
 import * as _partylayer_core from '@partylayer/core';
-import { WalletAdapter, CapabilityKey, AdapterDetectResult, AdapterContext, PartyId, AdapterConnectResult, Session, PersistedSession, SignMessageParams, SignedMessage, SignTransactionParams, SignedTransaction, SubmitTransactionParams, TxReceipt, TransferIntent, TransferResult, LedgerApiParams, LedgerApiResult } from '@partylayer/core';
+import { LedgerApiParams, normalizeLedgerMethodLower, WalletAdapter, CapabilityKey, AdapterDetectResult, AdapterContext, PartyId, AdapterConnectResult, Session, PersistedSession, SignMessageParams, SignedMessage, SignTransactionParams, SignedTransaction, SubmitTransactionParams, TxReceipt, TransferIntent, TransferResult, LedgerApiResult } from '@partylayer/core';
 interface CreateTransferCommandParams { receiverPartyId: string; amount: string; instrument: Instrument; memo?: string; expiryDate?: string; }
 interface Instrument { id: string; admin: string; }
-interface NightlyCantonProvider extends NightlyCantonWallet { connect: () => Promise<{ partyId: string; publicKey: string; }>; disconnect: () => Promise<void>; isConnected: () => boolean; }
+interface NightlyCantonProvider extends NightlyCantonWallet { connect: () => Promise<{ partyId: string; publicKey: string; }>; disconnect: () => Promise<void>; isConnected: () => boolean | Promise<boolean>; ledgerApi?: (params: NightlyLedgerRequest) => Promise<unknown>; request?: (args: { method: 'ledgerApi'; params: NightlyLedgerRequest; }) => Promise<unknown>; }
 interface NightlyCantonWallet { partyId: string; publicKey: string; signMessage: (message: string, onResponse: (response: SignRequestResponse) => void) => void; createTransferCommand: (params: CreateTransferCommandParams) => Promise<TransactionCommand>; submitTransactionCommand: (transactionCommand: TransactionCommand, onResponse: (response: SignRequestResponse) => void) => void; getPendingTransactions: () => Promise<unknown[] | null>; getHoldingUtxos: () => Promise<unknown[] | null>; }
 interface SignRequestResponse { type: SignRequestResponseType; data: { signature?: string; updateId?: string; } | { reason: string; } | { error: string; }; }
 interface TransactionCommand { command: unknown; disclosedContracts: unknown[]; }
 interface Window { nightly?: { canton?: NightlyCantonProvider; }; }
+type NightlyLedgerRequest = Pick<LedgerApiParams, 'resource' | 'path' | 'query'> & { requestMethod: ReturnType<typeof normalizeLedgerMethodLower>; body?: Record<string, unknown>; };

@@ -951,6 +951,31 @@ export default function KitDemoPage() {
               </span>
             </div>
 
+            {/* Real transfer test for the selected network. A full page load, not
+                client-side navigation: some wallet SDKs (Loop) bind to one Canton
+                network per page. It sits after the settings row so it never lands
+                between the account menu and the network picker in Tab order. */}
+            <section aria-label="Transfer test" style={{
+              display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px 16px',
+              padding: '14px 16px', marginTop: '10px',
+              borderRadius: '12px', border: `1px solid ${c.border}`, backgroundColor: c.muted,
+            }}>
+              <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: c.fg }}>Transfer test</span>
+                <span style={{ display: 'block', marginTop: '4px', fontSize: '12px', lineHeight: 1.5, color: c.slate500 }}>
+                  Send up to 1 CC from your own {networkControl.networkLabel} wallet, approve it in the wallet, and verify the result on the ledger.
+                  {network === 'mainnet' ? ' Mainnet transfers move real Canton Coin.' : ''}
+                </span>
+              </div>
+              <a href={`/kit-demo/transfer/${network}`} style={{
+                display: 'inline-flex', alignItems: 'center', padding: '8px 14px', borderRadius: '8px',
+                border: `1px solid ${c.border}`, background: c.bg, color: c.fg,
+                fontSize: '13px', fontWeight: 600, fontFamily: font, textDecoration: 'none',
+              }}>
+                Open {networkControl.networkLabel} transfer test
+              </a>
+            </section>
+
             {/* Theme gallery: pick one of the professional theme families and it
                 retints the ConnectButton, modal, connecting glow, and dropdown live.
                 The accent picker above still composes on top of the chosen family. */}

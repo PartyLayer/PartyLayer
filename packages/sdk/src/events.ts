@@ -91,6 +91,23 @@ export interface TxStatusEvent {
    */
   txId?: TransactionHash;
   status: TransactionStatus;
+  /** Command id the wallet reported for this transaction, when it reported one. */
+  commandId?: string;
+  /**
+   * The command id the caller passed as `SessionCallOptions.requestCommandId`.
+   * Lets a caller match this event to its own request when the wallet reports
+   * the transaction under a different command id. Kept out of `raw`, which is
+   * only ever what the wallet returned.
+   */
+  requestCommandId?: string;
+  /** Canton ledger update id, present only when the wallet reported a real one. */
+  updateId?: string;
+  /**
+   * `'wallet'` when the wallet pushed this update through its own event stream
+   * (for example Loop's transaction hook or a CIP-0103 `txChanged`); absent for
+   * the statuses the client derives from its own calls.
+   */
+  source?: 'wallet';
   raw?: unknown;
 }
 
@@ -114,8 +131,12 @@ export interface ErrorEvent {
  */
 export interface WalletsChangedEvent {
   type: 'wallets:changed';
-  /** Why the list changed. Currently only late/inject-time announce discovery. */
-  reason: 'announced';
+  /**
+   * Why the list changed: `'announced'` for late/inject-time announce
+   * discovery, `'registered'` for an adapter added with
+   * `client.registerAdapter`.
+   */
+  reason: 'announced' | 'registered';
 }
 
 /**

@@ -31,7 +31,8 @@ it('requires explicit review and a second action, preserving the reviewed intent
   expect(state.client.submitTransaction).not.toHaveBeenCalled();
   const commandId = prepare.mock.calls[0][1].commandId;
   await act(async () => { expect((await view.result.current.submit()).status).toBe('submitted'); });
-  expect(state.client.submitTransaction).toHaveBeenCalledWith(expect.objectContaining({ signedTx: expect.objectContaining({ commandId }) }));
+  expect(state.client.submitTransaction).toHaveBeenCalledWith(expect.objectContaining({ signedTx: expect.objectContaining({ commandId }) }),
+    { expectedSessionId: 's1', requestCommandId: commandId });
   expect(view.result.current.transaction?.commandId).toBe(commandId);
   await expect(view.result.current.submit()).rejects.toThrow(/Review/);
   expect(state.client.submitTransaction).toHaveBeenCalledOnce();
@@ -119,4 +120,44 @@ it('consumes a review exactly once and preserves an unknown write outcome withou
   await act(async () => { reject(new Error('Response lost')); expect((await result).status).toBe('unknown'); });
   await expect(view.result.current.submit()).rejects.toThrow(/Review/);
   expect(state.client.submitTransaction).toHaveBeenCalledOnce();
+});
+
+it('with blockWhileUnknown keeps the review when an earlier outcome is unknown, and submits it after acknowledgement', async () => {
+  state.client.submitTransaction.mockRejectedValueOnce(Object.assign(new Error('Lost response'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' }));
+  const view = renderHook(() => useReviewedTransaction({ ...options, blockWhileUnknown: true }));
+  await act(async () => { await view.result.current.prepare(input()); });
+  let first!: { id: string; status: string };
+  await act(async () => { first = await view.result.current.submit(); });
+  expect(first.status).toBe('unknown');
+  expect(view.result.current.hasUnresolved).toBe(true);
+
+  await act(async () => { await view.result.current.prepare(input()); });
+  await act(async () => { await expect(view.result.current.submit()).rejects.toMatchObject({ code: 'UNRESOLVED_TRANSACTION' }); });
+  expect(state.client.submitTransaction).toHaveBeenCalledOnce();
+  expect(view.result.current.review).not.toBeNull();
+
+  act(() => { view.result.current.acknowledgeUnknown(first.id); });
+  await act(async () => { expect((await view.result.current.submit()).status).toBe('submitted'); });
+  expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the ledger end read during preparation on the submitted record', async () => {
+  const withEnd = vi.fn(async (_input: unknown, context: OperationPreparationContext) => ({
+    parameters: { signedTx: { commandId: context.commandId } }, expiresAt: Date.now() + 60_000, beginExclusive: 42,
+  }));
+  const view = renderHook(() => useReviewedTransaction({ networkId: options.networkId, prepare: withEnd }));
+  await act(async () => { await view.result.current.prepare(input()); });
+  await act(async () => { await view.result.current.submit(); });
+  expect(view.result.current.transaction?.beginExclusive).toBe(42);
+  expect(state.client.submitTransaction.mock.calls[0][1]).toMatchObject({ requestCommandId: withEnd.mock.calls[0][1].commandId });
+});
+
+it.each([-1, 1.5, '42'])('refuses an invalid ledger end (%s) from preparation before any wallet call', async value => {
+  const invalid = vi.fn(async (_input: unknown, context: OperationPreparationContext) => ({
+    parameters: { signedTx: { commandId: context.commandId } }, expiresAt: Date.now() + 60_000, beginExclusive: value as number,
+  }));
+  const view = renderHook(() => useReviewedTransaction({ networkId: options.networkId, prepare: invalid }));
+  await act(async () => { await expect(view.result.current.prepare(input())).rejects.toThrow(/beginExclusive/); });
+  expect(view.result.current.review).toBeNull();
+  expect(state.client.submitTransaction).not.toHaveBeenCalled();
 });

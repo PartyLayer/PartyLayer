@@ -152,31 +152,46 @@ export function PartyLayerProvider({
   useEffect(() => {
     let mounted = true;
     let sessionRevision = 0;
+    // Wallet-list requests are numbered when they START; a result is applied
+    // only if it is newer than the last one APPLIED. A refresh that fails must
+    // not cause an older successful list to be thrown away.
+    let walletsRequested = 0;
+    let walletsApplied = 0;
+    const applyWallets = (revision: number, next: WalletInfo[]) => {
+      if (!mounted || revision <= walletsApplied) return false;
+      walletsApplied = revision;
+      setWallets(next);
+      setIsLoading(false);
+      return true;
+    };
 
     async function load() {
-      try {
-        const revision = sessionRevision;
-        // Registry list + active session in parallel. listWallets() is
-        // resilient: if the registry is unreachable, the SDK falls back
-        // to generating WalletInfo entries from the adapters that are
-        // already registered (so the picker still has something to show).
-        const [sessionData, registryWallets] = await Promise.all([
-          client.getActiveSession(),
-          client.listWallets(),
-        ]);
+      const walletRevision = ++walletsRequested;
+      const revision = sessionRevision;
+      // Registry list + active session in parallel. listWallets() is
+      // resilient: if the registry is unreachable, the SDK falls back
+      // to generating WalletInfo entries from the adapters that are
+      // already registered (so the picker still has something to show).
+      const [sessionResult, walletsResult] = await Promise.allSettled([
+        client.getActiveSession(),
+        client.listWallets(),
+      ]);
 
-        if (!mounted) return;
+      if (!mounted) return;
 
-        if (revision === sessionRevision) setSession(sessionData);
-        setWallets(registryWallets);
-        setIsLoading(false);
-      } catch (err) {
-        if (mounted) {
-          setError(err instanceof Error ? err : new Error('Unknown error'));
-          setWallets([]);
-          setIsLoading(false);
-        }
+      if (sessionResult.status === 'fulfilled' && revision === sessionRevision) {
+        setSession(sessionResult.value);
       }
+      if (walletsResult.status === 'fulfilled') {
+        applyWallets(walletRevision, walletsResult.value);
+      }
+      const failure = walletsResult.status === 'rejected' ? walletsResult.reason
+        : sessionResult.status === 'rejected' ? sessionResult.reason : undefined;
+      if (failure !== undefined) {
+        setError(failure instanceof Error ? failure : new Error('Unknown error'));
+      }
+      // The initial load always ends the loading state, whatever happened.
+      setIsLoading(false);
     }
 
     load();
@@ -187,6 +202,8 @@ export function PartyLayerProvider({
       if (event.type === 'session:connected') {
         ++sessionRevision;
         setSession(event.session);
+        // A successful connection supersedes an earlier attempt's error.
+        setError(null);
       }
     });
 
@@ -205,26 +222,30 @@ export function PartyLayerProvider({
     const unsubscribeError = client.on('error', (event) => {
       if (!mounted) return;
       if (event.type === 'error') {
+        // Closing the picker or rejecting in the wallet is a user decision,
+        // not a provider failure: keeping it here would show a stale
+        // rejection from useWallets().error long after the dismissal.
+        const code = (event.error as { code?: unknown } | null)?.code;
+        if (code === 'USER_REJECTED') return;
         setError(event.error);
       }
     });
 
-    // Reactive wallet list: when a wallet announces late (e.g. Send injecting
-    // after the picker already loaded), the SDK emits 'wallets:changed', re-list
-    // so the new wallet appears WITHOUT a manual refresh (mirrors EIP-6963/mipd:
-    // store emits, UI re-reads). listWallets() does the authoritative gating/
-    // filtering, so we re-call it rather than trusting an event payload.
-    const unsubscribeWalletsChanged = client.on('wallets:changed', () => {
+    // Reapply the SDK's wallet eligibility rules when discovery or the catalog changes.
+    const refreshWallets = () => {
       if (!mounted) return;
+      const revision = ++walletsRequested;
       client
         .listWallets()
         .then((next) => {
-          if (mounted) setWallets(next);
+          applyWallets(revision, next);
         })
         .catch(() => {
           /* transient discovery failure, keep the current list */
         });
-    });
+    };
+    const unsubscribeWalletsChanged = client.on('wallets:changed', refreshWallets);
+    const unsubscribeRegistryUpdated = client.on('registry:updated', refreshWallets);
 
     return () => {
       mounted = false;
@@ -233,6 +254,7 @@ export function PartyLayerProvider({
       unsubscribeExpired();
       unsubscribeError();
       unsubscribeWalletsChanged();
+      unsubscribeRegistryUpdated();
     };
   }, [client]);
 
