@@ -311,6 +311,39 @@ describe('native owner with the installed official DiscoveryClient', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['another session user', { session: { userId: 'bob' } }],
+    ['another party', { session: { userId: 'alice', partyId: 'party::bob' } }],
+  ])('re-probes a status change that reports %s on the same network', async (_name, change) => {
+    const { owner, source, provider, request, changed, setStatus, setAccount } = fixture();
+    const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } };
+    setStatus({ ...status, session: { userId: 'alice' } });
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    setAccount({ partyId: 'party::bob', networkId: 'canton:da-devnet', publicKey: 'bob-key' });
+    setStatus({ ...status, ...change });
+    provider.emit('statusChanged', { ...status, ...change });
+    await vi.waitFor(() => expect(owner.getSession()?.identity.account.partyId).toBe('party::bob'));
+    expect(request.mock.calls.map(([args]) => args.method)).toContain('getPrimaryAccount');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-probe a link report for the same session user', async () => {
+    const { owner, source, provider, request, changed, setStatus } = fixture();
+    const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' }, session: { userId: 'alice' } };
+    setStatus(status);
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    provider.emit('statusChanged', { ...status, connection: { isConnected: true, isNetworkConnected: false } });
+    await Promise.resolve();
+    expect(request).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it('still invalidates isConnected: false reported at the top level', async () => {
     const { owner, source, provider } = fixture();
     await owner.prepare('native-fixture', source, 'devnet');

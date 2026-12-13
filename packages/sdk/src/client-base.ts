@@ -66,7 +66,7 @@ import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
 import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
-import { commandHistoryBindings } from './inflight-tx';
+import { bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
 import {
@@ -605,11 +605,6 @@ export class PartyLayerClientBase {
     this.staleRegistryAdapters.delete(adapter.walletId);
     if (this.nativeOwner && (adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter)) {
       nativeOwnerBindings.set(adapter, this.nativeOwner);
-    }
-    // A failure the wallet pushes for a reused command id is never delivered
-    // as the later attempt's outcome (see InflightCommands).
-    if (adapter instanceof GenericDiscoveryAdapter || adapter instanceof GenericAnnounceAdapter) {
-      commandHistoryBindings.set(adapter, (commandId) => this.dispatchedCommands.dispatchedBefore(commandId));
     }
   }
 
@@ -2307,7 +2302,7 @@ export class PartyLayerClientBase {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
-      // A definite refusal of a command id this page already submitted says
+      // A definite refusal of a command id this client already submitted says
       // nothing about the earlier submission: unknown, never a failure.
       if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
@@ -2368,6 +2363,10 @@ export class PartyLayerClientBase {
     // the caller as SUBMISSION_OUTCOME_UNKNOWN, -32002).
     const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId);
     this.forgetTx(submittedCommandId);
+    // The bridge holds a failure the wallet pushes for this command until the
+    // call answers, exactly as for its own submit calls (see InflightCommands).
+    const adapter = this.adapters.get(session.walletId);
+    const settleInflight = (adapter && bridgeInflight.get(adapter)?.begin(submittedCommandId)) || (() => {});
     const correlationId = newCorrelationId();
     const ids = { submittedCommandId };
     const failed = (err: unknown): unknown => {
@@ -2379,8 +2378,11 @@ export class PartyLayerClientBase {
           })
           : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
             : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
-      // A definite refusal of a command id this page already submitted says
+      // A definite refusal of a command id this client already submitted says
       // nothing about the earlier submission: unknown, never a failure.
+      // Settled while the dispatch is still recorded in flight (see the
+      // txStatus subscription).
+      settleInflight(errorIsVerdict(error));
       const surfaced = dispatch ? dispatch.failed(error, err) : error;
       const converted = surfaced !== error;
       error = surfaced;
@@ -2396,11 +2398,15 @@ export class PartyLayerClientBase {
           // prepareExecute) is only `submitted`.
           receipt = normalizeWalletReceipt(result, { walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}) });
         } catch (err) {
-          failed(err);
-          return;
+          // A failed result for a reused command id is an unknown outcome:
+          // the caller gets that error, never the raw failed result.
+          const surfaced = failed(err);
+          return surfaced !== err ? surfaced : undefined;
         }
+        settleInflight(resultIsVerdict(receipt));
         dispatch?.accepted();
         this.reportSubmitReceipt(sessionId, receipt, ids, correlationId, result);
+        return undefined;
       },
       failed,
     };
@@ -2795,9 +2801,16 @@ export class PartyLayerClientBase {
       }
     };
     subscribe('txStatus', (payload) => {
-      if (!live()) return;
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
+      // A status the bridge held for a submit call arrives when that call
+      // answers, which can be after the answer itself ended the session (4900).
+      if (!live() && (this.destroyed || !update.commandId || !this.dispatchedCommands.inFlight(update.commandId))) return;
+      // A failure pushed for a command id dispatched again after it may have
+      // committed may describe either dispatch: never terminal. The calls'
+      // own answers stand.
+      if ((update.status === 'failed' || update.status === 'rejected') && update.commandId &&
+        this.dispatchedCommands.reused(update.commandId)) return;
       if (!this.shouldReportTx(update.commandId, update.status)) return;
       this.emit('tx:status', { type: 'tx:status', sessionId, ...update });
     });

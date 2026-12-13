@@ -7,6 +7,8 @@
  * `tx:status`, and the call's more precise answer (the user's refusal) was
  * dropped as a duplicate. A call that ends without a verdict of its own still
  * lets the pushed status through, and other commands' statuses are never held.
+ * A failure pushed for a command id this client dispatched again after it may
+ * have committed never ends the command, on any path.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CIP0103Provider, OfficialProviderAdapter, StorageAdapter, TxReceipt } from '@partylayer/core';
@@ -182,41 +184,86 @@ describe.each(['discovery', 'announce'] as const)('%s bridge: a failure pushed f
   });
 });
 
-describe('discovery bridge: a typed transfer answers for its own command', () => {
+describe('discovery bridge: a typed transfer holds nothing', () => {
   const intent = { receiver: 'party::bob', amount: '1.0', instrumentId: { admin: 'party::registry', id: 'CC' } };
-  const noSubmit: Submit = async () => null;
 
-  it('reports a refusal once even when the wallet pushed failed for the transfer first', async () => {
-    const { client, events } = await connectedClient(noSubmit, async (emit) => {
-      emit({ status: 'failed', commandId: 'xfer-1' });
-      throw Object.assign(new Error('User rejected the request'), { code: 4001 });
-    });
-    await expect(client.requestTransfer(intent)).rejects.toMatchObject({ code: 'USER_REJECTED' });
-    expect(events.map((event) => event.status)).toEqual(['rejected']);
-  });
-
-  it('drops a failure pushed during the transfer for a command id this page already submitted', async () => {
+  it('delivers another command\'s failure pushed during the transfer at once', async () => {
+    let seenDuringCall: unknown[] = [];
     let fail = true;
     const { client, events } = await connectedClient(async () => {
       if (fail) { fail = false; throw Object.assign(new Error('Internal error'), { code: -32603 }); }
       return null;
     }, async (emit) => {
+      // c1's single dispatch ended unknown; this is the wallet's answer for it.
       emit({ status: 'failed', commandId: 'c1' });
-      throw Object.assign(new Error('Internal error'), { code: -32603 });
+      seenDuringCall = statuses(events);
+      throw Object.assign(new Error('User rejected the request'), { code: 4001 });
     });
     await expect(client.submitTransaction(submit)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
-    await expect(client.requestTransfer(intent)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
-    expect(events).toEqual([]);
+    await expect(client.requestTransfer(intent)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(seenDuringCall).toEqual([['failed', 'c1']]);
+    expect(events.filter((event) => event.commandId === 'c1').map((event) => event.status)).toEqual(['failed']);
+  });
+});
+
+describe('discovery bridge: an error without a verdict of its own', () => {
+  it.each([
+    [4100, 'Unauthorized'], [4900, 'Disconnected'], [-32602, 'Invalid params'],
+  ])('delivers the pushed failure once after %s on a first dispatch', async (code, message) => {
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      throw Object.assign(new Error(message), { code });
+    });
+    await expect(client.submitTransaction(submit)).rejects.toBeDefined();
+    expect(events.filter((event) => event.status === 'failed' || event.status === 'rejected').map((event) => [event.status, event.commandId]))
+      .toEqual([['failed', 'c1']]);
+  });
+});
+
+describe('a failure pushed after an acknowledged retry', () => {
+  it.each(['discovery', 'announce'] as const)('never ends the command (%s bridge)', async (bridge) => {
+    let attempt = 0;
+    let emitLater: (event: unknown) => void = () => {};
+    const { client, events } = await connectedClient(async (emit) => {
+      attempt += 1;
+      emitLater = emit;
+      if (attempt === 1) throw Object.assign(new Error('Internal error'), { code: -32603 });
+      return null;
+    }, undefined, bridge);
+    await expect(client.submitTransaction(submit)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    await client.submitTransaction(submit);
+    emitLater({ status: 'failed', commandId: 'c1' });
+    expect(events.filter((event) => event.status === 'failed' || event.status === 'rejected')).toEqual([]);
+  });
+});
+
+describe('asProvider native prepareExecuteAndWait: pushed failures', () => {
+  const native = { commandId: 'c1', commands: [] };
+  const terminal = (events: TxStatusEvent[]) => events
+    .filter((event) => ['committed', 'failed', 'rejected'].includes(event.status))
+    .map((event) => [event.status, event.commandId]);
+
+  it('never reports a definite failure for a reused id, pushed or returned', async () => {
+    let attempt = 0;
+    const { client, events } = await connectedClient(async (emit) => {
+      attempt += 1;
+      if (attempt === 1) return null;
+      emit({ status: 'failed', commandId: 'c1' });
+      return { tx: { status: 'failed', commandId: 'c1' } };
+    });
+    const provider = client.asProvider();
+    await provider.request({ method: 'prepareExecuteAndWait', params: native });
+    await expect(provider.request({ method: 'prepareExecuteAndWait', params: native })).rejects.toMatchObject({ code: -32002 });
+    expect(terminal(events)).toEqual([]);
   });
 
-  it('releases other commands\' statuses held during the transfer once it names its own', async () => {
-    const { client, events } = await connectedClient(noSubmit, async (emit) => {
-      emit({ status: 'failed', commandId: 'other' });
-      emit({ status: 'failed', commandId: 'xfer-2' });
-      return { updateId: UPDATE, commandId: 'xfer-2' };
+  it('reports the user refusal once on a first dispatch, over a pushed failure', async () => {
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      throw Object.assign(new Error('User rejected the request'), { code: 4001 });
     });
-    await expect(client.requestTransfer(intent)).resolves.toMatchObject({ updateId: UPDATE, commandId: 'xfer-2' });
-    expect(statuses(events)).toEqual([['failed', 'other'], ['committed', 'xfer-2']]);
+    await expect(client.asProvider().request({ method: 'prepareExecuteAndWait', params: native })).rejects.toMatchObject({ code: 4001 });
+    expect(terminal(events)).toEqual([['rejected', 'c1']]);
   });
 });
 
@@ -237,19 +284,6 @@ describe('announce bridge: the call answers for a command it is submitting', () 
     });
     await expect(adapter.submitTransaction(ctx, {} as never, submit)).rejects.toMatchObject({ code: 4001 });
     expect(pushed).toEqual([expect.objectContaining({ status: 'failed', commandId: 'other' })]);
-  });
-
-  it('drops a held failure for a command id it already submitted, without a client', async () => {
-    let attempt = 0;
-    const { adapter, pushed } = announced(async (emit) => {
-      attempt += 1;
-      if (attempt === 1) throw Object.assign(new Error('Internal error'), { code: -32603 });
-      emit({ status: 'failed', commandId: 'c1' });
-      return null;
-    });
-    await expect(adapter.submitTransaction(ctx, {} as never, submit)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
-    await adapter.submitTransaction(ctx, {} as never, submit);
-    expect(pushed).toEqual([]);
   });
 
   it('delivers the held failure when the call returns only an acknowledgement', async () => {

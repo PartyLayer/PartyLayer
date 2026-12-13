@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * A command id is never a double-spend hazard on one page.
+ * A command id is never a double-spend hazard within one client.
  *
  * - A second submit of a command id whose first call has not answered is
  *   refused before anything is sent, as SUBMISSION_OUTCOME_UNKNOWN.
- * - A definite refusal of a command id this page already handed to the wallet
+ * - A definite refusal of a command id this client already handed to the wallet
  *   (for example -32602 "Command ID was already used", or a duplicate the
  *   ledger rejects as -32003) is SUBMISSION_OUTCOME_UNKNOWN, never a failure:
  *   the earlier submission may have committed, and a definite failure invites
@@ -15,7 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CIP0103Provider, OfficialProviderAdapter, StorageAdapter } from '@partylayer/core';
-import { WalletNotFoundError, toWalletId } from '@partylayer/core';
+import { UserRejectedError, WalletNotFoundError, toWalletId } from '@partylayer/core';
 import { createPartyLayer } from './client';
 import { DispatchedCommands } from './dispatched-commands';
 import type { TxStatusEvent } from './events';
@@ -93,7 +93,7 @@ describe('client.submitTransaction: command id reuse', () => {
     expect(terminal().map((event) => [event.status, event.commandId])).toEqual([['committed', 'twice']]);
   });
 
-  it('reports a wallet refusal of an id this page already submitted as unknown, never failed', async () => {
+  it('reports a wallet refusal of an id this client already submitted as unknown, never failed', async () => {
     const { client, submit, terminal } = await fixture();
     submit.mockRejectedValueOnce(rpcError(-32603, 'Internal error'));
     await expect(client.submitTransaction(tx('used'))).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
@@ -179,5 +179,23 @@ describe('DispatchedCommands', () => {
     expect(commands.begin('id-299', 'w')!.dispatchedBefore).toBe(true);
     held.accepted();
     expect(() => commands.assertNotInFlight('held', 'w')).not.toThrow();
+  });
+
+  it('forgets ids proven not committed before ids that may have committed', () => {
+    const commands = new DispatchedCommands();
+    commands.begin('maybe', 'w')!.accepted();
+    for (let index = 0; index < 300; index += 1) {
+      commands.begin(`refused-${index}`, 'w')!.failed(new UserRejectedError('submitTransaction'), null);
+    }
+    expect(commands.begin('maybe', 'w')!.dispatchedBefore).toBe(true);
+  });
+
+  it('marks an id reused only once it is dispatched again after it may have committed', () => {
+    const commands = new DispatchedCommands();
+    commands.begin('a', 'w')!.failed(new UserRejectedError('submitTransaction'), null);
+    commands.begin('a', 'w')!.accepted();
+    expect(commands.reused('a')).toBe(false);
+    commands.begin('a', 'w');
+    expect(commands.reused('a')).toBe(true);
   });
 });

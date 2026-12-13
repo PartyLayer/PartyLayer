@@ -1,6 +1,6 @@
 /**
  * The command ids this client has handed to a wallet, so a command id is never
- * a double-spend hazard on one page.
+ * a double-spend hazard within one client.
  *
  * Canton deduplicates on the command id, so submitting the same command id
  * again is the safe retry. Two things defeat that:
@@ -8,16 +8,21 @@
  * - a second submit of a command id whose first call has not answered yet. It
  *   is refused before anything is sent, as SUBMISSION_OUTCOME_UNKNOWN: the
  *   first call may still commit.
- * - a definite refusal of a command id this page already submitted (a wallet's
+ * - a definite refusal of a command id this client already submitted (a wallet's
  *   "Command ID was already used" -32602, a duplicate the ledger rejects as
  *   -32003, or the user declining the second approval). The refusal is about
  *   the second request only; the first may have committed. Reported as a
  *   definite failure it invites a resubmit under a new command id, which can
  *   pay twice. It becomes SUBMISSION_OUTCOME_UNKNOWN instead.
  *
- * Only ids this page dispatched count; a wallet's answer about an id it never
- * saw from this page is reported as the wallet gave it. The record is bounded:
- * the oldest settled ids are forgotten first. Nothing here submits or retries.
+ * A failure the wallet pushes (`txChanged`) for a reused command id is not
+ * reported either: it may describe either dispatch (see {@link reused}).
+ *
+ * Only ids this client dispatched count; a wallet's answer about an id it
+ * never saw from this client is reported as the wallet gave it. The record is
+ * bounded: the oldest ids proven not committed are forgotten first, then the
+ * oldest that may have committed; an id in flight is always kept. Nothing here
+ * submits or retries.
  */
 import { SubmissionOutcomeUnknownError, type PartyLayerError } from '@partylayer/core';
 
@@ -30,13 +35,13 @@ type Settled = 'maybe' | 'not-committed';
 interface Entry {
   inFlight: boolean;
   settled?: Settled;
-  /** The id had been dispatched before the call now in flight. */
-  earlier?: boolean;
+  /** Dispatched again after an earlier dispatch that may have committed. */
+  reused?: boolean;
 }
 
 /** One dispatch of a command id. */
 export interface CommandDispatch {
-  /** The id was dispatched before, from this page, and may have committed. */
+  /** The id was dispatched before, from this client, and may have committed. */
   readonly dispatchedBefore: boolean;
   /**
    * The error the caller surfaces for this dispatch's failure: an unknown
@@ -86,14 +91,15 @@ export class DispatchedCommands {
     this.assertNotInFlight(commandId, walletId);
     const previous = this.entries.get(commandId);
     const before = previous?.settled;
-    this.put(commandId, { inFlight: true, settled: before, earlier: previous !== undefined });
     const dispatchedBefore = before === 'maybe';
+    const reused = dispatchedBefore || previous?.reused === true;
+    this.put(commandId, { inFlight: true, settled: before, reused });
     let done = false;
     const settle = (outcome: Settled) => {
       if (done) return;
       done = true;
       // Once an id may have committed, a later answer cannot prove otherwise.
-      this.put(commandId, { inFlight: false, settled: dispatchedBefore ? 'maybe' : outcome });
+      this.put(commandId, { inFlight: false, settled: dispatchedBefore ? 'maybe' : outcome, reused });
     };
     return {
       dispatchedBefore,
@@ -110,25 +116,35 @@ export class DispatchedCommands {
     };
   }
 
+  /** Whether a dispatch of `commandId` has not answered yet. */
+  inFlight(commandId: string): boolean {
+    return this.entries.get(commandId)?.inFlight === true;
+  }
+
   /**
-   * Whether `commandId` was dispatched from this page before the call now in
-   * flight for it (or at all, when none is in flight).
+   * Whether `commandId` was dispatched again after a dispatch that may have
+   * committed. A failure the wallet pushes for it may describe either
+   * dispatch, so it never ends the command; the calls' own answers stand.
    */
-  dispatchedBefore(commandId: string): boolean {
-    const entry = this.entries.get(commandId);
-    return !!entry && (!entry.inFlight || entry.earlier === true);
+  reused(commandId: string): boolean {
+    return this.entries.get(commandId)?.reused === true;
   }
 
   private put(commandId: string, entry: Entry): void {
     this.entries.delete(commandId);
     this.entries.set(commandId, entry);
     if (this.entries.size <= MAX_COMMANDS) return;
-    // Forget the oldest settled id; an id still in flight is always kept.
+    // Forget the oldest id proven not committed, else the oldest that may
+    // have committed; an id still in flight is always kept.
+    let victim: string | undefined;
     for (const [id, value] of this.entries) {
-      if (!value.inFlight) {
-        this.entries.delete(id);
-        return;
+      if (value.inFlight) continue;
+      if (value.settled === 'not-committed') {
+        victim = id;
+        break;
       }
+      victim ??= id;
     }
+    if (victim !== undefined) this.entries.delete(victim);
   }
 }

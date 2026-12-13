@@ -47,8 +47,9 @@ results cannot replace a new connection. Silent restore/account probes are bound
 at ten seconds. Account/network events refresh the live identity; writes are blocked
 while that identity is being refreshed. A `statusChanged` that reports only the
 wallet's network link (`isNetworkConnected`, `networkReason`), or the session's own
-network, does not refresh it, so a wallet reconnecting its own socket does not block
-writes and ledger reads. Empty accounts and disconnected status end
+network, party and user, does not refresh it, so a wallet reconnecting its own socket
+does not block writes and ledger reads. One that reports another party, session user
+or network does. Empty accounts and disconnected status end
 the SDK session instead of restoring it from an old cache.
 After native message approval, a fresh primary-party/network probe prevents a bare
 signature from being attributed to an old account in an eventless wallet. This is

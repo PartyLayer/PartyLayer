@@ -118,7 +118,9 @@ wallet that does not honor it; it is never needed to switch one on.
 - `ledgerApi`: proxy Canton Ledger API reads and writes through the wallet. Adds the
   `ledgerApi` capability. A query string in `resource` is sent as `query`, with keys you
   pass in `query` winning, so every wallet receives the path and its parameters
-  separately. The discovery bridge does the same.
+  separately. The discovery bridge does the same for a factory-form wallet (registry
+  `networkHosts`). A wallet instance passed to the discovery bridge receives `resource`
+  unchanged, because an adapter built on an older dapp SDK may ignore `query`.
 - `status` plus `getPrimaryAccount`: used for silent session restore on reload. Adds the
   `restore` capability.
 - `txChanged` event: lets the dApp observe transaction status transitions. Adds the
@@ -444,16 +446,19 @@ session ends only when the wallet confirms it. If a wallet approves a transactio
 its outcome event never arrives, the request ends as `SUBMISSION_OUTCOME_UNKNOWN` after
 60 seconds instead of waiting forever.
 
-While a submit call for a command is still running, a `failed` or `rejected` the wallet
-pushes for that command waits for the call's own answer. This applies to the discovery
-and announce bridges. A refusal, a definite failure or a committed receipt is reported
-once, from the call: a wallet that pushes `failed` and then answers the call with the
-user's refusal (4001) is reported as `rejected`, not `failed`. The pushed status is
-delivered only when the call ends without a verdict of its own, such as an
-acknowledgement without an update id or an unknown outcome, and only when this page never
-dispatched that command id before. For a reused command id the pushed failure may belong
-to the earlier attempt, so it is dropped and the call's own result stands. Statuses for
-other commands are never held.
+While a submit call for a command id is still running, through the bridge or through
+`asProvider()`, a `failed` or `rejected` the wallet pushes for that command id waits for
+the call's own answer. This applies to the discovery and announce bridges. A refusal, a
+definite failure or a committed receipt is reported once, from the call: a wallet that
+pushes `failed` and then answers the call with the user's refusal (4001) is reported as
+`rejected`, not `failed`. The pushed status is delivered when the call ends without a
+terminal status of its own, such as an acknowledgement without an update id, an unknown
+outcome, or an error such as 4100, 4900 or `-32602`. Only the command id of a running
+call is held: statuses for other commands are never held, and nothing is held for a
+typed transfer or a submit without a command id. A `failed` or `rejected` pushed for a
+command id this client submitted again after an earlier submission may have committed is
+never reported, at any time: it may belong to the earlier attempt, so the calls' own
+results stand.
 
 ### Origin validation
 
