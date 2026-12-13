@@ -228,6 +228,38 @@ describe('Loop adapter on the vendor CIP-0103 provider', () => {
     expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
   });
 
+  // A server `reject_request` after the send can carry any code: Loop maps
+  // `DISCONNECTED` to 4900 (dist/index.js:2529). Only Loop's own validation
+  // messages prove the request was never sent.
+  it.each([
+    ['DISCONNECTED after signing', true, () => new errors.RejectRequestError('Wallet app disconnected' as never, 'DISCONNECTED' as never)],
+    ['a numeric 4900 after signing', true, () => Object.assign(new Error('Wallet app disconnected'), { code: 4900 })],
+    ['DISCONNECTED with no progress frame', false, () => new errors.RejectRequestError('Wallet app disconnected' as never, 'DISCONNECTED' as never)],
+    ['a server -32602 with no progress frame', false, () => Object.assign(new Error('bad command'), { code: -32602 })],
+    ['a server 4200 with no progress frame', false, () => Object.assign(new Error('unsupported'), { code: 4200 })],
+    ['a validation message after signing', true, () => Object.assign(new Error('Invalid provider request'), { code: -32600 })],
+  ])('keeps %s as an unknown outcome, never a preparation failure', async (_name, signed, failure) => {
+    bridge.submitTransaction.mockImplementationOnce(async (_payload: unknown, progress: (data: unknown) => boolean) => {
+      if (signed) progress({ status: 'signed', signature: 'sig', party: 'alice::ns', signed_by: 'ns' });
+      throw failure();
+    });
+    const error = await submit('cmd-disc');
+    expect(error).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-disc' } });
+    expect(error.details.stage).toBeUndefined();
+    // The id may have committed, so a retry stays unknown and is not sent.
+    expect(await submit('cmd-disc')).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(bridge.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Loop\'s own reinitialized-provider refusal a preparation failure', async () => {
+    bridge.submitTransaction.mockRejectedValueOnce(
+      Object.assign(new Error('Loop was reinitialized; reload before using this provider'), { code: 4900 }),
+    );
+    const error = await submit('cmd-reinit');
+    expect(error).toMatchObject({ details: { stage: 'prepare', submitted: false } });
+    expect(error.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+  });
+
   it('keeps a retry after a signed-then-refused command unknown', async () => {
     bridge.submitTransaction.mockImplementationOnce(async (_payload: unknown, progress: (data: unknown) => boolean) => {
       progress({ status: 'signed', signature: 'sig', party: 'alice::ns', signed_by: 'ns' });
