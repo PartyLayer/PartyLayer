@@ -29,8 +29,12 @@
  *
  * Events: the official provider exposes `on`/`emit`/`removeListener`. Its
  * CIP-0103 `txChanged` events become `txStatus` (see {@link GenericDiscoveryAdapter.on}),
- * but many popup/remote wallets never emit, so `getCapabilities()` NEVER
- * returns `'events'`.
+ * but many popup/remote wallets never emit, so `getCapabilities()` returns
+ * `'events'` only when the registry entry declares `events: true`.
+ *
+ * Typed transfer: CIP-0103 has no intent verb. An official adapter (or hosted
+ * profile) that implements the optional `requestTransfer` hook is offered as
+ * `client.requestTransfer` with the `transfer` capability; one without it is not.
  */
 import type {
   AdapterConnectResult,
@@ -51,17 +55,21 @@ import type {
   SignMessageParams,
   SignedMessage,
   SubmitTransactionParams,
+  TransferIntent,
+  TransferResult,
   TxReceipt,
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, normalizeLedgerMethodLower, ledgerApiBodyToObject, detectNetworkMismatch } from '@partylayer/core';
+import { toPartyId, toWalletId, detectNetworkMismatch, mapSubmitError, toTransferIntent } from '@partylayer/core';
+import { canonicalLedgerApiParams } from './ledger-response';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
 import { normalizeSignedMessage } from './sign-message';
-import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
+import { assertConnectionAccepted, assertPrimaryParty, preapprovalOf } from './connection-result';
 import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { hasOwnWindowRules, windowRulesOf, withWindowRules } from './hosted-window';
+import { InflightCommands, bridgeInflight, submittedCommandId } from './inflight-tx';
 
 /** Upper bound on a hosted wallet's silent session check during preparation. */
 const PREPARE_SESSION_TIMEOUT_MS = 3_000;
@@ -114,14 +122,23 @@ function txStatusOf(status: unknown): 'pending' | 'submitted' | 'committed' | 'f
   }
 }
 
-/** The generic bridge's implemented methods, constrained by registry declarations. */
+/**
+ * The generic bridge's implemented methods, constrained by registry
+ * declarations. `restore` and `transfer` are listed only when the bridge can
+ * actually perform them for this wallet (see `implemented`); `events` only
+ * when the registry declares that the wallet emits `txChanged`.
+ */
 export function getDiscoveryCapabilities(
   declared?: Partial<Record<CapabilityKey, boolean>>,
+  implemented?: { restore?: boolean; transfer?: boolean },
 ): CapabilityKey[] {
   const capabilities: CapabilityKey[] = ['connect', 'disconnect'];
+  if (implemented?.restore && declared?.restore !== false) capabilities.push('restore');
   if (declared?.signMessage !== false) capabilities.push('signMessage');
   if (declared?.submitTransaction !== false) capabilities.push('submitTransaction');
   if (declared?.ledgerApi) capabilities.push('ledgerApi');
+  if (declared?.events === true) capabilities.push('events');
+  if (implemented?.transfer && declared?.transfer !== false) capabilities.push('transfer');
   return capabilities;
 }
 
@@ -147,7 +164,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    * submit and reused, so the wallet is asked at most once.
    */
   private readonly executeVerb: ExecuteVerbState = {};
-  private readonly capabilities: CapabilityKey[];
+  /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
+  private readonly inflight = new InflightCommands();
+  /** Registry-declared capabilities; the implemented set is derived per call. */
+  private readonly declared?: Partial<Record<CapabilityKey, boolean>>;
   readonly ledgerApi?: WalletAdapter['ledgerApi'];
 
   constructor(args: GenericDiscoveryAdapterArgs) {
@@ -155,17 +175,14 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     nativeAdapterCopies.set(this, () => new GenericDiscoveryAdapter({
       ...configuration, networkHosts: { ...this.networkHosts },
     }));
-    this.capabilities = getDiscoveryCapabilities(args.capabilities);
+    this.declared = args.capabilities && { ...args.capabilities };
+    bridgeInflight.set(this, this.inflight);
     if (args.capabilities?.ledgerApi) {
       this.ledgerApi = async (_ctx, _session, params: LedgerApiParams): Promise<LedgerApiResult> => {
         const result = await this.provider.request<{ response?: string }>({
-          method: 'ledgerApi', params: {
-            requestMethod: normalizeLedgerMethodLower(params.requestMethod),
-            resource: params.resource,
-            ...(params.body !== undefined ? { body: ledgerApiBodyToObject(params.body) } : {}),
-            ...(params.query !== undefined ? { query: params.query } : {}),
-            ...(params.path !== undefined ? { path: params.path } : {}),
-          },
+          // Only the factory form moves a resource query into `query`: an
+          // application's own official adapter may predate `query` and drop it.
+          method: 'ledgerApi', params: canonicalLedgerApiParams(params, this.factory !== null),
         });
         return { response: typeof result?.response === 'string' ? result.response : JSON.stringify(result ?? null) };
       };
@@ -200,9 +217,28 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     return this.factory !== null;
   }
 
-  /** The registry host this factory-form wallet opens for `network`, if any. */
+  /**
+   * The registry host this factory-form wallet opens for `network`, if any.
+   * A network named in another accepted form (`devnet`, `canton:da-devnet`)
+   * finds the same host.
+   */
   private hostFor(network: string): string | undefined {
-    return this.factory ? this.networkHosts[network as keyof NetworkHosts] : undefined;
+    if (!this.factory) return undefined;
+    const exact = this.networkHosts[network as keyof NetworkHosts];
+    if (exact) return exact;
+    for (const [served, host] of Object.entries(this.networkHosts)) {
+      if (host && !detectNetworkMismatch(served, network)) return host;
+    }
+    return undefined;
+  }
+
+  /**
+   * Factory form only: whether the registry names a host for `network`, so a
+   * connect there can open the wallet. Absent for the instance form, whose
+   * host is the application's choice.
+   */
+  get supportsNetwork(): ((network: NetworkId) => boolean) | undefined {
+    return this.factory ? (network: NetworkId) => this.hostFor(network) !== undefined : undefined;
   }
 
   /**
@@ -226,7 +262,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   resolveOfficial(network: NetworkId): void {
     if (this.official) return; // instance form, or already resolved
     if (!this.factory) return; // unreachable (constructor rejects neither)
-    const host = this.networkHosts[network];
+    const host = this.hostFor(network);
     if (!host) {
       throw new Error(
         `Wallet "${String(this.walletId)}" has no host for network "${network}". ` +
@@ -285,9 +321,62 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     return this.providerInstance;
   }
 
-  /** Implemented, registry-declared capabilities; popup event listeners are never claimed. */
+  /**
+   * Implemented, registry-declared capabilities. `restore` is implemented for
+   * the factory form and for an official adapter with its own `restore`;
+   * `events` is claimed only when declared; `transfer` only when the official
+   * adapter implements the `requestTransfer` hook (known once it is resolved).
+   */
   getCapabilities(): CapabilityKey[] {
-    return [...this.capabilities];
+    return getDiscoveryCapabilities(this.declared, {
+      restore: this.factory !== null || typeof this.official?.restore === 'function',
+      transfer: this.transferHook() !== undefined,
+    });
+  }
+
+  /** The official adapter's typed-transfer hook, when it has one. */
+  private transferHook(): OfficialProviderAdapter['requestTransfer'] {
+    const hook = this.official?.requestTransfer;
+    return typeof hook === 'function' && this.declared?.transfer !== false ? hook : undefined;
+  }
+
+  /**
+   * `client.requestTransfer`, present only when the official adapter
+   * implements the `requestTransfer` hook. The client narrows the intent and
+   * applies the outcome contract: committed only with a real Canton update
+   * id, unknown after the wallet had the request, one terminal `tx:status`.
+   */
+  get requestTransfer(): WalletAdapter['requestTransfer'] {
+    if (!this.transferHook()) return undefined;
+    return (_ctx: AdapterContext, session: Session, intent: TransferIntent) => this.transfer(session, intent);
+  }
+
+  private async transfer(session: Session, intent: TransferIntent): Promise<TransferResult> {
+    const hook = this.transferHook();
+    const official = this.official;
+    if (!hook || !official) throw new Error(`Wallet "${String(this.walletId)}" cannot request a transfer`);
+    // Only the allowlisted fields reach the wallet, whoever called this.
+    const safeIntent = toTransferIntent(intent);
+    const walletId = String(this.walletId);
+    // The command id is known only from the answer, so no pushed status is
+    // held for it; the client decides which pushed failure may end a command.
+    let answer: unknown;
+    try {
+      answer = await hook.call(official, safeIntent, { partyId: String(session.partyId), network: String(session.network) });
+    } catch (err) {
+      // -32003 is a definite failure; an ambiguous answer after the wallet had
+      // the request is an unknown outcome. Never retried.
+      throw mapSubmitError(err, {}, walletId);
+    }
+    const result = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>;
+    const offset = result.completionOffset;
+    return {
+      // The wallet's report as given; the client accepts only a Canton update id.
+      ...(typeof result.updateId === 'string' ? { updateId: result.updateId } : {}),
+      ...(typeof result.commandId === 'string' && result.commandId ? { commandId: result.commandId } : {}),
+      ...(typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 ? { completionOffset: offset } : {}),
+      partyId: session.partyId,
+    } as TransferResult;
   }
 
   /**
@@ -373,6 +462,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       walletId: this.walletId,
       partyId,
       network: network as NetworkId,
+      // The wallet's payout-preapproval report, only when it gives one.
+      ...preapprovalOf(account),
     };
     return { partyId, session, capabilities: this.getCapabilities() };
   }
@@ -419,7 +510,11 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    * command is forwarded: one without a command id cannot be attributed to any
    * submission and would let another command's outcome look like this one's.
    * The client then reports each command at most once per terminal status.
-   * Hosted providers that assign their own command id report the
+   * A `failed` / `rejected` pushed for a command this bridge is still
+   * submitting is held until that call answers: a call with a verdict of its
+   * own (a refusal, a definite failure, a committed receipt) reports the
+   * command itself, and the held status is delivered only when the call ends
+   * without one. Hosted providers that assign their own command id report the
    * application's id once it is proven to be the same command.
    */
   on(event: AdapterEventName, handler: (payload: unknown) => void): () => void {
@@ -436,7 +531,11 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       const { status, commandId } = tx as { status?: unknown; commandId?: unknown };
       const mapped = txStatusOf(status);
       if (!mapped || typeof commandId !== 'string' || !commandId) return;
-      handler({ status: mapped, commandId, raw: tx });
+      const deliver = () => handler({ status: mapped, commandId, raw: tx });
+      // A failure pushed for a command this bridge is still submitting waits
+      // for the call's own answer (see InflightCommands).
+      if (this.inflight.holds(commandId, mapped)) this.inflight.hold(commandId, mapped, deliver);
+      else deliver();
     };
     try {
       provider.on('txChanged', listener);
@@ -475,10 +574,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     _session: Session,
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
-    return submitViaPrepareExecute(this.provider, params, {
+    return this.inflight.run(submittedCommandId(params), () => submitViaPrepareExecute(this.provider, params, {
       walletId: String(this.walletId),
       state: this.executeVerb,
       logger: ctx.logger,
-    });
+    }));
   }
 }

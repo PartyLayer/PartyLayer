@@ -10,13 +10,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { registryEntryToWalletInfo, type RegistryWalletEntry } from '@partylayer/registry-client';
 import betaRegistry from '../../../registry/v1/beta/registry.json';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import { createPartyLayer } from './client';
 
 function makeClient(

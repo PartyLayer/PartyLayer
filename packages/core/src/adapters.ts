@@ -589,6 +589,25 @@ export interface OfficialProviderAdapter {
   restore?(): Promise<OfficialProvider | null>;
   /** Optional teardown. */
   teardown?(): void;
+  /**
+   * Optional typed transfer, for wallets that can build, show, sign and execute
+   * a transfer from an intent. CIP-0103 has no such method, so this is a hook
+   * the wallet's own adapter (or a hosted-wallet profile) implements. When it
+   * is present the generic bridge offers `client.requestTransfer` and the
+   * `transfer` capability; without it neither is offered.
+   *
+   * The bridge passes only the allowlisted intent fields (`toTransferIntent`)
+   * and the active session's party and network. Resolve once the transfer
+   * executed, with the ledger `updateId` (a Canton `1220…` update id) and the
+   * command id when known; anything less is reported as an unknown outcome,
+   * never as committed. Reject with the wallet's error: the user's refusal as
+   * 4001, a definite ledger rejection as -32003. Any other failure after the
+   * wallet had the request is reported as an unknown outcome. Never retry.
+   */
+  requestTransfer?(
+    intent: TransferIntent,
+    context: { partyId: string; network: string },
+  ): Promise<{ updateId?: string; commandId?: string; completionOffset?: number }>;
 }
 
 /**

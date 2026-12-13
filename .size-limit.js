@@ -26,6 +26,9 @@ const RN_PEERS = ['react', 'react-native', 'react-native-svg', '@react-native-as
 const LAZY_WALLET_SDKS = [
   '@cantor8/wallet-connect-sdk',
   '@fivenorth/loop-sdk',
+  // Console's SDK 3.x: the hosted Console mobile profile imports it only on the
+  // first connect or restore (its import opens IndexedDB, a socket and CSS).
+  '@console-wallet/dapp-sdk',
   '@k2flabs/walley-dapp-sdk',
   '@lithiumdigital/cauri-dapp-sdk',
   '@oneswap/wallet-cip0103-adapter',
@@ -34,6 +37,10 @@ const LAZY_WALLET_SDKS = [
   '@canton-network/core-wallet-discovery',
   '@partylayer/adapter-walletconnect',
   '@partylayer/adapter-bron',
+  // The sdk client imports Cantor8's adapter only on demand (default-wallets.ts).
+  // sdk/src/cantor8-lazy.test.ts fails if the client graph imports it statically,
+  // which this entry would otherwise hide.
+  '@partylayer/adapter-cantor8',
 ];
 
 // Numbers are minified plus gzipped, the size a dApp downloads over the wire.
@@ -553,6 +560,46 @@ module.exports = [
     // Nightly marks pre-submission failures definite and its error answer
     // unknown (~0.1 kB). Shortening the new messages saved 20 B. Measured
     // 65.11 kB.
-    limit: '65.5 kB',
+    // CAME BACK DOWN for Cantor8: the default client now imports its adapter
+    // on demand (default-wallets.ts), only where the registry offers Cantor8,
+    // so it is listed in LAZY_WALLET_SDKS like WalletConnect and Bron. The
+    // deprecated ConsoleAdapter re-export is tree-shaken from this import and
+    // moved nothing. Measured 65.31 kB before (the head had drifted up from
+    // 65.11 kB) and 62.88 kB after: -2.43 kB. 63.4 kB leaves ~0.5 kB of
+    // headroom. LoopAdapter is the remaining share expected to leave when Loop
+    // moves onto the generic discovery path.
+    // G1–G5 generic guards (+~2.3 kB); comes back down when LoopAdapter leaves
+    // the default list (L4). They are the bridges' call-answer-wins holding of
+    // pushed failures, the client's dispatched command id record (in-flight and
+    // reused-id refusals, pushed-failure outcomes) and its holding for typed
+    // transfers, canonical ledger query placement, the native status-blip and
+    // user-switch filter, and the discovery bridge's transfer hook and network
+    // support. Shortening the new messages saved 40 B. Measured 64.62 kB, then
+    // 65.17 kB after the review follow-ups (N1–N5), 65.32 kB after F1/F2.
+    // The hosted Loop profile (L1) adds about 1.76 kB, all of it the lazily
+    // loaded `#partylayer-hosted-loop` chunk, which this entry counts with the
+    // other hosted chunks; the initial createPartyLayer path does not load it,
+    // and the default client does not reach it yet (LoopAdapter still
+    // registers eagerly). Loop's own SDK stays in LAZY_WALLET_SDKS. Comes back
+    // down by more than this when LoopAdapter leaves the default list (L4).
+    // The PR #401 review fixes add ~0.35 kB (measured 67.07 -> 67.42 kB): the
+    // Loop chunk reports every post-send 4100 as unknown and Loop's
+    // pre-dispatch refusals as not sent, and LoopAdapter refuses to initialize
+    // Loop a second time after the generic path did. Shortening the new
+    // messages saved ~60 B. ~0.28 kB headroom.
+    // The inert hosted Console mobile profile adds 2.35 kB (67.45 -> 69.80 kB
+    // measured), all of it the lazily loaded `#partylayer-hosted-console-mobile`
+    // chunk, which this entry counts with the other hosted chunks. The initial
+    // createPartyLayer path does not load it, and no registry channel lists
+    // `console-mobile` yet, so the default client never reaches it. Console's
+    // own SDK 3.x is in LAZY_WALLET_SDKS: the chunk imports it only on the first
+    // connect or restore. The chunk is larger than Loop's because Console's SDK
+    // has no CIP-0103 provider: the profile is the CIP-0103 request adapter, and
+    // it settles what the vendor leaves pending (a failed send, an ended relay
+    // session). The PR #402 review fixes add ~0.17 kB to that chunk (a refusal
+    // after a pushed `signed` stays unknown, the stored-session marker for
+    // ConsoleAdapter, giving the page back on a failed load): measured
+    // 69.97 kB, ~0.13 kB headroom.
+    limit: '70.1 kB',
   },
 ];

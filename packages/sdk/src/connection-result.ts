@@ -31,3 +31,17 @@ export function assertConnectionAccepted(result: unknown): void {
 export function assertPrimaryParty(account: { partyId?: unknown } | null | undefined): asserts account is { partyId: string } {
   if (typeof account?.partyId !== 'string' || !account.partyId.trim()) throw new TransportError('The wallet did not return a primary party');
 }
+
+/**
+ * The wallet's payout-preapproval report from its primary account, copied only
+ * when present and well formed. Never inferred: absent stays absent.
+ */
+export function preapprovalOf(account: { hasPreapproval?: unknown; utilityPreapprovalAdmins?: unknown }):
+  { hasPreapproval?: boolean; utilityPreapprovalAdmins?: string[] } {
+  const admins = account.utilityPreapprovalAdmins;
+  return {
+    ...(typeof account.hasPreapproval === 'boolean' ? { hasPreapproval: account.hasPreapproval } : {}),
+    ...(Array.isArray(admins) && admins.every((admin) => typeof admin === 'string')
+      ? { utilityPreapprovalAdmins: [...admins] as string[] } : {}),
+  };
+}

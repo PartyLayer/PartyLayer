@@ -11,7 +11,8 @@ afterEach(() => { clients.splice(0).forEach(client => client.destroy()); vi.unst
 const UPDATE_ID = `1220${'a'.repeat(64)}`;
 
 /**
- * Two submissions of one command id. The second fails before sending anything
+ * Two submissions. A second one of the same command id while the first is
+ * still waiting is refused before dispatch. One that fails before sending anything
  * (an error that, like Loop's preparation errors and a remote wallet's
  * refusal, names no command). That proves only that the second call sent
  * nothing: the first may still commit, and its commit must be reported.
@@ -55,8 +56,15 @@ describe('a submission that sent nothing', () => {
 
     const first = client.submitTransaction({ signedTx });
     await Promise.resolve();
-    await expect(client.submitTransaction({ signedTx })).rejects.toMatchObject({ code: 'TRANSPORT_ERROR' });
-    // The unsent attempt is reported, but without claiming command cmd-1.
+    // A second submit of cmd-1 while the first is still waiting is refused
+    // before it reaches the wallet: the first may still commit.
+    await expect(client.submitTransaction({ signedTx })).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'cmd-1' },
+    });
+    expect(events).toEqual([]);
+    // An attempt that sent nothing is reported, but without claiming its command.
+    const other = { commandId: 'cmd-2' } as unknown as SignedTransaction;
+    await expect(client.submitTransaction({ signedTx: other })).rejects.toMatchObject({ code: 'TRANSPORT_ERROR' });
     expect(events).toEqual([expect.objectContaining({ status: 'failed' })]);
     expect(events[0].commandId).toBeUndefined();
 

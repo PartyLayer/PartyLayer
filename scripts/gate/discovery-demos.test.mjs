@@ -42,7 +42,7 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
         assert.equal(sdk.dependencies[pkg], undefined, 'vendor React 19 peer must stay out of consumer installs');
         assert.ok(sdkBuild.includes('noExternal: [/^@edel-finance\\/supanova-/]'), 'bundle the private runtime');
       }
-      if (['cauri', 'supanova', 'vala', 'walley'].includes(wallet.id)) {
+      if (['cauri', 'console-mobile', 'loop', 'supanova', 'vala', 'walley'].includes(wallet.id)) {
         const entry = `hosted-${wallet.id}`;
         assertPrivateLoader(`#partylayer-${entry}`, entry);
         const source = read(`packages/sdk/src/${entry}.ts`);
@@ -53,9 +53,41 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
         assert.ok(loaders.includes(`import('${pkg}')`), `${pkg} needs an approved lazy loader`);
       }
     }
-    assert.match(loaders, new RegExp(`\\b${wallet.id}:\\s*async`));
+    assert.match(loaders, new RegExp(`\\b${wallet.id}'?:\\s*async`));
   });
 }
+
+// Loop's hosted profile ships before its registry entry moves to the discovery
+// path (the entry still names the bundled adapter), so check its wiring now.
+test('public SDK ships the hosted Loop profile behind its private lazy entry', () => {
+  const pkg = '@fivenorth/loop-sdk';
+  assert.match(sdk.dependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/, `${pkg} must be pinned exactly`);
+  assert.equal(sdk.dependencies[pkg], JSON.parse(read('packages/adapters/loop/package.json')).dependencies[pkg].replace(/^\^/, ''),
+    'the profile and the bundled adapter must use the same Loop SDK');
+  assertPrivateLoader('#partylayer-hosted-loop', 'hosted-loop');
+  assert.ok(read('packages/sdk/src/hosted-loop.ts').includes(`from '${pkg}'`), `the profile must use ${pkg}`);
+  assert.ok(!loaders.includes(pkg), `${pkg} must remain behind the private entry`);
+  assert.match(loaders, /\bloop:\s*async/);
+});
+
+// Console mobile's hosted profile ships inert: no registry channel lists
+// `console-mobile` yet, so check its wiring now. Its vendor SDK must load only
+// on connect or restore (its import opens IndexedDB, a socket and CSS), and the
+// deprecated ConsoleAdapter keeps its own 2.2.8 pin.
+test('public SDK ships the inert hosted Console mobile profile behind its private lazy entry', () => {
+  const pkg = '@console-wallet/dapp-sdk';
+  assert.match(sdk.dependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/, `${pkg} must be pinned exactly`);
+  assertPrivateLoader('#partylayer-hosted-console-mobile', 'hosted-console-mobile');
+  const source = read('packages/sdk/src/hosted-console-mobile.ts');
+  assert.ok(source.includes(`import('${pkg}').then(`), `the profile must load ${pkg} on demand`);
+  assert.ok(!source.includes(`from '${pkg}'`), `the profile must not import ${pkg} statically`);
+  assert.ok(!loaders.includes(pkg), `${pkg} must remain behind the private entry`);
+  assert.match(loaders, /'console-mobile':\s*async/);
+  for (const channel of ['stable', 'beta']) {
+    const ids = JSON.parse(read(`registry/v1/${channel}/registry.json`)).wallets.map(w => w.id);
+    assert.ok(!ids.includes('console-mobile'), `console-mobile stays out of ${channel} until its live checks pass`);
+  }
+});
 
 for (const [app, source] of [
   ['demo', 'src/app/content.tsx'],

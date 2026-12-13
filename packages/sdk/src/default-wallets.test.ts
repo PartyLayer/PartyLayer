@@ -7,7 +7,6 @@ import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@
 // Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
 const UPDATE_1 = '1220' + '1a'.repeat(32);
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 const mocks = vi.hoisted(() => {
   const request = vi.fn(async ({ method }: { method: string }) => {
     if (method === 'getPrimaryAccount') return { partyId: 'party::catalog', networkId: 'canton:da-devnet' };
@@ -21,7 +20,7 @@ const mocks = vi.hoisted(() => {
     providerId: id, name: id, detect: async () => true,
     provider: () => provider, restore: async () => provider, host,
   }));
-  return { request, create };
+  return { request, create, loopProfile: vi.fn() };
 });
 vi.mock('#partylayer-hosted-walley', () => ({ walleyHostedAdapterFactory: {
   providerId: 'walley', create: (host: string) => mocks.create(host, 'walley'),
@@ -32,6 +31,8 @@ vi.mock('#partylayer-hosted-cauri', () => ({ cauriHostedAdapterFactory: {
 vi.mock('#partylayer-hosted-vala', () => ({ valaHostedAdapterFactory: {
   providerId: 'vala', create: (host: string) => mocks.create(host, 'vala'),
 } }));
+// Loop's hosted profile must stay unused while LoopAdapter is in the default list.
+vi.mock('#partylayer-hosted-loop', () => ({ createLoopHostedFactory: mocks.loopProfile }));
 vi.mock('#partylayer-hosted-wallet-profiles', () => ({
   createOneSwapHostedAdapter: ({ walletUrl }: { walletUrl: string }) => mocks.create(walletUrl, 'oneswap'),
 }));
@@ -137,6 +138,14 @@ describe('public default wallet catalog', () => {
     expect(await legacy.listWallets()).not.toContainEqual(expect.objectContaining({ walletId }));
     await expect(legacy.connect({ walletId })).rejects.toThrow(/unavailable on testnet/);
     expect(legacyAdapter.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['stable', 'beta'] as const)('keeps Loop on the bundled LoopAdapter by default (%s)', async (channel) => {
+    const { LoopAdapter } = await import('@partylayer/adapter-loop');
+    const { c } = client({ channel });
+    expect(await c.listWallets()).toContainEqual(expect.objectContaining({ walletId: toWalletId('loop') }));
+    expect(c.getAdapter('loop')).toBeInstanceOf(LoopAdapter);
+    expect(mocks.loopProfile).not.toHaveBeenCalled();
   });
 
   it('omits both transports that require developer credentials by default', async () => {

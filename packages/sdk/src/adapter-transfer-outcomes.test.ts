@@ -16,7 +16,15 @@ const consoleWallet = vi.hoisted(() => ({
   onTxStatusChanged: vi.fn(),
   onConnectionStatusChanged: vi.fn(),
 }));
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet }));
+// ConsoleAdapter loads its own pinned copy of Console's SDK, which is not the
+// one this package resolves (the SDK pins a newer one for its Console mobile
+// profile), so mock the copy the adapter imports.
+const adapterConsoleSdk = await vi.hoisted(async () => {
+  const { createRequire } = await import('node:module');
+  const adapter = createRequire(import.meta.url).resolve('@partylayer/adapter-console');
+  return createRequire(adapter).resolve('@console-wallet/dapp-sdk');
+});
+vi.mock(adapterConsoleSdk, () => ({ consoleWallet }));
 
 import {
   toPartyId,

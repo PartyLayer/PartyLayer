@@ -273,6 +273,105 @@ describe('native owner with the installed official DiscoveryClient', () => {
     expect(changed).toHaveBeenCalledWith('native-fixture', null);
   });
 
+  it.each([
+    { isConnected: true, isNetworkConnected: false },
+    { connection: { isConnected: true, isNetworkConnected: false, networkReason: 'socket closed' } },
+    { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:da-devnet' } },
+  ])('does not re-probe or refuse requests for a connection-only status change: %j', async (payload) => {
+    const { owner, source, provider, request, changed } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    const active = owner.getProvider();
+    const ledger = deferred<unknown>();
+    request.mockClear();
+    changed.mockClear();
+    request.mockReturnValueOnce(ledger.promise);
+    const read = active.request({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } });
+    provider.emit('statusChanged', payload);
+    // A write sent during the blip is not refused as "identity is being refreshed".
+    await expect(active.request({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/version' } }))
+      .resolves.toEqual({ actualLedgerResponse: true });
+    ledger.resolve({ offset: 1 });
+    await expect(read).resolves.toEqual({ offset: 1 });
+    expect(request.mock.calls.map(([args]) => args.method)).toEqual(['ledgerApi', 'ledgerApi']);
+    expect(owner.getSession()?.id).toBe('native-fixture');
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('still re-probes a status change that reports another network', async () => {
+    const { owner, source, provider, request, changed, setStatus } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    setStatus({ connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } });
+    provider.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } });
+    await vi.waitFor(() => expect(owner.getSession()?.identity.network).toBe('canton:da-mainnet'));
+    expect(request.mock.calls.map(([args]) => args.method)).toContain('getPrimaryAccount');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['another session user', { session: { userId: 'bob' } }],
+    ['another party', { session: { userId: 'alice', partyId: 'party::bob' } }],
+  ])('re-probes a status change that reports %s on the same network', async (_name, change) => {
+    const { owner, source, provider, request, changed, setStatus, setAccount } = fixture();
+    const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } };
+    setStatus({ ...status, session: { userId: 'alice' } });
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    setAccount({ partyId: 'party::bob', networkId: 'canton:da-devnet', publicKey: 'bob-key' });
+    setStatus({ ...status, ...change });
+    provider.emit('statusChanged', { ...status, ...change });
+    await vi.waitFor(() => expect(owner.getSession()?.identity.account.partyId).toBe('party::bob'));
+    expect(request.mock.calls.map(([args]) => args.method)).toContain('getPrimaryAccount');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-probes a user switch even when status() names no user', async () => {
+    const { owner, source, provider, request, changed, setAccount } = fixture();
+    const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } };
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    provider.emit('statusChanged', { ...status, session: { userId: 'alice' } });
+    await Promise.resolve();
+    expect(request).not.toHaveBeenCalled();
+    setAccount({ partyId: 'party::bob', networkId: 'canton:da-devnet', publicKey: 'bob-key' });
+    provider.emit('statusChanged', { ...status, session: { userId: 'bob' } });
+    await vi.waitFor(() => expect(owner.getSession()?.identity.account.partyId).toBe('party::bob'));
+    expect(changed).toHaveBeenCalledTimes(1);
+    request.mockClear();
+    provider.emit('statusChanged', { connection: { isConnected: true, isNetworkConnected: false }, session: { userId: 'bob' } });
+    await Promise.resolve();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('does not re-probe a link report for the same session user', async () => {
+    const { owner, source, provider, request, changed, setStatus } = fixture();
+    const status = { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' }, session: { userId: 'alice' } };
+    setStatus(status);
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    request.mockClear();
+    changed.mockClear();
+    provider.emit('statusChanged', { ...status, connection: { isConnected: true, isNetworkConnected: false } });
+    await Promise.resolve();
+    expect(request).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('still invalidates isConnected: false reported at the top level', async () => {
+    const { owner, source, provider } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    provider.emit('statusChanged', { isConnected: false, isNetworkConnected: false });
+    expect(owner.getSession()).toBeNull();
+  });
+
   it('blocks signing while an account-change probe is pending and rejects a retired provider reference', async () => {
     const { owner, source, request, provider } = fixture();
     await owner.prepare('native-fixture', source, 'devnet');

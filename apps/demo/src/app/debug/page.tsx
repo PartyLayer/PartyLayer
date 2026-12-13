@@ -285,9 +285,282 @@ function DiscoveryPanel() {
   );
 }
 
+// ─── Debug-only experiment: Loop on the generic CIP-0103 path ─────────────
+//
+// NOT a supported configuration and NOT how apps should build a client. With
+// the toggle on, this page's client leaves out the bundled LoopAdapter and
+// overrides the registry's `loop` entry to the discovery path, so Loop runs
+// through the SDK's hosted profile over Loop's own CIP-0103 provider. It
+// exists so that path can be tried live on Devnet before the default changes.
+// The client internals it touches are private and may change without notice.
+
+const LOOP_GENERIC_KEY = 'partylayer:debug:loop-generic';
+
+/** Loop's own default wallet origins (pinned against the vendor SDK by an SDK test). */
+const LOOP_HOSTS = {
+  devnet: 'https://wallet.devnet.looptech.io',
+  testnet: 'https://wallet.testnet.looptech.io',
+  mainnet: 'https://wallet.looptech.io',
+};
+
+function loopGenericEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(LOOP_GENERIC_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Before `initialize()`: drop the eagerly registered LoopAdapter and serve a
+ * registry whose `loop` entry routes through the discovery path, so the
+ * client's registry loader builds the hosted Loop profile instead.
+ */
+function routeLoopThroughDiscovery(client: PartyLayerClient): void {
+  const internal = client as unknown as { adapters: Map<string, unknown> };
+  internal.adapters.delete('loop');
+  const registryClient = client.registryClient;
+  const getRegistry = registryClient.getRegistry.bind(registryClient);
+  registryClient.getRegistry = (async (...args: Parameters<typeof getRegistry>) => {
+    const registry = await getRegistry(...args);
+    return {
+      ...registry,
+      wallets: registry.wallets.map((entry) => entry.id !== 'loop' ? entry : {
+        ...entry,
+        capabilities: { ...entry.capabilities, ledgerApi: true, events: true },
+        adapter: {
+          type: '@fivenorth/loop-sdk',
+          transport: 'discovery-adapter',
+          config: { providerId: 'loop', ledgerApi: true },
+          networkHosts: LOOP_HOSTS,
+        },
+      }),
+    } as typeof registry;
+  }) as typeof registryClient.getRegistry;
+}
+
+function LoopGenericPanel({ enabled }: { enabled: boolean }) {
+  const client = usePartyLayer();
+  const [output, setOutput] = useState<string>('');
+  const [transfer, setTransfer] = useState({ receiver: '', amount: '1', id: 'Amulet', admin: '' });
+
+  const run = (label: string, action: () => Promise<unknown>) => {
+    setOutput(`${label}: running...`);
+    action().then(
+      (result) => setOutput(`${label}: ${JSON.stringify(result, null, 2)}`),
+      (error: unknown) => {
+        const e = error as { code?: unknown; message?: unknown; details?: unknown };
+        setOutput(`${label} failed: ${JSON.stringify({ code: e?.code, message: e?.message, details: e?.details }, null, 2)}`);
+      },
+    );
+  };
+
+  const toggle = () => {
+    try {
+      if (enabled) window.localStorage.removeItem(LOOP_GENERIC_KEY);
+      else window.localStorage.setItem(LOOP_GENERIC_KEY, '1');
+    } catch { /* Storage unavailable. */ }
+    // Loop initializes once per page: switching paths needs a fresh page.
+    window.location.reload();
+  };
+
+  const button = { padding: '6px 12px', marginRight: '8px', marginBottom: '8px', cursor: 'pointer' };
+  return (
+    <div style={{ marginTop: '24px', padding: '12px', border: '2px dashed #d32f2f', borderRadius: '4px' }}>
+      <h2>Debug experiment: Loop on the generic CIP-0103 path</h2>
+      <p style={{ fontSize: '13px' }}>
+        Debug only. Not a supported setup. When on, this page drives Loop through the SDK&apos;s hosted
+        profile over Loop&apos;s own CIP-0103 provider instead of the bundled LoopAdapter. It affects only this
+        page&apos;s client. Loop initializes once per page, so while it is on, other pages opened in this tab without a
+        reload refuse Loop with a clear error. Toggling reloads the page.
+      </p>
+      <label style={{ display: 'block', marginBottom: '12px' }}>
+        <input type="checkbox" checked={enabled} onChange={toggle} /> Route Loop through the generic discovery path
+      </label>
+      {enabled && (
+        <div>
+          <button style={button} onClick={() => run('connect', () => client.connect({ walletId: 'loop' as never }))}>Connect Loop</button>
+          <button style={button} onClick={() => run('session', () => client.getActiveSession())}>Session</button>
+          <button style={button} onClick={() => run('signMessage', () => client.signMessage({ message: `PartyLayer debug ${new Date().toISOString()}` }))}>Sign message</button>
+          <button style={button} onClick={() => run('ledgerApi', () => client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))}>Ledger end</button>
+          <button style={button} onClick={() => run('disconnect', () => client.disconnect())}>Disconnect</button>
+          <div style={{ marginTop: '8px' }}>
+            {(['receiver', 'amount', 'id', 'admin'] as const).map((field) => (
+              <input
+                key={field}
+                placeholder={field === 'id' ? 'instrument id' : field === 'admin' ? 'instrument admin party' : field}
+                value={transfer[field]}
+                onChange={(event) => setTransfer({ ...transfer, [field]: event.target.value })}
+                style={{ marginRight: '8px', marginBottom: '8px', padding: '4px' }}
+              />
+            ))}
+            <button
+              style={button}
+              onClick={() => run('requestTransfer', () => client.requestTransfer({
+                receiver: transfer.receiver, amount: transfer.amount,
+                instrumentId: { id: transfer.id, admin: transfer.admin },
+              }))}
+            >
+              Request transfer
+            </button>
+          </div>
+          <pre style={{ fontSize: '12px', background: '#f8f9fa', padding: '8px', whiteSpace: 'pre-wrap' }}>{output}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Debug-only experiment: Console mobile on the generic CIP-0103 path ────
+//
+// NOT a supported configuration and NOT how apps should build a client. With
+// the toggle on, this page's client gets a `console-mobile` registry entry (the
+// discovery entry proposed for the registry, which no published channel lists
+// yet), so Console's mobile app connects over its QR / deep-link relay through
+// the SDK's hosted Console mobile profile. The bundled ConsoleAdapter is left
+// out: its Console SDK copy shares the relay's storage and QR element and
+// cannot run on the same page. Console's extension stays reachable through the
+// registry's `console` entry. It exists so the relay can be tried live with a
+// phone before the entry is published. The client internals it touches are
+// private and may change without notice.
+
+const CONSOLE_MOBILE_KEY = 'partylayer:debug:console-mobile';
+/** Console's relay origin (pinned against the vendor SDK by an SDK test). */
+const CONSOLE_RELAY_HOST = 'https://consolewallet.io';
+
+function consoleMobileEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(CONSOLE_MOBILE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Before `initialize()`: serve a registry that also lists the `console-mobile` discovery entry. */
+function addConsoleMobileEntry(client: PartyLayerClient): void {
+  const registryClient = client.registryClient;
+  const getRegistry = registryClient.getRegistry.bind(registryClient);
+  registryClient.getRegistry = (async (...args: Parameters<typeof getRegistry>) => {
+    const registry = await getRegistry(...args);
+    if (registry.wallets.some((entry) => entry.id === 'console-mobile')) return registry;
+    const entry = {
+      id: 'console-mobile',
+      name: 'Console Wallet (mobile)',
+      description: 'Console Wallet mobile app via QR code or deep link',
+      homepage: 'https://consolewallet.io',
+      icon: 'https://registry.partylayer.xyz/wallets/console.png',
+      supportedNetworks: ['devnet', 'testnet', 'mainnet'],
+      capabilities: {
+        signMessage: true, signTransaction: false, submitTransaction: true, transactionStatus: true,
+        switchNetwork: false, multiParty: false, ledgerApi: true, events: true, mobileConnect: true,
+      },
+      adapter: {
+        type: '@console-wallet/dapp-sdk',
+        transport: 'discovery-adapter',
+        config: { providerId: 'console-mobile', ledgerApi: true },
+        networkHosts: { devnet: CONSOLE_RELAY_HOST, testnet: CONSOLE_RELAY_HOST, mainnet: CONSOLE_RELAY_HOST },
+      },
+      connect: ['relay'],
+      installation: { remote: true },
+    };
+    return { ...registry, wallets: [...registry.wallets, entry] } as typeof registry;
+  }) as typeof registryClient.getRegistry;
+}
+
+const COMMAND_TEMPLATE = JSON.stringify({
+  commands: [],
+  commandId: '',
+  actAs: ['<your party id>'],
+  readAs: [],
+  disclosedContracts: [],
+}, null, 2);
+
+function ConsoleMobilePanel({ enabled }: { enabled: boolean }) {
+  const client = usePartyLayer();
+  const [output, setOutput] = useState<string>('');
+  const [command, setCommand] = useState<string>(COMMAND_TEMPLATE);
+
+  const run = (label: string, action: () => Promise<unknown>) => {
+    const started = Date.now();
+    setOutput(`${label}: running...`);
+    action().then(
+      (result) => setOutput(`${label} (${Date.now() - started} ms): ${JSON.stringify(result, null, 2)}`),
+      (error: unknown) => {
+        const e = error as { code?: unknown; message?: unknown; details?: unknown };
+        setOutput(`${label} failed (${Date.now() - started} ms): ${JSON.stringify({ code: e?.code, message: e?.message, details: e?.details }, null, 2)}`);
+      },
+    );
+  };
+
+  const toggle = () => {
+    try {
+      if (enabled) window.localStorage.removeItem(CONSOLE_MOBILE_KEY);
+      else window.localStorage.setItem(CONSOLE_MOBILE_KEY, '1');
+    } catch { /* Storage unavailable. */ }
+    // The Console SDK copy this page loads is fixed for the page's lifetime.
+    window.location.reload();
+  };
+
+  const ledgerPost = async () => {
+    const session = await client.getActiveSession();
+    if (!session) throw new Error('Connect first');
+    const end = JSON.parse((await client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' })).response) as { offset?: number };
+    return client.ledgerApi({
+      requestMethod: 'POST',
+      resource: '/v2/state/active-contracts',
+      body: { filter: { filtersByParty: { [String(session.partyId)]: {} } }, verbose: false, activeAtOffset: end.offset ?? 0 },
+    });
+  };
+
+  const submit = () => {
+    const signedTx = JSON.parse(command) as Record<string, unknown>;
+    // Each press is a new command unless a command id is given on purpose.
+    if (typeof signedTx.commandId !== 'string' || !signedTx.commandId) signedTx.commandId = crypto.randomUUID();
+    return client.submitTransaction({ signedTx });
+  };
+
+  const button = { padding: '6px 12px', marginRight: '8px', marginBottom: '8px', cursor: 'pointer' };
+  return (
+    <div style={{ marginTop: '24px', padding: '12px', border: '2px dashed #d32f2f', borderRadius: '4px' }}>
+      <h2>Debug experiment: Console mobile (QR / deep link) on the generic CIP-0103 path</h2>
+      <p style={{ fontSize: '13px' }}>
+        Debug only. Not a supported setup. When on, this page&apos;s client lists &quot;Console Wallet (mobile)&quot;
+        from a registry entry that no published channel has yet, and connects Console&apos;s mobile app over its
+        relay through the SDK&apos;s hosted profile. It affects only this page&apos;s client, which then leaves out the
+        bundled ConsoleAdapter (the two cannot share a page). Toggling reloads the page.
+      </p>
+      <label style={{ display: 'block', marginBottom: '12px' }}>
+        <input type="checkbox" checked={enabled} onChange={toggle} /> Add Console mobile through the generic discovery path
+      </label>
+      {enabled && (
+        <div>
+          <button style={button} onClick={() => run('connect', () => client.connect({ walletId: 'console-mobile' as never }))}>Connect Console mobile</button>
+          <button style={button} onClick={() => run('session', () => client.getActiveSession())}>Session</button>
+          <button style={button} onClick={() => run('signMessage', () => client.signMessage({ message: `PartyLayer debug ${new Date().toISOString()}` }))}>Sign message</button>
+          <button style={button} onClick={() => run('ledgerApi GET', () => client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))}>Ledger end (GET)</button>
+          <button style={button} onClick={() => run('ledgerApi POST', ledgerPost)}>Active contracts (POST)</button>
+          <button style={button} onClick={() => run('disconnect', () => client.disconnect())}>Disconnect</button>
+          <div style={{ marginTop: '8px' }}>
+            <textarea
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              rows={8}
+              style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px' }}
+            />
+            <button style={button} onClick={() => run('submitTransaction', async () => submit())}>
+              Submit (prepareExecuteAndWait)
+            </button>
+          </div>
+          <pre style={{ fontSize: '12px', background: '#f8f9fa', padding: '8px', whiteSpace: 'pre-wrap' }}>{output}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Debug Page Content ────────────────────────────────────────────────────
 
-function DebugPageContent() {
+function DebugPageContent({ loopGeneric, consoleMobile }: { loopGeneric: boolean; consoleMobile: boolean }) {
   const client = usePartyLayer();
   const { status: registryStatus, refresh: refreshRegistry } = useRegistryStatus();
   const [events, setEvents] = useState<PartyLayerEvent[]>([]);
@@ -334,6 +607,10 @@ function DebugPageContent() {
 
       {/* CIP-0103 Discovery Panel - first section */}
       <DiscoveryPanel />
+
+      <LoopGenericPanel enabled={loopGeneric} />
+
+      <ConsoleMobilePanel enabled={consoleMobile} />
 
       <div style={{ marginTop: '24px' }}>
         <h2>Registry Status</h2>
@@ -421,11 +698,19 @@ function DebugPageContent() {
 
 function DebugPageWrapper() {
   const [client, setClient] = useState<PartyLayerClient | null>(null);
+  const [loopGeneric, setLoopGeneric] = useState(false);
+  const [consoleMobile, setConsoleMobile] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    const generic = loopGenericEnabled();
+    const relay = consoleMobileEnabled();
+    setLoopGeneric(generic);
+    setConsoleMobile(relay);
     const cantonClient = createPartyLayer({
+      // The Loop and Console mobile experiments adjust the client before it starts.
+      deferInitialization: generic || relay,
       registryUrl: process.env.NEXT_PUBLIC_REGISTRY_URL || 'http://localhost:3001',
       channel: (process.env.NEXT_PUBLIC_REGISTRY_CHANNEL as 'stable' | 'beta') || 'stable',
       network: (process.env.NEXT_PUBLIC_NETWORK as 'devnet' | 'testnet' | 'mainnet') || 'devnet',
@@ -438,8 +723,12 @@ function DebugPageWrapper() {
     const clientInternal = cantonClient as unknown as {
       registerAdapter: (adapter: unknown) => void;
     };
-    clientInternal.registerAdapter(new ConsoleAdapter());
-    clientInternal.registerAdapter(new LoopAdapter());
+    // ConsoleAdapter's Console SDK copy cannot share the page with the Console mobile experiment.
+    if (!relay) clientInternal.registerAdapter(new ConsoleAdapter());
+    if (generic) routeLoopThroughDiscovery(cantonClient);
+    else clientInternal.registerAdapter(new LoopAdapter());
+    if (relay) addConsoleMobileEntry(cantonClient);
+    if (generic || relay) cantonClient.initialize();
 
     setClient(cantonClient);
 
@@ -459,7 +748,7 @@ function DebugPageWrapper() {
 
   return (
     <PartyLayerProvider client={client}>
-      <DebugPageContent />
+      <DebugPageContent loopGeneric={loopGeneric} consoleMobile={consoleMobile} />
     </PartyLayerProvider>
   );
 }

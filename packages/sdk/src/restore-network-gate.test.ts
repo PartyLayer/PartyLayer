@@ -14,13 +14,6 @@ import { describe, it, expect, vi } from 'vitest';
 import type { WalletAdapter, Storage, PersistedSession, Session } from '@partylayer/core';
 import { toWalletId, toPartyId } from '@partylayer/core';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 // Offline registry — restore is fully local (storage + crypto), no network.
 vi.mock('@partylayer/registry-client', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/registry-client')>(

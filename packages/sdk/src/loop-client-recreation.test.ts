@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest';
 import { WalletNotFoundError, toWalletId, type StorageAdapter } from '@partylayer/core';
 import { createPartyLayer } from './client';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 const vendor = vi.hoisted(() => {
   const onAccept = { current: undefined as ((provider: { party_id: string }) => void) | undefined };
   const connection = { isConnected: true, isNetworkConnected: true };

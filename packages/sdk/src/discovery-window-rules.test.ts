@@ -13,8 +13,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdapterContext, CIP0103Provider, OfficialAdapterFactory, OfficialProviderAdapter } from '@partylayer/core';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
-
 import { GenericDiscoveryAdapter } from './discovery-adapter';
 import { NativeConnectionOwner } from './native-owner';
 import { walleyHostedAdapterFactory } from './hosted-walley';

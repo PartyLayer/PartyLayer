@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * REGRESSION SUITE: ConsoleAdapter + generic CIP-0103 discovery, safe in parallel.
+ * REGRESSION SUITE: an app-registered Console adapter + generic CIP-0103
+ * discovery, safe in parallel.
  *
  * This is a PERMANENT, maintained suite. It locks in the safety property that a
  * future change can never silently reintroduce:
@@ -18,32 +19,15 @@
  *   - detection.ts: providerDetection maps provider.id -> the console entry
  *     (findMatchingWallet, detection.ts:127-148).
  *
- * NO production code is exercised in a modified form: getBuiltinAdapters,
- * ConsoleAdapter, @partylayer/adapter-console, and the registry are untouched.
+ * NO production code is exercised in a modified form. The default client no
+ * longer registers ConsoleAdapter; the app-registered adapter here is a stub
+ * (`AppConsoleAdapter`), because the guarantee is about ANY custom adapter for
+ * `console` shadowing the announce entry, not about the deprecated package.
  * CONSOLE_ID is anchored to the shipping registry so a drift fails loudly.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-
-// ConsoleAdapter's barrel pulls @console-wallet/dapp-sdk (SVG imports explode
-// under Node). A hoisted vi.fn() mock stands in; defaults are set in beforeEach.
-// This does NOT alter ConsoleAdapter logic — it only feeds its SDK calls.
-const mockConsoleWallet = vi.hoisted(() => ({
-  checkExtensionAvailability: vi.fn(),
-  connect: vi.fn(),
-  disconnect: vi.fn(),
-  isConnected: vi.fn(),
-  getPrimaryAccount: vi.fn(),
-  getActiveNetwork: vi.fn(),
-  status: vi.fn(),
-  signMessage: vi.fn(),
-  submitCommands: vi.fn(),
-  ledgerApi: vi.fn(),
-  onConnectionStatusChanged: vi.fn(),
-  onTxStatusChanged: vi.fn(),
-}));
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: mockConsoleWallet }));
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 import {
   discoverInjectedProviders,
@@ -52,15 +36,26 @@ import {
 import {
   findMatchingWalletInfo,
   toWalletId,
-  type AdapterContext,
   type CIP0103Provider,
   type OfficialProviderAdapter,
-  type Session,
+  type WalletAdapter,
   type WalletInfo,
 } from '@partylayer/core';
-import { ConsoleAdapter } from '@partylayer/adapter-console';
 import { createPartyLayer } from './client';
 import { GenericAnnounceAdapter } from './announce-adapter';
+
+/**
+ * An application's own adapter for `console`, registered through `adapters`.
+ * The extension is not installed, so only discovery can make Console appear.
+ */
+class AppConsoleAdapter implements WalletAdapter {
+  readonly walletId = toWalletId('console');
+  readonly name = 'Console Wallet';
+  getCapabilities(): ReturnType<WalletAdapter['getCapabilities']> { return ['connect', 'disconnect']; }
+  async detectInstalled() { return { installed: false, availability: { kind: 'not-installed' as const } }; }
+  async connect(): Promise<never> { throw new Error('not used'); }
+  async disconnect() {}
+}
 
 // Console's VERIFIED provider id == the registry providerDetection matcher value.
 // Anchored to the shipping registry by the "registry anchor" test below.
@@ -233,13 +228,6 @@ function makeClientWithRegistry(
   return client;
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  // Neutral defaults for discovery tests (ConsoleAdapter registered but uninstalled).
-  mockConsoleWallet.checkExtensionAvailability.mockResolvedValue({ status: 'not-installed' });
-  mockConsoleWallet.isConnected.mockResolvedValue({ isConnected: false });
-});
-
 afterEach(() => {
   delete (window as unknown as Record<string, unknown>).canton;
   vi.restoreAllMocks();
@@ -287,28 +275,28 @@ describe('discovery + bridge primitives', () => {
   });
 });
 
-// ── Point 1 + Point 3: dedup -> exactly ONE console with ConsoleAdapter present ─
-describe('dedup: ConsoleAdapter + generic discovery in parallel', () => {
-  it('Point 1: real ConsoleAdapter registered + injected provider => exactly ONE "console", zero phantom/dup', async () => {
+// ── Point 1 + Point 3: dedup -> exactly ONE console with an app Console adapter ─
+describe('dedup: an app-registered Console adapter + generic discovery in parallel', () => {
+  it('Point 1: custom console adapter registered + injected provider => exactly ONE "console", zero phantom/dup', async () => {
     setWindowCanton(consoleShapedProvider()); // status() resolves provider.id == CONSOLE_ID
-    const client = makeClientWithRegistry([new ConsoleAdapter()]);
+    const client = makeClientWithRegistry([new AppConsoleAdapter()]);
 
     const ids = (await client.listWallets({ includeExperimental: true })).map((w) => String(w.walletId));
 
     expect(ids.filter((id) => id === 'console')).toHaveLength(1); // THE safety property
     expect(ids).not.toContain(`browser:ext:${CONSOLE_ID}`); // no dynamic dup
     expect(ids).not.toContain('browser:ext:canton'); // no phantom (client.ts:520 drop)
-    // Dedup branch (client.ts:531 `adapters.has -> continue`): the bespoke adapter still serves it.
-    expect(client.getAdapter('console')).toBeInstanceOf(ConsoleAdapter);
+    // Dedup branch (`adapters.has -> continue`): the app's adapter still serves it.
+    expect(client.getAdapter('console')).toBeInstanceOf(AppConsoleAdapter);
 
     client.destroy();
   });
 
-  it('Point 3: the generic-discovered Console adds NO second entry while ConsoleAdapter is registered', async () => {
+  it('Point 3: the generic-discovered Console adds NO second entry while an app Console adapter is registered', async () => {
     // With the injected Console provider present, the only "console" comes from
     // the base list; the generic bridge contributes nothing (adapters.has).
     setWindowCanton(consoleShapedProvider());
-    const withGeneric = (await makeClientWithRegistry([new ConsoleAdapter()]).listWallets({ includeExperimental: true }))
+    const withGeneric = (await makeClientWithRegistry([new AppConsoleAdapter()]).listWallets({ includeExperimental: true }))
       .map((w) => String(w.walletId))
       .filter((id) => id.startsWith('console') || id.startsWith('browser:ext:'));
     expect(withGeneric).toEqual(['console']); // one console, no browser:ext:* siblings
@@ -342,70 +330,6 @@ describe('phantom guard: identity-less bare slot is never listed', () => {
     expect(ids.filter((id) => id === 'console')).toHaveLength(1); // only the registry entry
 
     client.destroy();
-  });
-});
-
-// ── Point 5: ConsoleAdapter connect/signMessage/submitTransaction smoke ───────
-describe('ConsoleAdapter behavior unchanged (smoke, no live extension)', () => {
-  function makeCtx(): AdapterContext {
-    const noop = () => {};
-    return {
-      appName: 'smoke',
-      origin: 'https://test.example.com',
-      network: 'devnet',
-      logger: { debug: noop, info: noop, warn: noop, error: noop },
-      registry: { getWallet: vi.fn() },
-      crypto: { encrypt: vi.fn(), decrypt: vi.fn(), generateKey: vi.fn() },
-      storage: { get: vi.fn(), set: vi.fn(), remove: vi.fn(), clear: vi.fn() },
-      timeout: (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms)),
-    } as unknown as AdapterContext;
-  }
-
-  it('connect -> session+capabilities; signMessage -> SignedMessage; submitTransaction -> TxReceipt', async () => {
-    // Remote mode: no extension/window dependency. Simulate a connected wallet.
-    mockConsoleWallet.connect.mockResolvedValue({ isConnected: true });
-    mockConsoleWallet.getPrimaryAccount.mockResolvedValue({ partyId: 'party::console-user' });
-    mockConsoleWallet.getActiveNetwork.mockResolvedValue({ id: 'devnet' });
-    mockConsoleWallet.status.mockResolvedValue({ provider: { id: CONSOLE_ID, providerType: 'extension' } });
-    mockConsoleWallet.signMessage.mockResolvedValue('0xsignature');
-    mockConsoleWallet.submitCommands.mockResolvedValue({ status: true, signature: '0xsignature' });
-
-    const adapter = new ConsoleAdapter({ target: 'remote' });
-    expect(String(adapter.walletId)).toBe('console');
-    expect(adapter.getCapabilities()).toEqual(
-      expect.arrayContaining(['connect', 'signMessage', 'submitTransaction']),
-    );
-
-    const ctx = makeCtx();
-
-    // connect
-    const res = await adapter.connect(ctx);
-    expect(String(res.partyId)).toBe('party::console-user');
-    expect(String(res.session.walletId)).toBe('console');
-    expect(mockConsoleWallet.connect).toHaveBeenCalledWith(
-      expect.objectContaining({ target: 'remote', name: 'smoke' }),
-    );
-
-    const session = { ...res.session, partyId: res.partyId } as unknown as Session;
-
-    // signMessage: SDK is called with the base64-encoded message; returns a SignedMessage.
-    const signed = await adapter.signMessage(ctx, session, { message: 'hello' } as never);
-    expect(String(signed.signature)).toBe('0xsignature');
-    expect(signed.message).toBe('hello');
-    // base64('hello') === 'aGVsbG8='; the adapter sends { message: { base64 } }, NO { hex }.
-    expect(mockConsoleWallet.signMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.objectContaining({ base64: 'aGVsbG8=' }) }),
-    );
-    const signArg = mockConsoleWallet.signMessage.mock.calls[0][0] as { message: Record<string, unknown> };
-    expect('hex' in signArg.message).toBe(false);
-
-    // submitTransaction: SDK submitCommands with waitForFinalization; returns a TxReceipt.
-    const receipt = await adapter.submitTransaction(ctx, session, { signedTx: { commands: [] } } as never);
-    expect(receipt.transactionHash).toBeUndefined();
-    expect(typeof receipt.submittedAt).toBe('number');
-    expect(mockConsoleWallet.submitCommands).toHaveBeenCalledWith(
-      expect.objectContaining({ waitForFinalization: 5000 }),
-    );
   });
 });
 
@@ -449,15 +373,15 @@ describe('cross-claim: provider.id exact match never crosses Console <-> Send', 
 
 // ── Cross-claim 2: both extensions announce on one event -> two distinct entries ─
 describe('cross-claim: Console + Send announce together -> two distinct entries', () => {
-  it('exactly one "console" (ConsoleAdapter) AND one "send" (generic announce), no dup/phantom', async () => {
-    const client = makeClientWithRegistry([new ConsoleAdapter()], {
+  it('exactly one "console" (app adapter) AND one "send" (generic announce), no dup/phantom', async () => {
+    const client = makeClientWithRegistry([new AppConsoleAdapter()], {
       wallets: [consoleWalletInfo(), sendWalletInfo()],
       registry: { wallets: [CONSOLE_REGISTRY_ENTRY, SEND_REGISTRY_ENTRY] },
       entryFor: multiEntryFor,
     });
 
     // BOTH announce on the same canton:announceProvider event, flat detail.
-    announce(CONSOLE_ID, 'Console Wallet'); // known + ConsoleAdapter registered -> adapters.has -> continue
+    announce(CONSOLE_ID, 'Console Wallet'); // known + app adapter registered -> adapters.has -> continue
     announce(SEND_ID, 'Send'); // known + transport 'announce', no bespoke adapter -> generic bridge
     await new Promise((r) => setTimeout(r, 40));
 
@@ -471,11 +395,11 @@ describe('cross-claim: Console + Send announce together -> two distinct entries'
     expect(ids.some((id) => id.startsWith('browser:ext:'))).toBe(false);
     expect(ids).not.toContain('browser:ext:canton');
 
-    // Console is served by the bespoke adapter; Send by the generic announce adapter.
-    expect(client.getAdapter('console')).toBeInstanceOf(ConsoleAdapter);
+    // Console is served by the app's adapter; Send by the generic announce adapter.
+    expect(client.getAdapter('console')).toBeInstanceOf(AppConsoleAdapter);
     expect(client.getAdapter('send')).toBeInstanceOf(GenericAnnounceAdapter);
-    // Cross-check: the bespoke ConsoleAdapter did NOT get registered under send, and vice versa.
-    expect(client.getAdapter('send')).not.toBeInstanceOf(ConsoleAdapter);
+    // Cross-check: the app's Console adapter did NOT get registered under send, and vice versa.
+    expect(client.getAdapter('send')).not.toBeInstanceOf(AppConsoleAdapter);
 
     client.destroy();
   });
@@ -489,7 +413,7 @@ describe('cross-claim: Walley discovery-adapter is gated + never collides with c
     // gateUnconnectableEntries (client.ts): a non-announce entry (here the
     // discovery-adapter Walley) whose adapter is NOT registered is hidden so its
     // click can't break; announce wallets (console/send) are exempt.
-    const client = makeClientWithRegistry([new ConsoleAdapter()], base);
+    const client = makeClientWithRegistry([new AppConsoleAdapter()], base);
     const ids = (await client.listWallets({ includeExperimental: true })).map((w) => String(w.walletId));
 
     expect(ids).not.toContain('walley'); // gated out
@@ -499,7 +423,7 @@ describe('cross-claim: Walley discovery-adapter is gated + never collides with c
   });
 
   it('WITH the Walley adapter: walley surfaces as its own single entry; console/send still distinct', async () => {
-    const client = makeClientWithRegistry([new ConsoleAdapter(), makeWalleyOfficial()], base);
+    const client = makeClientWithRegistry([new AppConsoleAdapter(), makeWalleyOfficial()], base);
 
     // Console + Send also announce; prove the announce path never yields a walley
     // entry, and Walley's discovery-adapter path never yields a console/send entry.
@@ -515,7 +439,7 @@ describe('cross-claim: Walley discovery-adapter is gated + never collides with c
     expect(ids.some((id) => id.startsWith('browser:ext:'))).toBe(false); // no announce dup leaks
     // Walley is its own adapter; it did not claim console/send and was not claimed by them.
     expect(client.getAdapter('walley')).toBeDefined();
-    expect(client.getAdapter('console')).toBeInstanceOf(ConsoleAdapter);
+    expect(client.getAdapter('console')).toBeInstanceOf(AppConsoleAdapter);
     expect(client.getAdapter('send')).toBeInstanceOf(GenericAnnounceAdapter);
     client.destroy();
   });

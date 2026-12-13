@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { toPartyId, toSessionId, toWalletId, type CryptoAdapter, type Session, type Storage, type WalletAdapter } from '@partylayer/core';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({ consoleWallet: {} }));
 vi.mock('@partylayer/registry-client', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/registry-client')>('@partylayer/registry-client');
   const { WalletNotFoundError } = await vi.importActual<typeof import('@partylayer/core')>('@partylayer/core');

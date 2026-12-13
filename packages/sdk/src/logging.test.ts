@@ -10,14 +10,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { LoggerAdapter } from '@partylayer/core';
 
-// createPartyLayer pulls the Console adapter transitively; stub its SDK.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 // Offline registry so connect fails fast and deterministically (no network).
 vi.mock('@partylayer/registry-client', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/registry-client')>(

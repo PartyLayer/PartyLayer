@@ -209,6 +209,29 @@ describe('ConnectModal: screen reader', () => {
     expect(row.props.accessibilityRole).toBe('button');
     expect(row.props.accessibilityLabel).toBe('Connect Console');
   });
+
+  it('marks a beta wallet with a small badge and says so to the reader', async () => {
+    mockUseWallets.mockReturnValue({
+      wallets: [
+        ...wallets,
+        { walletId: 'vala', name: 'Vala Wallet', icons: { md: 'https://x/vala.png' }, metadata: { beta: 'true' } },
+      ],
+      walletIcons: [],
+      isLoading: false,
+      isSuccess: true,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    const r = render(<ConnectModal client={{} as never} theme={theme} visible onClose={vi.fn()} />);
+    await flush();
+    const badges = (id: string) => r.root.findAll(
+      (node) => node.props.testID === `beta-badge-${id}` && typeof node.type === 'string',
+    );
+    expect(badges('vala')).toHaveLength(1);
+    expect(badges('console')).toHaveLength(0);
+    expect(r.root.findByProps({ testID: 'wallet-row-vala' }).props.accessibilityLabel).toBe('Connect Vala Wallet (beta)');
+  });
 });
 
 describe('ConnectModal: connecting copy', () => {

@@ -29,17 +29,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { WalletAdapter, Session, PersistedSession, Storage } from '@partylayer/core';
 import { toWalletId, toPartyId } from '@partylayer/core';
 
-// Same two stubs session-persistence.test.ts uses. The console adapter's SDK
-// imports SVGs, which explode under Node, and the registry client fetches over
-// the network. Without these the client throws TransportError inside connect()
-// and never reaches the code under test.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
+// The registry client fetches over the network. Without this stub the client
+// throws TransportError inside connect() and never reaches the code under test.
 vi.mock('@partylayer/registry-client', async () => {
   const actual = await vi.importActual<typeof import('@partylayer/registry-client')>(
     '@partylayer/registry-client',

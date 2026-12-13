@@ -7,13 +7,6 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import { toWalletId, WalletNotFoundError, type StorageAdapter } from '@partylayer/core';
 import { createPartyLayer } from './client';
 import { announceConfigFromRegistry, getAnnounceCapabilities } from './announce-adapter';

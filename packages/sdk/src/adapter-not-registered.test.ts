@@ -7,14 +7,6 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
-// createPartyLayer pulls the Console adapter transitively — stub its SDK.
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
-
 import {
   toWalletId,
   WalletNotFoundError,

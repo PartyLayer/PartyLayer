@@ -179,7 +179,12 @@ export default function GenericBridgeContent() {
       <UL>
         <LI>
           <Code>{'ledgerApi'}</Code>: proxy Canton Ledger API reads and writes through the wallet. Adds
-          the <Code>{'ledgerApi'}</Code> capability.
+          the <Code>{'ledgerApi'}</Code> capability. A query string in <Code>{'resource'}</Code> is sent
+          as <Code>{'query'}</Code>, with keys you pass in <Code>{'query'}</Code> winning, so every wallet
+          receives the path and its parameters separately. The discovery bridge does the same for a
+          factory-form wallet (registry <Code>{'networkHosts'}</Code>). A wallet instance passed to the
+          discovery bridge receives <Code>{'resource'}</Code> unchanged, because an adapter built on an
+          older dapp SDK may ignore <Code>{'query'}</Code>.
         </LI>
         <LI>
           <Code>{'status'}</Code> plus <Code>{'getPrimaryAccount'}</Code>: used for silent session
@@ -305,7 +310,27 @@ export default function GenericBridgeContent() {
           reinstate a previous session, returning a ready-to-use provider or <Code>{'null'}</Code>. See{' '}
           <A href="#session-survival">session survival</A> for how PartyLayer&apos;s bridge treats this.
         </LI>
+        <LI>
+          <Code>{'requestTransfer?(intent, { partyId, network })'}</Code>: optional, and a PartyLayer hook
+          rather than part of the official interface, because CIP-0103 has no transfer-intent method. A
+          wallet that can build, show, sign and execute a transfer from an intent implements it; the
+          bridge then offers <Code>{'client.requestTransfer'}</Code> and the <Code>{'transfer'}</Code>{' '}
+          capability, and offers neither without it. The hook receives only the allowlisted intent fields
+          and the session&apos;s party and network. Resolve with the ledger <Code>{'updateId'}</Code> and
+          the <Code>{'commandId'}</Code> when known: only a Canton <Code>{'1220…'}</Code> update id is
+          reported as committed, anything less is an unknown outcome. Reject with 4001 for the user&apos;s
+          refusal and -32003 for a definite ledger rejection; any other failure after the wallet had the
+          request is an unknown outcome. Never retry inside the hook.
+        </LI>
       </UL>
+      <P>
+        The bridge reports <Code>{'restore'}</Code> for the factory form and for an adapter with its own{' '}
+        <Code>{'restore'}</Code>, <Code>{'events'}</Code> only when the registry entry declares{' '}
+        <Code>{'capabilities.events: true'}</Code>, and <Code>{'transfer'}</Code> only with the hook
+        above. When the wallet&apos;s primary account reports <Code>{'hasPreapproval'}</Code> or{' '}
+        <Code>{'utilityPreapprovalAdmins'}</Code>, the session carries them; the announce bridge does the
+        same. Absent values stay absent.
+      </P>
 
       <H3 id="the-provider-shape-which-is-the-crux">The provider shape, which is the crux</H3>
       <P><Code>{'Provider'}</Code> has exactly four members:</P>
@@ -435,7 +460,9 @@ const pl = createPartyLayer({
           <Code>{'adapter.transport: "discovery-adapter"'}</Code> routes the entry through the generic host.
         </LI>
         <LI>
-          <Code>{'adapter.networkHosts'}</Code> supplies the per-network host for the factory form.
+          <Code>{'adapter.networkHosts'}</Code> supplies the per-network host for the factory form. It
+          also decides network support: a factory-form wallet is offered on a network, including one of
+          the entry&apos;s <Code>{'additionalNetworks'}</Code>, only when it has a host for it.
         </LI>
       </UL>
       <P>
@@ -544,8 +571,9 @@ const client = createPartyLayer({
         client cannot resume with <Code>{'Last-Event-ID'}</Code> after a dropped connection, because there
         is no cursor to resume from. The correct behavior is to re-read state after a reconnect rather
         than assume the stream continued uninterrupted. PartyLayer&apos;s discovery bridge does not depend
-        on a wallet emitting events at all; it never reports the <Code>{'events'}</Code> capability for a
-        discovery-adapter wallet, and it re-probes state rather than trusting continuity.
+        on a wallet emitting events at all; it reports the <Code>{'events'}</Code> capability for a
+        discovery-adapter wallet only when the registry entry declares it, and it re-probes state rather
+        than trusting continuity.
       </P>
       <P>
         When a discovery-adapter wallet does emit <Code>{'txChanged'}</Code>, the bridge forwards each
@@ -556,6 +584,27 @@ const client = createPartyLayer({
         A dropped stream is not a disconnect: the session ends only when the wallet confirms it. If a
         wallet approves a transaction and its outcome event never arrives, the request ends as{' '}
         <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> after 60 seconds instead of waiting forever.
+      </P>
+      <P>
+        While a submit call for a command id is still running, through the bridge or through{' '}
+        <Code>{'asProvider()'}</Code>, a <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> the wallet
+        pushes for that command id waits for the call&apos;s own answer. This applies to the discovery and
+        announce bridges. A refusal, a definite failure or a committed receipt is reported once, from the
+        call: a wallet that pushes <Code>{'failed'}</Code> and then answers the call with the user&apos;s
+        refusal (4001) is reported as <Code>{'rejected'}</Code>, not <Code>{'failed'}</Code>. The pushed
+        status is delivered when the call ends without a terminal status of its own, such as an
+        acknowledgement without an update id, an unknown outcome, or an error such as 4100, 4900 or{' '}
+        <Code>{'-32602'}</Code>. Only the command id of a running call is held: statuses for other
+        commands are never held, and nothing is held for a submit without a command id. A typed
+        transfer&apos;s command id is unknown until it answers, so while it runs the client holds a{' '}
+        <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id it never dispatched or
+        learned from an earlier transfer&apos;s answer, and passes the others through at once. The transfer then has one terminal status: its own answer
+        (with the pushed command id, when exactly one was pushed), or the pushed status when the answer
+        has no verdict. A <Code>{'failed'}</Code> or <Code>{'rejected'}</Code> pushed for a command id
+        this client submitted again after an earlier submission may have committed is never reported, at
+        any time: it may belong to the earlier attempt, so the calls&apos; own results stand. A held status
+        whose call ended the session (4900) is still reported for that session, unless another session is
+        already active.
       </P>
 
       <H3 id="origin-validation">Origin validation</H3>

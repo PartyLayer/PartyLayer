@@ -8,14 +8,7 @@
  * WalletConnect session. The adapter maps a wallet-side `isConnected: false` to
  * `sessionExpired`; our own disconnect must not be reported as an expiry.
  */
-import { describe, it, expect, vi } from 'vitest';
-
-vi.mock('@console-wallet/dapp-sdk', () => ({
-  consoleWallet: {
-    checkExtensionAvailability: async () => ({ status: 'not-installed' }),
-    isConnected: async () => ({ isConnected: false }),
-  },
-}));
+import { describe, it, expect } from 'vitest';
 
 import { toWalletId, type Storage } from '@partylayer/core';
 import { WalletConnectAdapter } from '@partylayer/adapter-walletconnect';

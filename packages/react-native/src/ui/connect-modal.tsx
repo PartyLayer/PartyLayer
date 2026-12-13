@@ -252,11 +252,13 @@ export function ConnectModal({
         renderItem={({ item }) => {
           const wallet = item as WalletInfo;
           const icon = walletIconInfo(wallet);
+          // A registry entry marked beta (in either channel) carries metadata.beta = 'true'.
+          const beta = wallet.metadata?.beta === 'true';
           return (
             <Pressable
               testID={`wallet-row-${String(wallet.walletId)}`}
               accessibilityRole="button"
-              accessibilityLabel={`Connect ${wallet.name}`}
+              accessibilityLabel={`Connect ${wallet.name}${beta ? ' (beta)' : ''}`}
               onPress={() => startConnect(wallet)}
               style={({ pressed }: { pressed: boolean }) => ({
                 flexDirection: 'row',
@@ -268,7 +270,25 @@ export function ConnectModal({
               })}
             >
               <WalletIcon url={icon.url} format={icon.format} size={36} theme={theme} testID={`icon-${String(wallet.walletId)}`} />
-              <Text style={[textStyle, { marginLeft: 12, fontSize: 16 }]}>{wallet.name}</Text>
+              <Text style={[textStyle, { marginLeft: 12, fontSize: 16, flexShrink: 1 }]} numberOfLines={1}>{wallet.name}</Text>
+              {beta && (
+                <View
+                  testID={`beta-badge-${String(wallet.walletId)}`}
+                  style={{
+                    marginLeft: 8,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: 5,
+                    borderWidth: 1,
+                    borderColor: theme.colors.warning,
+                    backgroundColor: theme.colors.warningBg,
+                  }}
+                >
+                  <Text style={{ color: theme.colors.warning, fontSize: 10, fontWeight: '600', fontFamily: theme.fontFamily }}>
+                    Beta
+                  </Text>
+                </View>
+              )}
             </Pressable>
           );
         }}

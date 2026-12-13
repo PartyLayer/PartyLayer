@@ -3,7 +3,19 @@ import type { NetworkId, WalletAdapter } from '@partylayer/core';
 import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { toCAIP2Network } from '@partylayer/core';
+import { LoopAdapter } from '@partylayer/adapter-loop';
+import { NightlyAdapter } from '@partylayer/adapter-nightly';
 import { markOwnWindowRules } from './hosted-window';
+
+/**
+ * Adapters the browser client registers when it is created. Cantor8 is not one
+ * of them: it loads on demand in `loadDefaultWallet`, once the registry lists it
+ * for the client's network, so its adapter is a separate chunk that a dApp only
+ * downloads where Cantor8 can be offered.
+ */
+export function getEagerDefaultAdapters(): WalletAdapter[] {
+  return [new LoopAdapter(), new NightlyAdapter()];
+}
 
 /**
  * Ledger reads are switched on here, by the SDK that implements them, not by a
@@ -43,6 +55,23 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
     const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
     return { ...valaHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
   },
+  // Not reached by the default client yet: getEagerDefaultAdapters() registers
+  // LoopAdapter, and an adapter already registered under an id shadows its loader.
+  loop: async (network, config) => {
+    const { createLoopHostedFactory } = await import('#partylayer-hosted-loop');
+    // Loop's provider emits txChanged; an explicit registry value still wins.
+    return { ...createLoopHostedFactory(network, config.app.name), defaultCapabilities: { ...LEDGER_READS, events: true } };
+  },
+  // Not listed by any registry channel yet, so the default client never loads
+  // it. The vendor SDK itself loads only on the first connect or restore.
+  'console-mobile': async (network, config) => {
+    const { createConsoleMobileFactory } = await import('#partylayer-hosted-console-mobile');
+    // Console's relay pushes txChanged; an explicit registry value still wins.
+    return {
+      ...createConsoleMobileFactory(network, config.app.name, config.app.origin),
+      defaultCapabilities: { ...LEDGER_READS, events: true },
+    };
+  },
   supanova: async (network, config) => {
     const { createSupanovaHostedAdapter } = await import('#partylayer-hosted-supanova');
     return { ...createSupanovaHostedAdapter(network, config.supanova?.projectId), defaultCapabilities: LEDGER_READS };
@@ -63,6 +92,12 @@ export async function loadDefaultWallet(
         url: origin === 'unknown' ? '' : origin, icons: [],
       },
     });
+  }
+  if (id === 'cantor8') {
+    // Listed, restored or connected only through the registry entry, which
+    // gates it to the networks the wallet supports.
+    const { Cantor8Adapter } = await import('@partylayer/adapter-cantor8');
+    return new Cantor8Adapter();
   }
   if (id === 'bron' && config.bron) {
     const { BronAdapter } = await import('@partylayer/adapter-bron');

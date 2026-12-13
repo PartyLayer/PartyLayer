@@ -90,10 +90,10 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, restore | No | Included |
-| Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi | No | Included |
-| OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction | No | Included |
+| Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi | No | Included |
+| Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
 | Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi | No | Included |
 | Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
