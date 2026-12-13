@@ -86,6 +86,40 @@ describe('createSessionStore — connect / disconnect', () => {
     store.destroy();
   });
 
+  // A refused or cancelled switch leaves the SDK connected to the previous
+  // wallet. The store must say so: reporting "disconnected" showed a Connect
+  // button and fired onDisconnect while transactions still went to that wallet.
+  it('a failed connect while a wallet is connected keeps the live session', async () => {
+    const provider = createMockWallet();
+    const store = createSessionStore(provider);
+    await store.connect();
+    const before = store.getSnapshot();
+    const statuses: string[] = [];
+    store.subscribe(() => statuses.push(store.getSnapshot().status));
+    const original = provider.request;
+    provider.request = (async (args: Parameters<CIP0103Provider['request']>[0]) => {
+      if (args.method === 'connect') throw new Error('User rejected the request');
+      return original(args);
+    }) as CIP0103Provider['request'];
+
+    const after = await store.connect({ walletId: 'wallet-b' });
+    expect(after.status).toBe('connected');
+    expect(after.account?.partyId).toBe(before.account?.partyId);
+    expect(after.networkId).toBe(before.networkId);
+    expect(after.lastError?.message).toMatch(/rejected/);
+    expect(statuses).not.toContain('disconnected');
+    store.destroy();
+  });
+
+  it('a failed first connect still lands in disconnected with the error', async () => {
+    const store = createSessionStore(createMockWallet({ scenarios: { connect: 'userRejected' } }));
+    const after = await store.connect();
+    expect(after.status).toBe('disconnected');
+    expect(after.account).toBeNull();
+    expect(after.lastError?.message).toMatch(/rejected/);
+    store.destroy();
+  });
+
   it('exposes a connecting state while connect() is in flight (fake timers)', async () => {
     vi.useFakeTimers();
     try {
