@@ -1,5 +1,17 @@
 # @partylayer/adapter-bron
 
+## 0.7.1
+
+### Patch Changes
+
+- e1f7ad6: Bron `ledgerApi` forwards `query` and `path` to the ledger proxy (JSON-serialized, like `body`) instead of dropping them.
+- a50ae97: Hosted and popup wallets now report a window the browser blocked as `POPUP_BLOCKED` (Vala, Walley, Cauri, Supanova, OneSwap, Bron, Cantor8), never as a user rejection or transport error; retry `connect` from a new click. A connect window closed before approval ends the attempt within about half a second as a user cancellation (OneSwap no longer reports it as a transport error). A transaction whose command the wallet may already hold is reported as `SUBMISSION_OUTCOME_UNKNOWN` instead of a rejection when its window closes or times out (Walley after delivery, Cauri after the command was created, OneSwap after dispatch). Supanova accepts CAIP-2 network ids such as `canton:devnet`, confirms an approved connection with `status` within 15 seconds instead of waiting indefinitely, and closes its approval window on teardown.
+- Updated dependencies [2049393]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/core@0.17.0
+
 ## 0.7.0
 
 ### Minor Changes
@@ -102,7 +114,6 @@
   ## Who is affected
 
   The compiler enumerated this, not a grep. Every site that had to change:
-
   - `@partylayer/sdk` — the three `tx:status` emissions in `client.ts` (sign, submit, transfer)
   - `@partylayer/provider` — `BridgeableClient`'s structural type, and the `signed` / `executed` CIP-0103 payloads
   - `@partylayer/react` and `@partylayer/vue` — the `TransactionToast` detail line
@@ -120,7 +131,6 @@
   Two of the nine were found only while making this change — in our Bron adapter, which an earlier survey of this exact problem had missed because they were ternaries rather than `??` chains. That is the argument in miniature: fixing the sites one at a time finds the ones you already know how to look for, and leaving the field required guarantees the next adapter writes a tenth.
 
   ## Also fixed here
-
   - **`BronAdapter`** omits `transactionHash` instead of reporting the word `'pending'` as one (two sites).
   - **`LoopAdapter`** omits it instead of reporting the command id under it. The command id is still reported as `commandId`, which is true of it. A real value under a wrong name is the same error as a fabricated one for anyone reading the field by its name.
 
@@ -196,7 +206,6 @@
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema
@@ -311,7 +320,6 @@
   CantonConnect provides a WalletConnect-like experience for Canton Network dApps, enabling seamless integration with multiple Canton wallets through a unified API.
 
   Features:
-
   - Support for Console Wallet, 5N Loop, Cantor8, and Bron wallets
   - React hooks and components for easy integration
   - TypeScript support with full type definitions

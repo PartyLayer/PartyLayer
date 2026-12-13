@@ -1,5 +1,136 @@
 # @partylayer/sdk
 
+## 0.23.0
+
+### Minor Changes
+
+- a8ec26d: `confirmTransaction` from `createWalletLedgerReader` can now settle submissions the wallet only acknowledged (Console's `{ submittedAt }`, a bare command id, or a null `prepareExecute` result). When the record has no update id but has the original command id and `beginExclusive` (the ledger end read before submitting), it finds the command's completion and confirms the update it names. A rejected completion is reported as `unknown` with the ledger's reason, never `failed`: found by command id alone, it may belong to an earlier attempt of the same command id while this one can still commit.
+- 69815ae: Keep ledger reads scoped to the connected party. Support named ledger filters
+  and wallets that require package names in holdings queries, while validating
+  responses against the configured deployment. Reject conflicting update IDs and
+  accept equivalent Canton network IDs in authorized application and React reads.
+- cfdfd27: Popup and remote wallets on the discovery bridge (`GenericDiscoveryAdapter`) now report their own transaction events through `tx:status`. The bridge forwards each CIP-0103 `txChanged` event that names a command; an event without a command id is ignored, because it could belong to any transaction.
+- db59186: `WalletTransactionReference.beginExclusive` takes the ledger end read with `readLedgerEnd()` before submitting. `confirmTransaction()` requires the transaction's offset to be greater than it, and event correlation (`verifyEvents`) now needs it, so an update id from an earlier identical transfer can no longer confirm a new one. `resolveCommand()` reports `failed` only for rejections that prove the command did not commit (INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, FAILED_PRECONDITION); ALREADY_EXISTS, ABORTED and any other code leave the outcome `unknown`.
+- f8d35f2: `WalletLedgerReader.resolveCommand()` reads `/v2/commands/completions` (bounded by pages and the caller's signal) and answers `committed`, `failed` or `unknown` for a command id after an uncertain submission. `confirmTransaction()` accepts an opt-in `verifyEvents` predicate for wallets that rewrite or hide the command id on the ledger; it is only consulted when the ledger command id differs from the requested one.
+- f9a86cc: Add `parseLedgerApiResponse(value)` and `readLedgerOffset(value)`. They turn any wallet's `ledgerApi` answer into the JSON Ledger API body: a plain object, a JSON string, `{ response }` / `{ body }` / `{ result }` envelopes nested up to three levels, and envelopes that also carry `status`, `headers` or JSON-RPC fields. A non-2xx envelope, an ambiguous envelope or a conflicting offset throws. `readLedgerOffset` accepts `offset`, `Offset` or `ledgerEnd.offset` as a number or digit string. The wallet ledger reader now uses them, so `{ response, status: 200 }` envelopes no longer fail.
+- c04b450: `submitTransaction` applies the shared receipt contract to every adapter, including the legacy Console, Nightly and Loop paths: `updateId` (and `tx:status` `updateId` / `txId`) is only ever a Canton update id, and `completionOffset` only accompanies one. A UUID or other value the wallet called an update id is left out, an opaque one is kept as `reportedUpdateId`, and the status stays `submitted`. A user refusal before anything was submitted now emits `tx:status` `rejected`, once per command.
+- 978089f: `client.registerAdapter` is now a supported public method for adding a wallet at runtime, for example a remote wallet from `createRemoteWalletAdapter` for a URL the user saved during the session. It accepts the same forms as the `adapters` option and emits `wallets:changed` with the new reason `'registered'`, so the React provider re-lists without a new client.
+- d6d4d36: Add `createRemoteWalletAdapter({ id, name, url, icon?, networks? })` for remote CIP-0103 wallets reached by URL, such as a Splice Wallet Gateway or a wallet URL a user saved. Pass the result in `additionalAdapters`; no second discovery client is needed next to PartyLayer. The login window opens synchronously inside the click; closing it before approval ends the attempt as `USER_REJECTED` after a 400 ms grace (an auth-success message from that window keeps it alive); a blocked window is `POPUP_BLOCKED`. The session token is read from the `connect` result or the login window's auth message, the wait for a live session is bounded, and the session is stored under a key scoped to the adapter's id and URL, so a reload restores it and the page-global `splice_discovery_client_session` key is never read or cleared. Ledger API calls keep `query` and `path`. Transactions go through `prepareExecute` and the wallet's `txChanged` outcome under the shared receipt contract: only a Canton update id becomes `updateId`, a wallet-reported failure is terminal, and a closed window or timeout after the wallet accepted the command is `SUBMISSION_OUTCOME_UNKNOWN`. The URL must be `https:` (`http:` only for a loopback host).
+- 32e9137: `@partylayer/sdk` re-exports `PopupBlockedError`, `SubmissionOutcomeUnknownError`, `normalizeWalletReceipt`, `assertReceiptCorrelation`, `isCantonUpdateId` and the `NormalizedTxReceipt` / `WalletReceiptOptions` types from core, so an application that imports only the SDK can recognize these outcomes and read receipts with the adapters' contract.
+- 885606f: Add Supanova Wallet to the beta catalog for Canton Devnet and Mainnet. Use the
+  included CIP-0103 provider for connection, message signing, transaction
+  approval and submission, and scoped Ledger API reads. Apps can supply an
+  optional public Supanova project ID for verified dApp identity.
+  Transfer review, inboxes and confirmed outcomes accept equivalent Canton
+  network IDs while continuing to reject different networks.
+- b2afa50: Popup wallets keep the user gesture on every click, not only the first. Prepared connections now survive disconnect, refused or cancelled connects, wallet switches and display-only registry updates, and are re-prepared in the background. New `client.prewarm()` prepares them when a wallet picker opens.
+
+  Switching wallets keeps the previous wallet connected until the new one connects; then it emits `session:disconnected` for the previous session and disconnects it in the background. A refused switch leaves the previous wallet connected.
+
+  `disconnect()` and `destroy()` abort in-flight connects for every adapter. `destroy()` disposes the adapters the client built (never application instances). A failed connect that overlaps a disconnect no longer leaves a dead session active.
+
+  The active adapter's `txStatus` events are re-emitted as `tx:status` with `commandId` and `updateId`, and its `sessionExpired` ends the session with `session:expired`. `ledgerApi`, `signMessage` and `submitTransaction` accept `{ expectedSessionId }`. New `client.ledgerApiJson()` returns the parsed Ledger API response for every wallet.
+
+  Restoring a native wallet after reload no longer depends on the page-global `splice_discovery_client_session` key that another DiscoveryClient on the page also writes, and disconnecting no longer clears that key. Built-in and application adapters connect while the registry has never been reachable; a catalog that fails its signature check still blocks connecting and listing.
+
+### Patch Changes
+
+- f76ab93: Announced CIP-0103 extensions now get session restore, `ledgerApi` reads and transaction events by default, including an extension the wallet catalog does not know. These build on methods CIP-0103 makes mandatory, so registry data can now only switch one off (`adapter.config.restore: false`, `adapter.config.ledgerApi: false`, `capabilities.events: false`); leaving a flag out keeps it on. Before, such an extension lost its session on every reload and could not read the ledger.
+
+  A transaction a wallet reports as `rejected` now reaches `tx:status` as `rejected` instead of `failed`. Switching from one announced wallet to another no longer leaves the previous wallet's `txChanged` listener attached.
+
+- 29304bb: `createPartyLayer({ network })` now accepts a CAIP-2 id of a known Canton network (`canton:da-devnet`, `canton:devnet`, and the testnet, mainnet and local forms). It is read as its short name, so the wallet list is no longer silently empty.
+- 1d7d069: An installed extension that announces itself is no longer hidden when the catalog knows it only for other networks (for example a beta entry that lists only mainnet, on a devnet app). It is listed as `browser:ext:<id>`, as it already was on the stable channel.
+- 1322175: Cauri: a dropped event stream no longer signs the user out. The session ends only when the Cauri gateway confirms it. A transfer Cauri records under its own command id now comes back under your `commandId` (with Cauri's id kept as `walletCommandId`), so it is reported as committed instead of "outcome unknown". An approved transaction whose result never arrives now ends as `SUBMISSION_OUTCOME_UNKNOWN` after 60 seconds instead of waiting forever. A submit whose gateway reply was lost is `SUBMISSION_OUTCOME_UNKNOWN`, never a refusal.
+- 2daace8: A submit error whose details say nothing was submitted (`submitted: false`) stays a definite failure instead of becoming `SUBMISSION_OUTCOME_UNKNOWN`, so an app does not block on a command that provably never reached the wallet.
+- 5341ff4: Generic CIP-0103 submits (discovery and announce wallets): a timeout, transport failure, JSON-RPC internal/server error, abort or `delivered` disconnect after the request reached the wallet is now `SUBMISSION_OUTCOME_UNKNOWN` with the command id, not a failure. User rejection, unauthorized, method not found, invalid params, a disconnect before sending and typed refusals stay definite. An announce wallet's `mapError` never remaps an unknown outcome.
+- a31c1d2: Connecting hosted and remote wallets from a custom picker is more reliable:
+  - `client.connect({ walletId, requiredCapabilities })` and `allowWallets` now keep the prewarmed connection, so the wallet window opens inside the click instead of being blocked by Safari and Firefox.
+  - A click while the saved session is still restoring, or while the previous wallet is disconnecting, now waits and connects instead of failing with an uncoded error. A second click while a wallet window is already opening gets a coded `TRANSPORT_ERROR` (`details.busy: true`) and an `error` event.
+  - `prepareConnect().connect` can be used again after a disconnect or wallet switch.
+
+- a50ae97: Hosted and popup wallets now report a window the browser blocked as `POPUP_BLOCKED` (Vala, Walley, Cauri, Supanova, OneSwap, Bron, Cantor8), never as a user rejection or transport error; retry `connect` from a new click. A connect window closed before approval ends the attempt within about half a second as a user cancellation (OneSwap no longer reports it as a transport error). A transaction whose command the wallet may already hold is reported as `SUBMISSION_OUTCOME_UNKNOWN` instead of a rejection when its window closes or times out (Walley after delivery, Cauri after the command was created, OneSwap after dispatch). Supanova accepts CAIP-2 network ids such as `canton:devnet`, confirms an approved connection with `status` within 15 seconds instead of waiting indefinitely, and closes its approval window on teardown.
+- f6a1795: Vala, Cauri and Supanova ledger reads are switched on by the SDK's own wallet loaders instead of a registry `capabilities.ledgerApi` flag. Published SDKs up to 0.22.x honour that flag but strip `query` from `ledgerApi` calls, so the registry no longer carries it for these wallets; an explicit registry `false` still switches reads off.
+- 8385e89: Update the wallet picker when a refreshed registry is accepted. Keep cached
+  wallets available during network requests and preserve active wallet sessions
+  when refreshing their configuration.
+- 7a0f298: Document that native `prepareExecute` / `prepareExecuteAndWait` results from `client.asProvider()` are the wallet's raw CIP-0103 result (rejected only when they contradict the request), and point to `normalizeWalletReceipt` / `isCantonUpdateId` or `client.submitTransaction` for the receipt contract.
+- 01683e7: A native wallet the client no longer uses is released once the native owner is idle. Before, a switch to a proprietary wallet while the owner was busy (restore, probe or another native connect) only logged the failed release, and a superseded native connect that succeeded was never released, so the owner kept the old wallet attached.
+- 2d60334: When a native wallet is retired by a switch or released for a proprietary wallet, its hosted adapter's optional `release()` now runs before teardown, so a hosted wallet's stored session (for example Vala's token) does not outlive the switch and slow its next connect. Best effort and only for the retired wallet.
+- b6a7f86: `client.asProvider()` submissions to browser-native wallets (`prepareExecute`, `prepareExecuteAndWait` for Vala, Walley, Cauri, Supanova, OneSwap, remote wallets and announced extensions) now emit `tx:status` like `client.submitTransaction`, so an app waiting on `tx:status` gets an answer on either surface. A timeout, transport or internal error after the request may have reached the wallet is now `SUBMISSION_OUTCOME_UNKNOWN` on this path too, matching the bridge path; definite wallet answers keep their own code.
+- 2049393: One receipt contract for every wallet result: `normalizeWalletReceipt()` and `assertReceiptCorrelation()` in core. Status is compared case-insensitively; `failed`/`rejected` or a top-level `error` is a terminal `TransportError` with `details.transactionStatus`. `updateId` is set only from a Canton update id (`1220` + 64 hex); a UUID is never one, and any other wallet value is kept as opaque `reportedUpdateId`. A wallet result whose command id differs from the request, or that names two update ids, is now `SUBMISSION_OUTCOME_UNKNOWN` (was `TRANSPORT_ERROR`) with `commandId`, `reportedCommandId` and `updateId`/`updateIds` in `details`.
+- 2c5381a: Verify live Vala and Cauri sessions after hosted approval, and allow cancelled
+  wallet connections to be retried. Reuse Loop's native CIP-0103 provider across
+  client recreation. Preserve Ledger API query parameters and distinguish
+  transaction failures, submission acknowledgements, and ledger update IDs.
+  Discard stale React wallet discovery, approval and Console transport results.
+  Expose Console’s native Ledger API and pass ledger request bodies, paths and
+  queries through the official Walley provider.
+  Keep Walley's reviewed ledger capability available when restoring a wallet
+  session from an earlier cached catalog.
+- 9f224c4: `createRemoteWalletAdapter`: tighten outcomes and session handling.
+  - A refusal before the wallet created the command now reports `details.submitted: false` with `stage: 'prepare'`: `SESSION_EXPIRED` (and the session ends) when the wallet no longer accepts the session, otherwise `WALLET_REFUSED`. A refusal that says the command id is already in use stays `SUBMISSION_OUTCOME_UNKNOWN`.
+  - Each client that receives the same adapter instance gets its own connection, so one client's login no longer replaces another's session.
+  - When the wallet closes its own login window and the session token is already known, `status` is checked for up to 3 seconds before the connect ends.
+  - After the wallet reports a transaction signed, a closed approval window waits up to two more minutes for the outcome instead of 3 seconds.
+  - Events are read with `fetch`, sending the token as a bearer header as well as the protocol's query parameter, with no referrer and no cookies. A dropped stream is reopened up to three times; an unauthorized stream ends the session; a stream that cannot be reopened ends in-flight waits as `SUBMISSION_OUTCOME_UNKNOWN`.
+  - A new login revokes the adapter's earlier session, a token whose connect fails the identity check is revoked and not kept, and the adapter supports `release()` when the wallet is retired.
+
+- 2dcd6ce: Background wallet preparation prepares every wallet in parallel, so one slow probe no longer delays the others, and it reads the cached registry: it revalidates over the network at most once per cache TTL instead of after every connect, disconnect or switch. New `RegistryReadOptions.revalidate` (`getRegistry(options)`, `getWalletEntry(id, options)`) gives other background callers the same throttle; the default is unchanged.
+- b4ba2ad: `session:disconnected` carries `reason: 'switched'` when the previous session ends because another wallet connected, for native and proprietary wallets alike.
+- 48b0d08: `client.submitTransaction` now checks the wallet's receipt against the command id it submitted. A receipt that names another command is `SUBMISSION_OUTCOME_UNKNOWN` instead of a success, and a receipt that names no command is reported under the submitted one. `tx:status` now reports a command at most once as terminal: when a wallet pushes `failed` or `executed` and then returns an error or receipt without a command id, the client no longer adds a second `rejected` or a later `submitted`.
+- fc98cb2: A replaced registry adapter is disposed only after the wallet switch has sent its disconnect. Before, a registry update handled while the switch was announced could dispose the previous wallet's adapter before its disconnect ran.
+- e012ddf: A CIP-0103 `-32003` (transaction rejected) from a discovery or announce wallet is now a definite failure (`TRANSPORT_ERROR` with `details.transactionStatus: 'failed'`, and `tx:status` `failed`) instead of `SUBMISSION_OUTCOME_UNKNOWN`, so an app can return the user to review. Other server errors, including `-32000` and `-32603`, still mean the outcome is unknown.
+- 6495004: A resubmission that reuses a command id (for example after the user rejected the first attempt) reports its own `tx:status` again. `requestTransfer` and wallet `executed` events report `committed` only when a Canton update id proves it, otherwise `submitted`. A native wallet release that fails for a reason other than a busy owner is logged once instead of being retried without end.
+- 40adfe0: A submission whose receipt carries a ledger update id now reports `committed` instead of `submitted`. Once a command reports a terminal status (`committed`, `failed` or `rejected`), no later `tx:status` for the same command id is emitted, so the UI no longer ends on `submitted` after the wallet reported `committed`.
+- 962aeb6: A submission that fails before sending anything, with an error that names no command (for example a wallet session check that fails first), no longer marks its command id as failed on `tx:status`. Another submission of the same command id may still commit, and its `committed` status is now reported instead of being suppressed.
+- 68322ea: Vala: a transfer Vala records under its own command id now comes back under your `commandId` (with Vala's id kept as `walletCommandId`), so it is reported as committed instead of "outcome unknown". The mapping is made only when the wallet's answer is proven to belong to that request. An executed event that names no command is no longer credited to your transaction; it is `SUBMISSION_OUTCOME_UNKNOWN`. A submit whose reply was lost in transit is also `SUBMISSION_OUTCOME_UNKNOWN`, never a refusal.
+- 5610be9: Vala: after this attempt's own login, a lagging `status` is retried for about 3 s (through errors too), and if it still lags a non-empty `getPrimaryAccount` proves the new session. Neither applies without that attempt's auth-success message.
+- ef5c56f: Vala: after a login proven by the attempt's own auth-success message and a non-empty primary account, `status` answers the live connection for up to 10 s while Vala's own status still lags (or until it turns live), so the session owner's identity check no longer fails the connect or clears the new token. It never applies to another connection, a restored session, or after a 401/4100/4900; after the window the wallet's real status is reported.
+- 038392e: Vala: a transient status failure after a fresh login no longer wipes the new token (only a status that proves the session dead clears it). A transaction's outcome is decided only by events that name its own command; a session-wide event for another command, or one without a command id, never marks it failed or succeeded, and a vendor result for a different command is an unknown outcome. A dead token on a restored session is now announced so the client expires it.
+- 5bcf8a7: Vala: a transaction whose window closes, or whose five-minute wait ends, after Vala created the command is now `SUBMISSION_OUTCOME_UNKNOWN` with the command id, never a user rejection; only a refusal before Vala accepted the command stays a rejection. A stored Vala token the wallet no longer accepts is checked silently while the wallet list prepares and dropped, and if it is only discovered on click the same attempt opens the login window (or reports `POPUP_BLOCKED` so the next click opens it). A refused ledger, signing or submit call that `status` confirms as a lost session now ends the PartyLayer session.
+- f76ab93: A wallet on another network than the app is now reported instead of silently accepted. Announced, discovery and native-owned wallets read their network from `status`, the primary account and, when those name none, `getActiveNetwork`. Console's labels are understood: `CANTON_NETWORK_DEV` is devnet, `CANTON_NETWORK_TEST` is testnet and `CANTON_NETWORK` is mainnet, so a Console on mainnet now raises `session:networkMismatch` in a devnet app, on the announce path and through `ConsoleAdapter` alike. A network the SDK cannot map is kept as the wallet reported it, so the mismatch is raised instead of the session claiming the app's network. Only a wallet that reports no network at all (or `canton:unknown`) records the app's network. A hosted wallet opened on the registry host for that network is bound to it by the host, so it needs no warning: Walley reports `canton:unknown` on every host (`dev.walley.cc`, `staging.walley.cc`, `walley.cc`) and is recorded on the network whose host it used. Any other such wallet records the app's network with a logged warning.
+
+  `@partylayer/core` adds `resolveReportedNetwork` and `isUnknownNetworkReport` for reading a wallet's reported network the same way.
+
+- 418d294: Walley: when the session expires, the app is told the wallet disconnected, at expiry or on the next request. A transaction tried after expiry fails with code 4100 and `details.submitted: false` (nothing was sent) instead of `SUBMISSION_OUTCOME_UNKNOWN`.
+- Updated dependencies [1abd768]
+- Updated dependencies [b2afa50]
+- Updated dependencies [fb850b6]
+- Updated dependencies [1bdfc91]
+- Updated dependencies [e1f7ad6]
+- Updated dependencies [84ae308]
+- Updated dependencies [a50ae97]
+- Updated dependencies [da52afb]
+- Updated dependencies [8385e89]
+- Updated dependencies [42e5d82]
+- Updated dependencies [548a234]
+- Updated dependencies [bfeccc3]
+- Updated dependencies [6365758]
+- Updated dependencies [de5f0fa]
+- Updated dependencies [7cd6d09]
+- Updated dependencies [c6ccab0]
+- Updated dependencies [127185f]
+- Updated dependencies [da52afb]
+- Updated dependencies [2049393]
+- Updated dependencies [4f778a4]
+- Updated dependencies [16c83aa]
+- Updated dependencies [2c5381a]
+- Updated dependencies [2dcd6ce]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+- Updated dependencies [ca0acfb]
+  - @partylayer/adapter-send@1.2.12
+  - @partylayer/adapter-walletconnect@0.5.3
+  - @partylayer/provider@0.7.0
+  - @partylayer/adapter-bron@0.7.1
+  - @partylayer/adapter-console@0.5.4
+  - @partylayer/adapter-cantor8@0.6.1
+  - @partylayer/registry-client@0.8.0
+  - @partylayer/adapter-loop@0.7.0
+  - @partylayer/adapter-nightly@0.3.4
+  - @partylayer/core@0.17.0
+
 ## 0.22.2
 
 ### Patch Changes
@@ -262,7 +393,6 @@
 
   A wallet the picker already knows could be minted a SECOND row beside its own,
   in two shapes:
-
   - an INJECTED provider that resolves a known identity — observed on the demo
     surface, where the demo's own test wallet was listed twice and the twin
     connected to the same provider when clicked;
@@ -363,7 +493,6 @@
   ## Who is affected
 
   The compiler enumerated this, not a grep. Every site that had to change:
-
   - `@partylayer/sdk` — the three `tx:status` emissions in `client.ts` (sign, submit, transfer)
   - `@partylayer/provider` — `BridgeableClient`'s structural type, and the `signed` / `executed` CIP-0103 payloads
   - `@partylayer/react` and `@partylayer/vue` — the `TransactionToast` detail line
@@ -381,7 +510,6 @@
   Two of the nine were found only while making this change — in our Bron adapter, which an earlier survey of this exact problem had missed because they were ternaries rather than `??` chains. That is the argument in miniature: fixing the sites one at a time finds the ones you already know how to look for, and leaving the field required guarantees the next adapter writes a tenth.
 
   ## Also fixed here
-
   - **`BronAdapter`** omits `transactionHash` instead of reporting the word `'pending'` as one (two sites).
   - **`LoopAdapter`** omits it instead of reporting the command id under it. The command id is still reported as `commandId`, which is true of it. A real value under a wrong name is the same error as a fabricated one for anyone reading the field by its name.
 
@@ -417,14 +545,12 @@
   This exists so that a transfer does not have to be routed through `ledgerApi`. A generic proxy pointed at the interactive-submission endpoints is a request to sign arbitrary bytes: the wallet cannot decode what was asked for, so it cannot render a meaningful confirmation, so the user approves a hash. `ledgerApi` is unchanged, and this method sits alongside it.
 
   New in `@partylayer/core`:
-
   - `TransferIntent`, `TransferResult`, `TokenInstrumentId`
   - `toTransferIntent()` and `TRANSFER_INTENT_FIELDS` — the field allowlist every adapter builds its wallet request through, so a caller-supplied option cannot reach a wallet
   - `WalletAdapter.requestTransfer?()` — optional; a wallet that cannot both return a real update id and show an explicit user approval does not implement it
   - `CapabilityKey` gains `'transfer'`; `ErrorMappingContext.phase` gains `'requestTransfer'`
 
   New in `@partylayer/sdk`:
-
   - `PartyLayerClient.requestTransfer()`, which narrows the intent through the allowlist before any adapter sees it and throws `CapabilityNotSupportedError` when the active wallet does not implement it
 
   Additive throughout: no existing method signature, adapter contract, or published interface changes. Ask before calling with `session.capabilitiesSnapshot.includes('transfer')`, or require it at connect with `connect({ requiredCapabilities: ['transfer'] })`.
@@ -432,7 +558,6 @@
   `TransferResult.updateId` is required and always real. An adapter that cannot obtain one throws rather than substituting a command id, a submission id, a signature, or a generated string.
 
   Implemented natively by three adapters, each mapping the intent onto its wallet's own typed transfer:
-
   - **Console** — `submitCommands`, with the update id read from the `txChanged` stream and correlated to the call by signature. Requires `executeBefore`, and carries `meta` only as a single `memo`; both are refused rather than silently dropped.
   - **Nightly** — `createTransferCommand` + `submitTransactionCommand`. The only one of the three that carries the instrument's issuing admin through to the wallet.
   - **Loop** — the SDK's `transfer()` in `wait` mode, which is where `RunTransactionResponse.update_id` is populated.
@@ -628,7 +753,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema
@@ -697,7 +821,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
 - 5fdc6e8: Grow `GenericAnnounceAdapter` to per-registry-entry-configurable capabilities (additive; nothing else changes).
 
   An announced wallet with a registry entry (`adapter.transport: 'announce'`) can now opt into the optional CIP-0103 surface via its `capabilities.events` + `adapter.config`, mirroring wagmi's optional-method model. New `AnnounceAdapterConfig` (`events`/`restore`/`ledgerApi`/`metadata`/`mapError`); each optional method is assigned only when configured, so `getCapabilities()` and feature-detection stay honest.
-
   - **events**: `on()` bridges the provider's CIP-0103 `txChanged` → adapter `txStatus`.
   - **restore**: silent `status()`/`getPrimaryAccount()` probe + expiry + party-match.
   - **ledgerApi**: proxy the standard CIP-0103 `ledgerApi` call.
@@ -713,7 +836,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
 - 4f6fa01: Reactive wallet list: late-announcing wallets now appear LIVE in the picker (no manual refresh), completing the UX of the announce race fix.
 
   Previously the persistent accumulator CAPTURED a late `canton:announceProvider` (data layer), but `listWallets()` returned a stale one-shot snapshot and the React picker only loaded once on mount, so a wallet injecting after the modal opened never surfaced.
-
   - **@partylayer/sdk** (minor, additive): new `wallets:changed` event (signal-only `{ type: 'wallets:changed'; reason: 'announced' }`). When the announce accumulator gains a wallet, the client now invalidates the one-shot announce cache (the same invalidation as `refreshDiscovery`) and emits a **debounced** (~50ms, coalesces a burst into one) `wallets:changed`. The authoritative read stays `listWallets()` (which does registry-merge + gating + filtering), mirroring EIP-6963/mipd. `warmPlans` (popup gesture-sync) is a disjoint cache and is untouched; `listWallets()`/`refreshDiscovery()` signatures are unchanged; zero announces → no emit (byte-identical idle); the debounce timer + listener are torn down in `destroy()`.
   - **@partylayer/react** (patch): `PartyLayerProvider` subscribes to `wallets:changed` and re-lists → `useWallets()` re-renders with the new wallet automatically. `useWallets()`'s signature is unchanged (still a pure context read); the one-shot mount load is preserved; SSR-safe (subscription inside the browser-only effect).
 
@@ -722,7 +844,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
 ### Patch Changes
 
 - a3f2ea4: Fix the announce-discovery race: a wallet that announces (`canton:announceProvider`) **after** the one-shot request window, or on inject before any request, was missed, surfacing as `Wallet "…" did not announce`.
-
   - **@partylayer/provider** (additive): new `subscribeAnnouncedProviders(onProvider, opts)`, a PERSISTENT (EIP-6963-style) announce subscription that captures late and inject-time announces until the returned unsubscribe runs, and `waitForAnnouncedProvider(predicate, { timeoutMs })`, which resolves the moment a matching announce arrives (vs a fixed window). The existing one-shot `discoverAnnouncedProviders` / `discoverProviders` are **unchanged**.
   - **@partylayer/sdk** (patch): the client mounts one persistent accumulator at construction (read by `aggregateAnnouncedWallets`, torn down in `destroy()`), so a late/inject-time announce surfaces in `listWallets()`. No public API change.
   - **@partylayer/adapter-send** (minor): `SendProvider` resolves its channel via resolve-on-arrival (`waitForProvider`), so a late Send announce is no longer missed. Detect and connect now use **split bounds** mirroring the EIP-6963 reactive-readiness model: `detectInstalled`/`isInstalled` waits ~1000ms (best-effort readiness, won't stall the UI when Send is absent; the persistent accumulator self-corrects a later announce), while the deliberate connect/request path waits 3000ms. New `SendProviderOptions.detectTimeoutMs` (default 1000) alongside `announceTimeoutMs` (default 3000). The legacy `SendProviderOptions.discover` hook is **kept (deprecated)**, wrapped for backward compatibility.
@@ -833,7 +954,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
 - 27e5b68: A2: SDK-level announce discovery. `listWallets()` now aggregates
   `canton:announceProvider` wallets (EIP-6963-style, provider.md) with the
   `window.canton` namespace scan, the registry, and registered adapters:
-
   - a known announced id (matching a wallet's `providerDetection` provider.id)
     maps to that adapter, no duplicate picker entry (identity bridge);
   - an UNKNOWN announced id is surfaced as a dynamic `browser:ext:<id>` entry
@@ -1083,7 +1203,6 @@ fields }`, and every emitted event produces one structured log line at a mapped 
   CantonConnect provides a WalletConnect-like experience for Canton Network dApps, enabling seamless integration with multiple Canton wallets through a unified API.
 
   Features:
-
   - Support for Console Wallet, 5N Loop, Cantor8, and Bron wallets
   - React hooks and components for easy integration
   - TypeScript support with full type definitions

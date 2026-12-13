@@ -1,5 +1,23 @@
 # @partylayer/testing
 
+## 1.1.13
+
+### Patch Changes
+
+- Updated dependencies [b2afa50]
+- Updated dependencies [fb850b6]
+- Updated dependencies [1bdfc91]
+- Updated dependencies [2049393]
+- Updated dependencies [4f778a4]
+- Updated dependencies [16c83aa]
+- Updated dependencies [2c5381a]
+- Updated dependencies [b2afa50]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/provider@0.7.0
+  - @partylayer/core@0.17.0
+  - @partylayer/session@1.1.12
+
 ## 1.1.12
 
 ### Patch Changes
@@ -145,7 +163,6 @@
 
   `@partylayer/testing` becomes a public, stable package providing everything
   needed to test PartyLayer integrations with no DevNet or live wallet:
-
   - **Mock CIP-0103 provider** with configurable per-method failure scenarios
     (connect rejection, insufficient traffic, synchronizer error, transaction
     timeout), conformant by construction.

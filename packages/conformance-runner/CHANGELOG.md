@@ -1,5 +1,21 @@
 # @partylayer/conformance-runner
 
+## 0.2.14
+
+### Patch Changes
+
+- Updated dependencies [b2afa50]
+- Updated dependencies [fb850b6]
+- Updated dependencies [1bdfc91]
+- Updated dependencies [2049393]
+- Updated dependencies [4f778a4]
+- Updated dependencies [16c83aa]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/provider@0.7.0
+  - @partylayer/core@0.17.0
+
 ## 0.2.13
 
 ### Patch Changes

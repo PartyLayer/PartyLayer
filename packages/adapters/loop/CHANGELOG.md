@@ -1,5 +1,42 @@
 # @partylayer/adapter-loop
 
+## 0.7.0
+
+### Minor Changes
+
+- 548a234: Loop submissions now return the ledger update, and transient restore failures no longer sign the user out.
+  - `submitTransaction` (and the provider's `prepareExecute`) calls Loop's native `prepareExecuteAndWait` once. Receipts include `updateId`, `completionOffset` and `commandId`. A preparation failure reports `details.stage: 'prepare'` and `submitted: false`. 4001 maps to `USER_REJECTED`, -32003 to a failed transaction, and an ambiguous result to `SUBMISSION_OUTCOME_UNKNOWN` with the command id. Only a Canton update id (`1220` multihash) becomes `updateId` or a `committed` event; any other value is `SUBMISSION_OUTCOME_UNKNOWN`, on the legacy submit and `requestTransfer` paths too. A reused or still in-flight command id is `SUBMISSION_OUTCOME_UNKNOWN`, never failed. Nothing is resubmitted. The adapter emits `txStatus` (pending, submitted, committed, rejected for a refusal before signing, failed for a ledger rejection) and `sessionExpired`.
+  - A restore that times out (now after 15 s) or sees a transient Loop condition keeps the Loop authorization. A connect the user approved is not revoked on a transient failure. A silent reconnect from a saved authorization is not revoked on a timeout, abort or dispose. Ticket revocation is bounded to 10 s. Only an explicit disconnect or a definite party or network mismatch revokes it.
+  - A recreated client with new adapter instances takes over the page's Loop connection instead of failing with "Another Loop adapter owns the connection". The Loop runtime is shared through a global symbol, so dual CommonJS/ES module loads initialize Loop once.
+  - A connect during the startup restore retires the restore, and a connect right after a cancel waits for its cleanup. Disconnect logs a failed remote revocation instead of throwing. A saved authorization that Loop rejects before showing anything is replaced by one fresh connect.
+  - `ledgerApi` moves a query string in `resource` into `query` and no longer double-encodes a `{ response }` envelope.
+
+  Migration: the Loop network is bound per page; switching Loop networks still requires a page reload. `session.network` is now the network id your app configured (for example `canton:devnet`), not Loop's alias (`devnet`). Receipts now include `updateId`; use it to confirm on the ledger rather than the command id.
+
+- de5f0fa: The Loop adapter's `txStatus` event now reports Loop's `signed` step as `status: 'signed'`, with the wallet's `{ signature, signedBy, party }` as `payload` (new `LoopSignedPayload` type). It was reported as `submitted` and the signature was dropped. Code that listens to the adapter directly can show "signed, waiting for the ledger". PartyLayer's client still reports this step as `submitted`.
+
+### Patch Changes
+
+- 42e5d82: A slow or failing Loop ledger health check no longer signs the user out. Loop reports `isNetworkConnected: false` whenever its five-second health check fails, and restore used to return no session in that case, so the client deleted the saved session and emitted `session:expired` after a reload. Connect also failed after the user had approved. Connect and restore now log the flag and keep the session. A disconnected session, a missing account, or a party or network mismatch is still refused.
+- bfeccc3: An app that passes one Loop adapter instance to several clients, for example across a React StrictMode remount, no longer loses the saved session. A second restore that started while the first was still running returned no session, so that client deleted the saved session and emitted `session:expired`. It now waits for the running restore of the same party and network and returns its result.
+- 6365758: Loop `signMessage` now accepts a signature that Loop returns as `{ signature }` as well as a plain string, as Loop's own CIP-0103 handler does. Before, the object was passed through as the signature, and the client then rejected it as an invalid message signature. An answer that has no signature is now refused with a clear error.
+- 7cd6d09: Loop `requestTransfer` no longer reports a timeout after the wallet received the transfer as `TIMEOUT`, which apps could read as safe to retry. It is now `SUBMISSION_OUTCOME_UNKNOWN`, as are a closed signing window, a lost session and a refusal after signing. The transfer is now prepared and sent in two separate steps, under a command id that the error carries so the transfer can be confirmed on the ledger. A failed preparation is a preparation failure (`details.stage: 'prepare'`, `submitted: false`). A refusal before signing is `USER_REJECTED`, and a failure the wallet reports has `details.transactionStatus: 'failed'`. Success returns `completionOffset` when Loop reports one.
+- c6ccab0: Loop submissions that never reached the wallet are now reported as preparation failures (`details.stage: 'prepare'`, `submitted: false`) instead of `SUBMISSION_OUTCOME_UNKNOWN`. This covers a failed Loop session check, a failed network request before sending, and a WebSocket that could not reconnect. Loop refuses a command id it has already seen on the page. When every earlier attempt with that id was refused before signing, rejected by the ledger or never sent, the retry is now a preparation failure that asks for a new command id. It was previously reported as an unknown outcome. If an earlier attempt may have committed, the retry is still `SUBMISSION_OUTCOME_UNKNOWN`. A closed signing window also stays `SUBMISSION_OUTCOME_UNKNOWN`: Loop cannot tell whether the user signed before closing it.
+- 2c5381a: Verify live Vala and Cauri sessions after hosted approval, and allow cancelled
+  wallet connections to be retried. Reuse Loop's native CIP-0103 provider across
+  client recreation. Preserve Ledger API query parameters and distinguish
+  transaction failures, submission acknowledgements, and ledger update IDs.
+  Discard stale React wallet discovery, approval and Console transport results.
+  Expose Console’s native Ledger API and pass ledger request bodies, paths and
+  queries through the official Walley provider.
+  Keep Walley's reviewed ledger capability available when restoring a wallet
+  session from an earlier cached catalog.
+- Updated dependencies [2049393]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/core@0.17.0
+
 ## 0.6.4
 
 ### Patch Changes
@@ -131,7 +168,6 @@
 
   The SDK's public API change from 0.13.4 to 0.15.1 is additive for what this
   adapter uses:
-
   - `init` gains an optional `secondaryWalletUrl`;
   - the session gains `walletUrl`;
   - `ExecuteSubmissionResquest` is kept as an alias of `ExecuteSubmissionRequest`;
@@ -152,7 +188,6 @@
 ### Minor Changes
 
 - a0292e5: **These calls now throw where they previously returned a value:**
-
   - **`ConsoleAdapter.connect`** — when the wallet reports no party id.
   - **`ConsoleAdapter.signTransaction`** — when the wallet returns no signature. Note this call _never_ failed before: it generated a hash on every invocation regardless of what the wallet said.
   - **`ConsoleAdapter.submitTransaction`** — when the wallet returns no signature.
@@ -203,7 +238,6 @@
   ## Who is affected
 
   The compiler enumerated this, not a grep. Every site that had to change:
-
   - `@partylayer/sdk` — the three `tx:status` emissions in `client.ts` (sign, submit, transfer)
   - `@partylayer/provider` — `BridgeableClient`'s structural type, and the `signed` / `executed` CIP-0103 payloads
   - `@partylayer/react` and `@partylayer/vue` — the `TransactionToast` detail line
@@ -221,7 +255,6 @@
   Two of the nine were found only while making this change — in our Bron adapter, which an earlier survey of this exact problem had missed because they were ternaries rather than `??` chains. That is the argument in miniature: fixing the sites one at a time finds the ones you already know how to look for, and leaving the field required guarantees the next adapter writes a tenth.
 
   ## Also fixed here
-
   - **`BronAdapter`** omits `transactionHash` instead of reporting the word `'pending'` as one (two sites).
   - **`LoopAdapter`** omits it instead of reporting the command id under it. The command id is still reported as `commandId`, which is true of it. A real value under a wrong name is the same error as a fabricated one for anyone reading the field by its name.
 
@@ -232,14 +265,12 @@
   This exists so that a transfer does not have to be routed through `ledgerApi`. A generic proxy pointed at the interactive-submission endpoints is a request to sign arbitrary bytes: the wallet cannot decode what was asked for, so it cannot render a meaningful confirmation, so the user approves a hash. `ledgerApi` is unchanged, and this method sits alongside it.
 
   New in `@partylayer/core`:
-
   - `TransferIntent`, `TransferResult`, `TokenInstrumentId`
   - `toTransferIntent()` and `TRANSFER_INTENT_FIELDS` — the field allowlist every adapter builds its wallet request through, so a caller-supplied option cannot reach a wallet
   - `WalletAdapter.requestTransfer?()` — optional; a wallet that cannot both return a real update id and show an explicit user approval does not implement it
   - `CapabilityKey` gains `'transfer'`; `ErrorMappingContext.phase` gains `'requestTransfer'`
 
   New in `@partylayer/sdk`:
-
   - `PartyLayerClient.requestTransfer()`, which narrows the intent through the allowlist before any adapter sees it and throws `CapabilityNotSupportedError` when the active wallet does not implement it
 
   Additive throughout: no existing method signature, adapter contract, or published interface changes. Ask before calling with `session.capabilitiesSnapshot.includes('transfer')`, or require it at connect with `connect({ requiredCapabilities: ['transfer'] })`.
@@ -247,7 +278,6 @@
   `TransferResult.updateId` is required and always real. An adapter that cannot obtain one throws rather than substituting a command id, a submission id, a signature, or a generated string.
 
   Implemented natively by three adapters, each mapping the intent onto its wallet's own typed transfer:
-
   - **Console** — `submitCommands`, with the update id read from the `txChanged` stream and correlated to the call by signature. Requires `executeBefore`, and carries `meta` only as a single `memo`; both are refused rather than silently dropped.
   - **Nightly** — `createTransferCommand` + `submitTransactionCommand`. The only one of the three that carries the instrument's issuing admin through to the wallet.
   - **Loop** — the SDK's `transfer()` in `wait` mode, which is where `RunTransactionResponse.update_id` is populated.
@@ -326,7 +356,6 @@
   boundary (`LedgerApiParams`) accepts a friendly superset, `requestMethod` in
   either case (plus `PATCH`) and `body` as a JSON string **or** a plain object, and
   each adapter normalizes to what its wallet requires:
-
   - **CIP-0103 `window.canton` RPC wallets**, Send, Console, Nightly,
     WalletConnect, and the SDK announce bridge, get a **lower-case** verb + an
     **object** body, per the canonical CIP-0103 OpenRPC `LedgerApiRequest` schema
@@ -448,7 +477,6 @@
   CantonConnect provides a WalletConnect-like experience for Canton Network dApps, enabling seamless integration with multiple Canton wallets through a unified API.
 
   Features:
-
   - Support for Console Wallet, 5N Loop, Cantor8, and Bron wallets
   - React hooks and components for easy integration
   - TypeScript support with full type definitions

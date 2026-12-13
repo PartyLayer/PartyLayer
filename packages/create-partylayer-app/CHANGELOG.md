@@ -1,5 +1,11 @@
 # create-partylayer-app
 
+## 0.7.4
+
+### Patch Changes
+
+- Scaffold new applications on SDK 0.23.0, React 3.5.0, Vue 2.0.4 and session 1.1.12, so a new project starts with the current transaction outcome handling and wallet connection fixes.
+
 ## 0.7.3
 
 ### Patch Changes

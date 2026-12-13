@@ -1,5 +1,22 @@
 # @partylayer/registry-client
 
+## 0.8.0
+
+### Minor Changes
+
+- 2dcd6ce: Background wallet preparation prepares every wallet in parallel, so one slow probe no longer delays the others, and it reads the cached registry: it revalidates over the network at most once per cache TTL instead of after every connect, disconnect or switch. New `RegistryReadOptions.revalidate` (`getRegistry(options)`, `getWalletEntry(id, options)`) gives other background callers the same throttle; the default is unchanged.
+
+### Patch Changes
+
+- 8385e89: Update the wallet picker when a refreshed registry is accepted. Keep cached
+  wallets available during network requests and preserve active wallet sessions
+  when refreshing their configuration.
+- Updated dependencies [2049393]
+- Updated dependencies [2c5381a]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+  - @partylayer/core@0.17.0
+
 ## 0.7.3
 
 ### Patch Changes
@@ -292,7 +309,6 @@ keyFingerprint: '' }` and returned it as though all was well. Once keys are
   CantonConnect provides a WalletConnect-like experience for Canton Network dApps, enabling seamless integration with multiple Canton wallets through a unified API.
 
   Features:
-
   - Support for Console Wallet, 5N Loop, Cantor8, and Bron wallets
   - React hooks and components for easy integration
   - TypeScript support with full type definitions

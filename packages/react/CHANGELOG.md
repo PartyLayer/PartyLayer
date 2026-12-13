@@ -1,5 +1,104 @@
 # @partylayer/react
 
+## 3.5.0
+
+### Minor Changes
+
+- 30cc248: WalletModal and hook lifecycle fixes for popup wallets and wallet switches:
+  - A blocked approval window (`POPUP_BLOCKED`) now shows "{Wallet} window was blocked by the browser" with an "Open {wallet}" button that reopens the wallet inside its own click, instead of "Connection was cancelled".
+  - WalletModal re-warms connect plans (`client.prewarm()` when available, otherwise `listWallets()`) when it opens and after a failed or cancelled attempt, so the next click opens popup wallets synchronously.
+  - `onConnect` fires as soon as the wallet connects; only `onClose` waits for the success animation, so hosts that close the modal on the session event no longer lose it.
+  - `ConnectButton` keeps the picker open on its network-mismatch view when the session is on the wrong network.
+  - `PartyLayerProvider` applies the newest wallet list it has received (a failed refresh no longer discards the initial list), always ends `isLoading`, and no longer keeps a dismissal (`USER_REJECTED`) in `useWallets().error`.
+  - `useConnect().connect()` returns the in-flight promise for a duplicate call instead of `null`.
+  - `useAccountEffect` fires `onConnect` again when the SDK session switches from wallet A to wallet B without a disconnected state in between.
+  - `useLedgerApi` discards a result when the wallet session changed while the read was in flight.
+  - `useTransactionFlow` records a user rejection (`USER_REJECTED`/4001, unless the wallet reports it was already submitted) as `rejected` even when the wallet also reports `transactionStatus: 'rejected'` (Loop), any other explicit failed/rejected verdict, or an error stating `details.submitted === false`, as `failed`, `SUBMISSION_OUTCOME_UNKNOWN` as `unknown`, and accepts an optional `submitTimeoutMs` that records `unknown` and releases the pending lock without cancelling or resubmitting. `TransactionToast` never shows an unknown outcome as a failure.
+  - `useTransactionFlow` (and `useReviewedTransaction`/`TransferForm`) accept an opt-in `blockWhileUnknown` that refuses a new submission with `UnresolvedTransactionError` while an earlier one for the same wallet/party/network is `unknown` (journal records included). New `hasUnresolved` and `acknowledgeUnknown(id)`; `TransactionFlowRecord.acknowledged`.
+
+- 3555cab: Allow reviewed operations to run a bounded, read-only check immediately before requesting wallet approval. Applications can recheck the active network or other conditions that may change after review.
+- 885606f: Add Supanova Wallet to the beta catalog for Canton Devnet and Mainnet. Use the
+  included CIP-0103 provider for connection, message signing, transaction
+  approval and submission, and scoped Ledger API reads. Apps can supply an
+  optional public Supanova project ID for verified dApp identity.
+  Transfer review, inboxes and confirmed outcomes accept equivalent Canton
+  network IDs while continuing to reject different networks.
+- 8f7a30a: `useTransactionFlow` now settles records from what the wallet reports later and keeps what a reload needs:
+  - A wallet `tx:status` for the record's command id refines a `submitted` or `unknown` record: `committed` with a real Canton update id adds that id to the receipt and runs the read-only `confirm` lookup, and a `failed` or `rejected` pushed by the wallet ends it. Nothing is resubmitted, and a record is never marked confirmed by an event alone.
+  - The wallet call is pinned to the session checked before it (`expectedSessionId`) and tags its `tx:status` events with the app's `requestCommandId`.
+  - New optional `beginExclusive` (the ledger end read before submitting) on `submitTransaction`'s metadata, on `PreparedOperation` for `useReviewedTransaction` / `TransferForm`, and on `TransactionFlowRecord`. The transaction journal keeps it, so a status check after a reload searches only after the submission.
+
+### Patch Changes
+
+- 69815ae: Keep ledger reads scoped to the connected party. Support named ledger filters
+  and wallets that require package names in holdings queries, while validating
+  responses against the configured deployment. Reject conflicting update IDs and
+  accept equivalent Canton network IDs in authorized application and React reads.
+- 8385e89: Update the wallet picker when a refreshed registry is accepted. Keep cached
+  wallets available during network requests and preserve active wallet sessions
+  when refreshing their configuration.
+- 6af6182: `NativeCIP0103Adapter` (from `createNativeAdapter`) now submits a transaction exactly once. It no longer advertises `signTransaction`, because CIP-0103 has no sign-only call and the old sign step already handed the command to the wallet. `submitTransaction` sends the standard CIP-0103 `prepareExecuteAndWait` / `prepareExecute` params, accepts the `null` acknowledgement that `prepareExecute` returns without crashing or inventing a transaction id, and reports a lost answer after dispatch as `SUBMISSION_OUTCOME_UNKNOWN`.
+- 2c5381a: Verify live Vala and Cauri sessions after hosted approval, and allow cancelled
+  wallet connections to be retried. Reuse Loop's native CIP-0103 provider across
+  client recreation. Preserve Ledger API query parameters and distinguish
+  transaction failures, submission acknowledgements, and ledger update IDs.
+  Discard stale React wallet discovery, approval and Console transport results.
+  Expose Console’s native Ledger API and pass ledger request bodies, paths and
+  queries through the official Walley provider.
+  Keep Walley's reviewed ledger capability available when restoring a wallet
+  session from an earlier cached catalog.
+- 8df29f6: Clear the previous client's wallet and session state when the provider receives a new client, so apps can change networks while keeping their page mounted.
+- Updated dependencies [f76ab93]
+- Updated dependencies [29304bb]
+- Updated dependencies [1d7d069]
+- Updated dependencies [1322175]
+- Updated dependencies [a8ec26d]
+- Updated dependencies [69815ae]
+- Updated dependencies [2daace8]
+- Updated dependencies [cfdfd27]
+- Updated dependencies [5341ff4]
+- Updated dependencies [a31c1d2]
+- Updated dependencies [a50ae97]
+- Updated dependencies [db59186]
+- Updated dependencies [f8d35f2]
+- Updated dependencies [f6a1795]
+- Updated dependencies [f9a86cc]
+- Updated dependencies [8385e89]
+- Updated dependencies [7a0f298]
+- Updated dependencies [01683e7]
+- Updated dependencies [2d60334]
+- Updated dependencies [b6a7f86]
+- Updated dependencies [2049393]
+- Updated dependencies [c04b450]
+- Updated dependencies [978089f]
+- Updated dependencies [2c5381a]
+- Updated dependencies [d6d4d36]
+- Updated dependencies [9f224c4]
+- Updated dependencies [2dcd6ce]
+- Updated dependencies [32e9137]
+- Updated dependencies [b4ba2ad]
+- Updated dependencies [b2afa50]
+- Updated dependencies [48b0d08]
+- Updated dependencies [885606f]
+- Updated dependencies [fc98cb2]
+- Updated dependencies [e012ddf]
+- Updated dependencies [6495004]
+- Updated dependencies [40adfe0]
+- Updated dependencies [962aeb6]
+- Updated dependencies [68322ea]
+- Updated dependencies [5610be9]
+- Updated dependencies [ef5c56f]
+- Updated dependencies [038392e]
+- Updated dependencies [5bcf8a7]
+- Updated dependencies [b2afa50]
+- Updated dependencies [cc15ac6]
+- Updated dependencies [f76ab93]
+- Updated dependencies [418d294]
+  - @partylayer/sdk@0.23.0
+  - @partylayer/registry-client@0.8.0
+  - @partylayer/core@0.17.0
+  - @partylayer/session@1.1.12
+
 ## 3.4.1
 
 ### Patch Changes
@@ -260,7 +359,6 @@
   ## Who is affected
 
   The compiler enumerated this, not a grep. Every site that had to change:
-
   - `@partylayer/sdk` — the three `tx:status` emissions in `client.ts` (sign, submit, transfer)
   - `@partylayer/provider` — `BridgeableClient`'s structural type, and the `signed` / `executed` CIP-0103 payloads
   - `@partylayer/react` and `@partylayer/vue` — the `TransactionToast` detail line
@@ -278,7 +376,6 @@
   Two of the nine were found only while making this change — in our Bron adapter, which an earlier survey of this exact problem had missed because they were ternaries rather than `??` chains. That is the argument in miniature: fixing the sites one at a time finds the ones you already know how to look for, and leaving the field required guarantees the next adapter writes a tenth.
 
   ## Also fixed here
-
   - **`BronAdapter`** omits `transactionHash` instead of reporting the word `'pending'` as one (two sites).
   - **`LoopAdapter`** omits it instead of reporting the command id under it. The command id is still reported as `commandId`, which is true of it. A real value under a wrong name is the same error as a fabricated one for anyone reading the field by its name.
 
@@ -412,7 +509,6 @@
   QueryClient, mirroring the wagmi model.
 
   Breaking changes:
-
   - TanStack Query v5 is now a peer dependency and the data hooks are query/mutation
     hooks. Adding QueryClientProvider is a required setup change.
   - useSession's return type changed: it is now the reactive session hook. The previous
@@ -423,7 +519,6 @@
   one minor cycle; the canonical names are PartyLayerProvider and usePartyLayer.
 
   What v2 adds:
-
   - A /query entrypoint (@partylayer/react/query) for the TanStack query and mutation
     hooks and the useSuspenseQuery variants (useSuspenseWallets,
     useSuspenseTransactionCostEstimate, useSuspensePaidTrafficCost).
@@ -479,7 +574,6 @@
 - 4f6fa01: Reactive wallet list: late-announcing wallets now appear LIVE in the picker (no manual refresh), completing the UX of the announce race fix.
 
   Previously the persistent accumulator CAPTURED a late `canton:announceProvider` (data layer), but `listWallets()` returned a stale one-shot snapshot and the React picker only loaded once on mount, so a wallet injecting after the modal opened never surfaced.
-
   - **@partylayer/sdk** (minor, additive): new `wallets:changed` event (signal-only `{ type: 'wallets:changed'; reason: 'announced' }`). When the announce accumulator gains a wallet, the client now invalidates the one-shot announce cache (the same invalidation as `refreshDiscovery`) and emits a **debounced** (~50ms, coalesces a burst into one) `wallets:changed`. The authoritative read stays `listWallets()` (which does registry-merge + gating + filtering), mirroring EIP-6963/mipd. `warmPlans` (popup gesture-sync) is a disjoint cache and is untouched; `listWallets()`/`refreshDiscovery()` signatures are unchanged; zero announces → no emit (byte-identical idle); the debounce timer + listener are torn down in `destroy()`.
   - **@partylayer/react** (patch): `PartyLayerProvider` subscribes to `wallets:changed` and re-lists → `useWallets()` re-renders with the new wallet automatically. `useWallets()`'s signature is unchanged (still a pure context read); the one-shot mount load is preserved; SSR-safe (subscription inside the browser-only effect).
 
@@ -532,7 +626,6 @@
 ### Minor Changes
 
 - 88006e3: Reactive session hooks + demo wiring.
-
   - NEW `useSession()`: reactive `SessionState` + bound actions
     (`connect`/`disconnect`/`restore`) + the narrowed `on(event, handler)` for
     resilience/sync events. Backed by `@partylayer/session` via context. SSR-safe.
@@ -612,7 +705,6 @@
 ### Minor Changes
 
 - c18a275: Add framework-agnostic session React hooks (Step 6b), additively.
-
   - **@partylayer/react**: new `useAccount()` and `useAccountEffect()` hooks
     (wagmi parity) backed by the `@partylayer/session` core via
     `useSyncExternalStore` (SSR-safe). `PartyLayerProvider` now creates and
@@ -764,7 +856,6 @@ string) => void`). A connect modal shouldn't require a connect callback. It
   CantonConnect provides a WalletConnect-like experience for Canton Network dApps, enabling seamless integration with multiple Canton wallets through a unified API.
 
   Features:
-
   - Support for Console Wallet, 5N Loop, Cantor8, and Bron wallets
   - React hooks and components for easy integration
   - TypeScript support with full type definitions
