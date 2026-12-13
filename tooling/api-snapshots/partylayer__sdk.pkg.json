@@ -22,6 +22,11 @@
       "import": "./dist/internal/hosted-cauri.mjs",
       "require": "./dist/internal/hosted-cauri.js"
     },
+    "#partylayer-hosted-loop": {
+      "types": "./dist/internal/hosted-loop.d.ts",
+      "import": "./dist/internal/hosted-loop.mjs",
+      "require": "./dist/internal/hosted-loop.js"
+    },
     "#partylayer-hosted-vala": {
       "types": "./dist/internal/hosted-vala.d.ts",
       "import": "./dist/internal/hosted-vala.mjs",

@@ -571,6 +571,13 @@ module.exports = [
     // reused-id refusals), canonical ledger query placement, the native
     // status-blip filter and the discovery bridge's transfer hook and network
     // support. Shortening the new messages saved 40 B. Measured 64.62 kB.
-    limit: '65.02 kB',
+    // The hosted Loop profile (L1) adds +1.76 kB, all of it the lazily loaded
+    // `#partylayer-hosted-loop` chunk, which this entry counts with the other
+    // hosted chunks; the initial createPartyLayer path does not load it, and
+    // the default client does not reach it yet (LoopAdapter still registers
+    // eagerly). Loop's own SDK stays in LAZY_WALLET_SDKS. Comes back down by
+    // more than this when LoopAdapter leaves the default list (L4). Shortening
+    // its messages saved 50 B. Measured 66.38 kB; ~0.32 kB headroom.
+    limit: '66.7 kB',
   },
 ];

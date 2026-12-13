@@ -42,7 +42,7 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
         assert.equal(sdk.dependencies[pkg], undefined, 'vendor React 19 peer must stay out of consumer installs');
         assert.ok(sdkBuild.includes('noExternal: [/^@edel-finance\\/supanova-/]'), 'bundle the private runtime');
       }
-      if (['cauri', 'supanova', 'vala', 'walley'].includes(wallet.id)) {
+      if (['cauri', 'loop', 'supanova', 'vala', 'walley'].includes(wallet.id)) {
         const entry = `hosted-${wallet.id}`;
         assertPrivateLoader(`#partylayer-${entry}`, entry);
         const source = read(`packages/sdk/src/${entry}.ts`);
@@ -56,6 +56,19 @@ for (const wallet of registry.wallets.filter(w => w.adapter.transport === 'disco
     assert.match(loaders, new RegExp(`\\b${wallet.id}:\\s*async`));
   });
 }
+
+// Loop's hosted profile ships before its registry entry moves to the discovery
+// path (the entry still names the bundled adapter), so check its wiring now.
+test('public SDK ships the hosted Loop profile behind its private lazy entry', () => {
+  const pkg = '@fivenorth/loop-sdk';
+  assert.match(sdk.dependencies[pkg] ?? '', /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/, `${pkg} must be pinned exactly`);
+  assert.equal(sdk.dependencies[pkg], JSON.parse(read('packages/adapters/loop/package.json')).dependencies[pkg].replace(/^\^/, ''),
+    'the profile and the bundled adapter must use the same Loop SDK');
+  assertPrivateLoader('#partylayer-hosted-loop', 'hosted-loop');
+  assert.ok(read('packages/sdk/src/hosted-loop.ts').includes(`from '${pkg}'`), `the profile must use ${pkg}`);
+  assert.ok(!loaders.includes(pkg), `${pkg} must remain behind the private entry`);
+  assert.match(loaders, /\bloop:\s*async/);
+});
 
 for (const [app, source] of [
   ['demo', 'src/app/content.tsx'],
