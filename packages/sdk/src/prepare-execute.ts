@@ -38,10 +38,15 @@ import type {
 } from '@partylayer/core';
 import {
   assertReceiptCorrelation,
+  jsonRpcError,
+  mapSubmitError,
   normalizeWalletReceipt,
-  SubmissionOutcomeUnknownError,
   TransportError,
 } from '@partylayer/core';
+
+// The submit-error mapping lives in core so CIP-0103 adapters on their own
+// transports (WalletConnect, Send) apply exactly the same rules.
+export { unknownIfDispatched, isTransactionRejected } from '@partylayer/core';
 
 /**
  * The two codes that mean "this wallet does not have that method": CIP-0103's
@@ -58,58 +63,9 @@ import {
 const UNSUPPORTED_METHOD = 4200;
 const METHOD_NOT_FOUND = -32601;
 
-/**
- * CIP-0103 `TRANSACTION_REJECTED`: the wallet's definite answer that the
- * transaction did not commit. The CIP-0103 error table names it "Transaction
- * rejected." (`@canton-network/core-rpc-errors@1.19.0`, via
- * `@metamask/rpc-errors` dist/error-constants.cjs:9,60-63). Wallets raise it
- * only once the outcome is known to be a failure:
- *
- * - the official dApp SDK, when the wallet's `txChanged` reports `failed` for
- *   this command id (`@canton-network/dapp-sdk@1.8.0` dist/index.js:381-385);
- * - Loop, when the ledger rejects the command
- *   (`@fivenorth/loop-sdk@0.18.0` dist/cip103/transactions.js:98-99), while it
- *   reports a lost or unconfirmed outcome as -32002 (same file, :109,119).
- *
- * So it is reported as a terminal failure, never as an unknown outcome.
- */
-const TRANSACTION_REJECTED = -32003;
-
-/**
- * Whether a failure of the submit request leaves the outcome unknown.
- *
- * Dispatch happens inside `provider.request`: the payload is validated before
- * it, and a session owner refuses an inactive session synchronously (no code,
- * nothing sent). Once the wallet has the request, a timeout, a transport
- * failure, an internal or server JSON-RPC error, an abort, or an error marked
- * `delivered` says nothing about the ledger. Definite answers stay definite:
- * user rejection (4001), unauthorized (4100), method not found (4200/-32601),
- * invalid request/params (-32600/-32602), transaction rejected (-32003),
- * disconnected before sending (4900/4901 without `delivered`), and typed
- * refusals.
- */
-function outcomeUnknownAfterDispatch(err: unknown): boolean {
-  const e = err as { code?: unknown; name?: unknown; data?: { delivered?: unknown }; details?: { delivered?: unknown; submitted?: unknown } } | null;
-  const code = e?.code;
-  // A wallet or transport that states nothing was submitted has proven it.
-  if (e?.details?.submitted === false && e.details.delivered !== true) return false;
-  // -32003 is the wallet's own definite answer that the transaction did not
-  // commit (see TRANSACTION_REJECTED below), not a lost reply.
-  if (code === TRANSACTION_REJECTED) return false;
-  // Every other code in the server-error range stays unknown. -32000 in
-  // particular proves nothing: PartyLayer's own provider surface reports a
-  // TIMEOUT as -32000 (`@partylayer/provider` src/error-map.ts:33), and a wallet
-  // that timed out waiting for the ledger may still commit. -32603 also stays
-  // unknown: Walley wraps every wallet answer in it, the user's refusal and a
-  // ledger timeout alike (`@k2flabs/walley-dapp-sdk@1.2.0`
-  // dist/walley-dapp-sdk.js:733-740), so the code alone cannot tell them apart.
-  return !!e && (e.data?.delivered === true || e.details?.delivered === true ||
-    code === 'TIMEOUT' || code === 'TRANSPORT_ERROR' || e.name === 'TimeoutError' || e.name === 'AbortError' ||
-    (typeof code === 'number' && code <= -32000 && code >= -32603 && (code === -32603 || code >= -32099)));
-}
-
 function isUnsupportedMethod(err: unknown): boolean {
-  const code = (err as { code?: unknown } | null | undefined)?.code;
+  // Also a code a JSON-RPC client keeps at `err.error.code`: the wallet's own answer.
+  const code = jsonRpcError(err)?.code;
   return code === UNSUPPORTED_METHOD || code === METHOD_NOT_FOUND;
 }
 
@@ -186,7 +142,7 @@ export async function submitViaPrepareExecute(
       });
       answered = true;
     } catch (err) {
-      if (!isUnsupportedMethod(err)) throw submitFailure(err, rpcParams, walletId);
+      if (!isUnsupportedMethod(err)) throw mapSubmitError(err, rpcParams, walletId);
       // The wallet rejected the METHOD, so nothing was submitted and falling
       // through to the other verb cannot double-submit.
       state.verb = 'plain';
@@ -223,48 +179,7 @@ export async function submitViaPrepareExecute(
   try {
     result = await provider.request<unknown>({ method: 'prepareExecute', params: rpcParams });
   } catch (err) {
-    throw submitFailure(err, rpcParams, walletId);
+    throw mapSubmitError(err, rpcParams, walletId);
   }
   return normalizeReceipt(result, rpcParams, walletId);
-}
-
-/**
- * The error a failed submit request should surface: SUBMISSION_OUTCOME_UNKNOWN
- * when the request may have reached the wallet and its answer proves nothing,
- * otherwise the wallet's own error unchanged. Never retries.
- */
-export function unknownIfDispatched(err: unknown, request: unknown, walletId: string | undefined): unknown {
-  if (err instanceof SubmissionOutcomeUnknownError || !outcomeUnknownAfterDispatch(err)) return err;
-  const commandId = commandIdOf(request);
-  // The cause keeps the wallet's own error; do not submit again.
-  return new SubmissionOutcomeUnknownError('Submission outcome unknown; confirm on the ledger before retrying.',
-    { ...(walletId ? { walletId } : {}), ...(commandId ? { commandId } : {}) }, err instanceof Error ? err : undefined);
-}
-
-/** Whether a wallet error is CIP-0103 -32003, a definite "did not commit". */
-export function isTransactionRejected(err: unknown): boolean {
-  return (err as { code?: unknown } | null | undefined)?.code === TRANSACTION_REJECTED;
-}
-
-function commandIdOf(request: unknown): string | undefined {
-  const value = request && typeof request === 'object' && !Array.isArray(request)
-    ? (request as { commandId?: unknown }).commandId : undefined;
-  return typeof value === 'string' && value ? value : undefined;
-}
-
-/**
- * The error `submitViaPrepareExecute` throws: -32003 becomes the receipt
- * contract's terminal failure (`TransportError` with
- * `details.transactionStatus: 'failed'`, as `normalizeWalletReceipt` throws for
- * an explicit `failed` result), so the client reports `tx:status failed` and
- * an app can return to review. Anything else goes through
- * {@link unknownIfDispatched}.
- */
-function submitFailure(err: unknown, request: Record<string, unknown>, walletId: string): unknown {
-  if (!isTransactionRejected(err)) return unknownIfDispatched(err, request, walletId);
-  const commandId = commandIdOf(request);
-  const message = err instanceof Error && err.message ? err.message : 'Transaction rejected';
-  return new TransportError(`Wallet reported transaction failed: ${message}`, err, {
-    transactionStatus: 'failed', rpcCode: TRANSACTION_REJECTED, walletId, ...(commandId ? { commandId } : {}),
-  });
 }
