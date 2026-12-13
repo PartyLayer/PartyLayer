@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+/**
+ * The submit call's own answer wins over a `failed` / `rejected` the wallet
+ * pushes for the same command while the call is still running.
+ *
+ * Without it, the pushed status became the command's only terminal
+ * `tx:status`, and the call's more precise answer (the user's refusal) was
+ * dropped as a duplicate. A call that ends without a verdict of its own still
+ * lets the pushed status through, and other commands' statuses are never held.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CIP0103Provider, OfficialProviderAdapter, StorageAdapter, TxReceipt } from '@partylayer/core';
+import { WalletNotFoundError, toWalletId } from '@partylayer/core';
+import { createPartyLayer } from './client';
+import { GenericAnnounceAdapter } from './announce-adapter';
+import { GenericDiscoveryAdapter } from './discovery-adapter';
+import type { TxStatusEvent } from './events';
+
+const UPDATE = '1220' + 'cd'.repeat(32);
+const clients: ReturnType<typeof createPartyLayer>[] = [];
+beforeEach(() => localStorage.clear());
+afterEach(() => { clients.splice(0).forEach((client) => client.destroy()); localStorage.clear(); });
+
+function storage(): StorageAdapter {
+  const values = new Map<string, string>();
+  return {
+    get: async (key) => values.get(key) ?? null,
+    set: async (key, value) => { values.set(key, value); },
+    remove: async (key) => { values.delete(key); },
+    clear: async () => values.clear(),
+  };
+}
+
+type Submit = (emit: (event: unknown) => void) => Promise<unknown>;
+
+function eventProvider(submit: Submit): CIP0103Provider {
+  const listeners = new Map<string, Set<(value: unknown) => void>>();
+  const emit = (event: unknown) => listeners.get('txChanged')?.forEach((listener) => listener(event));
+  const provider: CIP0103Provider = {
+    request: (async ({ method }: { method: string }) => {
+      if (method === 'connect') return { isConnected: true };
+      if (method === 'status') return { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::alice', networkId: 'canton:da-devnet', primary: true };
+      if (method === 'getActiveNetwork') return { networkId: 'canton:da-devnet' };
+      if (method === 'prepareExecuteAndWait') return submit(emit);
+      return null;
+    }) as CIP0103Provider['request'],
+    on: (name, listener) => {
+      const set = listeners.get(name) ?? new Set();
+      set.add(listener);
+      listeners.set(name, set);
+      return provider;
+    },
+    removeListener: (name, listener) => { listeners.get(name)?.delete(listener); return provider; },
+    emit: (name, value) => { listeners.get(name)?.forEach((listener) => listener(value)); return true; },
+  };
+  return provider;
+}
+
+async function connectedClient(submit: Submit) {
+  const provider = eventProvider(submit);
+  const source: OfficialProviderAdapter = {
+    providerId: 'inflight-test', name: 'Inflight Test', type: 'browser',
+    detect: async () => true, provider: () => provider, restore: async () => provider,
+  };
+  const client = createPartyLayer({
+    network: 'devnet',
+    app: { name: 'Inflight fixture', origin: 'https://dapp.test' },
+    adapters: [new GenericDiscoveryAdapter({ official: source })],
+    storage: storage(),
+    discovery: { announce: false },
+    crypto: { encrypt: async (value) => value, decrypt: async (value) => value, generateKey: async () => 'fixture-key' },
+  });
+  clients.push(client);
+  vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
+  vi.spyOn(client.registryClient, 'getWalletEntry').mockRejectedValue(new WalletNotFoundError('fixture'));
+  await client.connect({ walletId: toWalletId('inflight-test') });
+  const events: TxStatusEvent[] = [];
+  client.on('tx:status', (event) => { events.push(event as TxStatusEvent); });
+  return { client, events };
+}
+
+const statuses = (events: TxStatusEvent[]) => events.map((event) => [event.status, event.commandId ?? null]);
+const submit = { signedTx: { commandId: 'c1', commands: [] } };
+
+describe('discovery bridge: the call answers for a command it is submitting', () => {
+  it('reports the user refusal once when the wallet pushed failed first', async () => {
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      throw Object.assign(new Error('User rejected the request'), { code: 4001 });
+    });
+    await expect(client.submitTransaction(submit)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(statuses(events)).toEqual([['rejected', 'c1']]);
+  });
+
+  it('reports a definite -32003 as failed once', async () => {
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'rejected', commandId: 'c1' });
+      throw Object.assign(new Error('Transaction rejected'), { code: -32003 });
+    });
+    await expect(client.submitTransaction(submit)).rejects.toMatchObject({ details: { transactionStatus: 'failed' } });
+    expect(statuses(events)).toEqual([['failed', 'c1']]);
+  });
+
+  it('lets another command\'s failure through at once', async () => {
+    let seenDuringCall: unknown[] = [];
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'failed', commandId: 'other' });
+      seenDuringCall = statuses(events);
+      return { tx: { status: 'executed', commandId: 'c1', payload: { updateId: UPDATE, completionOffset: 3 } } };
+    });
+    await client.submitTransaction(submit);
+    expect(seenDuringCall).toEqual([['failed', 'other']]);
+    expect(statuses(events)).toEqual([['failed', 'other'], ['committed', 'c1']]);
+  });
+
+  it('keeps a committed receipt over a pushed failure', async () => {
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      return { tx: { status: 'executed', commandId: 'c1', payload: { updateId: UPDATE, completionOffset: 3 } } };
+    });
+    await expect(client.submitTransaction(submit)).resolves.toMatchObject({ updateId: UPDATE });
+    expect(statuses(events)).toEqual([['committed', 'c1']]);
+  });
+
+  it('delivers the pushed failure when the call itself ends unknown', async () => {
+    const { client, events } = await connectedClient(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      throw Object.assign(new Error('Internal error'), { code: -32603 });
+    });
+    await expect(client.submitTransaction(submit)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(statuses(events)).toEqual([['failed', 'c1']]);
+  });
+
+  it('passes pushed statuses through untouched once no call is running', async () => {
+    let emitLater: (event: unknown) => void = () => {};
+    const { client, events } = await connectedClient(async (emit) => {
+      emitLater = emit;
+      return { tx: { status: 'executed', commandId: 'c1', payload: { updateId: UPDATE, completionOffset: 3 } } };
+    });
+    await client.submitTransaction(submit);
+    emitLater({ status: 'failed', commandId: 'c2' });
+    expect(statuses(events)).toEqual([['committed', 'c1'], ['failed', 'c2']]);
+  });
+});
+
+describe('announce bridge: the call answers for a command it is submitting', () => {
+  function announced(submitImpl: Submit) {
+    const adapter = new GenericAnnounceAdapter({ announceId: 'inflight', provider: eventProvider(submitImpl) });
+    const pushed: unknown[] = [];
+    adapter.on!('txStatus', (payload) => pushed.push(payload));
+    return { adapter, pushed };
+  }
+  const ctx = { network: 'canton:da-devnet' } as never;
+
+  it('holds a pushed failure for the submitted command and drops it after a refusal', async () => {
+    const { adapter, pushed } = announced(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      emit({ status: 'failed', commandId: 'other' });
+      throw Object.assign(new Error('User rejected the request'), { code: 4001 });
+    });
+    await expect(adapter.submitTransaction(ctx, {} as never, submit)).rejects.toMatchObject({ code: 4001 });
+    expect(pushed).toEqual([expect.objectContaining({ status: 'failed', commandId: 'other' })]);
+  });
+
+  it('delivers the held failure when the call returns only an acknowledgement', async () => {
+    const { adapter, pushed } = announced(async (emit) => {
+      emit({ status: 'failed', commandId: 'c1' });
+      return null;
+    });
+    const receipt: TxReceipt = await adapter.submitTransaction(ctx, {} as never, submit);
+    expect(receipt.updateId).toBeUndefined();
+    expect(pushed).toEqual([expect.objectContaining({ status: 'failed', commandId: 'c1' })]);
+  });
+});

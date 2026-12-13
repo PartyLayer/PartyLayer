@@ -54,6 +54,7 @@ import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execut
 import { normalizeSignedMessage } from './sign-message';
 import { assertConnectionAccepted, assertPrimaryParty } from './connection-result';
 import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
+import { InflightCommands, submittedCommandId } from './inflight-tx';
 
 /** Capabilities of the generic announce bridge, including before installation. */
 export function getAnnounceCapabilities(config: AnnounceAdapterConfig = {}): CapabilityKey[] {
@@ -262,6 +263,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
    * submit and reused, so the wallet is asked at most once.
    */
   private readonly executeVerb: ExecuteVerbState = {};
+  /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
+  private readonly inflight = new InflightCommands();
 
   // Optional WalletAdapter surface: assigned in the ctor unless switched off, so
   // `getCapabilities()` and `'x' in adapter` feature detection stay honest.
@@ -422,13 +425,13 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     _session: Session,
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
-    return this.guarded(() =>
+    return this.guarded(() => this.inflight.run(submittedCommandId(params), () =>
       submitViaPrepareExecute(this.provider, params, {
         walletId: String(this.walletId),
         state: this.executeVerb,
         logger: ctx.logger,
       }),
-    );
+    ));
   }
 
   // ── Optional-method factories (assigned only when configured) ──────────────
@@ -443,7 +446,11 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         if (!tx) return;
         const status = mapTxStatus(tx.status);
         if (!status) return;
-        handler({ status, commandId: tx.commandId, raw: tx });
+        const deliver = () => handler({ status, commandId: tx.commandId, raw: tx });
+        // A failure pushed for a command this bridge is still submitting waits
+        // for the call's own answer (see InflightCommands).
+        if (this.inflight.holds(tx.commandId, status)) this.inflight.hold(tx.commandId, deliver);
+        else deliver();
       };
       // Resolve the provider once and remove the listener from that same object.
       // Resolving it again at unsubscribe time finds another wallet's projection

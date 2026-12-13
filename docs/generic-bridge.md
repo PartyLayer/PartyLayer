@@ -424,6 +424,15 @@ session ends only when the wallet confirms it. If a wallet approves a transactio
 its outcome event never arrives, the request ends as `SUBMISSION_OUTCOME_UNKNOWN` after
 60 seconds instead of waiting forever.
 
+While a submit call for a command is still running, a `failed` or `rejected` the wallet
+pushes for that command waits for the call's own answer. This applies to the discovery
+and announce bridges. A refusal, a definite failure or a committed receipt is reported
+once, from the call: a wallet that pushes `failed` and then answers the call with the
+user's refusal (4001) is reported as `rejected`, not `failed`. The pushed status is
+delivered only when the call ends without a verdict of its own, such as an
+acknowledgement without an update id or an unknown outcome. Statuses for other commands
+are never held.
+
 ### Origin validation
 
 A popup that returns its result to the opener by `postMessage` must validate both the

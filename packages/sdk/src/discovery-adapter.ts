@@ -62,6 +62,7 @@ import { assertConnectionAccepted, assertPrimaryParty } from './connection-resul
 import { disconnectThroughOwner, nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { hasOwnWindowRules, windowRulesOf, withWindowRules } from './hosted-window';
+import { InflightCommands, submittedCommandId } from './inflight-tx';
 
 /** Upper bound on a hosted wallet's silent session check during preparation. */
 const PREPARE_SESSION_TIMEOUT_MS = 3_000;
@@ -147,6 +148,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    * submit and reused, so the wallet is asked at most once.
    */
   private readonly executeVerb: ExecuteVerbState = {};
+  /** Commands this bridge is submitting; their pushed failures wait for the call's answer. */
+  private readonly inflight = new InflightCommands();
   private readonly capabilities: CapabilityKey[];
   readonly ledgerApi?: WalletAdapter['ledgerApi'];
 
@@ -419,7 +422,11 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    * command is forwarded: one without a command id cannot be attributed to any
    * submission and would let another command's outcome look like this one's.
    * The client then reports each command at most once per terminal status.
-   * Hosted providers that assign their own command id report the
+   * A `failed` / `rejected` pushed for a command this bridge is still
+   * submitting is held until that call answers: a call with a verdict of its
+   * own (a refusal, a definite failure, a committed receipt) reports the
+   * command itself, and the held status is delivered only when the call ends
+   * without one. Hosted providers that assign their own command id report the
    * application's id once it is proven to be the same command.
    */
   on(event: AdapterEventName, handler: (payload: unknown) => void): () => void {
@@ -436,7 +443,11 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       const { status, commandId } = tx as { status?: unknown; commandId?: unknown };
       const mapped = txStatusOf(status);
       if (!mapped || typeof commandId !== 'string' || !commandId) return;
-      handler({ status: mapped, commandId, raw: tx });
+      const deliver = () => handler({ status: mapped, commandId, raw: tx });
+      // A failure pushed for a command this bridge is still submitting waits
+      // for the call's own answer (see InflightCommands).
+      if (this.inflight.holds(commandId, mapped)) this.inflight.hold(commandId, deliver);
+      else deliver();
     };
     try {
       provider.on('txChanged', listener);
@@ -475,10 +486,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     _session: Session,
     params: SubmitTransactionParams,
   ): Promise<TxReceipt> {
-    return submitViaPrepareExecute(this.provider, params, {
+    return this.inflight.run(submittedCommandId(params), () => submitViaPrepareExecute(this.provider, params, {
       walletId: String(this.walletId),
       state: this.executeVerb,
       logger: ctx.logger,
-    });
+    }));
   }
 }
