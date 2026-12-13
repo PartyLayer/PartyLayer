@@ -86,9 +86,24 @@ class ConsoleProbeTimeout extends Error {
   }
 }
 
+/**
+ * One Console relay per page. The SDK's generic Console mobile path loads
+ * Console's SDK 3.x, which keeps its relay session in the same IndexedDB key
+ * and draws its QR in the same element as the 2.2.8 this adapter pins, so the
+ * two cannot share a page. Each side refuses once the other has loaded; this
+ * key tells the generic path that this adapter has.
+ */
+const VENDOR_KEY = Symbol.for('@partylayer/adapter-console/vendor@1');
+const GENERIC_PAGE_KEY = Symbol.for('@partylayer/console-relay-page@1');
+
 let consoleWalletPromise: Promise<ConsoleWalletApi> | undefined;
 function getConsoleWallet(): Promise<ConsoleWalletApi> {
   if (!consoleWalletPromise) {
+    const scope = globalThis as unknown as Record<symbol, unknown>;
+    if (scope[GENERIC_PAGE_KEY]) {
+      return Promise.reject(new Error('Console is in use on this page by the generic Console mobile path; reload to switch.'));
+    }
+    scope[VENDOR_KEY] = true;
     consoleWalletPromise = import('@console-wallet/dapp-sdk').then((m) => m.consoleWallet);
   }
   return consoleWalletPromise;
