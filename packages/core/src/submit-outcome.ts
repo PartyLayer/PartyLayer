@@ -103,3 +103,37 @@ export function mapSubmitError(err: unknown, request: unknown, walletId: string 
     transactionStatus: 'failed', rpcCode: TRANSACTION_REJECTED, ...(walletId ? { walletId } : {}), ...(commandId ? { commandId } : {}),
   });
 }
+
+/** What a failed transaction request proves: see {@link submissionErrorOutcome}. */
+export type SubmissionErrorOutcome = 'rejected' | 'failed' | 'unknown';
+
+/**
+ * Errors raised before anything reaches a wallet: nothing can commit.
+ */
+const NOT_SENT_CODES = new Set([
+  'POPUP_BLOCKED', 'CAPABILITY_NOT_SUPPORTED', 'NETWORK_MISMATCH', 'WALLET_NOT_FOUND', 'WALLET_NOT_INSTALLED',
+  'ADAPTER_NOT_REGISTERED', 'ORIGIN_NOT_ALLOWED', 'UNRESOLVED_TRANSACTION',
+]);
+
+/**
+ * What a failed transaction request (`submitTransaction`, `requestTransfer`,
+ * `prepareExecute`) proves, for a UI that must not invite a resend of a
+ * command that may commit:
+ *
+ * - `rejected`: the user declined before anything was submitted;
+ * - `failed`: proven not committed (the wallet's failed or rejected verdict,
+ *   or an error proving nothing was sent);
+ * - `unknown`: anything else, including SUBMISSION_OUTCOME_UNKNOWN, a timeout,
+ *   a transport, session or internal error. It may still commit: check its
+ *   status, never resend it under a new command id.
+ */
+export function submissionErrorOutcome(error: unknown): SubmissionErrorOutcome {
+  const e = error as { code?: unknown; details?: { transactionStatus?: unknown; submitted?: unknown } } | null;
+  const code = e?.code;
+  if (code === 'SUBMISSION_OUTCOME_UNKNOWN' || code === -32002) return 'unknown';
+  if ((code === 4001 || code === 'USER_REJECTED') && e?.details?.submitted !== true) return 'rejected';
+  const status = typeof e?.details?.transactionStatus === 'string' ? e.details.transactionStatus.toLowerCase() : undefined;
+  if (status === 'failed' || status === 'rejected' || code === TRANSACTION_REJECTED) return 'failed';
+  if (e?.details?.submitted === false || (typeof code === 'string' && NOT_SENT_CODES.has(code))) return 'failed';
+  return 'unknown';
+}

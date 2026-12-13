@@ -30,7 +30,7 @@
 
 import { useTheme } from './theme';
 import { useLocale } from './localization';
-import type { TxReceipt } from '@partylayer/core';
+import { submissionErrorOutcome, type TxReceipt } from '@partylayer/core';
 
 export type TransactionToastStatus = 'idle' | 'pending' | 'success' | 'error'
   | 'awaitingApproval' | 'submitted' | 'confirmed' | 'rejected' | 'failed' | 'unknown';
@@ -67,8 +67,11 @@ export function TransactionToast({
   const { t, locale, direction } = useLocale();
 
   // A submission whose outcome is unknown may still commit. Never present it
-  // as a failure that invites a retry, whatever status the caller derived.
-  const outcomeUnknown = (error as { code?: unknown } | null)?.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+  // as a failure that invites a retry, whatever status the caller derived: a
+  // typed error is "failed" only when it proves nothing committed (a timeout,
+  // transport, session or internal error after sending is unknown).
+  const outcomeUnknown = (error as { code?: unknown } | null)?.code !== undefined &&
+    submissionErrorOutcome(error) === 'unknown';
   const status: TransactionToastStatus = outcomeUnknown && (requestedStatus === 'error' || requestedStatus === 'failed')
     ? 'unknown' : requestedStatus;
 
