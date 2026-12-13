@@ -652,6 +652,10 @@ export class NativeConnectionOwner {
    * Disconnect through the connected wallet's own provider. The official
    * client's `disconnect()` is not used: it clears the page-global session hint
    * even when another DiscoveryClient on the page wrote it.
+   *
+   * The connection always ends locally. When the wallet's revoke call fails the
+   * adapter's optional `release()` runs too, and the failure is rethrown for the
+   * caller to report; it is not a reason to keep the session.
    */
   disconnect(): Promise<void> {
     if (this.closing) return this.closing;
@@ -667,6 +671,12 @@ export class NativeConnectionOwner {
       const timeout = setTimeout(() => operation.abort.abort(), SILENT_PROBE_TIMEOUT_MS);
       try {
         if (active) await active.provider.request({ method: 'disconnect' });
+      } catch (error) {
+        // The wallet could not revoke its session (expired token, unreachable
+        // gateway, a hanging call). The connection ends here regardless, so let
+        // the wallet drop what it stored as well, as a retired wallet does.
+        if (active) releaseSource(this.sources.get(active.adapter));
+        throw error;
       } finally {
         clearTimeout(timeout);
         if (active) {
