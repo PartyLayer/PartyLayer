@@ -14,7 +14,9 @@
  *  - `onMutate`: cancel in-flight fetches for `queryKey`, snapshot the current
  *    cached value, optimistically write the next value via `update`, and return
  *    the snapshot as context.
- *  - `onError`: roll back to the snapshot captured in `onMutate`.
+ *  - `onError`: roll back to the snapshot captured in `onMutate`, unless the
+ *    error leaves the outcome unknown (a write that may have committed): then
+ *    the optimistic value stays until the `onSettled` refetch.
  *  - `onSettled`: invalidate `queryKey` to resync with the server (toggle off via
  *    `invalidate: false`).
  *
@@ -38,6 +40,7 @@
  *   });
  */
 import type { QueryClient, QueryKey, UseMutationOptions } from '@tanstack/react-query';
+import { submissionErrorOutcome } from '@partylayer/core';
 
 export interface OptimisticMutationConfig<TQueryData, TVariables> {
   /** The consumer's QueryClient (from `useQueryClient()`). */
@@ -84,7 +87,10 @@ export function optimisticMutationOptions<TQueryData, TVariables = unknown>(
       // Returned value becomes the `context` passed to onError/onSettled.
       return { previous } satisfies OptimisticContext<TQueryData>;
     },
-    onError(_error, _variables, context) {
+    onError(error, _variables, context) {
+      // A write whose outcome is unknown may have committed: keep the
+      // optimistic value until the refetch in onSettled shows the truth.
+      if (submissionErrorOutcome(error) === 'unknown' && (error as { code?: unknown } | null)?.code !== undefined) return;
       // Roll back to the snapshot captured in onMutate.
       const snapshot = context as OptimisticContext<TQueryData> | undefined;
       queryClient.setQueryData(queryKey, snapshot?.previous);
