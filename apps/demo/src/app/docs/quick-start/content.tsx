@@ -176,7 +176,7 @@ export function Account() {
       <H2 id="wallet-config">Configure wallets</H2>
       <UL>
         <LI><Strong>Network:</Strong> set <Code>network</Code> to <Code>devnet</Code>, <Code>testnet</Code> or <Code>mainnet</Code>. The catalog follows network support.</LI>
-        <LI><Strong>Vala:</Strong> set <Code>network="devnet" channel="beta"</Code>.</LI>
+        <LI><Strong>Beta wallets (Vala, Ekiden, Supanova, Grofty):</Strong> included on their networks; the picker marks them Beta.</LI>
         <LI><Strong>Send:</Strong> Select the same Canton network in Send Connect and the dApp.</LI>
         <LI><Strong>WalletConnect:</Strong> supply your own project ID through <Code>walletConnect</Code>.</LI>
         <LI><Strong>Bron:</Strong> supply your OAuth/API configuration through <Code>bron</Code>.</LI>
