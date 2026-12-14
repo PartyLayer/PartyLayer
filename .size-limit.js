@@ -761,6 +761,10 @@ module.exports = [
     // react-native and react never reached either adapter.
     // COMBINED with the WalletConnect setup check: 65.61 kB measured.
     // COMBINED with the fresh-developer fixes (typed errors, multi-tab follow): 66.28 kB.
-    limit: '66.45 kB',
+    // COMBINED with WalletConnect setup: 76.11 kB measured; drops ~10 kB when
+    // Loop and Nightly leave the eager default list (#411).
+    // MERGED, #411's generic Loop/Nightly default plus main's WalletConnect
+    // setup check (#412): 66.28 kB measured. 66.6 kB leaves ~0.3 kB of headroom.
+    limit: '66.6 kB',
   },
 ];
