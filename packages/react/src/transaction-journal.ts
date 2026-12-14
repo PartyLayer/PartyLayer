@@ -42,7 +42,8 @@ export function createTransactionJournal(options: TransactionJournalOptions): Tr
       // Only a Canton update id (1220 multihash) is ever kept as one; anything
       // else is dropped, never the pending record that carries it.
       if (r.updateId !== undefined && !isCantonUpdateId(r.updateId)) {
-        const { updateId: _dropped, ...rest } = r;
+        const rest = { ...r };
+        delete rest.updateId;
         records.push(rest);
         seen.add(r.id as string);
         continue;
