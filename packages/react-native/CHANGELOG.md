@@ -1,5 +1,16 @@
 # @partylayer/react-native
 
+## 4.0.1
+
+### Patch Changes
+
+- 0098f63: README fixes: relative links that returned 404 on npmjs.com are absolute. The React Native README now says it covers 4.x and explains the 3.0 and 4.0 majors (they follow the `@partylayer/sdk` peer range).
+- Updated dependencies [fa1a742]
+- Updated dependencies [d97c827]
+- Updated dependencies [0098f63]
+  - @partylayer/sdk@0.24.1
+  - @partylayer/provider@0.7.2
+
 ## 4.0.0
 
 ### Minor Changes
