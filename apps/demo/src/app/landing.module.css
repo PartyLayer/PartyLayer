@@ -659,7 +659,7 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--lp-fg-3);
+  color: var(--lp-fg-2);
 }
 
 .liveDot::before {
@@ -1225,7 +1225,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--lp-fg-3);
+  color: var(--lp-fg-2);
   font: 500 13px/1 var(--lp-font);
   cursor: pointer;
   transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
