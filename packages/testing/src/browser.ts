@@ -14,6 +14,7 @@
 import type { CIP0103Provider } from '@partylayer/core';
 import { toProviderRpcError } from '@partylayer/provider';
 import { createMockWallet, type MockWalletConfig } from './mock-wallet';
+import { scenarioToError, type MockScenario } from './scenarios';
 
 const REQUEST = 'SPLICE_WALLET_REQUEST';
 const RESPONSE = 'SPLICE_WALLET_RESPONSE';
@@ -131,6 +132,21 @@ export interface MockWalletInjectionOptions {
   partyId?: string;
   /** CAIP-2 network id. Default `canton:da-devnet`. */
   networkId?: string;
+  /** Whether the wallet is already connected when the page loads. Default false. */
+  connected?: boolean;
+  /**
+   * Keep the connection across reloads and tabs of the origin (in
+   * `localStorage`), as an extension wallet does, so a reload or second tab
+   * can test session restore. Default false: every page load starts with the
+   * `connected` value.
+   */
+  persist?: boolean;
+  /**
+   * Per-method failure scenarios, as in `announceMockWallet` (a preset name,
+   * a `ProviderRpcError` or `{ code, message }`). `submitTransaction` covers
+   * `prepareExecute` and `prepareExecuteAndWait`.
+   */
+  scenarios?: Partial<Record<'connect' | 'disconnect' | 'signMessage' | 'submitTransaction' | 'ledgerApi', MockScenario>>;
 }
 
 /**
@@ -147,12 +163,26 @@ export function mockWalletInjectionScript(options: MockWalletInjectionOptions = 
   const name = options.name ?? 'Mock Wallet';
   const partyId = options.partyId ?? 'party::e2e-1';
   const networkId = options.networkId ?? 'canton:da-devnet';
+  const failures: Record<string, { code: number; message: string; data?: unknown }> = {};
+  for (const [method, scenario] of Object.entries(options.scenarios ?? {})) {
+    if (scenario === undefined) continue;
+    const error = scenarioToError(scenario);
+    const failure = { code: error.code, message: error.message, ...(error.data !== undefined ? { data: error.data } : {}) };
+    for (const rpc of method === 'submitTransaction' ? ['prepareExecute', 'prepareExecuteAndWait'] : [method]) failures[rpc] = failure;
+  }
   return `
 (() => {
   const id = ${JSON.stringify(walletId)};
   const partyId = ${JSON.stringify(partyId)};
   const networkId = ${JSON.stringify(networkId)};
-  let connected = false;
+  const failures = ${JSON.stringify(failures)};
+  const persistKey = ${options.persist ? JSON.stringify(`partylayer-mock-wallet:${walletId}:connected`) : 'null'};
+  const stored = () => { try { return persistKey ? localStorage.getItem(persistKey) : null; } catch { return null; } };
+  let connected = stored() !== null ? stored() === '1' : ${options.connected === true};
+  const setConnected = (value) => {
+    connected = value;
+    try { if (persistKey) localStorage.setItem(persistKey, value ? '1' : '0'); } catch { /* storage unavailable */ }
+  };
   let seq = 0;
   const account = {
     primary: true, partyId, status: 'allocated', hint: 'e2e',
@@ -164,9 +194,10 @@ export function mockWalletInjectionScript(options: MockWalletInjectionOptions = 
   const status = () => ({ connection: { isConnected: connected }, network: { networkId }, provider: { id, providerType: 'browser' } });
   const updateId = () => '1220' + (Date.now().toString(16) + (++seq).toString(16)).padStart(64, '0').slice(-64);
   const handle = async (method, params) => {
+    if (failures[method]) throw failures[method];
     switch (method) {
-      case 'connect': connected = true; emit('statusChanged', status()); emit('accountsChanged', [account]); return { isConnected: true };
-      case 'disconnect': connected = false; emit('statusChanged', status()); return null;
+      case 'connect': setConnected(true); emit('statusChanged', status()); emit('accountsChanged', [account]); return { isConnected: true };
+      case 'disconnect': setConnected(false); emit('statusChanged', status()); return null;
       case 'isConnected': return { isConnected: connected };
       case 'status': return status();
       case 'getActiveNetwork': return { networkId };
@@ -192,7 +223,7 @@ export function mockWalletInjectionScript(options: MockWalletInjectionOptions = 
     if (!request || request.id == null) return;
     handle(request.method, request.params).then(
       (result) => post({ type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id: request.id, result: result === undefined ? null : result } }),
-      (error) => post({ type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id: request.id, error: { code: error.code || -32603, message: error.message || 'Mock wallet error' } } }),
+      (error) => post({ type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id: request.id, error: { code: error.code || -32603, message: error.message || 'Mock wallet error', ...(error.data !== undefined ? { data: error.data } : {}) } } }),
     );
   });
   const announce = () => window.dispatchEvent(new CustomEvent('canton:announceProvider', {
