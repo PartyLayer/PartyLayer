@@ -98,6 +98,12 @@ export interface GenericDiscoveryAdapterArgs {
    */
   networkHosts?: NetworkHosts;
   /**
+   * Hosts the SDK's own profile ships for the factory form, used only while
+   * the registry entry names no `networkHosts` at all (an entry published
+   * before the wallet moved to this path). Any registry host map wins whole.
+   */
+  defaultNetworkHosts?: NetworkHosts;
+  /**
    * SDK walletId for this wallet. Defaults to `toWalletId(providerId)` so it
    * aligns with the registry entry whose `id` equals the provider id (the
    * convention for `transport: 'discovery-adapter'` entries). Pass explicitly
@@ -163,7 +169,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   /** Factory form (null for the instance form). */
   private readonly factory: OfficialAdapterFactory | null;
   /** Network→host map for the factory form; injected by the SDK post-registry. */
-  private networkHosts: NetworkHosts;
+  private networkHosts: NetworkHosts = {};
+  private readonly defaultNetworkHosts?: NetworkHosts;
   /** Lazily resolved from `official.provider()` — NOT at construction (SSR-safe). */
   private providerInstance: CIP0103Provider | null = null;
 
@@ -206,7 +213,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     } else if (args.factory) {
       this.official = null;
       this.factory = args.factory;
-      this.networkHosts = args.networkHosts ?? {};
+      this.defaultNetworkHosts = args.defaultNetworkHosts;
+      this.setNetworkHosts(args.networkHosts);
       this.walletId = args.walletId ?? toWalletId(args.factory.providerId);
       this.name =
         args.name && args.name.length > 0
@@ -254,8 +262,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    * the SDK calls this during the async warm phase once the registry entry is
    * loaded, BEFORE the (possibly gesture-synchronous) connect.
    */
-  setNetworkHosts(networkHosts: NetworkHosts): void {
-    if (this.factory) this.networkHosts = networkHosts ?? {};
+  setNetworkHosts(networkHosts: NetworkHosts | undefined): void {
+    if (this.factory) {
+      this.networkHosts = networkHosts && Object.keys(networkHosts).length ? networkHosts : { ...this.defaultNetworkHosts };
+    }
   }
 
   /**

@@ -221,7 +221,13 @@ loads through that same bridge. Its incompatible older-core vendor package is a
 development-only protocol oracle; it is not a runtime dependency. See the
 [compatibility matrix](wallet-cip0103-matrix.md).
 
-`getBuiltinAdapters()` is the synchronous legacy subset: Loop, Cantor8 and Nightly. It does not enumerate the full catalog. Omit `adapters` for the recommended defaults, use `additionalAdapters` to extend them, or supply `adapters` only when deliberately replacing them.
+`getBuiltinAdapters()` is the synchronous legacy subset: Loop and Cantor8. It does not enumerate the full catalog. It is for a client that passes its own `adapters` list, which does not run the registry loaders. Omit `adapters` for the recommended defaults, use `additionalAdapters` to extend them, or supply `adapters` only when deliberately replacing them.
+
+The default client registers neither `LoopAdapter` nor `NightlyAdapter`. It connects Loop through Loop's own CIP-0103 provider (`@fivenorth/loop-sdk`, loaded on demand) on the generic discovery path, and Nightly through the generic announce path on Canton Mainnet. Both classes are still exported from `@partylayer/sdk` but are deprecated:
+
+- To keep the old Loop path during the deprecation window, pass `new LoopAdapter()` in `adapters` or `additionalAdapters`. It shadows the default path, and the two never both initialize Loop on one page: whichever initializes Loop first owns it until the page reloads.
+- Remove `NightlyAdapter`. Nightly 1.51.54 no longer has `createTransferCommand` or `submitTransactionCommand`, so its submit and transfer fail. Passing it still shadows the generic path.
+- A session saved by the bundled `LoopAdapter` or `NightlyAdapter` is signed out once after the upgrade (`session:expired`). For Loop the reconnect is silent: Loop keeps its own stored authorization, so connecting again shows no QR, and the new session then restores on reload. Nightly starts disconnected after every reload, so its reconnect needs the user's approval in Nightly, as before.
 
 The default client loads Cantor8's adapter on demand, the first time it lists wallets or restores a session and the registry offers Cantor8 on the client's network, so apps that never show Cantor8 do not download it. Until then `client.getAdapter('cantor8')` returns `undefined`.
 
@@ -229,33 +235,21 @@ The default client loads Cantor8's adapter on demand, the first time it lists wa
 
 `SendAdapter` is deprecated the same way: Send Connect speaks CIP-0103 natively, and the default client connects it through the generic announce path. Remove it from `adapters` or `additionalAdapters`.
 
-### Nightly Adapter
+### Nightly
 
-The Nightly adapter integrates with [Nightly Wallet](https://nightly.app), a multichain wallet with native Canton Network support.
-
-**Detection:**
-```typescript
-// Checks for injected provider
-window.nightly?.canton // NightlyCantonProvider
-```
-
-**Capabilities:** `connect`, `disconnect`, `restore`, `signMessage`, `submitTransaction`, `events`, `injected`
-
-**Key differences from other adapters:**
-- **Callback-based signing**: Nightly's `signMessage()` and `submitTransactionCommand()` use callbacks instead of Promises. The adapter wraps these in Promises internally.
-- **Combined sign+submit**: There is no separate `signTransaction()`. The adapter uses `createTransferCommand()` + `submitTransactionCommand()` for transaction submission.
-- **Session restoration**: Uses `isConnected()` to check if a previous session is still valid.
+The default client connects the [Nightly Wallet](https://nightly.app) extension through official CIP-0103 announce discovery. Nightly announces `{ id: 'nightly', target: 'nightly' }`; the registry entry asks the SDK to use that announce channel (`announceChannel`) and not to treat Nightly's pushed `failed` as final (`pushedFailureNotFinal`). Nightly reports only Canton Mainnet.
 
 ```typescript
-// Nightly is auto-registered, no manual setup needed
+// No adapter to register: Nightly is listed when the extension announces on Mainnet
 const client = createPartyLayer({
-  network: 'devnet',
+  network: 'mainnet',
   app: { name: 'My dApp' },
 });
 
-// Nightly appears in wallet list if extension is installed
 const wallets = await client.listWallets();
 ```
+
+Nightly has no transfer method: build a transfer as Ledger commands and send it with `submitTransaction`.
 
 ## See Also
 

@@ -1,8 +1,10 @@
 /**
  * Adapter-level conformance tests that run automatically across the
- * built-in adapters. ConsoleAdapter is not one of them: the default client
- * reaches Console through the generic CIP-0103 announce path, and the
- * deprecated class is covered by @partylayer/adapter-console's own tests.
+ * adapters the default client uses. Loop is the adapter the default client
+ * builds through its loader from the published registry entry; Nightly is the
+ * generic announce adapter its announce entry configures. The deprecated
+ * LoopAdapter, NightlyAdapter and ConsoleAdapter classes are covered by their
+ * own packages' tests.
  *
  * Specifically guards against capability-vs-implementation drift. We hit
  * this in v0.3.5 audit: 3 of 5 adapters had a working restore() method
@@ -17,13 +19,47 @@
  * ledgerApi so the same bug can't silently regress on any method.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-import { LoopAdapter } from '@partylayer/adapter-loop';
 import { Cantor8Adapter } from '@partylayer/adapter-cantor8';
-import { NightlyAdapter } from '@partylayer/adapter-nightly';
 import { SendAdapter } from '@partylayer/adapter-send';
+import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/registry-client';
 import type { WalletAdapter, CapabilityKey } from '@partylayer/core';
+import { createPartyLayer } from './client';
+import { GenericDiscoveryAdapter } from './discovery-adapter';
+import { GenericAnnounceAdapter, announceConfigFromRegistry } from './announce-adapter';
+
+vi.mock('#partylayer-hosted-loop', () => import('./hosted-loop'));
+
+/** Loop as the default client builds it: through its loader, from the published entry. */
+async function loopThroughLoader(): Promise<WalletAdapter> {
+  const registry = JSON.parse(readFileSync(
+    resolve(__dirname, '../../../registry/v1/stable/registry.json'), 'utf8',
+  )) as WalletRegistryV1;
+  const client = createPartyLayer({ network: 'devnet', app: { name: 'Conformance' }, discovery: { announce: false } });
+  vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue(registry);
+  vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue(registry.wallets.map((w) => registryEntryToWalletInfo(w, 'stable')));
+  vi.spyOn(client.registryClient, 'getWalletEntry').mockImplementation(async (id) => registry.wallets.find((w) => w.id === id)!);
+  await client.listWallets();
+  const adapter = client.getAdapter('loop');
+  client.destroy();
+  expect(adapter).toBeInstanceOf(GenericDiscoveryAdapter);
+  return adapter!;
+}
+
+/** Nightly as its announce entry configures it (adapter.transport 'announce'). */
+function nightlyThroughAnnounce(): WalletAdapter {
+  const provider = { request: async () => null, on: () => provider, emit: () => false, removeListener: () => provider };
+  return new GenericAnnounceAdapter({
+    announceId: 'nightly', walletId: 'nightly' as never, name: 'Nightly', provider: provider as never,
+    config: announceConfigFromRegistry({ adapter: { transport: 'announce', config: {
+      restore: true, metadata: true, ledgerApi: true, announceChannel: true, pushedFailureNotFinal: true,
+    } } } as never),
+  });
+}
+const loop = await loopThroughLoader();
 
 // Capabilities whose declaration must round-trip with method presence.
 //
@@ -50,9 +86,9 @@ const METHOD_BACKED_CAPABILITIES: Array<{
 ];
 
 const adapters: Array<{ name: string; adapter: WalletAdapter }> = [
-  { name: 'Loop', adapter: new LoopAdapter() },
+  { name: 'Loop (default client loader)', adapter: loop },
   { name: 'Cantor8', adapter: new Cantor8Adapter() },
-  { name: 'Nightly', adapter: new NightlyAdapter() },
+  { name: 'Nightly (announce entry)', adapter: nightlyThroughAnnounce() },
   { name: 'Send', adapter: new SendAdapter() },
   // Bron requires OAuth config so we construct it with a minimal stub.
   // It exercises the same capability declaration surface we care about.
@@ -111,11 +147,6 @@ describe('Adapter conformance: detection truthfulness (negative path)', () => {
     expect(result.installed).toBe(false);
   });
 
-  it('Nightly: installed=false when window.nightly.canton missing', async () => {
-    const adapter = new NightlyAdapter();
-    const result = await adapter.detectInstalled();
-    expect(result.installed).toBe(false);
-  });
 
   // ── The availability contract, as tests rather than convention ───────────
   //
@@ -132,7 +163,7 @@ describe('Adapter conformance: detection truthfulness (negative path)', () => {
 
   it('RULE 1: a wallet declaring no-local-install must not also claim installed', async () => {
     const installLess = [
-      ['Loop', new LoopAdapter()],
+      ['Loop', loop],
       ['Cantor8', new Cantor8Adapter()],
     ] as const;
 
@@ -150,9 +181,9 @@ describe('Adapter conformance: detection truthfulness (negative path)', () => {
   // environment instead of branching on it is the rule gate:test-skips enforces.
   it('RULE 3: installed and availability.kind never disagree', async () => {
     const adapters = [
-      ['Loop', new LoopAdapter()],
+      ['Loop', loop],
       ['Cantor8', new Cantor8Adapter()],
-      ['Nightly', new NightlyAdapter()],
+      ['Nightly', nightlyThroughAnnounce()],
     ] as const;
 
     for (const [name, adapter] of adapters) {

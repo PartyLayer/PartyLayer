@@ -845,7 +845,9 @@ partylayer-conformance --help`}</CodeBlock>
       <P>
         The stable registry today has eight wallets: two on announce (Console, Send), one on the discovery
         adapter (Walley), and five with no declared transport that still ship a PartyLayer-specific adapter
-        package (5N Loop, Cantor8, Bron, Nightly, WalletConnect).
+        package (5N Loop, Cantor8, Bron, Nightly, WalletConnect). The default client now connects Loop
+        (Path B, Loop&apos;s own CIP-0103 provider) and Nightly (Path A, announce) through the generic paths;
+        their packages are deprecated.
       </P>
       <P>
         Read plainly, that list could suggest that writing a PartyLayer-specific package is the expected

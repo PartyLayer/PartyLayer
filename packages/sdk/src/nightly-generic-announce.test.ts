@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Nightly on the generic CIP-0103 announce path, with NightlyAdapter NOT registered.
+ * Nightly on the generic CIP-0103 announce path, the default client's path.
  *
- * The default client still registers the bespoke NightlyAdapter eagerly. These
- * tests prove the generic path is ready for the day it does not: a client whose
- * eager adapters leave NightlyAdapter out, a registry carrying the PROPOSED
- * `nightly` announce entry, and a fake extension that reproduces what the Nightly
- * Chrome extension 1.51.54 does on the page.
+ * The default client registers no NightlyAdapter. These tests drive it with a
+ * registry carrying the PROPOSED `nightly` announce entry and a fake extension
+ * that reproduces what the Nightly Chrome extension 1.51.54 does on the page.
  *
  * What the fake reproduces (read from the extension's inject runtime, 1.51.54):
  *  - `window.nightly = <multichain object>` and `window.canton = nightly.canton`,
@@ -44,9 +42,7 @@ import type { RegistryWalletEntry } from '@partylayer/registry-client';
 import { NightlyAdapter } from '@partylayer/adapter-nightly';
 import { PartyLayerClientBase } from './client-base';
 import { createPartyLayer } from './client';
-import type { PartyLayerConfig } from './config';
-import { getEagerDefaultAdapters, loadDefaultWallet } from './default-wallets';
-import { NativeConnectionOwner } from './native-owner';
+import { DefaultCrypto } from './adapters';
 import { GenericAnnounceAdapter, announceConfigFromRegistry } from './announce-adapter';
 
 const ORIGIN = 'https://nightly-generic.example.com';
@@ -469,20 +465,6 @@ function installSend() {
   };
 }
 
-// ─── Client: the default runtime minus NightlyAdapter ────────────────────────
-
-/** The browser client's runtime, with NightlyAdapter left out of the eager adapters. */
-class ClientWithoutNightlyAdapter extends PartyLayerClientBase {
-  constructor(config: PartyLayerConfig) {
-    super(config, {
-      getBuiltinAdapters: () => getEagerDefaultAdapters().filter((adapter) => String(adapter.walletId) !== 'nightly'),
-      loadDefaultWallet: (id, _shared, origin) => loadDefaultWallet(id, config, origin),
-      createOwner: (changed) => new NativeConnectionOwner(changed),
-      browserDiscovery: true,
-    });
-  }
-}
-
 function memStorage(): StorageAdapter {
   const values = new Map<string, string>();
   return {
@@ -499,8 +481,8 @@ function stubRegistry(client: PartyLayerClientBase, wallets: RegistryWalletEntry
   } as never);
 }
 
-function makeClient(options: { network?: 'mainnet' | 'devnet'; storage?: StorageAdapter; wallets?: RegistryWalletEntry[] } = {}) {
-  const client = new ClientWithoutNightlyAdapter({
+function makeClient(options: { network?: 'mainnet' | 'devnet' | 'testnet'; storage?: StorageAdapter; wallets?: RegistryWalletEntry[] } = {}) {
+  const client = createPartyLayer({
     network: options.network ?? 'mainnet',
     app: { name: 'nightly-generic', origin: ORIGIN },
     discovery: { announceTimeoutMs: 0 },
@@ -545,9 +527,68 @@ afterEach(() => {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('Nightly 1.51.54 on the generic announce path (NightlyAdapter not registered)', () => {
-  it('the default client is unchanged: it still registers the bespoke NightlyAdapter', () => {
+  it('the default client registers no NightlyAdapter', () => {
     const client = createPartyLayer({ network: 'mainnet', app: { name: 'default', origin: ORIGIN }, deferInitialization: true });
-    expect(client.getAdapter('nightly')).toBeInstanceOf(NightlyAdapter);
+    expect(client.getAdapter('nightly')).toBeUndefined();
+    client.destroy();
+  });
+
+  it.each(['devnet', 'testnet'] as const)('a %s session the bundled NightlyAdapter saved ends once: the entry no longer lists that network', async (network) => {
+    const storage = memStorage();
+    const saved = {
+      sessionId: `legacy-${network}`, walletId: 'nightly', partyId: NIGHTLY_PARTY, network,
+      createdAt: Date.now(), origin: ORIGIN, capabilitiesSnapshot: ['connect', 'signMessage'],
+    };
+    await storage.set('active_session', await new DefaultCrypto().encrypt(JSON.stringify(saved), ORIGIN));
+    const client = makeClient({ network: network as never, storage });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await client.listWallets({ includeExperimental: true });
+    await vi.waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(expired.mock.calls[0][0]).toMatchObject({ sessionId: `legacy-${network}` });
+    expect(await storage.get('active_session')).toBeNull();
+    expect(await client.getActiveSession()).toBeNull();
+    // Later wake-ups have nothing left to retry.
+    window.dispatchEvent(new Event('online'));
+    await client.listWallets({ includeExperimental: true });
+    await settle();
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(nightly.methods()).not.toContain('connect');
+    client.destroy();
+  });
+
+  it('an app that passes the deprecated NightlyAdapter keeps it: it shadows the announce entry', async () => {
+    const legacy = new NightlyAdapter();
+    const client = createPartyLayer({
+      network: 'mainnet', app: { name: 'nightly-generic', origin: ORIGIN },
+      discovery: { announceTimeoutMs: 0 }, storage: memStorage(), additionalAdapters: [legacy],
+    });
+    stubRegistry(client, [PROPOSED_NIGHTLY]);
+    const wallets = await client.listWallets({ includeExperimental: true });
+    expect(wallets.filter((wallet) => String(wallet.walletId) === 'nightly')).toHaveLength(1);
+    expect(client.getAdapter('nightly')).toBe(legacy);
+    client.destroy();
+  });
+
+  it('a session the bundled NightlyAdapter saved signs out once, without a connect popup', async () => {
+    const storage = memStorage();
+    const first = await connectedClient(nightly, storage);
+    first.client.destroy();
+    const raw = await storage.get('active_session');
+    const saved = JSON.parse(await new DefaultCrypto().decrypt(raw!, ORIGIN)) as Record<string, unknown>;
+    expect(saved.partylayerNativeConnection).toBe(true);
+    delete saved.partylayerNativeConnection;
+    await storage.set('active_session', await new DefaultCrypto().encrypt(JSON.stringify(saved), ORIGIN));
+    // NightlyAdapter never ran the official discovery client, whose page hint names the wallet.
+    localStorage.removeItem('splice_discovery_client_session');
+    const before = nightly.methods().length;
+    const client = makeClient({ storage });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await client.listWallets({ includeExperimental: true });
+    await vi.waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(await client.getActiveSession()).toBeNull();
+    expect(nightly.methods().slice(before)).not.toContain('connect');
     client.destroy();
   });
 

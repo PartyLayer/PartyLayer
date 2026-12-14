@@ -389,6 +389,12 @@ function newCommandId(): string {
   return random ?? `partylayer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/**
+ * @deprecated `@partylayer/sdk`'s default client connects Loop through Loop's
+ * own CIP-0103 provider on the generic discovery path. Remove `LoopAdapter`
+ * from `adapters`/`additionalAdapters`; passing it keeps the old path during
+ * the deprecation window.
+ */
 export class LoopAdapter implements WalletAdapter {
   readonly walletId = toWalletId('loop');
   readonly name = '5N Loop';
