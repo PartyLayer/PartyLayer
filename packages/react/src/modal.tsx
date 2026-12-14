@@ -1015,8 +1015,10 @@ export function WalletModal({
     </div>
   );
 
+  // The list's title labels the dialog; every view's heading takes focus when
+  // the view appears, so its title is announced.
   const heading = (text: string, className = 'pl-status') => (
-    <h2 id={titleId} className={className} tabIndex={-1} data-pl-heading="">
+    <h2 id={displayedView === 'list' ? titleId : undefined} className={className} tabIndex={-1} data-pl-heading="">
       <bdi dir="auto">{text}</bdi>
     </h2>
   );
@@ -1146,7 +1148,9 @@ export function WalletModal({
             </div>
           ) : noMatches ? (
             <div className="pl-empty">
-              <p className="pl-text" aria-hidden="true"><bdi dir="auto">{t('noMatches', { query: walletQuery.trim() })}</bdi></p>
+              {/* Shown through CSS from data-text: the live region already
+                  carries this sentence, so it is in the DOM once. */}
+              <p className="pl-text pl-nomatch" aria-hidden="true" data-text={t('noMatches', { query: walletQuery.trim() })} />
               <div className="pl-actions">
                 <button type="button" className="pl-link" onClick={() => {
                   setWalletQuery('');
@@ -1293,7 +1297,7 @@ export function WalletModal({
       <>
         {subHeader(handleBackToList)}
         <div className="pl-center">
-          <h2 id={titleId} className="pl-status pl-qr-name" tabIndex={-1} data-pl-heading="">
+          <h2 className="pl-status pl-qr-name" tabIndex={-1} data-pl-heading="">
             <WalletGlyph wallet={wallet} size={28} iconUrl={iconFor(wallet)} />
             <span>{wallet.name}</span>
           </h2>
@@ -1598,7 +1602,10 @@ export function WalletModal({
       onClick={handleClose}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={titleId}
+      // The name stays "Connect Wallet" in every view (stable for assistive
+      // technology and for apps' automation); on the list it is the visible title.
+      aria-label={t('connectWallet')}
+      aria-labelledby={displayedView === 'list' ? titleId : undefined}
     >
       <div ref={modalRef} tabIndex={-1} className="pl-panel" onClick={(e) => e.stopPropagation()}>
         <div className="pl-handle" aria-hidden="true" />

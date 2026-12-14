@@ -336,7 +336,8 @@ describe('connecting view timing', () => {
     await act(async () => { vi.advanceTimersByTime(400); });
     const heading = screen.getByRole('heading', { name: 'Opening Alpha Wallet...' });
     expect(document.activeElement).toBe(heading);
-    expect(heading.id).toBe(dialog.getAttribute('aria-labelledby'));
+    // The dialog keeps its name across views; on the list it is the visible title.
+    expect(screen.getByRole('dialog', { name: 'Connect Wallet' })).toBe(dialog);
     expect(screen.getByText('Approve in the Alpha Wallet window, then come back here.')).toBeTruthy();
     expect(screen.getAllByRole('status')).toHaveLength(1);
     act(() => { vi.advanceTimersByTime(8_000); });

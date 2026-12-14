@@ -74,8 +74,8 @@ the page pays for the button only. The size gate measures three numbers for
 | Entry | What it counts | Measured | Limit |
 |---|---|---|---|
 | Initial | Dynamic imports excluded (picker, QR encoder, the 12 lazy catalogs) | 23.16 kB | 23.4 kB |
-| After the first open | Initial plus the picker chunk (`WalletModal`) | 35.40 kB | 35.6 kB |
-| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 46.28 kB | 46.5 kB |
+| After the first open | Initial plus the picker chunk (`WalletModal`) | 35.44 kB | 35.6 kB |
+| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 46.32 kB | 46.5 kB |
 
 No page loads the ceiling: a visitor downloads at most one of the 12 lazy catalogs. The same
 initial graph measured 29.9 kB before the split. The React Native ui entry is 8.19 kB (limit

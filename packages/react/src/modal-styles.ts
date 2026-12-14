@@ -88,6 +88,7 @@ export const modalCss = (): string => `.pl-overlay{position:fixed;inset:0;z-inde
 @keyframes pl-shimmer{to{transform:translateX(100%)}}
 .pl-empty{padding:32px 16px;text-align:center}
 .pl-empty-icon{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0 auto 16px;border-radius:var(--pl-radius-lg);background:var(--pl-surface);color:var(--pl-text-secondary)}
+.pl-nomatch::before{content:attr(data-text)}
 .pl-empty h3{margin:0 0 8px;font:600 15px/20px var(--pl-font);color:var(--pl-text)}
 .pl-guide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:4px;padding:12px;border:0;border-radius:var(--pl-radius-md);background:transparent;color:var(--pl-text-secondary);font:500 13px/18px var(--pl-font);cursor:pointer;transition:background-color var(--pl-dur-fast),color var(--pl-dur-fast)}
 .pl-guide:hover{background:var(--pl-surface);color:var(--pl-text)}

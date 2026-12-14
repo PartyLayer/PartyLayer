@@ -89,7 +89,7 @@ module.exports = [
     ignore: REACT_PEERS,
     modifyEsbuildConfig: (config) => lazyChunksAsExternal(assetsAsEmpty(config)),
     gzip: true,
-    // 2026-12-14: measured 35.40 kB (picker chunk ~12.2 kB: the modal, its
+    // 2026-12-14: measured 35.44 kB (picker chunk ~12.3 kB: the modal, its
     // stylesheet with the sheet layout, last-used, Copy link, skeleton and height morph).
     limit: '35.6 kB',
   },
@@ -131,7 +131,7 @@ module.exports = [
     // 2026-12-14 connect UI redesign: 25 new strings in each of the 14 catalogs
     // (the 12 lazy catalogs alone add ~9.5 kB compressed separately, ~0.8 kB per
     // visitor), the picker's stylesheet, sheet layout and new views. Measured
-    // 46.28 kB; the initial bundle above fell by ~6.8 kB on the same change.
+    // 46.32 kB; the initial bundle above fell by ~6.8 kB on the same change.
     limit: '46.5 kB',
   },
   {

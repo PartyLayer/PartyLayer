@@ -37,6 +37,10 @@ test('wallet dialog keeps Tab inside and restores the opener after Escape', asyn
   await opener.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Connect Wallet' });
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  // With a mouse or trackpad (fine pointer) the search takes focus on open.
+  const search = dialog.getByRole('textbox', { name: 'Search wallets' });
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(dialog.getByRole('link', { name: 'Powered by PartyLayer' })).toBeFocused();
