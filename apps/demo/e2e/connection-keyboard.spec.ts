@@ -155,7 +155,7 @@ test('Turkish wallet dialog translates search and education in RTL layout', asyn
   await dialog.getByRole('textbox', { name: 'Cüzdan ara' }).fill('No such wallet');
   await expect(dialog.getByText('“No such wallet” ile eşleşen cüzdan yok')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Cüzdan ara' }).fill('');
-  await dialog.getByRole('button', { name: 'Canton cüzdanı nedir?' }).click();
+  await dialog.getByRole('button', { name: 'Cüzdanınız yok mu?' }).click();
   await expect(dialog.getByText('Parti kimliğiniz')).toBeVisible();
   await expect(dialog.getByText(/Siz cüzdanınızda onaylamadan hiçbir şey deftere ulaşmaz/)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cüzdan Edinin' })).toBeVisible();
