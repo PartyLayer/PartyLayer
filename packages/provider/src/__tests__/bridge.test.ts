@@ -97,6 +97,20 @@ describe('createProviderBridge', () => {
       });
     });
 
+    it('forwards allowWallets and requiredCapabilities when they are string lists', async () => {
+      const client = createMockClient();
+      const provider = createProviderBridge(client);
+      await provider.request({
+        method: 'connect',
+        params: { allowWallets: ['wallet-a'], requiredCapabilities: ['signMessage'] },
+      });
+      expect(client.connect).toHaveBeenCalledWith({
+        allowWallets: ['wallet-a'], requiredCapabilities: ['signMessage'],
+      });
+      await provider.request({ method: 'connect', params: { allowWallets: 'wallet-a', requiredCapabilities: [1] } });
+      expect(client.connect).toHaveBeenLastCalledWith();
+    });
+
     it('calls client.connect with no options when no params are given', async () => {
       const client = createMockClient();
       const provider = createProviderBridge(client);
@@ -420,6 +434,26 @@ describe('createProviderBridge', () => {
           isConnected: true,
         }),
       );
+    });
+
+    it('passes a switch or an application logout on as the statusChanged reason', () => {
+      const handlers: Record<string, (event: unknown) => void> = {};
+      const client = createMockClient({
+        on: vi.fn((event: string, handler: (event: unknown) => void) => {
+          handlers[event] = handler;
+          return () => {};
+        }),
+      });
+      const provider = createProviderBridge(client);
+      const statusHandler = vi.fn();
+      provider.on(CIP0103_EVENTS.STATUS_CHANGED, statusHandler);
+      handlers['session:disconnected']?.({ type: 'session:disconnected', sessionId: 's1', reason: 'switched' });
+      handlers['session:disconnected']?.({ type: 'session:disconnected', sessionId: 's2', reason: 'disconnect' });
+      handlers['session:disconnected']?.({ type: 'session:disconnected', sessionId: 's3' });
+      expect(statusHandler.mock.calls.map(([event]) => (event as { reason?: string }).reason))
+        .toEqual(['switched', 'disconnect', undefined]);
+      expect(statusHandler.mock.calls.every(([event]) =>
+        (event as { connection: { isConnected: boolean } }).connection.isConnected === false)).toBe(true);
     });
 
     it('should emit statusChanged and accountsChanged alongside connected', () => {

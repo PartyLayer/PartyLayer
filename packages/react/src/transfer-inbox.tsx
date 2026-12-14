@@ -127,7 +127,10 @@ function InboxItem({ entry, partyId, prepareAction, outcomes, ...parameters }: P
   </>;
   const actions = getTransferInboxActions(stableEntry, partyId);
   const actionLabel = (action: TransferInboxActionKind) => text(action === 'accept' ? 'acceptTransfer' : action === 'reject' ? 'rejectTransfer' : 'withdrawTransfer');
-  const unresolved = operation.transaction && ['submitted', 'unknown', 'awaitingApproval'].includes(operation.transaction.status);
+  // Any open outcome for this account blocks a new action: re-exercising an
+  // instruction whose earlier action may have committed is never offered.
+  const unresolved = Boolean(operation.transaction && ['submitted', 'unknown', 'awaitingApproval'].includes(operation.transaction.status)) ||
+    operation.hasUnresolved;
   const busy = operation.preparing || operation.isPending;
   const button = { ...ui.button, background: theme.colors.background, opacity: busy ? .65 : 1 };
   return <article style={{ padding: 18, border: `1px solid ${theme.colors.border}`, borderRadius: 14, background: theme.colors.surface, minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -150,6 +153,8 @@ function InboxItem({ entry, partyId, prepareAction, outcomes, ...parameters }: P
     {!actions.length && !operation.transaction && <p>{text('pendingWorkflow')}</p>}
     {operation.error && <p role="alert">{operation.error.message}</p>}
     <OperationStatus transaction={operation.transaction} outcome={outcomes?.find(outcome => outcome.commandId === operation.transaction?.commandId)} />
-    {unresolved && parameters.confirm && <button type="button" disabled={busy} style={button} onClick={() => { if (operation.transaction) void operation.reconcile(operation.transaction.id).catch(() => {}); }}>{text('refreshStatus')}</button>}
+    {operation.transaction && ['submitted', 'unknown'].includes(operation.transaction.status) && parameters.confirm && <button type="button" disabled={busy} style={button} onClick={() => { if (operation.transaction) void operation.reconcile(operation.transaction.id).catch(() => {}); }}>{text('refreshStatus')}</button>}
+    {operation.transaction?.status === 'unknown' && <button type="button" disabled={busy} style={button}
+      onClick={() => { try { if (operation.transaction) operation.acknowledgeUnknown(operation.transaction.id); } catch { /* A status check is still running. */ } }}>{text('acknowledgeNotCommitted')}</button>}
   </article>;
 }

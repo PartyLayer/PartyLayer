@@ -37,8 +37,10 @@ export function toCAIP2Network(networkId: string): CIP0103Network {
     // Already CAIP-2 format
     result = networkId;
   } else {
-    // Map well-known short names
-    const caip2 = CANTON_NETWORKS[networkId];
+    // Map well-known short names, and the bare environment labels wallets
+    // report (Console's CANTON_NETWORK_DEV), to the canonical id: prefixing a
+    // label would make an id no comparison recognizes.
+    const caip2 = CANTON_NETWORKS[networkId] ?? BARE_NETWORK_ALIASES.get(networkId);
     result = caip2 ?? `canton:${networkId}`;
   }
 
@@ -102,11 +104,17 @@ const CANTON_NETWORK_ALIASES = new Map([
   ['CANTON_NETWORK', CANTON_NETWORKS.mainnet],
 ]);
 
+/** The aliases above that are bare labels rather than CAIP-2 ids. */
+const BARE_NETWORK_ALIASES = new Map([...CANTON_NETWORK_ALIASES].filter(([name]) => !name.includes(':')));
+
 function comparableNetworkId(networkId: string): string {
   const alias = CANTON_NETWORK_ALIASES.get(networkId);
   if (alias) return alias;
   const id = toCAIP2Network(networkId).networkId;
-  return CANTON_NETWORK_ALIASES.get(id) ?? id;
+  // A bare label already converted to CAIP-2 form (`canton:CANTON_NETWORK_DEV`)
+  // by older code or a stored record names the same environment.
+  const label = id.startsWith('canton:') ? BARE_NETWORK_ALIASES.get(id.slice('canton:'.length)) : undefined;
+  return CANTON_NETWORK_ALIASES.get(id) ?? label ?? id;
 }
 
 /**

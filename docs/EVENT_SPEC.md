@@ -30,6 +30,7 @@ Emitted when a wallet connection is established (new or restored).
 interface SessionConnectedEvent {
   type: 'session:connected';
   session: Session;
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
 }
 
 interface Session {
@@ -46,8 +47,13 @@ interface Session {
 ```
 
 **Triggered by:**
-- `client.connect()` success
-- Session restore on SDK initialization
+- `client.connect()` success (`reason: 'connect'`)
+- Session restore on SDK initialization (`reason: 'restore'`)
+- The wallet moving the session to another party or network (`reason: 'accountChanged'` or `'networkChanged'`), or re-confirming the same identity (`reason: 'refreshed'`)
+
+Use `reason` to skip welcome messages and connect analytics on a reload or an account change.
+
+A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, an adapter the app registers after an `await`) is kept, not expired. It is restored, with `reason: 'restore'`, once the wallet can be reached: when its adapter is registered, the extension announces, `listWallets()` runs again, or the page comes back online or becomes visible.
 
 **Metrics mapping:**
 - `wallet_connect_success` +1
@@ -64,11 +70,14 @@ Emitted when a wallet is disconnected.
 interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  reason?: string; // 'disconnect' | 'switched'; absent when the wallet ended it
 }
 ```
 
 **Triggered by:**
-- `client.disconnect()` call
+- `client.disconnect()` call (`reason: 'disconnect'`). The session always ends locally, even when the wallet cannot revoke it. A PartyLayer session store (React, Vue, React Native) reports every such logout to its other tabs, also after a connect made through the client or the modal, and does not reconnect until the next connect.
+- A connection to another wallet replacing the session (`reason: 'switched'`)
+- The wallet ending the session (no `reason`)
 
 **Metrics mapping:**
 - No direct metric (tracked as session lifecycle)
@@ -87,8 +96,8 @@ interface SessionExpiredEvent {
 ```
 
 **Triggered by:**
-- Session expiration check in `getActiveSession()`
-- Failed session restore
+- Session expiration check in `getActiveSession()`: emitted once, and with no `session:disconnected`
+- A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports `isConnected: false` (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session. A connect click while a silent restore probe is still running ends that probe: a click on the same wallet connects it, and a click on another wallet leaves the saved session in storage, unrestored on this page.
 
 **Metrics mapping:**
 - No direct metric (tracked as session lifecycle)
@@ -103,8 +112,12 @@ Emitted when transaction status changes.
 interface TxStatusEvent {
   type: 'tx:status';
   sessionId: SessionId;
-  txId: TransactionHash;
+  txId?: TransactionHash;     // absent when the wallet reported no hash
   status: TransactionStatus;
+  commandId?: string;         // the command id the wallet reported
+  requestCommandId?: string;  // your SessionCallOptions.requestCommandId
+  updateId?: string;          // Canton update id, only when the wallet reported a real one
+  source?: 'wallet';          // pushed by the wallet's own event stream
   raw?: unknown;
 }
 
@@ -165,7 +178,7 @@ Emitted when an error occurs during any operation.
 ```typescript
 interface ErrorEvent {
   type: 'error';
-  error: PartyLayerError;
+  error: Error; // a PartyLayerError for every failure the SDK classifies
 }
 
 interface PartyLayerError extends Error {
@@ -200,6 +213,10 @@ interface SessionNetworkMismatchEvent {
 
 **Triggered by:**
 - A network mismatch detected at connect or restore time
+- The user switching a generic CIP-0103 wallet to another network while connected (once per change)
+- Under `strict` on mainnet, a wallet that did not report its network at all (`actual: 'unreported'`); the connect is refused
+
+A wallet that reports no network (nothing, or `canton:unknown`) and is not tied to one by its host gets a session with `networkReported: false`: its `network` is the dApp's, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read, and so does the client before every write (`submitTransaction`, `requestTransfer`, `signTransaction`, and `prepareExecute` / `prepareExecuteAndWait` on `asProvider()`): a write the wallet now places on another network is refused with `NETWORK_MISMATCH` before anything is sent, and under `networkEnforcement: 'strict'` a write is refused while the network stays unverified: on mainnet while the wallet still names no network, and on any network when the client has no native connection to ask the wallet through. The flag follows the wallet's latest identity report. A confirmation read through the wallet is not a settlement check; use `createApplicationLedgerReader` or your own participant for that.
 
 **Metrics mapping:**
 - No direct metric
@@ -305,7 +322,8 @@ client.on('session:connected', (event) => {
 
 // Subscribe with unsubscribe
 const unsubscribe = client.on('error', (event) => {
-  console.error('Error:', event.error.code);
+  const { error } = event;
+  console.error('Error:', error instanceof PartyLayerError ? error.code : error.message);
 });
 
 // Later: unsubscribe

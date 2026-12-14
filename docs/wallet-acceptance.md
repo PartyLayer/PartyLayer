@@ -132,8 +132,8 @@ Send Connect 0.6.5 exposes Devnet, Testnet and Mainnet. On all three, the
 extension announced itself, reported its network through `status` and opened
 its approval window from the local PartyLayer picker. Authenticated
 Devnet and Testnet submission tests require funded test accounts and valid
-commands. For a traffic purchase, reconcile the resulting ledger update and
-the target participant’s traffic balance. Nightly's published
+commands. For any submission, reconcile the resulting ledger update rather
+than relying on the wallet's acknowledgement alone. Nightly's published
 CantonSwap docs identify a Mainnet RPC; they are not evidence of a Devnet faucet.
 
 ## Browser wallet coverage review, 2026-12-02
@@ -153,8 +153,8 @@ The extension results cover discovery of installed providers. The registry list
 for users who have yet to install an extension is curated separately. Loop
 Testnet is discoverable by SDK and adapter versions that support it. Loop's optional CIP-0103
 provider returned error 4900 after switching the SDK initialization from Testnet
-to Devnet in the same page. The existing Loop connection API remains the kit's
-path for all catalog networks.
+to Devnet in the same page. The kit now uses that CIP-0103 provider for Loop and
+initializes it once per page: reload before changing Loop networks.
 
 Metatarz and MahaWallet continue to use installed-provider discovery. The
 Canton Foundation directory records
@@ -162,6 +162,23 @@ Canton Foundation directory records
 and [MahaWallet's declaration](https://wallets.canton.foundation/wallet.html?id=mahawallet).
 Record the supported network and each PartyLayer approval result before adding
 catalog capability claims for those integrations.
+
+## Automated real-environment run, 2026-12-14
+
+An automated run on 2026-12-14 (08:10 to 08:41 UTC) drove real vendor servers and
+the official Chrome Web Store extensions, without wallet accounts. It used
+`@partylayer/sdk` 0.23.0, a fresh headless Chromium profile per run, and the
+generic paths behind the demo's `/debug` toggles next to the bundled adapters.
+
+| Area | Result | Account approval and ledger evidence |
+| --- | --- | --- |
+| Loop, generic path (`@fivenorth/loop-sdk` 0.18.0 CIP-0103 provider) | Devnet, Testnet and Mainnet each created a real pairing ticket (HTTP 201) at that network's Loop host and showed the QR. Closing Loop's window gave `USER_REJECTED` with no session. Same result as the bundled `LoopAdapter`. | Open |
+| Nightly 1.51.54, generic announce path | The announce adapter was selected for `nightly` on Mainnet, and the installed-extension row on Devnet and Testnet. Without a wallet, connect opens no Nightly UI. The bundled `NightlyAdapter` reports "Nightly is not initialized"; the extension no longer has the callback methods it submits with. | Open |
+
+This shows that the generic paths reach the right vendor hosts and that a closed
+window ends the attempt cleanly. It does not show a connected session. Approving a
+connection, signing, submission outcomes, restore with a live session, and Loop's
+typed transfer still need a real account on each network.
 
 ## Canton Coin transfer lab
 

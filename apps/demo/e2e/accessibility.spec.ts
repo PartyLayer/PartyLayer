@@ -34,6 +34,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function scan(page: Page, testInfo: TestInfo, selector: string) {
+  // Reduced motion keeps a short fade on open and between views; measure
+  // contrast on the settled frame, not mid-fade.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .map((animation) => animation.finished.catch(() => undefined))));
   const results = await new AxeBuilder({ page })
     .include(selector)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -86,8 +91,8 @@ for (const mode of ['Light', 'Dark'] as const) {
     await scan(page, testInfo, '[role="dialog"]');
     await dialog.getByRole('textbox', { name: 'Search wallets' }).fill('');
     await expect(searchStatus).toBeEmpty();
-    await dialog.getByRole('button', { name: 'New to Canton wallets?' }).click();
-    await expect(dialog.getByRole('button', { name: 'Browse wallets', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: "Don't have a wallet?" }).click();
+    await expect(dialog.getByRole('button', { name: 'Get a Wallet', exact: true })).toBeVisible();
     await scan(page, testInfo, '[role="dialog"]');
   });
 }
@@ -109,7 +114,7 @@ test('connected account menu has accessible labels, roles and contrast', async (
   page,
 }, testInfo) => {
   await connectToMockWallet(page);
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await trigger.click();
   await expect(page.getByRole('menu', { name: 'Wallet account' })).toBeVisible();
   await scan(page, testInfo, '[role="menu"]');

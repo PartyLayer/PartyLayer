@@ -390,14 +390,99 @@ describe('a wallet switch ends the previous session with reason switched', () =>
     expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
   });
 
-  it('carries no reason for a plain disconnect', async () => {
+  it('lets a click on another native wallet open it in the same tick once the pending one was aborted', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    a.request.mockImplementation(async ({ method }: { method: string }) =>
+      method === 'connect' ? new Promise(() => {}) : null);
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    const errors: unknown[] = [];
+    client.on('error', (event) => errors.push(event));
+    const pick = new AbortController();
+    const first = client.connect({ walletId: toWalletId('alpha'), signal: pick.signal }).catch((error: unknown) => error);
+    expect(connectCalls(a.request)).toBe(1);
+    // The picker ends A and starts B inside the same click.
+    pick.abort();
+    const second = client.connect({ walletId: toWalletId('beta') });
+    expect(connectCalls(b.request)).toBe(1); // reached B's wallet with no await
+    expect((await second).partyId).toBe('party::beta');
+    expect(await first).toMatchObject({ code: 'USER_REJECTED' });
+    // No error event: not a busy refusal, not a blocked window, and A's
+    // cancellation for the switch is not a failure to show either.
+    expect(errors.map((event) => (event as { error: { code: string } }).error.code)).toEqual([]);
+    expect((await client.getActiveSession())?.walletId).toBe('beta');
+  });
+
+  it('refuses a second native connect while one is still open, with no error event', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    a.request.mockImplementation(async ({ method }: { method: string }) =>
+      method === 'connect' ? new Promise(() => {}) : null);
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    const errors: unknown[] = [];
+    client.on('error', (event) => errors.push(event));
+    void client.connect({ walletId: toWalletId('alpha') }).catch(() => {});
+    await expect(client.connect({ walletId: toWalletId('beta') }))
+      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { busy: true } });
+    expect(connectCalls(b.request)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it('marks a generic wallet session whose network the wallet did not report', async () => {
+    const reported = popupWallet('alpha');
+    const silent = popupWallet('beta');
+    silent.request.mockImplementation(async ({ method }: { method: string }) => {
+      if (method === 'connect') return { isConnected: true };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::beta', networkId: 'canton:unknown' };
+      if (method === 'status') return { connection: { isConnected: true }, network: { networkId: 'canton:unknown' } };
+      return null;
+    });
+    const client = makeClient([reported.official, silent.official]);
+    await client.prewarm();
+    expect(await client.connect({ walletId: toWalletId('alpha') })).not.toHaveProperty('networkReported');
+    expect(await client.connect({ walletId: toWalletId('beta') })).toMatchObject({ networkReported: false });
+  });
+
+  it('reports a strictly refused native switch as a plain end of the previous session, never as a switch', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    b.request.mockImplementation(async ({ method }: { method: string }) => {
+      if (method === 'connect') return { isConnected: true };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::beta', networkId: 'canton:da-mainnet' };
+      if (method === 'status') return { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } };
+      return null;
+    });
+    const client = createPartyLayer({
+      network: 'devnet',
+      app: { name: 'lifecycle', origin: 'https://dapp.example' },
+      adapters: [a.official, b.official] as never,
+      discovery: { announce: false },
+      networkEnforcement: 'strict',
+    });
+    clients.push(client);
+    vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue(registry([]));
+    vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
+    vi.spyOn(client.registryClient, 'getWalletEntry').mockRejectedValue(new WalletNotFoundError('none'));
+    await client.prewarm();
+    const sessionA = await client.connect({ walletId: toWalletId('alpha') });
+    const events: unknown[] = [];
+    client.on('session:disconnected', (event) => events.push(event));
+    client.on('session:connected', (event) => events.push(event));
+    await expect(client.connect({ walletId: toWalletId('beta') })).rejects.toMatchObject({ code: 'NETWORK_MISMATCH' });
+    expect(events).toEqual([{ type: 'session:disconnected', sessionId: sessionA.sessionId }]);
+    expect(await client.getActiveSession()).toBeNull();
+  });
+
+  it('carries reason disconnect, never switched, when the application disconnects', async () => {
     const a = new PlainAdapter('alpha');
     const client = makeClient([a]);
     await client.connect({ walletId: toWalletId('alpha') });
     const disconnected = vi.fn();
     client.on('session:disconnected', disconnected);
     await client.disconnect();
-    expect(disconnected.mock.calls[0][0]).not.toHaveProperty('reason');
+    expect(disconnected.mock.calls[0][0]).toMatchObject({ reason: 'disconnect' });
   });
 });
 

@@ -14,13 +14,13 @@
 // Public API
 export { createPartyLayer, PartyLayerClient } from './client';
 export { createWalletLedgerReader } from './wallet-ledger-reader';
-export { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
+export { parseLedgerApiResponse, readLedgerOffset, LedgerApiResponseError } from './ledger-response';
 export { createApplicationLedgerReader } from './application-ledger-reader';
 export type { ApplicationLedgerReaderOptions } from './application-ledger-reader';
 export type {
   WalletLedgerClient, WalletLedgerReader, WalletLedgerReaderOptions, WalletHoldingsSnapshot, WalletHoldingsV2Snapshot,
   WalletTransactionReference, WalletTransactionConfirmation,
-  ConfirmTransactionOptions, LedgerTransactionView, ResolveCommandOptions, CommandResolution,
+  ConfirmTransactionOptions, LedgerTransactionView, ResolveCommandOptions, CommandResolution, CompletionsBudget,
 } from './wallet-ledger-reader';
 // A2 — announce discovery: dynamic adapter for announce-only wallets without a
 // first-party adapter (canonical providerId `browser:ext:<id>`, provider.md).
@@ -52,6 +52,9 @@ export type {
   PartyLayerEvent,
   PartyLayerEvent as CantonConnectEvent,
   EventHandler,
+  PartyLayerEventType,
+  PartyLayerEventOf,
+  PartyLayerEventListener,
   RegistryUpdatedEvent,
   SessionConnectedEvent,
   SessionDisconnectedEvent,
@@ -95,8 +98,24 @@ export {
   TimeoutError,
   PopupBlockedError,
   SubmissionOutcomeUnknownError,
+  // Every class docs/errors.md lists, so an app needs only @partylayer/sdk.
+  NetworkMismatchError,
+  InsufficientTrafficError,
+  SynchronizerError,
+  WalletRefusedError,
+  TransactionRejectedError,
+  InvalidRequestError,
 } from '@partylayer/core';
 export type { ErrorCode } from '@partylayer/core';
+// WalletConnect needs the app's own project id. Check one before passing it,
+// or to show setup guidance in a custom picker.
+export {
+  getWalletConnectSetup,
+  WalletConnectSetupError,
+  WALLETCONNECT_SETUP_URL,
+  WALLETCONNECT_SETUP_DOCS_URL,
+} from '@partylayer/core';
+export type { WalletConnectSetup, WalletConnectSetupIssue } from '@partylayer/core';
 // One receipt contract for every wallet result, so apps that import only the
 // SDK can read receipts and Canton update ids the same way the adapters do.
 export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } from '@partylayer/core';
@@ -145,8 +164,9 @@ export type {
   ProviderMatcher,
 } from '@partylayer/registry-client';
 
-// Re-export built-in adapters (for advanced usage)
-// dApps don't need to use these directly - they're auto-registered
+// Re-export adapter classes (for advanced usage). dApps don't need them: the
+// default client reaches every default wallet through the registry. LoopAdapter,
+// NightlyAdapter, ConsoleAdapter and SendAdapter are deprecated.
 export {
   ConsoleAdapter,
   LoopAdapter,

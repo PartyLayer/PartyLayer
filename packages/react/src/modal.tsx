@@ -1,20 +1,20 @@
 'use client';
 
 /**
- * WalletModal: Premium wallet selection modal for Canton dApps.
+ * WalletModal: the wallet picker and connect flow for Canton dApps.
  *
- * Premium quality wallet selection experience:
- *   - Multi-state flow: idle -> connecting -> success -> error
- *   - RainbowKit-style dual-transport connect (extension + QR/mobile)
- *   - Smooth backdrop blur + scale animations
- *   - Dynamic wallet icons with graceful fallback
- *   - CIP-0103 native wallet priority display
- *   - Full dark/light theme support
+ *   - One flow, many transports: extension, extension + mobile, QR pairing,
+ *     hosted popup, each with honest copy about where the connection happens.
+ *   - A centred panel on wide screens and a bottom sheet on narrow ones, chosen
+ *     by CSS. Motion follows `prefers-reduced-motion` and the theme's `motion`.
+ *   - The last wallet used on this network is offered first.
+ *   - Styling reads scoped `--pl-*` variables (see ui-styles.ts), so hover,
+ *     press and keyboard focus share one stylesheet.
  *
- * Uses existing hooks (useWallets, useConnect) under the hood.
+ * Uses the public hooks (useWallets, useConnect) under the hood.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { useWallets, useConnect } from './hooks';
 import { useTheme } from './theme';
 import { useLocale, type Translate } from './localization';
@@ -24,6 +24,14 @@ import { useWalletIcons, useWalletOrder, useAttribution, resolveWalletIcon } fro
 import type { WalletInfo } from '@partylayer/sdk';
 import { isCip0103Native } from '@partylayer/sdk';
 import type { WalletIconMap } from './kit';
+import { Icon, type IconName } from './icons';
+import { BASE_CSS, BASE_STYLE_ID, themeVars, rootClass, prefersReducedMotion, isSheetLayout, useStyles } from './ui-styles';
+import { modalCss, MODAL_STYLE_ID } from './modal-styles';
+import { readLastWallet, writeLastWallet, pickLastWallet, type LastWallet } from './last-wallet';
+import { copyableDeepLink, deepLinkTarget, openSameTab } from './deep-link';
+import { dotQrSvg } from './qr-dots';
+import { WALLETCONNECT_SETUP_DOCS_URL } from '@partylayer/core';
+import { DEFAULT_CONNECT_LAYOUT, isDevelopmentBuild, layoutClass, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -50,7 +58,7 @@ export interface WalletModalProps {
   walletOrder?: readonly string[];
   /**
    * Show the muted "Powered by PartyLayer" attribution line in the footer.
-   * Default: true. Set false to hide it. The CIP-0103 compliance note is
+   * Default: false. Set true to show it. The CIP-0103 compliance note is
    * independent of this and always shown.
    */
   showAttribution?: boolean;
@@ -64,13 +72,38 @@ export interface WalletModalProps {
    * list, which opens a short in-modal explainer. Default: true. Set false to hide it.
    */
   showWalletGuide?: boolean;
+  /**
+   * Remember the wallet of the last successful connection in `localStorage`
+   * (key `partylayer:last-wallet:v1`: the wallet id and network only) and list
+   * it first, marked "Last used", while it is still listed on that network.
+   * Default: true (or PartyLayerKit's `rememberLastWallet`).
+   */
+  rememberLastWallet?: boolean;
+  /**
+   * `'compact'` (default, or PartyLayerKit's `layout`): one column with large
+   * wallet cards. `'wide'`: on desktop, the grouped wallet list beside a
+   * contextual pane (an explainer, the QR code, connecting and error states).
+   * Both become a bottom sheet on phones.
+   */
+  layout?: ConnectLayout;
+  /** The app's name for the brand header (default: PartyLayerKit's `appName`). */
+  appName?: string;
+  /** URL of the app's icon for the brand header. */
+  appIcon?: string;
+  /**
+   * Development builds only: the result of `getWalletConnectSetup()`. When it
+   * says `needs-setup`, the list ends with a "WalletConnect: setup needed" row
+   * that links to the project dashboard. Ignored in production and test builds.
+   * PartyLayerKit passes it for the default catalog.
+   */
+  walletConnectSetup?: WalletConnectSetupStatus | null;
 }
 
-type ModalView = 'list' | 'connecting' | 'success' | 'error' | 'not-installed' | 'unavailable' | 'network-mismatch' | 'wallet-guide';
+type ModalView = 'list' | 'connecting' | 'success' | 'error' | 'not-installed' | 'unavailable' | 'network-mismatch' | 'wallet-guide' | 'get-wallet';
 
 /**
  * Sub-view for the connecting state when a wallet supports dual transport
- * (extension + mobile). Follows the RainbowKit/WalletConnect industry pattern.
+ * (extension + mobile).
  */
 type ConnectPhase =
   | 'default'           // Standard connecting (non-dual-transport wallets)
@@ -80,9 +113,20 @@ type ConnectPhase =
 
 /** Timeout for extension connection before showing fallback (ms) */
 const EXTENSION_TIMEOUT_MS = 15_000;
+/**
+ * The connecting view appears only once an attempt has run this long. A wallet
+ * that answers sooner goes straight to its outcome, with no flash of a spinner.
+ */
+const CONNECTING_DELAY_MS = 150;
+/** After this long without an answer, a hint says where the request may be. */
+const STALL_HINT_MS = 8_000;
+/** How long "Link copied" / "Couldn't copy" stays on the button. */
+const COPY_FEEDBACK_MS = 1_500;
 
 /** ID of the DOM element injected by Console SDK for QR code display */
 const SDK_QR_CONTAINER_ID = 'console-wallet-connect-placeholder';
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -100,23 +144,22 @@ function isNativeWallet(wallet: WalletInfo): boolean {
   return isCip0103Native(wallet);
 }
 
+/**
+ * Search: a substring, or the query's letters in order ("lmn" finds "Lumen"),
+ * case- and space-insensitive.
+ */
+function fuzzyMatch(query: string, text: string): boolean {
+  const q = query.toLowerCase().replace(/\s+/g, '');
+  const t = text.toLowerCase().replace(/\s+/g, '');
+  if (!q || t.includes(q)) return true;
+  let i = 0;
+  for (const ch of t) if (ch === q[i] && ++i === q.length) return true;
+  return false;
+}
+
 /** Normalize a wallet id for order matching (case-insensitive, strip cip0103: prefix). */
 function normalizeWalletId(id: string): string {
   return id.replace(/^cip0103:/, '').toLowerCase();
-}
-
-/**
- * Stable sort of wallets by an explicit `walletOrder` (ids in display order).
- * Wallets whose id isn't listed keep their relative order at the end. Returns a
- * new array; the input is untouched.
- */
-function sortByWalletOrder(items: readonly WalletInfo[], order: readonly string[]): WalletInfo[] {
-  const normalized = order.map(normalizeWalletId);
-  const rank = (id: string) => {
-    const i = normalized.indexOf(normalizeWalletId(id));
-    return i === -1 ? normalized.length : i;
-  };
-  return [...items].sort((a, b) => rank(a.walletId) - rank(b.walletId));
 }
 
 /**
@@ -175,8 +218,9 @@ function isPureRemoteWallet(wallet: WalletInfo): boolean {
  *  - `install`               a browser extension that is simply not installed
  *                            (nightly, send). Telling the user to install it is correct.
  *  - `extensionThenFallback` a wallet that is EITHER an extension OR mobile/remote
- *                            (console). The extension being absent falls back to its
- *                            other transport (the existing QR-fallback phase).
+ *                            (console). The extension being absent starts a live
+ *                            attempt on its other transport (preferInstalled: false);
+ *                            if that is absent too, the install view with Try Again.
  *  - `deeplink`              never an extension; reached by a mobile deep link
  *                            (cantor8). Its absence needs the link, not an install.
  *  - `pairing`              never an extension; reached remotely by a pairing URI
@@ -234,6 +278,21 @@ function prewarmClient(client: unknown): void {
   }
 }
 
+/** A readable network name: Devnet / Testnet / Mainnet, else the id as given. */
+function networkName(network: string, t: Translate): string {
+  const id = network.replace(/^canton:(da-)?/, '');
+  if (id === 'devnet') return t('networkDevnet');
+  if (id === 'testnet') return t('networkTestnet');
+  if (id === 'mainnet') return t('networkMainnet');
+  return network;
+}
+
+/**
+ * The user-facing copy for a connect error, translated per code. The SDK's own
+ * message is English and sometimes meant for the developer (for example how to
+ * register an adapter), so it is never the main copy; the error view keeps it
+ * under "Details".
+ */
 function getErrorMessage(error: Error, t: Translate): string {
   const code = errorCode(error);
   switch (code) {
@@ -248,12 +307,30 @@ function getErrorMessage(error: Error, t: Translate): string {
     case 'NETWORK_MISMATCH': {
       const e = error as { expected?: string; actual?: string };
       if (e.actual && e.expected) {
-        return t('networkMismatch', { actual: e.actual, expected: e.expected });
+        return t('networkMismatch', { actual: networkName(e.actual, t), expected: networkName(e.expected, t) });
       }
-      return error.message;
+      return t('networkDifferent');
     }
+    case 'WALLET_REFUSED':
+      return t('errWalletRefused');
+    case 'SESSION_EXPIRED':
+      return t('errSessionExpired');
+    case 'TRANSPORT_ERROR': {
+      const details = (error as { details?: { busy?: unknown } }).details;
+      return details?.busy === true ? t('errBusy') : t('errUnreachable');
+    }
+    case 'WALLET_NOT_FOUND':
+      return t('errWalletUnavailable');
+    case 'ADAPTER_NOT_REGISTERED':
+    case 'CAPABILITY_NOT_SUPPORTED':
+      return t('errAppMisconfigured');
+    case 'REGISTRY_VERIFICATION_FAILED':
+    case 'REGISTRY_FETCH_FAILED':
+    case 'REGISTRY_SCHEMA_INVALID':
+    case 'REGISTRY_SIGNATURE_MISSING':
+      return t('errRegistry');
     default:
-      return error.message;
+      return t('errGeneric');
   }
 }
 
@@ -383,87 +460,43 @@ function removeSdkQrContainer() {
   }
 }
 
-// ─── SVG Icons ───────────────────────────────────────────────────────────────
-
-function CloseIcon({ size = 20, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
+/**
+ * Order one section: the app's `walletOrder` first, then wallets that announced
+ * themselves in this browser (`metadata.announced`, set passively by discovery,
+ * never by probing here), then registry order. Stable; returns a new array.
+ */
+function orderSection(items: readonly WalletInfo[], order: readonly string[] | undefined): WalletInfo[] {
+  const normalized = (order ?? []).map(normalizeWalletId);
+  const key = (w: WalletInfo) => {
+    const i = normalized.indexOf(normalizeWalletId(String(w.walletId)));
+    if (i !== -1) return i;
+    return normalized.length + (w.metadata?.announced === 'true' ? 0 : 1);
+  };
+  return [...items].sort((a, b) => key(a) - key(b));
 }
 
-function SearchIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="7" />
-      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  );
+/** The parts of the `qrcode` module the modal uses (`create` is absent in some test doubles). */
+interface QrModule {
+  toString: (text: string, options: object) => Promise<string>;
+  create?: (text: string, options: object) => { modules: { size: number; data: ArrayLike<number | boolean> } };
 }
 
-function HelpIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-      <line x1="12" y1="17" x2="12.01" y2="17" />
-    </svg>
-  );
-}
-
-function ArrowIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="9 18 15 12 9 6" />
-    </svg>
-  );
-}
-
-function BackIcon({ size = 18, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="15 18 9 12 15 6" />
-    </svg>
-  );
-}
-
-function ErrorXIcon({ size = 32, color = '#EF4444' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <line x1="15" y1="9" x2="9" y2="15" />
-      <line x1="9" y1="9" x2="15" y2="15" />
-    </svg>
-  );
-}
-
-function ShieldIcon({ size = 14, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    </svg>
-  );
-}
+// ─── Small pieces ────────────────────────────────────────────────────────────
 
 /**
  * The PartyLayer wordless mark: a brand-yellow gradient rounded square with the
- * ring + dot motif. Self-contained inline SVG (no external asset) so it renders in
- * any consumer environment, and crisp at footer size (~16-18px) on light and dark.
+ * ring + dot motif. Self-contained inline SVG (no external asset).
  */
 function PartyLayerMark({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
       <defs>
-        {/* Vertical gradient, matching the real mark: #F6C400 -> #E6B800 (75%) -> #C99700. */}
         <linearGradient id="pl-mark-grad" x1="16" y1="0" x2="16" y2="32" gradientUnits="userSpaceOnUse">
           <stop stopColor="#F6C400" />
           <stop offset="0.75" stopColor="#E6B800" />
           <stop offset="1" stopColor="#C99700" />
         </linearGradient>
       </defs>
-      {/* Proportions scaled from the 289px source: rx 24.2%, ring r 32% + stroke 6.9%, dot r 12.1%. */}
       <rect width="32" height="32" rx="7.7" fill="url(#pl-mark-grad)" />
       <circle cx="16" cy="16" r="10.2" stroke="#0F0F0F" strokeWidth="2.2" />
       <circle cx="16" cy="16" r="3.9" fill="#0F0F0F" />
@@ -471,132 +504,54 @@ function PartyLayerMark({ size = 16 }: { size?: number }) {
   );
 }
 
-function DownloadIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="7 10 12 15 17 10" />
-      <line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
-  );
-}
-
-function ExternalLinkIcon({ size = 12, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-      <polyline points="15 3 21 3 21 9" />
-      <line x1="10" y1="14" x2="21" y2="3" />
-    </svg>
-  );
-}
-
-function QrCodeIcon({ size = 20, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2" width="8" height="8" rx="1" />
-      <rect x="14" y="2" width="8" height="8" rx="1" />
-      <rect x="2" y="14" width="8" height="8" rx="1" />
-      <rect x="14" y="14" width="4" height="4" rx="0.5" />
-      <line x1="22" y1="14" x2="22" y2="18" />
-      <line x1="18" y1="22" x2="22" y2="22" />
-    </svg>
-  );
-}
-
-function SmartphoneIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-      <line x1="12" y1="18" x2="12.01" y2="18" />
-    </svg>
-  );
-}
-
-function RefreshIcon({ size = 14, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="23 4 23 10 17 10" />
-      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-    </svg>
-  );
-}
-
-function ClockIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
-  );
-}
-
-// ─── Wallet Icon Component ───────────────────────────────────────────────────
-
-function ModalWalletIcon({
-  wallet,
-  size = 48,
-  iconUrl,
-}: {
-  wallet: WalletInfo;
-  size?: number;
-  iconUrl: string | null;
-}) {
-  const { colors } = useTheme();
+/**
+ * A wallet's logo, or a neutral letter-free glyph when the asset is missing or
+ * does not decode (`onError` also fires for an HTML soft-404). Never initials.
+ */
+function WalletGlyph({ wallet, size, iconUrl }: { wallet: WalletInfo; size: number; iconUrl: string | null }) {
   const [imgError, setImgError] = useState(false);
-  const radius = size >= 44 ? '12px' : '10px';
-
+  const style = {
+    width: `${size}px`,
+    height: `${size}px`,
+    ['--pl-wicon-r' as string]: size >= 64 ? 'var(--pl-radius-lg)' : size >= 40 ? 'max(0px, calc(var(--pl-radius-lg) - 2px))' : 'var(--pl-radius-sm)',
+  } as React.CSSProperties;
   if (iconUrl && !imgError) {
-    return (
-      <img
-        src={iconUrl}
-        alt={wallet.name}
-        loading="lazy"
-        decoding="async"
-        onError={() => setImgError(true)}
-        style={{
-          width: `${size}px`,
-          height: `${size}px`,
-          borderRadius: radius,
-          flexShrink: 0,
-          // contain, not cover: show the whole mark rather than cropping a
-          // non-square logo (e.g. WalletConnect's 480x332 landscape asset).
-          // Matches the React Native renderer, where SvgXml preserves the viewBox.
-          objectFit: 'contain',
-        }}
-      />
-    );
+    // contain, not cover: show the whole mark rather than crop a non-square logo.
+    return <img className="pl-wicon" src={iconUrl} alt={wallet.name} loading="lazy" decoding="async" onError={() => setImgError(true)} style={style} />;
   }
+  return <div className="pl-wicon pl-wicon-fb" role="img" aria-label={wallet.name} style={style} />;
+}
 
-  // Neutral, letter-free fallback (never initials) for a missing or non-image
-  // CDN asset. `<img onError>` fires whenever the response will not decode as an
-  // image -- a network failure, a 404, or an HTTP 200 whose body is not an image
-  // (e.g. an HTML soft-404) -- so this path replaces a blank tile, never renders
-  // a letter, and mirrors the React Native NeutralWalletGlyph.
+/** Where "Learn More" in the wallet explainer leads. */
+const LEARN_MORE_URL = 'https://partylayer.xyz/docs/wallets';
+
+/**
+ * The explainer's icons: drawn on a 24px grid with a 1.75px round stroke, in
+ * the theme's accent (see `.pl-point-icon`).
+ */
+const EDU_ICONS = {
+  party: <><rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="8.5" cy="10.75" r="2" /><path d="M5.6 15.6c.7-1.3 1.7-1.9 2.9-1.9s2.2.6 2.9 1.9M14 10h4M14 13.5h2.75" /></>,
+  approve: <><path d="M12 3.25 19 6v5.1c0 4.3-2.9 7.75-7 9.65-4.1-1.9-7-5.35-7-9.65V6z" /><path d="m8.9 12.1 2.2 2.2 4.1-4.4" /></>,
+  privacy: <><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.25v2.75" /></>,
+};
+
+function EduIcon({ name }: { name: keyof typeof EDU_ICONS }) {
   return (
-    <div
-      aria-label={wallet.name}
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        borderRadius: radius,
-        background: colors.surface,
-        border: `1px solid ${colors.border}`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-      }}
-    >
-      <div
-        style={{
-          width: `${Math.round(size * 0.5)}px`,
-          height: `${Math.round(size * 0.34)}px`,
-          borderRadius: `${Math.max(2, Math.round(size * 0.08))}px`,
-          background: colors.textSecondary,
-        }}
-      />
-    </div>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{EDU_ICONS[name]}</svg>
+  );
+}
+
+/** A status mark on the corner of the 72px wallet icon (success, error, timeout, install). */
+function Mark({ icon, color, big }: { icon: IconName | 'check'; color: string; big?: boolean }) {
+  return (
+    <span className={`pl-mark ${big ? 'pl-pop-lg' : 'pl-pop'}`} style={{ background: color, width: big ? 28 : 26, height: big ? 28 : 26 }}>
+      {icon === 'check' && big ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path className="pl-check" d="M5 12.5l4.5 4.5L19 7" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : <Icon name={icon} size={12} width={2.6} />}
+    </span>
   );
 }
 
@@ -611,41 +566,60 @@ export function WalletModal({
   showAttribution: propShowAttribution,
   disclaimer: propDisclaimer,
   showWalletGuide = true,
+  rememberLastWallet: propRemember,
+  layout: propLayout,
+  appName: propAppName,
+  appIcon: propAppIcon,
+  walletConnectSetup: propWalletConnectSetup,
 }: WalletModalProps) {
-  const { wallets, isLoading } = useWallets();
+  useStyles(BASE_STYLE_ID, BASE_CSS);
+  useStyles(MODAL_STYLE_ID, modalCss);
+  const { wallets, isLoading, error: listError, refetch: refetchWallets } = useWallets();
   const { connect, error, reset: resetConnect } = useConnect();
   // The modal also renders in isolated tests and custom hosts without a
   // provider; warming is skipped there.
   let client: unknown = null;
-  try { client = usePartyLayerContext().client; } catch { /* no provider */ }
+  let network: string | undefined;
+  try {
+    const context = usePartyLayerContext();
+    client = context.client;
+    network = context.network;
+  } catch { /* no provider */ }
+  const qrColorRef = useRef('#000000');
   const clientRef = useRef(client);
   clientRef.current = client;
   const theme = useTheme();
+  qrColorRef.current = theme.colors.qrForeground ?? '#000000';
   const { t, locale, direction } = useLocale();
+  const titleId = `${useId()}-title`;
 
   let contextIcons: WalletIconMap = {};
   try { contextIcons = useWalletIcons(); } catch { /* no Kit context */ }
-
-  // Merge prop icons over context icons
   const walletIcons: WalletIconMap = { ...contextIcons, ...propIcons };
 
-  // Wallet display-order override: prop takes precedence over Kit context.
   let contextWalletOrder: readonly string[] | undefined;
   try { contextWalletOrder = useWalletOrder(); } catch { /* no Kit context */ }
   const walletOrder = propWalletOrder ?? contextWalletOrder;
 
-  // Footer attribution: prop > Kit context > default (shown). The disclaimer is
-  // opt-in (undefined = none). Compliance note is independent and always shown.
-  let contextAttribution: { showAttribution?: boolean; disclaimer?: React.ReactNode } | undefined;
+  let contextAttribution: ReturnType<typeof useAttribution> | null;
   try { contextAttribution = useAttribution(); } catch { /* no Kit context */ }
-  const showAttribution = propShowAttribution ?? contextAttribution?.showAttribution ?? true;
+  const showAttribution = propShowAttribution ?? contextAttribution?.showAttribution ?? false;
   const disclaimer = propDisclaimer ?? contextAttribution?.disclaimer;
+  const remember = propRemember ?? contextAttribution?.rememberLastWallet ?? true;
+  const layout = propLayout ?? contextAttribution?.layout ?? DEFAULT_CONNECT_LAYOUT;
+  const wide = layout === 'wide';
+  // The base look (no layout class) has none of the new chrome.
+  const styled = layout === 'wide' || layout === 'compact';
+  const appName = propAppName ?? contextAttribution?.appName;
+  const appIcon = propAppIcon ?? contextAttribution?.appIcon;
+  // Development builds only: never in production or under NODE_ENV=test.
+  const setupCheck = isDevelopmentBuild() ? (propWalletConnectSetup ?? contextAttribution?.walletConnectSetup ?? null) : null;
+  const walletConnectSetup = setupCheck && setupCheck.status === 'needs-setup' ? setupCheck : null;
 
   const [view, setView] = useState<ModalView>('list');
   // `view` is the logical state the connect flow drives. `displayedView` is what is
   // actually rendered; on a view change we play an exit on the old displayed view,
-  // then swap. This is display-only and never gates the connect logic (which reads
-  // `view`), so the connect flow / hooks / QR observer are untouched.
+  // then swap. Display-only: the connect logic reads `view`.
   const [displayedView, setDisplayedView] = useState<ModalView>('list');
   const [viewExiting, setViewExiting] = useState(false);
   const [selectedWallet, setSelectedWallet] = useState<WalletInfo | null>(null);
@@ -653,17 +627,35 @@ export function WalletModal({
   const [closing, setClosing] = useState(false);
   const [connectError, setConnectError] = useState<Error | null>(null);
   const [walletQuery, setWalletQuery] = useState('');
+  const [lastWallet, setLastWallet] = useState<LastWallet | null>(null);
+  const [stalled, setStalled] = useState(false);
+  const [linkCopy, setLinkCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [installReturn, setInstallReturn] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const [offline, setOffline] = useState(false);
 
-  // Dual-transport connect state (RainbowKit-style flow)
+  // Dual-transport connect state
   const [connectPhase, setConnectPhase] = useState<ConnectPhase>('default');
   const [qrSvgHtml, setQrSvgHtml] = useState<string | null>(null);
   const [deepLinkUrl, setDeepLinkUrl] = useState<string | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const morphRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef(0);
+  // True while the running attempt is a dual wallet's non-extension fallback
+  // (preferInstalled: false), so a second "not installed" ends on the install
+  // view instead of falling back again.
+  const mobileAttemptRef = useRef(false);
+  const switchToMobileRef = useRef<() => void>(() => {});
   const successTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const say = useCallback((text: string) => {
+    // A repeated message must still be announced: vary it invisibly.
+    setAnnounce((previous) => (previous === text ? `${text}\u00A0` : text));
+  }, []);
 
   // Cleanup MutationObserver and timeout
   const cleanupConnectResources = useCallback(() => {
@@ -703,9 +695,31 @@ export function WalletModal({
       setQrSvgHtml(null);
       setDeepLinkUrl(null);
       setWalletQuery('');
+      setAnnounce('');
+      // Storage is read here, never during render, so server and client agree.
+      setLastWallet(remember ? readLastWallet() : null);
     }
     return invalidateAttempt;
-  }, [isOpen, invalidateAttempt, resetConnect]);
+  }, [isOpen, invalidateAttempt, resetConnect, remember]);
+
+  useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current); }, []);
+
+  // Offline: say so instead of a generic failure, and reload the list by itself
+  // once the browser is back online (a connection is never retried by itself:
+  // the wallet's window must open inside the user's click).
+  const listErrorRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const update = () => setOffline(navigator.onLine === false);
+    const back = () => {
+      update();
+      if (listErrorRef.current) void refetchWallets?.();
+    };
+    update();
+    window.addEventListener('online', back);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', back); window.removeEventListener('offline', update); };
+  }, [isOpen, refetchWallets]);
 
   // Opening the picker warms connect plans so the first click on a popup wallet
   // reaches window.open synchronously, inside the user gesture.
@@ -713,38 +727,89 @@ export function WalletModal({
     if (isOpen) prewarmClient(client);
   }, [isOpen, client]);
 
-  // Cross-fade between views: when `view` changes, exit the currently-displayed
-  // view, then swap. Skipped while closing (the panel exit handles that) and under
-  // reduced motion (instant swap). Display-only: the connect logic reads `view`.
+  // Swap the displayed view: exit the current one, then show the new one.
+  // Entering "connecting" from the list waits CONNECTING_DELAY_MS first: an
+  // attempt that settles sooner replaces `view` before the timer fires, the
+  // cleanup cancels it, and the outcome shows with no spinner flash.
   //
-  // Robust to RAPID view sequences: a change during a pending exit cancels the
-  // timer (the cleanup) and this effect re-evaluates against the LATEST view. The
-  // view===displayedView branch must clear a stale `viewExiting`: in a fast
-  // A -> B -> A bounce the B-exit timer is cancelled and the effect lands here
-  // with the exit class still applied, which would otherwise park the container
-  // at opacity 0 (a blank modal). Always converge to the entered, visible state.
+  // Robust to rapid sequences: a change during a pending exit cancels the timer
+  // and this effect re-evaluates against the latest view. The view===displayedView
+  // branch clears a stale `viewExiting`, so an A -> B -> A bounce never parks the
+  // container at opacity 0.
   useEffect(() => {
     if (closing) return;
     if (view === displayedView) {
       setViewExiting(false);
       return;
     }
-    const reduce =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) {
+    const delay = view === 'connecting' && displayedView === 'list' ? CONNECTING_DELAY_MS : 0;
+    const swap = () => {
       setDisplayedView(view);
       setViewExiting(false);
+    };
+    const reduce = prefersReducedMotion(theme);
+    if (reduce && delay === 0) {
+      swap();
       return;
     }
-    setViewExiting(true);
-    const t = setTimeout(() => {
-      setDisplayedView(view);
-      setViewExiting(false);
-    }, 120); // must match the pl-view-exit animation duration
-    return () => clearTimeout(t);
-  }, [view, displayedView, closing]);
+    let timer = setTimeout(() => {
+      if (reduce) { swap(); return; }
+      setViewExiting(true);
+      timer = setTimeout(swap, 120); // must match the pl-view-exit duration
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [view, displayedView, closing, theme]);
+
+  // Height morph between views (not on first paint, not on search filtering,
+  // not under reduced motion). The overflow clip is removed afterwards so focus
+  // rings are never cut off.
+  const lastHeightRef = useRef(0);
+  useIsoLayoutEffect(() => {
+    const el = morphRef.current;
+    if (!el) { lastHeightRef.current = 0; return; }
+    const previous = lastHeightRef.current;
+    el.style.height = '';
+    const next = el.getBoundingClientRect().height;
+    lastHeightRef.current = next;
+    if (!previous || !next || Math.abs(previous - next) < 2 || prefersReducedMotion(theme)) return;
+    el.style.height = `${previous}px`;
+    el.style.overflow = 'hidden';
+    void el.offsetHeight;
+    el.style.height = `${next}px`;
+    const done = () => { el.style.height = ''; el.style.overflow = ''; };
+    const timer = setTimeout(done, 220);
+    return () => { clearTimeout(timer); done(); };
+  }, [displayedView]);
+  useEffect(() => {
+    const el = morphRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    // Track in-view growth (a QR arriving) so the next morph starts from the real height.
+    const observer = new ResizeObserver(() => {
+      if (!el.style.height) lastHeightRef.current = el.getBoundingClientRect().height;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isOpen, closing]);
+
+  // After STALL_HINT_MS in a waiting phase, say where the request may be.
+  useEffect(() => {
+    setStalled(false);
+    if (view !== 'connecting' || (connectPhase !== 'default' && connectPhase !== 'extension') || !selectedWallet) return;
+    const popup = selectedWallet.metadata?.transport === 'popup';
+    const text = popup ? t('stillWaitingPopup', { wallet: selectedWallet.name }) : t('stillWaitingDesktop');
+    const timer = setTimeout(() => { setStalled(true); say(text); }, STALL_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [view, connectPhase, selectedWallet, t, say]);
+
+  // Returning to the tab on the install view (the user went to install it):
+  // suggest Try Again. Never retries by itself: no probe, no surprise popup.
+  useEffect(() => {
+    setInstallReturn(false);
+    if (view !== 'not-installed' || typeof document === 'undefined') return;
+    const onVisible = () => { if (document.visibilityState === 'visible') setInstallReturn(true); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [view]);
 
   // Transition to error/not-installed view when connect fails
   useEffect(() => {
@@ -756,18 +821,23 @@ export function WalletModal({
         // Registry-driven: only a wallet that actually HAS a browser extension may
         // ever be told to install one. Everything else gets the path it supports.
         const action = getWalletAbsentAction(selectedWallet!);
-        if (action === 'extensionThenFallback') {
-          // Extension absent for a dual wallet → fall back to its QR phase.
-          setConnectPhase('qr');
-          setConnectError(null);
-        } else if (action === 'install') {
-          setView('not-installed'); // a real browser extension, just not installed
+        if (action === 'extensionThenFallback' && !mobileAttemptRef.current) {
+          // Extension absent for a dual wallet: fall back to its other transport
+          // with a LIVE attempt (preferInstalled: false).
+          switchToMobileRef.current();
+          return;
+        } else if (action === 'install' || action === 'extensionThenFallback') {
+          setView('not-installed');
         } else {
-          // deeplink / pairing / unavailable: never an extension, so an install
-          // prompt is wrong. The unavailable view reads getWalletAbsentAction and
-          // renders the deep link, the pairing surface, or a configuration message.
+          // deeplink / pairing / unavailable: never an extension.
           setView('unavailable');
         }
+      } else if (code === 'NETWORK_MISMATCH'
+        && typeof (error as { expected?: unknown }).expected === 'string'
+        && typeof (error as { actual?: unknown }).actual === 'string') {
+        const mismatch = error as unknown as { expected: string; actual: string };
+        setMismatchInfo({ expected: mismatch.expected, actual: mismatch.actual });
+        setView('network-mismatch');
       } else {
         setView('error');
       }
@@ -787,21 +857,37 @@ export function WalletModal({
     setQrSvgHtml(null);
     setDeepLinkUrl(null);
     setClosing(true);
+    // The exit animation's length, read now: the sheet slides out for longer.
+    const ms = prefersReducedMotion(theme) ? 120 : isSheetLayout() ? 200 : 150;
     closeTimeoutRef.current = setTimeout(() => {
       setClosing(false);
       onClose();
-    }, 150);
-  }, [onClose, resetConnect, invalidateAttempt]);
+    }, ms);
+  }, [onClose, resetConnect, invalidateAttempt, theme]);
 
-  useDialogFocus(modalRef, isOpen || closing, displayedView, handleClose);
+  // Initial focus: the search on a fine pointer (a touch keyboard would cover
+  // the list), else the first wallet, else the first control.
+  // While the list is still loading, hold focus on the panel and move it to the
+  // list once it arrives (below), instead of parking it on Close.
+  const loadingRef = useRef(isLoading);
+  loadingRef.current = isLoading;
+  const initialFocus = useCallback((panel: HTMLElement) => {
+    const fine = typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
+    return (fine ? panel.querySelector<HTMLElement>('.pl-search input') : null) ?? panel.querySelector<HTMLElement>('.pl-row')
+      ?? (loadingRef.current ? panel : null);
+  }, []);
+  useDialogFocus(modalRef, isOpen || closing, displayedView, handleClose, initialFocus);
+  useEffect(() => {
+    const panel = modalRef.current;
+    if (!isOpen || isLoading || !panel || document.activeElement !== panel) return;
+    initialFocus(panel)?.focus();
+  }, [isOpen, isLoading, wallets.length, initialFocus]);
 
   /**
-   * Start a MutationObserver that watches for the Console SDK's QR code
-   * DOM injection. When detected, extracts the QR SVG and transitions
-   * the modal to the QR view.
+   * Watch for the Console SDK's QR DOM injection; when it appears, take its SVG
+   * and its allowlisted deep link into our own QR view.
    */
   const startQrObserver = useCallback(() => {
-    // Check if QR is already in DOM (SDK might have injected before observer started)
     const existing = extractSdkQrCode();
     if (existing) {
       setQrSvgHtml(existing.svgHtml);
@@ -826,10 +912,8 @@ export function WalletModal({
   }, []);
 
   /**
-   * Receives a pairing/display URI from the adapter (e.g. a WalletConnect `wc:`
-   * URI) during connect, renders it as a QR in the modal, and keeps the raw URI
-   * as a mobile deep-link. Only adapters that emit a URI (WalletConnect) trigger
-   * this; everything else keeps its existing flow.
+   * Receives a pairing URI from the adapter (a WalletConnect `wc:` URI), renders
+   * it as a QR, and keeps the raw URI as the deep link and copy target.
    */
   const handleDisplayUri = useCallback(async (uri: string, attempt: number) => {
     if (attempt !== attemptRef.current) return;
@@ -838,40 +922,46 @@ export function WalletModal({
     setDeepLinkUrl(uri);
     setConnectPhase('qr');
     try {
-      const QRCode = await import('qrcode');
-      const svg = await QRCode.toString(uri, { type: 'svg', margin: 1, width: 240 });
+      const QRCode = (await import('qrcode')) as unknown as QrModule;
+      // Some module doubles throw on a missing export: read `create` defensively.
+      let create: QrModule['create'];
+      try { create = QRCode.create; } catch { create = undefined; }
+      const svg = styled && typeof create === 'function'
+        ? dotQrSvg(create(uri, { errorCorrectionLevel: 'Q' }).modules, qrColorRef.current)
+        : await QRCode.toString(uri, { type: 'svg', margin: 1, width: 240 });
       if (attempt === attemptRef.current) setQrSvgHtml(svg);
     } catch {
       // Keep the "Generating QR code..." spinner; the deep-link still works.
     }
-  }, []);
+  }, [styled]);
 
   // Notify the host at once; only the close waits for the success animation.
-  // A host that closes the modal on the session event (as ConnectButton does)
-  // would otherwise cancel the timer and never receive `onConnect`.
-  const finishConnected = useCallback((session: { sessionId: string; networkMismatch?: { expected: string; actual: string } | null }, attempt: number) => {
+  const finishConnected = useCallback((session: { sessionId: string; network?: unknown; networkMismatch?: { expected: string; actual: string } | null }, attempt: number, wallet: WalletInfo) => {
     if (session.networkMismatch) {
       setMismatchInfo(session.networkMismatch);
       setView('network-mismatch');
       return;
     }
     setView('success');
+    if (remember) writeLastWallet(String(wallet.walletId), typeof session.network === 'string' ? session.network : network);
     onConnect?.(session.sessionId);
     if (attempt !== attemptRef.current) return;
     successTimeoutRef.current = setTimeout(() => {
       if (attempt !== attemptRef.current) return;
       onClose();
-    }, 800);
-  }, [onConnect, onClose]);
+    }, prefersReducedMotion(theme) ? 600 : 800);
+  }, [onConnect, onClose, remember, network, theme]);
 
   const handleWalletClick = useCallback(async (wallet: WalletInfo) => {
     invalidateAttempt();
+    mobileAttemptRef.current = false;
     const attempt = attemptRef.current;
     setSelectedWallet(wallet);
     setConnectError(null);
     setView('connecting');
     setQrSvgHtml(null);
     setDeepLinkUrl(null);
+    setLinkCopy('idle');
 
     const isDual = isDualTransportWallet(wallet);
     const connectOptions: {
@@ -887,23 +977,13 @@ export function WalletModal({
       // Dual-transport wallet: start extension flow with timeout + QR observer
       // (Console SDK injects its QR into #console-wallet-connect-placeholder).
       setConnectPhase('extension');
-
-      // Watch for SDK's QR DOM injection (signals extension not found)
       startQrObserver();
-
-      // Start timeout for extension flow
       timeoutRef.current = setTimeout(() => {
-        // Only trigger timeout if we're still in extension phase
-        setConnectPhase((current) => {
-          if (current === 'extension') return 'extension-timeout';
-          return current;
-        });
+        setConnectPhase((current) => (current === 'extension' ? 'extension-timeout' : current));
       }, EXTENSION_TIMEOUT_MS);
     } else {
       setConnectPhase('default');
-      // QR-only / remote-signer wallets (e.g. WalletConnect): when the adapter
-      // emits a pairing URI, render the QR in-modal. Wallets that drive their
-      // own QR never call onDisplayUri, so their flow is unchanged.
+      // QR-only / remote-signer wallets: render the pairing URI in-modal.
       connectOptions.onDisplayUri = uri => { void handleDisplayUri(uri, attempt); };
     }
 
@@ -914,13 +994,10 @@ export function WalletModal({
     cleanupConnectResources();
 
     if (session) {
-      // 'guard'/'off' policy: connect succeeds but the wallet is on the wrong
-      // network → show the switch-network state instead of success.
-      finishConnected(session, attempt);
+      finishConnected(session, attempt, wallet);
     }
-    // If session is null, the useConnect hook's error state will trigger
-    // the useEffect above to route to the appropriate error view ('strict'
-    // policy throws NetworkMismatchError → handled there via getErrorMessage).
+    // A null session means the hook's error state routes to the right view
+    // (see the effect above).
   }, [connect, finishConnected, startQrObserver, cleanupConnectResources, handleDisplayUri, invalidateAttempt]);
 
   const handleRetry = useCallback(() => {
@@ -931,33 +1008,34 @@ export function WalletModal({
   }, [selectedWallet, handleWalletClick, resetConnect]);
 
   const handleSwitchToMobile = useCallback(() => {
-    // Cancel current connect and restart with QR flow
+    if (!selectedWallet) return;
+    // Cancel the current connect and restart on the QR flow.
     invalidateAttempt();
     const attempt = attemptRef.current;
+    mobileAttemptRef.current = true;
     resetConnect();
+    setView('connecting');
     setConnectPhase('qr');
     setConnectError(null);
+    setLinkCopy('idle');
 
-    if (!selectedWallet) return;
-
-    // Start observer before connecting (SDK will inject QR)
     startQrObserver();
 
-    // Reconnect: the adapter in combined mode will show QR if extension is unresponsive
-    // We start a fresh connect; the observer will capture the QR
     (async () => {
       const session = await connect({
         walletId: selectedWallet.walletId,
         preferInstalled: false,
+        onDisplayUri: uri => { void handleDisplayUri(uri, attempt); },
       });
 
       if (attempt !== attemptRef.current) return;
 
       cleanupConnectResources();
 
-      if (session) finishConnected(session, attempt);
+      if (session) finishConnected(session, attempt, selectedWallet);
     })();
-  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt]);
+  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt, handleDisplayUri]);
+  switchToMobileRef.current = handleSwitchToMobile;
 
   const handleBackToList = useCallback(() => {
     invalidateAttempt();
@@ -971,1090 +1049,596 @@ export function WalletModal({
     prewarmClient(clientRef.current);
   }, [resetConnect, invalidateAttempt]);
 
+  const handleCopyLink = useCallback(async () => {
+    const link = deepLinkUrl;
+    if (!copyableDeepLink(link)) return;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(link);
+      ok = true;
+    } catch {
+      /* Clipboard denied or unavailable (insecure context, iframe policy). */
+    }
+    setLinkCopy(ok ? 'copied' : 'failed');
+    say(t(ok ? 'linkCopied' : 'copyFailed'));
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setLinkCopy('idle'), COPY_FEEDBACK_MS);
+  }, [deepLinkUrl, say, t]);
+
+  const vars = useMemo(() => ({
+    ...themeVars(theme),
+    // The connecting halo's peak opacity: softer on dark backgrounds.
+    '--pl-glow-peak': theme.mode === 'dark' ? '0.12' : '0.20',
+  }) as React.CSSProperties, [theme]);
+
+  listErrorRef.current = wallets.length === 0 && !!listError;
   if (!isOpen && !closing) return null;
 
-  // Split wallets
-  // Split into sections first, then (optionally) order WITHIN each section by
-  // `walletOrder`, preserving the section structure. Default: discovered order.
-  const nativeWalletsRaw = wallets.filter(isNativeWallet);
-  const registryWalletsRaw = wallets.filter((w) => !isNativeWallet(w));
-  const nativeWallets = walletOrder ? sortByWalletOrder(nativeWalletsRaw, walletOrder) : nativeWalletsRaw;
-  const registryWallets = walletOrder ? sortByWalletOrder(registryWalletsRaw, walletOrder) : registryWalletsRaw;
-
-  // Presentational search filter over the existing wallet arrays (does not touch
-  // the connect flow). Gated on a list long enough to warrant it, so a short
-  // list stays uncluttered.
-  const totalWallets = nativeWallets.length + registryWallets.length;
-  const showSearch = totalWallets > 5;
+  // Split into sections, then order within each section; the last-used wallet
+  // (when still listed on this network) is lifted out and shown first.
   const query = walletQuery.trim().toLowerCase();
-  const matchesQuery = (w: WalletInfo) => !query || w.name.toLowerCase().includes(query);
-  const nativeShown = query ? nativeWallets.filter(matchesQuery) : nativeWallets;
-  const registryShown = query ? registryWallets.filter(matchesQuery) : registryWallets;
+  const lastUsed = remember && !query ? pickLastWallet(wallets, lastWallet, network) : null;
+  const nativeWallets = orderSection(wallets.filter(isNativeWallet), walletOrder);
+  const registryWallets = orderSection(wallets.filter((w) => !isNativeWallet(w)), walletOrder);
+  const showSearch = wallets.length > 6;
+  const matchesQuery = (w: WalletInfo) => w !== lastUsed && (!query || fuzzyMatch(query, w.name) || fuzzyMatch(query, String(w.walletId)));
+  // Exactly one wallet found in this browser: it gets the primary emphasis.
+  const detectedCount = wallets.filter((w) => w.metadata?.announced === 'true').length;
+  const nativeShown = nativeWallets.filter(matchesQuery);
+  const registryShown = registryWallets.filter(matchesQuery);
   const noMatches = query.length > 0 && nativeShown.length === 0 && registryShown.length === 0;
+  const connectingNow = view === 'connecting';
 
-  const isDark = theme.mode === 'dark';
+  // One polite region for everything that is not focused: loading, search
+  // results, copy feedback, the stall hint. Errors use role="alert" in their view.
+  const liveText = displayedView === 'list' && isLoading ? t('loadingWallets')
+    : displayedView === 'list' && noMatches ? t('noMatches', { query: walletQuery.trim() })
+    : announce;
 
-  // ─── Styles ──────────────────────────────────────────────────────────
+  const iconFor = (wallet: WalletInfo) => resolveWalletIcon(wallet.walletId, walletIcons, wallet.icons?.sm);
 
-  const overlayStyle: React.CSSProperties = {
-    // The backdrop blur target comes from the theme (theme.overlayBlur) via this CSS
-    // variable, so it drives BOTH the static value and the entrance/exit blur
-    // animations below (which ramp to var(--pl-overlay-blur)). Default 5px = today's look.
-    ['--pl-overlay-blur' as string]: theme.overlayBlur ?? '5px',
-    ['--pl-placeholder-color' as string]: theme.colors.textSecondary,
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: theme.colors.overlay,
-    backdropFilter: 'blur(var(--pl-overlay-blur, 5px))',
-    WebkitBackdropFilter: 'blur(var(--pl-overlay-blur, 5px))',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10000,
-    opacity: closing ? 0 : 1,
-    // Entrance ramps the dim + blur in; close ramps them back out (symmetric).
-    // Both are 150ms so the close animation fits the 150ms unmount in handleClose.
-    animation: closing
-      ? 'pl-backdrop-exit 150ms ease forwards'
-      : 'pl-backdrop-enter 220ms ease forwards',
-  };
+  // ─── Shared chrome ────────────────────────────────────────────────
 
-  const panelStyle: React.CSSProperties = {
-    backgroundColor: theme.colors.background,
-    borderRadius: '16px',
-    width: '480px',
-    maxWidth: '94vw',
-    maxHeight: '85vh',
-    overflow: 'hidden',
-    // Flex column so the body scrolls WITHIN the panel and the header/footer stay
-    // pinned. Avoids the old fragile `maxHeight: calc(85vh - Npx)` on the body,
-    // which broke when the header grew (e.g. the search field pushed the footer
-    // out of view). The body now flexes to whatever space is left.
-    display: 'flex',
-    flexDirection: 'column',
-    fontFamily: theme.fontFamily,
-    color: theme.colors.text,
-    boxShadow: isDark
-      ? '0 8px 32px rgba(0,0,0,0.5), 0 24px 80px rgba(0,0,0,0.4)'
-      : '0 8px 32px rgba(15,23,42,0.12), 0 24px 80px rgba(15,23,42,0.08)',
-    border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
-    // Open: tasteful, subtle overshoot (premium, not bouncy). Close: mirror it with
-    // a scale-down + fade so opening and closing feel symmetric (150ms, fits the
-    // 150ms unmount in handleClose).
-    animation: closing
-      ? 'pl-panel-exit 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards'
-      : 'pl-panel-enter 260ms cubic-bezier(0.34, 1.18, 0.64, 1) forwards',
-  };
+  const closeButton = (
+    <button type="button" className="pl-icon-btn pl-close" onClick={handleClose} aria-label={t('close')}>
+      <Icon name="close" />
+    </button>
+  );
 
-  const headerStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '20px 24px 16px',
-    flexShrink: 0,
-  };
-
-  const closeBtnBase: React.CSSProperties = {
-    height: '32px',
-    borderRadius: '8px',
-    border: 'none',
-    backgroundColor: theme.colors.surface,
-    color: theme.colors.textSecondary,
-    cursor: 'pointer',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transition: 'background-color 150ms',
-    flexShrink: 0,
-  };
-
-  const closeBtnStyle: React.CSSProperties = { ...closeBtnBase, width: '32px' };
-  const hoverBg = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)';
-
-  const primaryBtnStyle: React.CSSProperties = {
-    padding: '10px 20px',
-    border: 'none',
-    borderRadius: '10px',
-    backgroundColor: theme.colors.primary,
-    color: '#0B0F1A',
-    cursor: 'pointer',
-    fontSize: '14px',
-    fontWeight: 600,
-    fontFamily: theme.fontFamily,
-    transition: 'all 150ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-  };
-
-  const ghostBtnStyle: React.CSSProperties = {
-    padding: '10px 20px',
-    border: `1px solid ${theme.colors.border}`,
-    borderRadius: '10px',
-    backgroundColor: 'transparent',
-    color: theme.colors.textSecondary,
-    cursor: 'pointer',
-    fontSize: '14px',
-    fontWeight: 500,
-    fontFamily: theme.fontFamily,
-    transition: 'all 150ms',
-  };
-
-  const linkStyle: React.CSSProperties = {
-    fontSize: '12px',
-    color: theme.colors.textSecondary,
-    cursor: 'pointer',
-    border: 'none',
-    background: 'none',
-    fontFamily: theme.fontFamily,
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '4px',
-    transition: 'color 150ms',
-  };
-
-  // ─── Back + Close Header ─────────────────────────────────────────────
-
-  const renderSubHeader = (backAction: () => void) => (
-    <div style={headerStyle}>
-      <button
-        type="button"
-        onClick={backAction}
-        style={{ ...closeBtnBase, width: 'auto', padding: '0 10px', gap: '4px' }}
-        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = hoverBg; }}
-        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-      >
-        <span style={{ display: 'inline-flex', transform: direction === 'rtl' ? 'scaleX(-1)' : undefined }}><BackIcon size={14} color={theme.colors.textSecondary} /></span>
-        <span style={{ fontSize: '12px', color: theme.colors.textSecondary, fontWeight: 500 }}><bdi dir="auto">{t('back')}</bdi></span>
-      </button>
-      <button
-        type="button"
-        onClick={handleClose}
-        style={closeBtnStyle}
-        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = hoverBg; }}
-        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-        aria-label={t('close')}
-      >
-        <CloseIcon size={16} color={theme.colors.textSecondary} />
-      </button>
+  const subHeader = (back: (() => void) | null) => (
+    <div className="pl-hdr">
+      {back ? (
+        <button type="button" className="pl-icon-btn pl-back" onClick={back} aria-label={t('back')}>
+          <span className="pl-flip"><Icon name="chevL" /></span>
+        </button>
+      ) : <span />}
+      {closeButton}
     </div>
   );
 
-  // ─── Wallet Card Renderer ──────────────────────────────────────────
+  // The list's title labels the dialog; every view's heading takes focus when
+  // the view appears, so its title is announced.
+  const heading = (text: string, className = 'pl-status', focusTarget = true) => (
+    <h2 id={displayedView === 'list' && className === 'pl-title' ? titleId : undefined} className={className} tabIndex={-1}
+      data-pl-heading={focusTarget ? '' : undefined}>
+      <bdi dir="auto">{text}</bdi>
+    </h2>
+  );
 
-  const renderWalletItem = (wallet: WalletInfo, index: number = 0) => {
-    const isNative = isNativeWallet(wallet);
-    const iconUrl = resolveWalletIcon(wallet.walletId, walletIcons, wallet.icons?.sm);
-    // Staggered entrance: incremental delay per row, capped at 8 rows so a long
-    // list never feels slow. Read by the `.pl-stagger-item` keyframe.
-    const staggerDelay = `${Math.min(index, 8) * 40}ms`;
+  /**
+   * The stage of every wallet state: the wallet's logo, an optional progress ring
+   * and halo, an optional corner mark. In the compact and wide layouts the ring is
+   * an orbit (a ring and a travelling dot, PartyLayer's mark) that spins while
+   * waiting and takes the outcome's tone otherwise.
+   */
+  type Tone = 'active' | 'success' | 'error' | 'warning' | 'neutral';
+  const spot = (wallet: WalletInfo, options: { ring?: boolean; dim?: boolean; shake?: boolean; mark?: React.ReactNode; tone?: Tone } = {}) => styled ? (
+    <div className="pl-stage" data-tone={options.ring ? 'active' : options.tone ?? 'neutral'}>
+      {/* A ring that follows the logo's rounded square; while waiting, a light
+          sweeps around it (a rotating conic gradient under a ring mask). */}
+      <span className="pl-trace" aria-hidden="true"><i /></span>
+      <span className={`pl-stage-icon${options.dim ? ' pl-dim' : ''}${options.shake ? ' pl-shake' : ''}`}>
+        <WalletGlyph wallet={wallet} size={80} iconUrl={iconFor(wallet)} />
+      </span>
+      {options.mark}
+    </div>
+  ) : (
+    <div className="pl-spot">
+      {options.ring && <div className="pl-halo" aria-hidden="true" />}
+      <span className={`${options.dim ? 'pl-dim' : ''}${options.shake ? ' pl-shake' : ''}`} style={{ display: 'inline-flex' }}>
+        <WalletGlyph wallet={wallet} size={72} iconUrl={iconFor(wallet)} />
+      </span>
+      {options.ring && (
+        <svg className="pl-ring" viewBox="0 0 88 88" aria-hidden="true">
+          <rect className="pl-ring-track" x="2" y="2" width="84" height="84" rx="18" />
+          <rect className="pl-ring-arc" x="2" y="2" width="84" height="84" rx="18" />
+        </svg>
+      )}
+      {options.mark}
+    </div>
+  );
 
+  const explainers = (wallet: WalletInfo) => (
+    <>
+      {isNativeWallet(wallet) && (
+        <p className="pl-explain">
+          <span className="pl-badge pl-badge-native">CIP-0103</span>
+          <bdi dir="auto">{t('cip0103Explainer')}</bdi>
+        </p>
+      )}
+      {wallet.metadata?.beta === 'true' && (
+        <p className="pl-explain">
+          <span className="pl-badge pl-badge-beta"><bdi dir="auto">{t('beta')}</bdi></span>
+          <bdi dir="auto">{t('betaExplainer')}</bdi>
+        </p>
+      )}
+    </>
+  );
+
+  // ─── List ──────────────────────────────────────────────────────────
+
+  const renderRow = (wallet: WalletInfo, index: number, isLast = false) => {
+    const native = isNativeWallet(wallet);
+    const detected = wallet.metadata?.announced === 'true';
+    // In the wide layout the wallet shown in the side pane stays marked in the list.
+    const current = wide && view !== 'list' && selectedWallet?.walletId === wallet.walletId;
     return (
       <button
         type="button"
-        key={wallet.walletId}
-        className="pl-wallet-row pl-stagger-item"
+        key={String(wallet.walletId)}
+        className="pl-row"
+        data-native={native ? '' : undefined}
+        data-current={current ? '' : undefined}
+        data-emphasis={styled && detected && detectedCount === 1 ? '' : undefined}
+        aria-current={current || undefined}
         onClick={() => handleWalletClick(wallet)}
-        disabled={view === 'connecting'}
-        style={{
-          ['--pl-stagger-delay' as string]: staggerDelay,
-          width: '100%',
-          padding: '14px 18px',
-          border: `1px solid ${isNative
-            ? (isDark ? 'rgba(99,102,241,0.25)' : 'rgba(99,102,241,0.15)')
-            : theme.colors.border}`,
-          borderRadius: '12px',
-          cursor: view === 'connecting' ? 'wait' : 'pointer',
-          textAlign: 'start',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px',
-          backgroundColor: isNative
-            ? (isDark ? 'rgba(99,102,241,0.06)' : 'rgba(99,102,241,0.03)')
-            : theme.colors.surface,
-          color: theme.colors.text,
-          fontFamily: theme.fontFamily,
-          transition: 'all 150ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-        }}
-        onMouseEnter={(e) => {
-          const el = e.currentTarget;
-          el.style.transform = 'translateY(-1px)';
-          el.style.boxShadow = isDark
-            ? '0 4px 12px rgba(0,0,0,0.3)'
-            : '0 4px 12px rgba(15,23,42,0.08)';
-          el.style.borderColor = isNative
-            ? (isDark ? 'rgba(99,102,241,0.4)' : 'rgba(99,102,241,0.3)')
-            : (isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.15)');
-        }}
-        onMouseLeave={(e) => {
-          const el = e.currentTarget;
-          el.style.transform = 'translateY(0)';
-          el.style.boxShadow = 'none';
-          el.style.borderColor = isNative
-            ? (isDark ? 'rgba(99,102,241,0.25)' : 'rgba(99,102,241,0.15)')
-            : theme.colors.border;
-        }}
+        disabled={connectingNow}
+        style={{ ['--pl-stagger' as string]: `${Math.min(index, 8) * 40}ms` }}
       >
-        <span className="pl-wallet-row-icon" aria-hidden="true">
-          <ModalWalletIcon wallet={wallet} size={48} iconUrl={iconUrl} />
+        <span className="pl-row-icon" aria-hidden="true">
+          <WalletGlyph wallet={wallet} size={styled ? (wide ? 36 : 44) : 40} iconUrl={iconFor(wallet)} />
         </span>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-            <span style={{
-              fontWeight: 600,
-              fontSize: '15px',
-              color: theme.colors.text,
-              // Truncate a long name with an ellipsis so the badge stays on one line
-              // (prevents the awkward two-line wrap at narrow widths).
-              minWidth: 0,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}>
-              {wallet.name}
-            </span>
-            {isNative && (
-              <span
-                title={
-                  wallet.cip0103?.evidence
-                    ? `CIP-0103 native, evidence: ${wallet.cip0103.evidence}`
-                    : 'CIP-0103 native'
-                }
-                style={{
-                  fontSize: '10px',
-                  padding: '2px 6px',
-                  background: 'linear-gradient(135deg, #4f46e5, #7c3aed)',
-                  color: '#FFFFFF',
-                  borderRadius: '5px',
-                  fontWeight: 600,
-                  letterSpacing: '0.3px',
-                  lineHeight: '14px',
-                  flexShrink: 0,
-                  whiteSpace: 'nowrap',
-                  cursor: wallet.cip0103?.evidence ? 'help' : 'default',
-                }}
-              >
+        <span className="pl-row-main">
+          <span className="pl-row-name">
+            <span>{wallet.name}</span>
+            {native && (
+              <span className="pl-badge pl-badge-native"
+                title={wallet.cip0103?.evidence ? t('cip0103Evidence', { evidence: wallet.cip0103.evidence }) : t('cip0103Native')}>
                 CIP-0103
               </span>
             )}
-            {wallet.metadata?.beta === 'true' && (
-              <span style={{
-                fontSize: '10px',
-                padding: '2px 6px',
-                background: isDark ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.12)',
-                color: isDark ? '#fbbf24' : '#92400e',
-                border: `1px solid ${isDark ? 'rgba(245,158,11,0.35)' : 'rgba(245,158,11,0.25)'}`,
-                borderRadius: '5px',
-                fontWeight: 600,
-                letterSpacing: '0.3px',
-                lineHeight: '14px',
-                flexShrink: 0,
-                whiteSpace: 'nowrap',
-              }}>
-                Beta
-              </span>
-            )}
-          </div>
-          {/*
-            Prompt 7.6: status indicators removed entirely. The picker is
-            now a registry-driven static directory, install / connect
-            state is decided by the adapter at click-time, not pre-shown
-            in the row. The transport-label line stays (it's static
-            registry-derived metadata: "Browser Extension" / "Mobile
-            wallet" / "Enterprise" etc.) so users still get a hint of
-            HOW the wallet connects.
-          */}
-          <div style={{
-            fontSize: '12px',
-            color: theme.colors.textSecondary,
-            marginTop: '2px',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}>
-            <bdi dir="auto">{getWalletTransportLabel(wallet, t)}</bdi>
-          </div>
-        </div>
-
-        <span className="pl-wallet-row-arrow">
-          <ArrowIcon size={16} color={theme.colors.textSecondary} />
+            {wallet.metadata?.beta === 'true' && <span className="pl-badge pl-badge-beta" title={t('betaExplainer')}><bdi dir="auto">{t('beta')}</bdi></span>}
+            {!styled && detected && <span className="pl-badge pl-badge-detected"><bdi dir="auto">{t('detected')}</bdi></span>}
+            {!styled && isLast && <span className="pl-badge pl-badge-last"><bdi dir="auto">{t('lastUsed')}</bdi></span>}
+          </span>
+          <span className="pl-row-sub" style={{ display: 'block' }}><bdi dir="auto">{getWalletTransportLabel(wallet, t)}</bdi></span>
         </span>
+        {/* The wide layout names the last-used wallet in its section header. */}
+        {styled && ((isLast && !wide) || detected) && (
+          <span className="pl-row-chips">
+            {isLast && !wide && <span className="pl-status-chip pl-badge-last" data-kind="last"><bdi dir="auto">{t('lastUsed')}</bdi></span>}
+            {detected && <span className="pl-status-chip" data-kind="detected" title={t('detectedExplainer')}><bdi dir="auto">{t('detected')}</bdi></span>}
+          </span>
+        )}
+        <span className="pl-row-arrow" aria-hidden="true"><Icon name="chevR" /></span>
       </button>
     );
   };
 
-  // ─── Section Header ────────────────────────────────────────────────
-
-  const renderSectionHeader = (title: string, count: number, dotColor: string) => (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: '8px',
-      padding: '4px 0 8px',
-    }}>
-      <span style={{
-        width: '6px',
-        height: '6px',
-        borderRadius: '50%',
-        backgroundColor: dotColor,
-        flexShrink: 0,
-      }} />
-      <span style={{
-        fontSize: '11px',
-        fontWeight: 600,
-        color: theme.colors.textSecondary,
-        textTransform: 'uppercase',
-        letterSpacing: '0.5px',
-      }}>
-        <bdi dir="auto">{title}</bdi>
-      </span>
-      <span style={{
-        fontSize: '11px',
-        color: theme.colors.textSecondary,
-        opacity: 0.6,
-      }}>
-        {count}
-      </span>
-      <div style={{
-        flex: 1,
-        height: '1px',
-        backgroundColor: theme.colors.border,
-      }} />
+  const sectionHeader = (title: string, count: number) => (
+    <div className="pl-sec">
+      <span><bdi dir="auto">{title}</bdi></span>
+      <span>{count}</span>
     </div>
   );
 
-  // ─── Views ─────────────────────────────────────────────────────────
+  // The app's own logo, when it provides one. Without it the header shows the
+  // app name alone rather than a stock glyph.
+  const brandIcon = (size: number) => appIcon ? (
+    <span className="pl-brand-icon" aria-hidden="true" style={{ width: size, height: size }}>
+      <img src={appIcon} alt="" width={size} height={size} />
+    </span>
+  ) : null;
 
-  const renderListView = () => (
-    <>
-      {/* Header */}
-      <div style={headerStyle}>
-        <h2 style={{
-          margin: 0,
-          fontSize: '18px',
-          fontWeight: 700,
-          color: theme.colors.text,
-          letterSpacing: '-0.01em',
-        }}>
-          <bdi dir="auto">{t('connectWallet')}</bdi>
-        </h2>
-        <button
-          type="button"
-          onClick={handleClose}
-          style={closeBtnStyle}
-          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = hoverBg; }}
-          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-          aria-label={t('close')}
-        >
-          <CloseIcon size={16} color={theme.colors.textSecondary} />
-        </button>
-      </div>
+  /** Development builds only: WalletConnect is off because its project id is missing or unusable. */
+  const renderSetupRow = () => walletConnectSetup && !query && (
+    <div className="pl-setup">
+      <a className="pl-row pl-row-setup" href={walletConnectSetup.setupUrl} target="_blank" rel="noopener noreferrer"
+        title={walletConnectSetup.message} aria-label={t('wcSetupAria')}>
+        <span className="pl-row-icon pl-setup-icon" aria-hidden="true"><Icon name="qr" size={20} /></span>
+        <span className="pl-row-main">
+          <span className="pl-row-name">
+            <span>WalletConnect</span>
+            <span className="pl-badge pl-badge-setup"><bdi dir="auto">{t('wcSetupBadge')}</bdi></span>
+          </span>
+          <span className="pl-row-sub" style={{ display: 'block' }}>
+            <bdi dir="auto">{t(walletConnectSetup.issue === 'empty-project-id' ? 'wcSetupEmpty'
+              : walletConnectSetup.issue === 'placeholder-project-id' ? 'wcSetupPlaceholder' : 'wcSetupNotConfigured')}</bdi>
+          </span>
+        </span>
+        <span className="pl-dev-tag"><bdi dir="auto">{t('wcSetupDevOnly')}</bdi></span>
+      </a>
+      <a className="pl-link pl-setup-howto" href={WALLETCONNECT_SETUP_DOCS_URL} target="_blank" rel="noopener noreferrer">
+        <bdi dir="auto">{t('wcSetupHowTo')}</bdi><Icon name="external" size={10} />
+      </a>
+    </div>
+  );
 
-      {/* Search: shown only when the list is long enough to warrant it, so a
-          short list stays uncluttered. Filters by name across both sections. */}
-      {showSearch && !isLoading && wallets.length > 0 && (
-        <div style={{ padding: '0 24px 12px', flexShrink: 0 }}>
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            <span style={{ position: 'absolute', insetInlineStart: '12px', display: 'inline-flex', pointerEvents: 'none' }}>
-              <SearchIcon size={16} color={theme.colors.textSecondary} />
-            </span>
+  // Arrow keys move between wallets (Enter connects, as on any button).
+  const onListKey = (event: React.KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = Array.from(modalRef.current?.querySelectorAll<HTMLElement>('.pl-row:not(:disabled)') ?? []);
+    const index = rows.indexOf(document.activeElement as HTMLElement);
+    if (index === -1) return;
+    event.preventDefault();
+    rows[(index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+  };
+
+  const renderListView = () => {
+    let index = 0;
+    const nativeRows = nativeShown;
+    const registryRows = registryShown;
+    return (
+      <>
+        {styled && !wide ? (
+          <>
+            <div className="pl-hdr pl-hdr-end">{closeButton}</div>
+            <div className="pl-brand">
+              {brandIcon(52)}
+              {appName && <span className="pl-brand-app"><bdi dir="auto">{appName}</bdi></span>}
+              {heading(t('connectAWallet'), 'pl-title')}
+            </div>
+          </>
+        ) : (
+          <div className="pl-hdr">
+            {wide ? (
+              <div className="pl-brand-row">
+                {brandIcon(28)}
+                {heading(t('connectAWallet'), 'pl-title', displayedView === 'list')}
+              </div>
+            ) : heading(t('connectWallet'), 'pl-title')}
+            {closeButton}
+          </div>
+        )}
+
+        {showSearch && !isLoading && (
+          <div className="pl-search">
+            <Icon name="search" />
             <input
-              className="pl-wallet-search"
               type="text"
               value={walletQuery}
               onChange={(e) => setWalletQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown') return;
+                e.preventDefault();
+                modalRef.current?.querySelector<HTMLElement>('.pl-row:not(:disabled)')?.focus();
+              }}
               placeholder={t('searchWallets')}
               aria-label={t('searchWallets')}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '10px 12px', paddingInlineStart: '38px',
-                fontSize: '14px',
-                fontFamily: theme.fontFamily,
-                color: theme.colors.text,
-                backgroundColor: theme.colors.surface,
-                border: `1px solid ${theme.colors.border}`,
-                borderRadius: '10px',
-                outline: 'none',
-                transition: 'border-color 150ms, box-shadow 150ms',
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = theme.colors.text;
-                e.currentTarget.style.boxShadow = `0 0 0 3px ${theme.colors.primary}22`;
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = theme.colors.border;
-                e.currentTarget.style.boxShadow = 'none';
-              }}
+              autoComplete="off"
+              spellCheck={false}
             />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Content: flexes to fill the space between the (pinned) header/search and
-          footer, and scrolls internally. No magic height constant. */}
-      <div style={{
-        padding: '0 24px 20px',
-        flex: '1 1 auto',
-        minHeight: 0,
-        overflowY: 'auto',
-      }}>
-        {/* Mount before the search changes so assistive technology can announce
-            the empty-result message without moving focus out of the input. */}
-        <div role="status" aria-atomic="true">
-          {!isLoading && wallets.length > 0 && noMatches && (
-            <div style={{ padding: '36px 20px', textAlign: 'center' }}>
-              <div style={{ fontSize: '13px', color: theme.colors.textSecondary }}>
-                <bdi dir="auto">{t('noMatches', { query: walletQuery.trim() })}</bdi>
+        <div className="pl-body" aria-busy={isLoading || undefined} onKeyDown={onListKey}>
+          {isLoading ? (
+            <div className="pl-list" aria-hidden="true">
+              {[0, 1, 2].map((i) => <div key={i} className="pl-skel"><i /><b /></div>)}
+            </div>
+          ) : wallets.length === 0 && listError ? (
+            <div role="alert" className="pl-empty">
+              <h3><bdi dir="auto">{t('walletListFailed')}</bdi></h3>
+              <p className="pl-text"><bdi dir="auto">{offline ? t('offline') : errorCode(listError).startsWith('REGISTRY_') ? t('errRegistry') : t('walletListFailedBody')}</bdi></p>
+              <div className="pl-actions">
+                <button type="button" className="pl-btn pl-btn-ghost" onClick={() => { void refetchWallets?.(); }}>
+                  <Icon name="refresh" size={14} /><bdi dir="auto">{t('tryAgain')}</bdi>
+                </button>
               </div>
+            </div>
+          ) : wallets.length === 0 ? (
+            <>
+              <div className="pl-empty">
+                <div className="pl-empty-icon"><Icon name="shield" size={24} /></div>
+                <h3><bdi dir="auto">{t('noWallets')}</bdi></h3>
+                <p className="pl-text"><bdi dir="auto">{t('installCompatible')}</bdi></p>
+              </div>
+              {renderSetupRow()}
+            </>
+          ) : noMatches ? (
+            <div className="pl-empty">
+              {/* Shown through CSS from data-text: the live region already
+                  carries this sentence, so it is in the DOM once. */}
+              <p className="pl-text pl-nomatch" aria-hidden="true" data-text={t('noMatches', { query: walletQuery.trim() })} />
+              <div className="pl-actions">
+                <button type="button" className="pl-link" onClick={() => {
+                  setWalletQuery('');
+                  modalRef.current?.querySelector<HTMLElement>('.pl-search input')?.focus();
+                }}>
+                  <bdi dir="auto">{t('showAllWallets')}</bdi>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="pl-list">
+              {lastUsed && wide && sectionHeader(t('lastUsed'), 1)}
+              {lastUsed && renderRow(lastUsed, index++, true)}
+              {nativeRows.length > 0 && (
+                <>
+                  {sectionHeader(t('native'), nativeRows.length)}
+                  {nativeRows.map((w) => renderRow(w, index++))}
+                </>
+              )}
+              {registryRows.length > 0 && (
+                <>
+                  {sectionHeader(nativeRows.length > 0 ? t('available') : t('wallets'), registryRows.length)}
+                  {registryRows.map((w) => renderRow(w, index++))}
+                </>
+              )}
+              {renderSetupRow()}
+              {showWalletGuide && !query && (
+                <button type="button" className="pl-guide" onClick={() => setView('wallet-guide')}>
+                  <Icon name="help" size={15} />
+                  <bdi dir="auto">{t('guideTitle')}</bdi>
+                  {styled && <span className="pl-flip pl-guide-arrow"><Icon name="chevR" size={12} /></span>}
+                </button>
+              )}
             </div>
           )}
         </div>
-        {isLoading ? (
-          // Prompt 7.6: spinner now only covers the registry HTTP fetch
-          // (which can briefly delay the very first modal open). All
-          // runtime detection that previously contributed to this loading
-          // window has been removed.
-          <div style={{ padding: '40px 0', textAlign: 'center' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              border: `3px solid ${theme.colors.border}`,
-              borderTop: `3px solid ${theme.colors.primary}`,
-              borderRadius: '50%',
-              animation: 'partylayer-spin 0.8s linear infinite',
-              margin: '0 auto 16px',
-            }} />
-            <div style={{ fontSize: '14px', color: theme.colors.textSecondary }}>
-              <bdi dir="auto">{t('loadingWallets')}</bdi>
-            </div>
-          </div>
-        ) : wallets.length === 0 ? (
-          <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-            <div style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '12px',
-              backgroundColor: theme.colors.surface,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-            }}>
-              <ShieldIcon size={24} color={theme.colors.textSecondary} />
-            </div>
-            <div style={{ fontSize: '15px', fontWeight: 600, color: theme.colors.text, marginBottom: '8px' }}>
-              <bdi dir="auto">{t('noWallets')}</bdi>
-            </div>
-            <div style={{ fontSize: '13px', color: theme.colors.textSecondary, lineHeight: 1.5 }}>
-              <bdi dir="auto">{t('installCompatible')}</bdi>
-            </div>
-          </div>
-        ) : noMatches ? null : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {/* CIP-0103 Native */}
-            {nativeShown.length > 0 && (
-              <>
-                <bdi dir="auto">{renderSectionHeader(t('native'), nativeShown.length, '#6366f1')}</bdi>
-                {nativeShown.map(renderWalletItem)}
-              </>
-            )}
 
-            {/* Registry */}
-            {registryShown.length > 0 && (
-              <>
-                {nativeShown.length > 0 && <div style={{ height: '8px' }} />}
-                <bdi dir="auto">{renderSectionHeader(
-                  nativeShown.length > 0 ? t('available') : t('wallets'),
-                  registryShown.length,
-                  theme.colors.primary,
-                )}</bdi>
-                {registryShown.map(renderWalletItem)}
-              </>
-            )}
-
-            {/* New to Canton wallets? A subtle education row (toggleable via
-                showWalletGuide) that opens a short in-modal explainer. Hidden
-                while searching so it never competes with results. */}
-            {showWalletGuide && !query && (
-              <button
-                type="button"
-                onClick={() => setView('wallet-guide')}
-                style={{
-                  marginTop: '4px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '7px',
-                  width: '100%',
-                  padding: '12px',
-                  border: 'none',
-                  background: 'transparent',
-                  color: theme.colors.textSecondary,
-                  cursor: 'pointer',
-                  fontFamily: theme.fontFamily,
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  borderRadius: '10px',
-                  transition: 'color 150ms, background-color 150ms',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = theme.colors.text;
-                  e.currentTarget.style.backgroundColor = theme.colors.surface;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = theme.colors.textSecondary;
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }}
-              >
-                <HelpIcon size={15} color="currentColor" />
-                <bdi dir="auto">{t('guideTitle')}</bdi>
-              </button>
+        {(disclaimer || showAttribution) && (
+          <div className="pl-foot">
+            {disclaimer && <div className="pl-disclaimer">{disclaimer}</div>}
+            {showAttribution && (
+              <a className="pl-attr" href="https://partylayer.xyz" target="_blank" rel="noopener noreferrer">
+                <PartyLayerMark size={16} />
+                <span><bdi dir="auto">{t('poweredBy')}</bdi> <b>PartyLayer</b></span>
+              </a>
             )}
           </div>
         )}
-      </div>
+      </>
+    );
+  };
 
-      {/* Footer: an optional disclaimer line, then the muted "Powered by PartyLayer"
-          attribution (toggleable). Centered and compact, not competing with the list.
-          Rendered only when there is something to show, so hiding both leaves no
-          empty bordered strip. */}
-      {(disclaimer || showAttribution) && (
-        <div style={{
-          padding: '14px 24px 16px',
-          borderTop: `1px solid ${theme.colors.border}`,
-          flexShrink: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          {disclaimer && (
-            <div style={{
-              fontSize: '11px',
-              lineHeight: 1.4,
-              color: theme.colors.textSecondary,
-              textAlign: 'center',
-              maxWidth: '340px',
-            }}>
-              {disclaimer}
-            </div>
-          )}
+  // ─── Wallet guide ──────────────────────────────────────────────────
 
-          {/* Powered by PartyLayer (toggleable via showAttribution, default true) */}
-          {showAttribution && (
-            <a
-              className="pl-attribution"
-              href="https://partylayer.xyz"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '12px',
-                color: theme.colors.textSecondary,
-                textDecoration: 'none',
-              }}
-            >
-              <PartyLayerMark size={16} />
-              <span>
-                <bdi dir="auto">{t('poweredBy')}</bdi> <span style={{ fontWeight: 600, color: theme.colors.text }}>PartyLayer</span>
-              </span>
-            </a>
-          )}
-        </div>
-      )}
-    </>
-  );
-
-  // ─── Wallet Guide View ─────────────────────────────────────────────
-  // A short, jargon-free explainer for users new to Canton wallets. Reuses the
-  // shared sub-header (Back + Close) and the same view-transition machinery as
-  // every other view, so it animates consistently.
-
-  const renderWalletGuideView = () => (
+  /**
+   * What a Canton wallet is: three headed points, then "Get a Wallet" and
+   * "Learn More". The wide layout shows it beside the list; compact opens it
+   * from "Don't have a wallet?".
+   */
+  const points = [
+    ['party', 'eduPartyTitle', 'eduPartyBody'],
+    ['approve', 'eduApproveTitle', 'eduApproveBody'],
+    ['privacy', 'eduPrivacyTitle', 'eduPrivacyBody'],
+  ] as const;
+  const renderLearn = (pane: boolean) => (
     <>
-      {renderSubHeader(handleBackToList)}
-      <div style={{ padding: '4px 28px 28px', textAlign: 'center' }}>
-        <div style={{
-          width: '56px',
-          height: '56px',
-          borderRadius: '16px',
-          backgroundColor: theme.colors.surface,
-          border: `1px solid ${theme.colors.border}`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          margin: '4px auto 18px',
-        }}>
-          <HelpIcon size={26} color={theme.colors.primary} />
+      {pane ? <div className="pl-hdr pl-hdr-end">{closeButton}</div> : subHeader(handleBackToList)}
+      <div className="pl-center pl-learn">
+        {pane ? <h2 className="pl-title"><bdi dir="auto">{t('whatIsWallet')}</bdi></h2> : heading(t('whatIsWallet'), 'pl-title')}
+        <ul className="pl-points">
+          {points.map(([icon, title, body]) => (
+            <li key={icon}>
+              <span className="pl-point-icon"><EduIcon name={icon} /></span>
+              <span className="pl-point-text"><b><bdi dir="auto">{t(title)}</bdi></b><bdi dir="auto">{t(body)}</bdi></span>
+            </li>
+          ))}
+        </ul>
+        <div className="pl-learn-actions">
+          <button type="button" className="pl-btn pl-btn-primary pl-btn-wide" onClick={() => setView('get-wallet')}>
+            <bdi dir="auto">{t('getWallet')}</bdi>
+          </button>
+          <a className="pl-link pl-learn-more" href={LEARN_MORE_URL} target="_blank" rel="noopener noreferrer">
+            <bdi dir="auto">{t('learnMore')}</bdi>
+          </a>
         </div>
-        <h2 style={{
-          margin: '0 0 10px',
-          fontSize: '18px',
-          fontWeight: 700,
-          color: theme.colors.text,
-          letterSpacing: '-0.01em',
-        }}>
-          <bdi dir="auto">{t('guideTitle')}</bdi>
-        </h2>
-        <p style={{
-          margin: '0 auto 20px',
-          maxWidth: '330px',
-          fontSize: '14px',
-          lineHeight: 1.6,
-          color: theme.colors.textSecondary,
-        }}>
-          <bdi dir="auto">{t('guideText')}</bdi>
-        </p>
-        <button
-          type="button"
-          onClick={handleBackToList}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '10px 18px',
-            border: `1px solid ${theme.colors.border}`,
-            borderRadius: '10px',
-            backgroundColor: theme.colors.surface,
-            color: theme.colors.text,
-            cursor: 'pointer',
-            fontFamily: theme.fontFamily,
-            fontSize: '14px',
-            fontWeight: 600,
-            transition: 'background-color 150ms, border-color 150ms',
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.borderColor = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.18)'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.borderColor = theme.colors.border; }}
-        >
-          <bdi dir="auto">{t('browseWallets')}</bdi>
-        </button>
+      </div>
+    </>
+  );
+  const renderHero = () => renderLearn(true);
+
+  /** Where to get each listed wallet: its install page or website (https only). */
+  const renderGetWalletView = () => {
+    const sources = wallets
+      .map((w) => [w, getWalletInstallUrl(w)] as const)
+      .filter((entry): entry is readonly [WalletInfo, string] => typeof entry[1] === 'string' && /^https:\/\//i.test(entry[1]));
+    // What this device can use first: mobile wallets on a phone, extensions on a
+    // desktop (whose install link is the Chrome Web Store page when the registry
+    // lists an extension id). Registry data only; no link is made up.
+    const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const fits = (w: WalletInfo) => {
+      const transport = w.metadata?.transport ?? '';
+      return coarse
+        ? w.capabilities.includes('deeplink') || w.capabilities.includes('remoteSigner') || transport === 'mobile' || transport === 'extensionMobile'
+        : w.capabilities.includes('injected') || transport.startsWith('extension');
+    };
+    sources.sort((a, b) => Number(fits(b[0])) - Number(fits(a[0])));
+    return (
+      <>
+        {subHeader(() => setView(wide ? 'list' : 'wallet-guide'))}
+        <div className="pl-center pl-get">
+          {heading(t('getWallet'), 'pl-title')}
+          {sources.length ? (
+            <ul className="pl-get-list">
+              {sources.map(([w, url]) => (
+                <li key={String(w.walletId)} className="pl-get-row">
+                  <WalletGlyph wallet={w} size={40} iconUrl={iconFor(w)} />
+                  <span className="pl-row-main">
+                    <span className="pl-get-name"><bdi dir="auto">{w.name}</bdi></span>
+                    <span className="pl-row-sub"><bdi dir="auto">{getWalletTransportLabel(w, t)}</bdi></span>
+                  </span>
+                  <a className="pl-get-btn" href={url} target="_blank" rel="noopener noreferrer"
+                    aria-label={`${t('getWalletAction')}: ${w.name}`}>
+                    <bdi dir="auto">{t('getWalletAction')}</bdi>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="pl-text"><bdi dir="auto">{t('installCompatible')}</bdi></p>}
+        </div>
+      </>
+    );
+  };
+
+  const renderWalletGuideView = () => styled ? renderLearn(false) : (
+    <>
+      {subHeader(handleBackToList)}
+      <div className="pl-center">
+        <div className="pl-glyph" aria-hidden="true"><Icon name="help" size={26} /></div>
+        {heading(t('guideTitle'), 'pl-title')}
+        <p className="pl-text" style={{ marginTop: 8, fontSize: 14, lineHeight: '20px', maxWidth: 340 }}><bdi dir="auto">{t('guideText')}</bdi></p>
+        <ul className="pl-legend">
+          <li><span className="pl-badge pl-badge-native">CIP-0103</span><bdi dir="auto">{t('cip0103Explainer')}</bdi></li>
+          <li><span className="pl-badge pl-badge-beta"><bdi dir="auto">{t('beta')}</bdi></span><bdi dir="auto">{t('betaExplainer')}</bdi></li>
+          <li><span className="pl-badge pl-badge-detected"><bdi dir="auto">{t('detected')}</bdi></span><bdi dir="auto">{t('detectedExplainer')}</bdi></li>
+        </ul>
+        <div className="pl-actions">
+          <button type="button" className="pl-btn pl-btn-ghost" onClick={handleBackToList}>
+            <bdi dir="auto">{t('browseWallets')}</bdi>
+          </button>
+        </div>
       </div>
     </>
   );
 
-  // ─── Connecting View ───────────────────────────────────────────────
+  // ─── Connecting ────────────────────────────────────────────────────
 
-  const renderConnectingView = () => {
-    if (!selectedWallet) return null;
-
-    // Route to the appropriate sub-view based on connect phase
-    if (connectPhase === 'extension') return renderExtensionPhase();
-    if (connectPhase === 'extension-timeout') return renderTimeoutPhase();
-    if (connectPhase === 'qr') return renderQrPhase();
-
-    // Default: standard connecting view for non-dual-transport wallets
-    return renderDefaultConnecting();
-  };
-
-  /** Standard connecting spinner (for wallets without dual transport) */
-  const renderDefaultConnecting = () => {
-    if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
-
+  const renderWaiting = (wallet: WalletInfo, extension: boolean) => {
+    const popup = wallet.metadata?.transport === 'popup';
     return (
       <>
-        {renderSubHeader(handleBackToList)}
-
-        <div style={{ padding: '24px 32px 40px', textAlign: 'center' }}>
-          {/* Animated ring around icon */}
-          <div style={{
-            position: 'relative',
-            width: '80px',
-            height: '80px',
-            margin: '0 auto 24px',
-          }}>
-            {/* Soft, diffuse breathing halo (behind the icon + spinner). Much larger
-                than the icon plate + heavy blur + a radial gradient, so it reads as a
-                gentle glow rather than a hard rim. Peak opacity is theme-aware
-                (lower in dark mode) via --pl-glow-peak, so it never dominates. */}
-            <div className="pl-pulse-ring" style={{
-              position: 'absolute',
-              inset: '-42px',
-              borderRadius: '50%',
-              // Color follows the active accent (theme.colors.primary), set as a
-              // per-element CSS variable so it is scoped to THIS modal (two themed
-              // instances never share it) and the gradient reads it below.
-              ['--pl-glow-color' as string]: theme.colors.primary,
-              background: 'radial-gradient(circle at center, var(--pl-glow-color) 0%, transparent 62%)',
-              filter: 'blur(24px)',
-              ['--pl-glow-peak' as string]: isDark ? '0.12' : '0.20',
-              zIndex: 0,
-              pointerEvents: 'none',
-            }} />
-            <div style={{
-              position: 'absolute',
-              inset: '-6px',
-              borderRadius: '18px',
-              border: `3px solid ${theme.colors.border}`,
-              borderTopColor: theme.colors.primary,
-              animation: 'partylayer-spin 1.2s linear infinite',
-            }} />
-            <div style={{
-              position: 'relative',
-              width: '80px',
-              height: '80px',
-              borderRadius: '16px',
-              overflow: 'hidden',
-            }}>
-              <ModalWalletIcon wallet={selectedWallet} size={80} iconUrl={iconUrl} />
+        {subHeader(handleBackToList)}
+        <div className="pl-center">
+          {spot(wallet, { ring: true })}
+          {heading(t('openingWallet', { wallet: wallet.name }))}
+          <p className="pl-text">
+            <bdi dir="auto">{extension ? t('confirmExtension') : popup ? t('approveInWindow', { wallet: wallet.name }) : t('confirmWallet')}</bdi>
+          </p>
+          {explainers(wallet)}
+          {stalled && (
+            <p className="pl-hint" aria-hidden="true">
+              <bdi dir="auto">{popup ? t('stillWaitingPopup', { wallet: wallet.name }) : t('stillWaitingDesktop')}</bdi>
+            </p>
+          )}
+          <div className="pl-actions">
+            <button type="button" className="pl-btn pl-btn-ghost" onClick={handleBackToList}>
+              <bdi dir="auto">{t('cancel')}</bdi>
+            </button>
+          </div>
+          {extension && (
+            <div style={{ marginTop: 16 }}>
+              <button type="button" className="pl-link" onClick={handleSwitchToMobile}>
+                <Icon name="phone" size={12} />
+                <bdi dir="auto">{t('tryMobile')}</bdi>
+                <span className="pl-flip"><Icon name="chevR" size={10} /></span>
+              </button>
             </div>
-          </div>
+          )}
+        </div>
+      </>
+    );
+  };
 
-          <div style={{
-            fontSize: '17px',
-            fontWeight: 600,
-            color: theme.colors.text,
-            marginBottom: '8px',
-          }}>
-            <bdi dir="auto">{t('openingWallet', { wallet: selectedWallet.name })}</bdi>
-          </div>
-          <div style={{
-            fontSize: '14px',
-            color: theme.colors.textSecondary,
-            lineHeight: 1.5,
-            marginBottom: '32px',
-          }}>
-            <bdi dir="auto">{t('confirmWallet')}</bdi>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleBackToList}
-            style={ghostBtnStyle}
-            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-          >
-            <bdi dir="auto">{t('cancel')}</bdi>
+  const renderTimeoutPhase = (wallet: WalletInfo) => (
+    <>
+      {subHeader(handleBackToList)}
+      <div className="pl-center">
+        {spot(wallet, { dim: true, tone: 'warning', mark: <Mark icon="clock" color="var(--pl-warning)" /> })}
+        {heading(t('timedOut'))}
+        <p className="pl-text"><bdi dir="auto">{t('extensionNoResponse')}</bdi></p>
+        <div className="pl-actions">
+          <button type="button" className="pl-btn pl-btn-primary" onClick={handleRetry}>
+            <Icon name="refresh" size={14} /><bdi dir="auto">{t('tryAgain')}</bdi>
+          </button>
+          <button type="button" className="pl-btn pl-btn-ghost" onClick={handleSwitchToMobile}>
+            <Icon name="qr" size={14} /><bdi dir="auto">{t('connectMobile')}</bdi>
           </button>
         </div>
-      </>
-    );
-  };
+      </div>
+    </>
+  );
 
   /**
-   * Extension connect phase: waiting for user to approve in browser extension.
-   * Shows spinner with "Confirm in your wallet extension" message and
-   * a fallback link to switch to mobile QR flow.
+   * QR view: the pairing QR (from the adapter's URI or Console's SDK), a Copy
+   * link button for an allowlisted link, "Open in {wallet}" on touch devices
+   * and narrow screens, and the install link.
    */
-  const renderExtensionPhase = () => {
-    if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
-
-    return (
-      <>
-        {renderSubHeader(handleBackToList)}
-
-        <div style={{ padding: '24px 32px 36px', textAlign: 'center' }}>
-          {/* Animated ring around icon */}
-          <div style={{
-            position: 'relative',
-            width: '80px',
-            height: '80px',
-            margin: '0 auto 24px',
-          }}>
-            {/* Soft, diffuse breathing halo (behind the icon + spinner). Much larger
-                than the icon plate + heavy blur + a radial gradient, so it reads as a
-                gentle glow rather than a hard rim. Peak opacity is theme-aware
-                (lower in dark mode) via --pl-glow-peak, so it never dominates. */}
-            <div className="pl-pulse-ring" style={{
-              position: 'absolute',
-              inset: '-42px',
-              borderRadius: '50%',
-              // Color follows the active accent (theme.colors.primary), set as a
-              // per-element CSS variable so it is scoped to THIS modal (two themed
-              // instances never share it) and the gradient reads it below.
-              ['--pl-glow-color' as string]: theme.colors.primary,
-              background: 'radial-gradient(circle at center, var(--pl-glow-color) 0%, transparent 62%)',
-              filter: 'blur(24px)',
-              ['--pl-glow-peak' as string]: isDark ? '0.12' : '0.20',
-              zIndex: 0,
-              pointerEvents: 'none',
-            }} />
-            <div style={{
-              position: 'absolute',
-              inset: '-6px',
-              borderRadius: '18px',
-              border: `3px solid ${theme.colors.border}`,
-              borderTopColor: theme.colors.primary,
-              animation: 'partylayer-spin 1.2s linear infinite',
-            }} />
-            <div style={{
-              position: 'relative',
-              width: '80px',
-              height: '80px',
-              borderRadius: '16px',
-              overflow: 'hidden',
-            }}>
-              <ModalWalletIcon wallet={selectedWallet} size={80} iconUrl={iconUrl} />
-            </div>
-          </div>
-
-          <div style={{
-            fontSize: '17px',
-            fontWeight: 600,
-            color: theme.colors.text,
-            marginBottom: '8px',
-          }}>
-            <bdi dir="auto">{t('openingWallet', { wallet: selectedWallet.name })}</bdi>
-          </div>
-          <div style={{
-            fontSize: '14px',
-            color: theme.colors.textSecondary,
-            lineHeight: 1.5,
-            marginBottom: '28px',
-          }}>
-            <bdi dir="auto">{t('confirmExtension')}</bdi>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleBackToList}
-            style={ghostBtnStyle}
-            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-          >
-            <bdi dir="auto">{t('cancel')}</bdi>
-          </button>
-
-          {/* Mobile fallback link */}
-          <div style={{ marginTop: '20px' }}>
-            <button
-              type="button"
-              onClick={handleSwitchToMobile}
-              style={linkStyle}
-              onMouseEnter={(e) => { e.currentTarget.style.color = theme.colors.text; }}
-              onMouseLeave={(e) => { e.currentTarget.style.color = theme.colors.textSecondary; }}
-            >
-              <SmartphoneIcon size={12} color="currentColor" />
-              <bdi dir="auto">{t('tryMobile')}</bdi>
-              <ArrowIcon size={10} color="currentColor" />
-            </button>
-          </div>
-        </div>
-      </>
-    );
-  };
-
-  /**
-   * Timeout phase: extension didn't respond within EXTENSION_TIMEOUT_MS.
-   * Shows timeout message with retry + mobile fallback buttons.
-   */
-  const renderTimeoutPhase = () => {
-    if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
-
-    return (
-      <>
-        {renderSubHeader(handleBackToList)}
-
-        <div style={{ padding: '16px 32px 36px', textAlign: 'center' }}>
-          <div style={{
-            position: 'relative',
-            width: '64px',
-            height: '64px',
-            margin: '0 auto 20px',
-          }}>
-            <div style={{ width: '64px', height: '64px', borderRadius: '14px', overflow: 'hidden', opacity: 0.7 }}>
-              <ModalWalletIcon wallet={selectedWallet} size={64} iconUrl={iconUrl} />
-            </div>
-            <div style={{
-              position: 'absolute',
-              bottom: '-4px',
-              right: '-4px',
-              width: '24px',
-              height: '24px',
-              borderRadius: '50%',
-              backgroundColor: theme.colors.warning,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: `3px solid ${theme.colors.background}`,
-            }}>
-              <ClockIcon size={11} color="#FFFFFF" />
-            </div>
-          </div>
-
-          <div style={{
-            fontSize: '17px',
-            fontWeight: 600,
-            color: theme.colors.text,
-            marginBottom: '8px',
-          }}>
-            <bdi dir="auto">{t('timedOut')}</bdi>
-          </div>
-          <div style={{
-            fontSize: '13px',
-            color: theme.colors.textSecondary,
-            lineHeight: 1.6,
-            maxWidth: '300px',
-            margin: '0 auto 24px',
-          }}>
-            <bdi dir="auto">{t('extensionNoResponse')}</bdi>
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-            <button
-              type="button"
-              onClick={handleRetry}
-              style={primaryBtnStyle}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = theme.colors.primaryHover;
-                e.currentTarget.style.transform = 'translateY(-1px)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = theme.colors.primary;
-                e.currentTarget.style.transform = 'translateY(0)';
-              }}
-            >
-              <RefreshIcon size={13} color="#0B0F1A" />
-              {' '}<bdi dir="auto">{t('tryAgain')}</bdi>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSwitchToMobile}
-              style={ghostBtnStyle}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <QrCodeIcon size={14} color="currentColor" />
-              {' '}<bdi dir="auto">{t('connectMobile')}</bdi>
-            </button>
-          </div>
-        </div>
-      </>
-    );
-  };
-
-  /**
-   * QR code phase: shows the QR code for mobile wallet scanning.
-   * QR SVG is extracted from the Console SDK's injected DOM.
-   * Also shows deep link button for mobile browsers and install link.
-   */
-  const renderQrPhase = () => {
-    if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
-    const installUrl = getWalletUrl(selectedWallet);
+  const renderQrPhase = (wallet: WalletInfo) => {
+    const installUrl = getWalletUrl(wallet);
     // Generic (WalletConnect / QR-only) entries are wallet-agnostic: the same
     // QR works with any Canton WC wallet, so don't name a specific wallet.
-    const isGenericRemote = isPureRemoteWallet(selectedWallet);
-    const scanCopy = isGenericRemote
-      ? t('scanWallet')
-      : t('scanNamedWallet', { wallet: selectedWallet.name });
-    const openCopy = isGenericRemote ? t('openWallet') : t('openNamedWallet', { wallet: selectedWallet.name });
-
+    const isGenericRemote = isPureRemoteWallet(wallet);
+    const scanCopy = isGenericRemote ? t('scanWallet') : t('scanNamedWallet', { wallet: wallet.name });
+    const openCopy = isGenericRemote ? t('openWallet') : t('openNamedWallet', { wallet: wallet.name });
+    const canCopy = copyableDeepLink(deepLinkUrl);
     return (
       <>
-        {renderSubHeader(handleBackToList)}
-
-        <div style={{ padding: '0 32px 32px', textAlign: 'center' }}>
-          {/* Wallet name + icon row */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '10px',
-            marginBottom: '20px',
-          }}>
-            <ModalWalletIcon wallet={selectedWallet} size={28} iconUrl={iconUrl} />
-            <span style={{ fontSize: '16px', fontWeight: 600, color: theme.colors.text }}>
-              {selectedWallet.name}
-            </span>
-          </div>
-
-          {/* QR Code container */}
-          <div style={{
-            width: '260px',
-            height: '260px',
-            margin: '0 auto 16px',
-            borderRadius: '16px',
-            backgroundColor: '#FFFFFF',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            border: `1px solid ${theme.colors.border}`,
-          }}>
+        {subHeader(handleBackToList)}
+        <div className="pl-center">
+          <h2 className="pl-status pl-qr-name" tabIndex={-1} data-pl-heading="">
+            <WalletGlyph wallet={wallet} size={28} iconUrl={iconFor(wallet)} />
+            <span>{wallet.name}</span>
+          </h2>
+          <div className="pl-qr" data-ready={qrSvgHtml ? '' : undefined}>
             {qrSvgHtml ? (
-              <img
-                data-testid="partylayer-qr-image"
-                alt={scanCopy}
-                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvgHtml)}`}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  objectFit: 'contain',
-                }}
-              />
+              <>
+                <img
+                  data-testid="partylayer-qr-image"
+                  alt={scanCopy}
+                  src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvgHtml)}`}
+                />
+                {/* Our own dotted QR keeps its centre clear for the wallet's logo. */}
+                {qrSvgHtml.includes('data-pl-qr') && (
+                  <span className="pl-qr-logo" aria-hidden="true"><WalletGlyph wallet={wallet} size={44} iconUrl={iconFor(wallet)} /></span>
+                )}
+              </>
             ) : (
-              /* Loading state while waiting for SDK to generate QR */
-              <div style={{ textAlign: 'center' }}>
-                <div style={{
-                  width: '32px',
-                  height: '32px',
-                  border: `3px solid ${theme.colors.border}`,
-                  borderTop: `3px solid ${theme.colors.primary}`,
-                  borderRadius: '50%',
-                  animation: 'partylayer-spin 0.8s linear infinite',
-                  margin: '0 auto 12px',
-                }} />
-                <div style={{ fontSize: '13px', color: theme.colors.textSecondary }}>
-                  <bdi dir="auto">{t('generatingQr')}</bdi>
-                </div>
+              <div className="pl-qr-wait">
+                <span className="pl-spin" aria-hidden="true" />
+                <div><bdi dir="auto">{t('generatingQr')}</bdi></div>
               </div>
             )}
           </div>
-
-          <div style={{
-            fontSize: '13px',
-            color: theme.colors.textSecondary,
-            marginBottom: '20px',
-          }}>
-            <bdi dir="auto">{scanCopy}</bdi>
-          </div>
-
-          {/* Deep link button for mobile browsers */}
-          {deepLinkUrl && (
-            <a
-              href={deepLinkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                ...primaryBtnStyle,
-                textDecoration: 'none',
-                marginBottom: '12px',
-              }}
-            >
-              <SmartphoneIcon size={14} color="#0B0F1A" />
-              <bdi dir="auto">{openCopy}</bdi>
-            </a>
+          <p className="pl-text"><bdi dir="auto">{scanCopy}</bdi></p>
+          {(canCopy || deepLinkUrl) && (
+            <div className="pl-actions" style={{ marginTop: 16 }}>
+              {canCopy && (
+                <button type="button" className="pl-btn pl-btn-ghost" onClick={() => { void handleCopyLink(); }} data-state={linkCopy}>
+                  <span key={linkCopy} className="pl-swap">
+                    <Icon name={linkCopy === 'copied' ? 'check' : 'copy'} size={14} />
+                    <bdi dir="auto">{linkCopy === 'copied' ? t('linkCopied') : linkCopy === 'failed' ? t('copyFailed') : t('copyLink')}</bdi>
+                  </span>
+                </button>
+              )}
+              {deepLinkUrl && (
+                <a
+                  className="pl-btn pl-btn-primary pl-mobile-only"
+                  href={deepLinkUrl}
+                  target={deepLinkTarget(deepLinkUrl)}
+                  rel="noopener noreferrer"
+                  onClick={(event) => {
+                    // A custom scheme opens in this tab: a new tab would stay empty on iOS.
+                    if (deepLinkTarget(deepLinkUrl) === '_self') {
+                      event.preventDefault();
+                      openSameTab(deepLinkUrl);
+                    }
+                  }}
+                >
+                  <Icon name="phone" size={14} />
+                  <bdi dir="auto">{openCopy}</bdi>
+                </a>
+              )}
+            </div>
           )}
-
-          {/* Install extension link */}
           {installUrl && (
-            <div style={{ marginTop: '4px' }}>
-              <a
-                href={installUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  ...linkStyle,
-                  textDecoration: 'none',
-                }}
-              >
-                <DownloadIcon size={11} color="currentColor" />
+            <div style={{ marginTop: 12 }}>
+              <a className="pl-link" href={installUrl} target="_blank" rel="noopener noreferrer">
+                <Icon name="download" size={11} />
                 <bdi dir="auto">{t('installExtension')}</bdi>
-                <ExternalLinkIcon size={10} color="currentColor" />
+                <Icon name="external" size={10} />
               </a>
             </div>
           )}
@@ -2063,94 +1647,46 @@ export function WalletModal({
     );
   };
 
-  // ─── Success View ──────────────────────────────────────────────────
+  const renderConnectingView = () => {
+    if (!selectedWallet) return null;
+    if (connectPhase === 'extension-timeout') return renderTimeoutPhase(selectedWallet);
+    if (connectPhase === 'qr') return renderQrPhase(selectedWallet);
+    return renderWaiting(selectedWallet, connectPhase === 'extension');
+  };
+
+  // ─── Success ───────────────────────────────────────────────────────
 
   const renderSuccessView = () => {
     if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
-
     return (
       <>
-        <div style={headerStyle}>
-          <div />
-          <button type="button" onClick={handleClose} style={closeBtnStyle} aria-label={t('close')}>
-            <CloseIcon size={16} color={theme.colors.textSecondary} />
-          </button>
-        </div>
-
-        <div className="pl-success-anim" style={{
-          padding: '24px 32px 40px',
-          textAlign: 'center',
-          animation: 'pl-success-pop 300ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-        }}>
-          <div style={{
-            position: 'relative',
-            width: '80px',
-            height: '80px',
-            margin: '0 auto 20px',
-          }}>
-            <div style={{
-              width: '80px',
-              height: '80px',
-              borderRadius: '16px',
-              overflow: 'hidden',
-            }}>
-              <ModalWalletIcon wallet={selectedWallet} size={80} iconUrl={iconUrl} />
-            </div>
-            {/* Success badge: pops in, then the checkmark stroke draws. */}
-            <div className="pl-badge-pop" style={{
-              position: 'absolute',
-              bottom: '-4px',
-              right: '-4px',
-              width: '28px',
-              height: '28px',
-              borderRadius: '50%',
-              backgroundColor: theme.colors.success,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: `3px solid ${theme.colors.background}`,
-            }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  className="pl-check-draw"
-                  d="M5 12.5l4.5 4.5L19 7"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-          </div>
-
-          <div style={{
-            fontSize: '17px',
-            fontWeight: 600,
-            color: theme.colors.text,
-            marginBottom: '6px',
-          }}>
-            <bdi dir="auto">{t('connected')}</bdi>
-          </div>
-          <div style={{ fontSize: '14px', color: theme.colors.success }}>
+        {subHeader(null)}
+        <div className="pl-center">
+          {spot(selectedWallet, { tone: 'success', mark: <Mark icon="check" color="var(--pl-success)" big /> })}
+          {heading(t('connected'))}
+          <p className="pl-text" style={{ color: 'var(--pl-success)' }}>
             <bdi dir="auto">{t('readyWallet', { wallet: selectedWallet.name })}</bdi>
-          </div>
+          </p>
         </div>
       </>
     );
   };
 
-  // ─── Error View ────────────────────────────────────────────────────
+  // ─── Error ─────────────────────────────────────────────────────────
 
   const renderErrorView = () => {
     if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
     const surfacedError = connectError || error;
     const isAuthTimeout = isSendAuthTimeoutError(surfacedError);
     // A blocked approval window is not a cancellation: nothing reached the
     // wallet. Offer a button that opens it again inside a fresh click.
     const isPopupBlocked = errorCode(surfacedError) === 'POPUP_BLOCKED';
+    // A cancellation is the user's decision, not a failure: neutral title and badge.
+    const isCancelled = errorCode(surfacedError) === 'USER_REJECTED';
     const walletName = selectedWallet.name;
+    const friendly = surfacedError && !isPopupBlocked && !isAuthTimeout
+      ? (offline && !isCancelled ? t('offline') : getErrorMessage(surfacedError, t)) : null;
+    const rawDetail = surfacedError?.message && surfacedError.message !== friendly ? surfacedError.message : null;
     const helpUrl = (() => {
       if (!isAuthTimeout || !surfacedError) return 'https://cantonwallet.com';
       const details = (surfacedError as unknown as { details?: { helpUrl?: unknown } }).details;
@@ -2159,125 +1695,54 @@ export function WalletModal({
       }
       return 'https://cantonwallet.com';
     })();
-
-    // Amber-toned palette for the auth-timeout case, reads as "external
-    // hiccup, please retry" rather than the red "fatal failure" tone we
-    // use for unrecognised connection errors.
-    const badgeColor = isAuthTimeout || isPopupBlocked ? '#F59E0B' : theme.colors.error;
+    // Amber for an external hiccup (auth timeout, blocked window), neutral for a
+    // cancellation, red for a failure.
+    const badgeColor = isAuthTimeout || isPopupBlocked ? 'var(--pl-warning)'
+      : isCancelled ? 'var(--pl-text-secondary)' : 'var(--pl-error)';
 
     return (
       <>
-        {renderSubHeader(handleBackToList)}
-
-        <div style={{ padding: '16px 32px 32px', textAlign: 'center' }}>
-          <div style={{
-            position: 'relative',
-            width: '64px',
-            height: '64px',
-            margin: '0 auto 20px',
-            opacity: 0.7,
-          }}>
-            <div style={{ width: '64px', height: '64px', borderRadius: '14px', overflow: 'hidden' }}>
-              <ModalWalletIcon wallet={selectedWallet} size={64} iconUrl={iconUrl} />
-            </div>
-            <div style={{
-              position: 'absolute',
-              bottom: '-4px',
-              right: '-4px',
-              width: '24px',
-              height: '24px',
-              borderRadius: '50%',
-              backgroundColor: badgeColor,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: `3px solid ${theme.colors.background}`,
-            }}>
-              <ErrorXIcon size={12} color="#FFFFFF" />
-            </div>
+        {subHeader(handleBackToList)}
+        <div className="pl-center">
+          {spot(selectedWallet, { dim: true, shake: !isCancelled && !styled, tone: isAuthTimeout || isPopupBlocked ? 'warning' : isCancelled ? 'neutral' : 'error', mark: <Mark icon={isPopupBlocked || isAuthTimeout ? 'warning' : 'close'} color={badgeColor} /> })}
+          <div role="alert">
+            {heading(isPopupBlocked ? t('popupBlocked', { wallet: walletName })
+              : isAuthTimeout ? t('authTimedOut') : isCancelled ? t('requestCancelled') : t('connectionFailed'))}
+            {surfacedError && (
+              <p className="pl-text">
+                <bdi dir="auto">{isPopupBlocked
+                  ? t('popupBlockedHint', { wallet: walletName })
+                  : isAuthTimeout
+                  ? t('sendAuthExplanation')
+                  : friendly}</bdi>
+              </p>
+            )}
           </div>
 
-          <div style={{
-            fontSize: '17px',
-            fontWeight: 600,
-            color: theme.colors.text,
-            marginBottom: '8px',
-          }}>
-            <bdi dir="auto">{isPopupBlocked ? t('popupBlocked', { wallet: walletName })
-              : isAuthTimeout ? t('authTimedOut') : t('connectionFailed')}</bdi>
-          </div>
-
-          {surfacedError && (
-            <div style={{
-              fontSize: '13px',
-              color: theme.colors.textSecondary,
-              lineHeight: 1.5,
-              maxWidth: '320px',
-              margin: '0 auto 16px',
-            }}>
-              <bdi dir="auto">{isPopupBlocked
-                ? t('popupBlockedHint', { wallet: walletName })
-                : isAuthTimeout
-                ? t('sendAuthExplanation')
-                : getErrorMessage(surfacedError, t)}</bdi>
-            </div>
+          {friendly && rawDetail && !isCancelled && (
+            <details className="pl-details">
+              <summary><bdi dir="auto">{t('errorDetails')}</bdi></summary>
+              <div dir="auto">{rawDetail}</div>
+            </details>
           )}
 
           {isAuthTimeout && (
-            <div
-              role="status"
-              style={{
-                margin: '0 auto 20px',
-                maxWidth: '320px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                background: isDark ? 'rgba(245,158,11,0.10)' : 'rgba(245,158,11,0.08)',
-                border: `1px solid ${isDark ? 'rgba(245,158,11,0.30)' : 'rgba(245,158,11,0.25)'}`,
-                color: isDark ? '#fbbf24' : '#92400E',
-                fontSize: '12px',
-                lineHeight: 1.5,
-                textAlign: 'start',
-              }}
-            >
+            <div className="pl-note">
               <bdi dir="auto">{t('sendAuthNotice', { host: 'auth.cantonwallet.com', retry: t('tryAgain') })}</bdi>
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={handleRetry}
-              style={primaryBtnStyle}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = theme.colors.primaryHover;
-                e.currentTarget.style.transform = 'translateY(-1px)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = theme.colors.primary;
-                e.currentTarget.style.transform = 'translateY(0)';
-              }}
-            >
+          <div className="pl-actions">
+            <button type="button" className="pl-btn pl-btn-primary" onClick={handleRetry}>
+              {!isPopupBlocked && <Icon name="refresh" size={14} />}
               <bdi dir="auto">{isPopupBlocked ? t('openWalletWindow', { wallet: walletName }) : t('tryAgain')}</bdi>
             </button>
             {isAuthTimeout && (
-              <a
-                href={helpUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ ...ghostBtnStyle, textDecoration: 'none', display: 'inline-block' }}
-                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-              >
+              <a className="pl-btn pl-btn-ghost" href={helpUrl} target="_blank" rel="noopener noreferrer">
                 <bdi dir="auto">{t('visitSendStatus')}</bdi>
               </a>
             )}
-            <button
-              type="button"
-              onClick={handleBackToList}
-              style={ghostBtnStyle}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
+            <button type="button" className="pl-btn pl-btn-ghost" onClick={handleBackToList}>
               <bdi dir="auto">{t('allWallets')}</bdi>
             </button>
           </div>
@@ -2286,66 +1751,54 @@ export function WalletModal({
     );
   };
 
-  // ─── Network Mismatch View ─────────────────────────────────────────
+  // ─── Network mismatch ──────────────────────────────────────────────
 
-  const renderNetworkMismatchView = () => {
-    const iconUrl = selectedWallet
-      ? resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm)
-      : null;
-    return (
-      <>
-        {renderSubHeader(handleBackToList)}
-        <div style={{ padding: '16px 32px 32px', textAlign: 'center' }}>
-          {selectedWallet && (
-            <div style={{ width: '64px', height: '64px', borderRadius: '14px', overflow: 'hidden', margin: '0 auto 20px', opacity: 0.85 }}>
-              <ModalWalletIcon wallet={selectedWallet} size={64} iconUrl={iconUrl} />
-            </div>
-          )}
-          <div style={{ fontSize: '17px', fontWeight: 600, color: theme.colors.text, marginBottom: '8px' }}>
-            <bdi dir="auto">{t('wrongNetwork')}</bdi>
+  const chip = (value: string) => {
+    const id = value.replace(/^canton:(?:da-)?/, '').toLowerCase();
+    return <span className="pl-chip" data-net={id}><bdi dir="auto">{networkName(value, t)}</bdi></span>;
+  };
+
+  const renderNetworkMismatchView = () => (
+    <>
+      {subHeader(handleBackToList)}
+      <div className="pl-center">
+        {selectedWallet && spot(selectedWallet, { dim: true, tone: 'error', mark: <Mark icon="warning" color="var(--pl-error)" /> })}
+        {mismatchInfo && (
+          <div className="pl-netrow" aria-hidden="true">
+            {chip(mismatchInfo.actual)}
+            <span className="pl-flip"><Icon name="arrowR" size={14} /></span>
+            {chip(mismatchInfo.expected)}
           </div>
-          <div style={{ fontSize: '13px', color: theme.colors.textSecondary, lineHeight: 1.5, maxWidth: '320px', margin: '0 auto 20px' }}>
+        )}
+        <div role="alert">
+          {heading(t('wrongNetwork'))}
+          <p className="pl-text">
             <bdi dir="auto">{mismatchInfo
-              ? t('networkMismatch', { actual: mismatchInfo.actual, expected: mismatchInfo.expected })
+              ? t('networkMismatch', { actual: networkName(mismatchInfo.actual, t), expected: networkName(mismatchInfo.expected, t) })
               : t('networkDifferent')}</bdi>
-          </div>
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={handleRetry}
-              style={primaryBtnStyle}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.primaryHover; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = theme.colors.primary; e.currentTarget.style.transform = 'translateY(0)'; }}
-            >
-              <bdi dir="auto">{t('reconnect')}</bdi>
-            </button>
-            <button
-              type="button"
-              onClick={handleBackToList}
-              style={ghostBtnStyle}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <bdi dir="auto">{t('allWallets')}</bdi>
-            </button>
-          </div>
+          </p>
         </div>
-      </>
-    );
-  };
+        <div className="pl-actions">
+          <button type="button" className="pl-btn pl-btn-primary" onClick={handleRetry}>
+            <bdi dir="auto">{t('reconnect')}</bdi>
+          </button>
+          <button type="button" className="pl-btn pl-btn-ghost" onClick={handleBackToList}>
+            <bdi dir="auto">{t('allWallets')}</bdi>
+          </button>
+        </div>
+      </div>
+    </>
+  );
 
-  // ─── Not Installed View ────────────────────────────────────────────
+  // ─── Unavailable (never an extension) ──────────────────────────────
 
   /**
    * Shape-aware view for a wallet that is NOT a browser extension and is absent.
-   * It never offers an install-extension link. It reads getWalletAbsentAction and
-   * shows the path the wallet actually supports: a mobile deep link, a remote pairing
-   * surface, or, for an SDK/discovery/OAuth wallet, a message saying the absence is an
-   * app configuration matter the end user cannot fix.
+   * It never offers an install-extension link: a mobile deep link, a remote pairing
+   * surface, or a message that the absence is an app configuration matter.
    */
   const renderUnavailableView = () => {
     if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
     const action = getWalletAbsentAction(selectedWallet);
     const site = getWalletUrl(selectedWallet);
     const name = selectedWallet.name;
@@ -2368,69 +1821,21 @@ export function WalletModal({
 
     return (
       <>
-        {renderSubHeader(handleBackToList)}
-        <div style={{ padding: '16px 32px 36px', textAlign: 'center' }}>
-          <div
-            style={{
-              width: '80px',
-              height: '80px',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              opacity: 0.85,
-              margin: '0 auto 24px',
-            }}
-          >
-            <ModalWalletIcon wallet={selectedWallet} size={80} iconUrl={iconUrl} />
+        {subHeader(handleBackToList)}
+        <div className="pl-center">
+          {spot(selectedWallet, { dim: true, mark: <Mark icon={action === 'deeplink' ? 'phone' : action === 'pairing' ? 'qr' : 'shield'} color="var(--pl-text-secondary)" /> })}
+          <div role="alert">
+            {heading(title)}
+            <p className="pl-text"><bdi dir="auto">{body}</bdi></p>
           </div>
-          <div style={{ fontSize: '17px', fontWeight: 600, color: theme.colors.text, marginBottom: '8px' }}>
-            <bdi dir="auto">{title}</bdi>
-          </div>
-          <div
-            style={{
-              fontSize: '13px',
-              color: theme.colors.textSecondary,
-              lineHeight: 1.6,
-              maxWidth: '320px',
-              margin: '0 auto 28px',
-            }}
-          >
-            <bdi dir="auto">{body}</bdi>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+          <div className="pl-stack">
             {site && (
-              <a
-                href={site}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '12px 28px',
-                  borderRadius: '10px',
-                  border: `1px solid ${theme.colors.border}`,
-                  color: theme.colors.text,
-                  textDecoration: 'none',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                  fontFamily: theme.fontFamily,
-                }}
-              >
+              <a className="pl-btn pl-btn-ghost" href={site} target="_blank" rel="noopener noreferrer">
                 <bdi dir="auto">{t('aboutWallet', { wallet: name })}</bdi>
-                <ExternalLinkIcon size={11} color={theme.colors.textSecondary} />
+                <Icon name="external" size={11} />
               </a>
             )}
-            <button
-              type="button"
-              onClick={handleBackToList}
-              style={{ ...ghostBtnStyle, fontSize: '13px' }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = theme.colors.surface;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-              }}
-            >
+            <button type="button" className="pl-link" onClick={handleBackToList}>
               <bdi dir="auto">{t('chooseWallet')}</bdi>
             </button>
           </div>
@@ -2439,122 +1844,34 @@ export function WalletModal({
     );
   };
 
+  // ─── Not installed (a real extension) ──────────────────────────────
+
   const renderNotInstalledView = () => {
     if (!selectedWallet) return null;
-    const iconUrl = resolveWalletIcon(selectedWallet.walletId, walletIcons, selectedWallet.icons?.sm);
     const installUrl = getWalletInstallUrl(selectedWallet);
-
     return (
       <>
-        {renderSubHeader(handleBackToList)}
-
-        <div style={{ padding: '16px 32px 36px', textAlign: 'center' }}>
-          {/* Wallet icon with download badge */}
-          <div style={{
-            position: 'relative',
-            width: '80px',
-            height: '80px',
-            margin: '0 auto 24px',
-          }}>
-            <div style={{
-              width: '80px',
-              height: '80px',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              opacity: 0.85,
-            }}>
-              <ModalWalletIcon wallet={selectedWallet} size={80} iconUrl={iconUrl} />
-            </div>
-            <div style={{
-              position: 'absolute',
-              bottom: '-4px',
-              right: '-4px',
-              width: '28px',
-              height: '28px',
-              borderRadius: '50%',
-              backgroundColor: theme.colors.warning,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: `3px solid ${theme.colors.background}`,
-            }}>
-              <DownloadIcon size={13} color="#FFFFFF" />
-            </div>
+        {subHeader(handleBackToList)}
+        <div className="pl-center">
+          {spot(selectedWallet, { dim: true, tone: 'warning', mark: <Mark icon="download" color="var(--pl-warning)" /> })}
+          <div role="alert">
+            {heading(t('walletNotFound', { wallet: selectedWallet.name }))}
+            <p className="pl-text"><bdi dir="auto">{t('extensionMissing', { wallet: selectedWallet.name })}</bdi></p>
           </div>
-
-          <div style={{
-            fontSize: '17px',
-            fontWeight: 600,
-            color: theme.colors.text,
-            marginBottom: '8px',
-          }}>
-            <bdi dir="auto">{t('walletNotFound', { wallet: selectedWallet.name })}</bdi>
-          </div>
-
-          <div style={{
-            fontSize: '13px',
-            color: theme.colors.textSecondary,
-            lineHeight: 1.6,
-            maxWidth: '300px',
-            margin: '0 auto 28px',
-          }}>
-            <bdi dir="auto">{t('extensionMissing', { wallet: selectedWallet.name })}</bdi>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+          {installReturn && <p className="pl-hint"><bdi dir="auto">{t('installedRetryHint')}</bdi></p>}
+          <div className="pl-stack">
             {installUrl && (
-              <a
-                href={installUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '12px 28px',
-                  border: 'none',
-                  borderRadius: '10px',
-                  backgroundColor: theme.colors.primary,
-                  color: '#0B0F1A',
-                  cursor: 'pointer',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                  fontFamily: theme.fontFamily,
-                  textDecoration: 'none',
-                  transition: 'all 150ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.backgroundColor = theme.colors.primaryHover;
-                  (e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)';
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.backgroundColor = theme.colors.primary;
-                  (e.currentTarget as HTMLElement).style.transform = 'translateY(0)';
-                }}
-              >
-                <DownloadIcon size={15} color="#0B0F1A" />
+              <a className="pl-btn pl-btn-primary" href={installUrl} target="_blank" rel="noopener noreferrer">
+                <Icon name="download" size={15} />
                 <bdi dir="auto">{t('installWallet', { wallet: selectedWallet.name })}</bdi>
-                <ExternalLinkIcon size={11} color="#0B0F1A" />
+                <Icon name="external" size={11} />
               </a>
             )}
-
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={handleRetry}
-                style={{ ...ghostBtnStyle, fontSize: '13px' }}
-                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-              >
+            <div className="pl-actions" style={{ marginTop: 0 }}>
+              <button type="button" className="pl-btn pl-btn-ghost" onClick={handleRetry}>
                 <bdi dir="auto">{t('tryAgain')}</bdi>
               </button>
-              <button
-                type="button"
-                onClick={handleBackToList}
-                style={{ ...ghostBtnStyle, fontSize: '13px' }}
-                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.colors.surface; }}
-                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-              >
+              <button type="button" className="pl-btn pl-btn-ghost" onClick={handleBackToList}>
                 <bdi dir="auto">{t('allWallets')}</bdi>
               </button>
             </div>
@@ -2570,170 +1887,39 @@ export function WalletModal({
     <div
       lang={locale}
       dir={direction}
-      className="pl-overlay"
-      style={overlayStyle}
+      className={rootClass(theme, `pl-overlay ${layoutClass(layout)}${closing ? ' pl-closing' : ''}`)}
+      style={vars}
       onClick={handleClose}
       role="dialog"
       aria-modal="true"
+      // The name stays "Connect Wallet" in every view (stable for assistive
+      // technology and for apps' automation); on the list it is the visible title.
       aria-label={t('connectWallet')}
+      aria-labelledby={displayedView === 'list' && !styled ? titleId : undefined}
     >
-      <div
-        ref={modalRef}
-        tabIndex={-1}
-        className="pl-panel"
-        style={panelStyle}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Keyed by `displayedView` so a swap remounts this container and plays the
-            `pl-view` entrance; while a view change is pending, the outgoing view
-            wears `pl-view-exit` (fade + rise out) for a real cross-fade. The connect
-            flow, hooks, and QR observer live at the component level, not inside these
-            view renders, so this two-state display is visual-only. */}
-        <div key={displayedView} className={viewExiting ? 'pl-view pl-view-exit' : 'pl-view'}>
-          {displayedView === 'list' && renderListView()}
-          {displayedView === 'wallet-guide' && renderWalletGuideView()}
-          {displayedView === 'connecting' && renderConnectingView()}
-          {displayedView === 'success' && renderSuccessView()}
-          {displayedView === 'error' && renderErrorView()}
-          {displayedView === 'network-mismatch' && renderNetworkMismatchView()}
-          {displayedView === 'not-installed' && renderNotInstalledView()}
-          {displayedView === 'unavailable' && renderUnavailableView()}
+      <div ref={modalRef} tabIndex={-1} className="pl-panel" data-view={displayedView} onClick={(e) => e.stopPropagation()}>
+        <div className="pl-handle" aria-hidden="true" />
+        <div className="pl-sr" role="status" aria-live="polite" aria-atomic="true">{liveText}</div>
+        {wide && <div className="pl-pane-l">{renderListView()}</div>}
+        <div ref={morphRef} className={wide ? 'pl-morph pl-pane-r' : 'pl-morph'}>
+          {/* Keyed by `displayedView` so a swap remounts this container and plays
+              the entrance; while a change is pending, the outgoing view wears
+              `pl-view-exit`. The connect flow lives at component level, so this
+              is visual-only. In the wide layout the list stays in its own pane
+              and this pane shows the explainer in its place. */}
+          <div key={displayedView} className={viewExiting ? 'pl-view pl-view-exit' : 'pl-view'}>
+            {displayedView === 'list' && (wide ? renderHero() : renderListView())}
+            {displayedView === 'wallet-guide' && renderWalletGuideView()}
+            {displayedView === 'get-wallet' && renderGetWalletView()}
+            {displayedView === 'connecting' && renderConnectingView()}
+            {displayedView === 'success' && renderSuccessView()}
+            {displayedView === 'error' && renderErrorView()}
+            {displayedView === 'network-mismatch' && renderNetworkMismatchView()}
+            {displayedView === 'not-installed' && renderNotInstalledView()}
+            {displayedView === 'unavailable' && renderUnavailableView()}
+          </div>
         </div>
       </div>
-
-      <style>{`
-        .pl-wallet-search::placeholder {
-          color: var(--pl-placeholder-color);
-          opacity: 1;
-        }
-        @keyframes partylayer-spin {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes pl-panel-enter {
-          from { opacity: 0; transform: scale(0.95) translateY(8px); }
-          to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        @keyframes pl-success-pop {
-          0% { transform: scale(0.9); opacity: 0; }
-          50% { transform: scale(1.02); }
-          100% { transform: scale(1); opacity: 1; }
-        }
-
-        /* Backdrop: ramp the dim + blur in (softer open) and back out on close. */
-        @keyframes pl-backdrop-enter {
-          from { opacity: 0; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); }
-          to { opacity: 1; backdrop-filter: blur(var(--pl-overlay-blur, 5px)); -webkit-backdrop-filter: blur(var(--pl-overlay-blur, 5px)); }
-        }
-        @keyframes pl-backdrop-exit {
-          from { opacity: 1; backdrop-filter: blur(var(--pl-overlay-blur, 5px)); -webkit-backdrop-filter: blur(var(--pl-overlay-blur, 5px)); }
-          to { opacity: 0; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); }
-        }
-        /* Panel close mirrors the open (scale down + fade), so it feels symmetric. */
-        @keyframes pl-panel-exit {
-          from { opacity: 1; transform: scale(1) translateY(0); }
-          to { opacity: 0; transform: scale(0.95) translateY(4px); }
-        }
-
-        /* View transition: a genuine cross-fade. The displayed view is tracked in
-           state; on a view change the OUTGOING view gets .pl-view-exit (fade + rise
-           out), then it is swapped and the incoming view plays .pl-view (enter). The
-           connect flow / hooks / QR observer live at component level, never inside
-           the keyed view, so this is visual-only. */
-        @keyframes pl-view-enter {
-          from { opacity: 0; transform: translateY(8px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes pl-view-exit {
-          from { opacity: 1; transform: translateY(0); }
-          to { opacity: 0; transform: translateY(-6px); }
-        }
-        /* Fills the flex-column panel and is itself a flex column, so the view's
-           body can flex + scroll while its header/footer stay pinned. */
-        .pl-view {
-          animation: pl-view-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-          display: flex;
-          flex-direction: column;
-          flex: 1 1 auto;
-          min-height: 0;
-        }
-        .pl-view-exit { animation: pl-view-exit 120ms cubic-bezier(0.4, 0, 1, 1) both; }
-
-        /* Wallet list: staggered fade + rise per row (delay set inline, capped). */
-        @keyframes pl-list-item-enter {
-          from { opacity: 0; transform: translateY(8px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .pl-stagger-item {
-          animation: pl-list-item-enter 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-          animation-delay: var(--pl-stagger-delay, 0ms);
-        }
-
-        /* Wallet row micro-interactions: icon scale + arrow nudge on hover, and a
-           tactile press scale. (Row translateY/shadow on hover stays in JS.) */
-        .pl-wallet-row-icon, .pl-wallet-row-arrow {
-          display: inline-flex;
-          transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-        }
-        .pl-wallet-row:hover .pl-wallet-row-icon { transform: scale(1.04); }
-        .pl-wallet-row:hover .pl-wallet-row-arrow { transform: translateX(3px); }
-        /* !important so the press scale beats the inline translateY the JS hover
-           handlers set on the row (otherwise the inline transform would win). */
-        .pl-wallet-row:active { transform: translateY(0) scale(0.985) !important; }
-
-        /* Keep footer text at its readable theme contrast, including on hover. */
-        .pl-attribution:hover { text-decoration: underline; }
-
-        /* Connecting: a soft, diffuse breathing halo behind the wallet icon. The
-           element is a large blurred radial gradient (see the inline style); this
-           keyframe breathes its scale + opacity between the theme-aware peak
-           (--pl-glow-peak, lower in dark mode) and a 0.4x floor, so it stays gently
-           present at the trough (never fully vanishing) while still never dominating. */
-        @keyframes pl-pulse-ring {
-          0%, 100% { transform: scale(0.94); opacity: calc(var(--pl-glow-peak, 0.18) * 0.4); }
-          50%      { transform: scale(1.08); opacity: var(--pl-glow-peak, 0.18); }
-        }
-        .pl-pulse-ring { animation: pl-pulse-ring 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-
-        /* Success: the badge pops, then the checkmark stroke draws in. */
-        @keyframes pl-badge-pop {
-          0%   { transform: scale(0); }
-          60%  { transform: scale(1.12); }
-          100% { transform: scale(1); }
-        }
-        .pl-badge-pop { animation: pl-badge-pop 360ms cubic-bezier(0.34, 1.3, 0.64, 1) 140ms both; }
-        @keyframes pl-check-draw { to { stroke-dashoffset: 0; } }
-        .pl-check-draw {
-          stroke-dasharray: 26;
-          stroke-dashoffset: 26;
-          animation: pl-check-draw 380ms cubic-bezier(0.65, 0, 0.35, 1) 340ms forwards;
-        }
-
-        /* Accessibility: when the user prefers reduced motion, drop the non-essential
-           motion (view slide, stagger, pulse, draw, panel/backdrop entrance) so the
-           UI settles instantly. The spinner is kept (it conveys progress). */
-        @media (prefers-reduced-motion: reduce) {
-          .pl-view, .pl-view-exit, .pl-stagger-item, .pl-pulse-ring, .pl-badge-pop,
-          .pl-check-draw, .pl-overlay, .pl-panel, .pl-success-anim {
-            animation: none !important;
-            transition: none !important;
-          }
-          .pl-wallet-row-icon, .pl-wallet-row-arrow { transition: none !important; }
-          .pl-check-draw { stroke-dashoffset: 0 !important; }
-          /* The decorative connecting halo is purely motion; hide it entirely. */
-          .pl-pulse-ring { opacity: 0 !important; }
-        }
-        /* Hide Console SDK's injected QR/connector modal, we extract its
-           content and render in our own modal. Using off-screen positioning
-           instead of display:none so the SDK can fully render its DOM
-           (QR SVG, connector buttons) before we extract them. */
-        #${SDK_QR_CONTAINER_ID} {
-          opacity: 0 !important;
-          pointer-events: none !important;
-          position: fixed !important;
-          top: -9999px !important;
-          left: -9999px !important;
-        }
-      `}</style>
     </div>
   );
 }

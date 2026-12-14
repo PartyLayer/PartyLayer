@@ -64,6 +64,11 @@ disconnected ──connect()──▶ connecting ──ok / statusChanged(true)�
                                   └────── none ──▶ disconnected
 ```
 
+`reconnecting` is shown only when a saved session marker exists; a first visit
+stays `disconnected` while the provider is asked. A restore or a reconnect
+attempt that answers after the user started `connect()` or `disconnect()` is
+dropped, so it never overwrites that state.
+
 `getSnapshot()` returns a **stable reference** between notifications (swapped
 only on real change), so it is safe for `useSyncExternalStore`.
 
@@ -276,6 +281,25 @@ rebroadcasting** (loop-safe, verified: BroadcastChannel never echoes to the
 sender). When BroadcastChannel is **unavailable** (SSR / Node) it is a **graceful
 no-op**, single-tab behavior is unchanged.
 
+With `@partylayer/sdk`'s `asProvider()` and the client's default browser storage,
+the client itself follows another tab: a connect, a switch or a logout there shows
+here, and the store receives the end as `statusChanged` with `reason: 'other_tab'`
+(no reconnect, nothing cleared or broadcast).
+
+A logout made through the client (`client.disconnect()`, for example from the
+React Native connect button) reaches the store as `statusChanged` with
+`reason: 'disconnect'`; it is broadcast like `store.disconnect()` and never
+reconnects. This holds for every logout: the next connected session, however it
+was connected (`store.connect()`, the client or a modal), re-arms both the
+broadcast and reconnects after a transient drop. A party or network message that this tab already applied, or that
+reaches a disconnected tab, is ignored.
+
+A `store.connect()` that succeeds is announced too. A receiving tab that is not
+already showing that party (and is not connecting itself) reads its provider's
+live session, exactly as `restore()` does; it never asks the wallet to connect,
+so no prompt opens in the other tab. The other tab shows the new session when
+its provider reports it.
+
 On explicit logout, each receiving tab also calls its provider's standard
 `disconnect` once so the provider/SDK owner and UI agree. Reconnect is cancelled;
 provider failures are recorded in `lastError`. This does not authenticate from a
@@ -288,6 +312,16 @@ On `accountsChanged`, the store compares the **primary** `partyId`. A change fro
 a prior non-null primary emits `party:changed {previous, current}`, calls
 `onInvalidate`, and (with `persistSnapshot`) rewrites the persisted snapshot. A
 **list reorder that keeps the same primary is NOT a switch** (no event).
+
+A wallet switch made through the client (`statusChanged` with
+`reason: 'switched'`, then the new wallet's status and accounts) keeps the
+current identity until the new accounts arrive. It is reported as one
+`party:changed`, with no `disconnected` status in between and no reconnect.
+When the new accounts are applied the store also emits
+`session:switched {previous, current}` once, also when both wallets use the same
+party: it is the only signal that session A ended and B began, and the
+framework `useAccountEffect` hooks use it to fire `onDisconnect` for A and
+`onConnect` for B.
 
 ### Network / synchronizer change
 
@@ -309,6 +343,7 @@ to `true`; set `false` to persist only the reconnect marker.
 | 1 to 3 | persist/restore, reconcile, corrupt/wrong-key/unknown-version/expired |
 | 4 to 7 | expiry re-auth, reconnect backoff, give-up/cancel, enqueue queue |
 | SCENARIO-8 | disconnect in tab A → tab B disconnected, **no rebroadcast** |
+| connect in tab A | a disconnected tab B reads its provider and shows the session, with no wallet prompt |
 | SCENARIO-9 | party switch → `party:changed` + snapshot rewrite; reorder → no event |
 | SCENARIO-10 | network change → `network:changed` + `onInvalidate` + snapshot update |
 | SCENARIO-11 | no BroadcastChannel → single-tab still works (graceful no-op) |

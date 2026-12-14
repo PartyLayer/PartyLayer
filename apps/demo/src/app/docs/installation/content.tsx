@@ -15,18 +15,19 @@ export default function InstallationPage() {
       </Callout>
 
       <H2 id="framework-support">Choose your framework</H2>
-      <P>The connection protocol is shared; the UI and runtime requirements depend on your application stack.</P>
+      <P>One command per stack. Wallet runtimes come with it: there is no per-wallet package to install. The connection protocol is shared; the UI and runtime requirements depend on your application stack.</P>
       <div role="region" aria-label="Framework support table; scroll horizontally if needed" tabIndex={0} style={{ overflowX: 'auto', marginBottom: 24 }}>
-        <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', textAlign: 'left', fontSize: 14, lineHeight: 1.5, color: '#334155' }}>
+        <table style={{ width: '100%', minWidth: 860, borderCollapse: 'collapse', textAlign: 'left', fontSize: 14, lineHeight: 1.5, color: '#334155' }}>
           <caption style={{ textAlign: 'left', marginBottom: 12 }}>PartyLayer framework and UI support. Scroll horizontally on smaller screens.</caption>
-          <thead><tr>{['Application', 'Integration', 'Connection UI and requirements'].map(label => <th key={label} scope="col" style={{ padding: 12, borderBottom: '1px solid #CBD5E1' }}>{label}</th>)}</tr></thead>
+          <thead><tr>{['Application', 'Install', 'Connection UI and requirements'].map(label => <th key={label} scope="col" style={{ padding: 12, borderBottom: '1px solid #CBD5E1' }}>{label}</th>)}</tr></thead>
           <tbody>
             {[
-              ['React / Vite', '@partylayer/react', 'PartyLayerKit and ConnectButton; browser wallet access.'],
-              ['Next.js App Router', '@partylayer/react', 'Same kit in a client boundary. SSR cookies restore UI hints; verify authentication on your backend.'],
-              ['Vue / Nuxt', '@partylayer/vue', 'Composables and application-owned connection UI. Start with the vue-nuxt-pinia template.'],
-              ['Other web frameworks', '@partylayer/sdk', 'Framework-independent client; your app supplies the picker and lifecycle.'],
-              ['React Native', '@partylayer/react-native', 'Separate native UI entrypoint and storage setup. Browser extension discovery does not establish mobile-wallet compatibility.'],
+              ['New app (any template)', 'npm create partylayer-app@latest my-dapp', 'Scaffolds react-vite, next-ssr, vue-nuxt-pinia, vanilla, react-tokenization or react-dvp and installs dependencies.'],
+              ['React / Vite', 'npm install @partylayer/react @tanstack/react-query', 'PartyLayerKit and ConnectButton; browser wallet access.'],
+              ['Next.js App Router', 'npm install @partylayer/react @tanstack/react-query', 'Same kit in a client boundary. SSR cookies restore UI hints; verify authentication on your backend.'],
+              ['Vue / Nuxt', 'npm install @partylayer/vue @partylayer/session @tanstack/vue-query', 'Composables and application-owned connection UI. Pinia is optional. Start with the vue-nuxt-pinia template.'],
+              ['Other web frameworks', 'npm install @partylayer/sdk', 'Framework-independent client; your app supplies the picker and lifecycle.'],
+              ['React Native', 'npm install @partylayer/react-native', 'Add react-native-svg for the ./ui entrypoint. Separate native UI entrypoint and storage setup. Browser extension discovery does not establish mobile-wallet compatibility.'],
             ].map(([stack, integration, details]) => <tr key={stack}><th scope="row" style={{ padding: 12, borderBottom: '1px solid #E2E8F0' }}>{stack}</th><td style={{ padding: 12, borderBottom: '1px solid #E2E8F0' }}><Code>{integration}</Code></td><td style={{ padding: 12, borderBottom: '1px solid #E2E8F0' }}>{details}</td></tr>)}
           </tbody>
         </table>

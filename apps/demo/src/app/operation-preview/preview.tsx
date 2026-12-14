@@ -9,6 +9,13 @@ import { createMockWalletClient } from '@partylayer/testing';
 import { createProviderBridge } from '@partylayer/provider';
 
 const instrumentId = { admin: 'issuer::preview-only', id: 'DEMO' };
+/**
+ * A well-formed but deliberately fake Canton update id (`1220` + 64 hex). The SDK
+ * counts a transaction as committed only when the wallet returns a real Canton
+ * update id, so a free-form placeholder here would leave the preview's transfer
+ * in the "outcome unknown" state. The repeated `0` digits mark it as a fixture.
+ */
+const PREVIEW_UPDATE_ID = `1220${'0'.repeat(64)}`;
 function PreviewLanguage({ onChange }: { onChange: (locale: PartyLayerLocale) => void }) {
   const { locale } = usePartyLayerLocale();
   return <LanguageSelector value={locale} onChange={onChange} />;
@@ -24,7 +31,7 @@ function previewClient() {
   return { ...mock, asProvider: () => provider, listWallets: async () => [],
     async submitTransaction(parameters: SubmitTransactionParams) {
       await new Promise(resolve => setTimeout(resolve, 600));
-      return { submittedAt: Date.now(), updateId: 'preview-update-only', commandId: (parameters.signedTx as { commandId: string }).commandId };
+      return { submittedAt: Date.now(), updateId: PREVIEW_UPDATE_ID, commandId: (parameters.signedTx as { commandId: string }).commandId };
     },
   } as unknown as PartyLayerClient;
 }
@@ -44,9 +51,9 @@ export function OperationPreview() {
   const prepare = useCallback(async (_input: unknown, context: OperationPreparationContext) => ({
     parameters: { signedTx: { commandId: context.commandId, commands: [{ previewOnly: true }] } }, expiresAt: Date.now() + 60_000,
   }), []);
-  const confirm = useCallback(async () => ({ status: 'confirmed' as const, updateId: 'preview-update-only' }), []);
+  const confirm = useCallback(async () => ({ status: 'confirmed' as const, updateId: PREVIEW_UPDATE_ID }), []);
   const theme = dark ? darkTheme : lightTheme;
-  return <PartyLayerProvider client={client}><ThemeProvider theme={theme}><PartyLayerLocaleProvider locale={locale}>
+  return <PartyLayerProvider client={client}><ThemeProvider theme={theme}><PartyLayerLocaleProvider locale={locale ?? 'auto'}>
     <main style={{ boxSizing: 'border-box', minHeight: '100vh', background: theme.colors.surface, color: theme.colors.text, fontFamily: theme.fontFamily, lineHeight: 1.5, padding: 'clamp(20px, 4vw, 48px) clamp(12px, 3vw, 32px)', overflowWrap: 'anywhere' }}>
       <div style={{ maxWidth: 1080, minWidth: 0, margin: '0 auto' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', padding: '10px 14px', marginBottom: 28, borderRadius: 10, background: theme.colors.warningBg, border: `1px solid ${theme.colors.border}`, fontSize: 12 }}>
@@ -70,8 +77,8 @@ export function OperationPreview() {
             <TransferInbox networkId="canton:da-devnet" snapshot={{ walletId: 'mock', partyId: 'party::preview-only', networkId: 'canton:da-devnet', entries: entries(asset, stress ? `party::${'s'.repeat(180)}` : undefined) }} prepareAction={prepare} confirm={confirm} />
           </div>
         </div>
-        <div style={{ marginTop: 32 }}><OperationStatus transaction={{ id: 'preview-completed-command', walletId: 'mock', partyId: 'party::preview-only', networkId: 'canton:da-devnet', commandId: 'preview-command', updateId: 'preview-update-only', status: 'confirmed', createdAt: 1, updatedAt: 2 }}
-          outcome={{ sourceId: 'preview-fixture', walletId: 'mock', partyId: 'party::preview-only', networkId: 'canton:da-devnet', commandId: 'preview-command', updateId: 'preview-update-only', status: 'pendingReceiverAcceptance' }} /></div>
+        <div style={{ marginTop: 32 }}><OperationStatus transaction={{ id: 'preview-completed-command', walletId: 'mock', partyId: 'party::preview-only', networkId: 'canton:da-devnet', commandId: 'preview-command', updateId: PREVIEW_UPDATE_ID, status: 'confirmed', createdAt: 1, updatedAt: 2 }}
+          outcome={{ sourceId: 'preview-fixture', walletId: 'mock', partyId: 'party::preview-only', networkId: 'canton:da-devnet', commandId: 'preview-command', updateId: PREVIEW_UPDATE_ID, status: 'pendingReceiverAcceptance' }} /></div>
       </div>
     </main>
   </PartyLayerLocaleProvider></ThemeProvider></PartyLayerProvider>;

@@ -162,6 +162,18 @@ wallet does not honor, declaratively, still with no code.
 - `capabilities.events: false`, `capabilities.signMessage: false`,
   `adapter.config.restore: false` or `adapter.config.ledgerApi: false` switch that
   capability off. Leaving a flag out keeps it on.
+- `adapter.config.announceChannel: true` makes the SDK talk to the wallet only over the
+  target channel it announced, even when the wallet also owns `window.canton`. Use it for a
+  wallet whose injected object throws errors without JSON-RPC codes: over the channel, a
+  failure after the wallet had a command is reported as an unknown outcome, and a submit
+  the wallet never answers ends at the channel's 10-minute approval limit. Leaving it out
+  keeps the provider discovery found.
+- `adapter.config.pushedFailureNotFinal: true` says the wallet's pushed `failed` or
+  `rejected` (`txChanged`) is not proof that a command did not commit. Use it for a wallet
+  that pushes `failed` from a catch-all on any error, including after the user signed. The
+  SDK then never reports such a push as the command's terminal `tx:status`: the call's own
+  answer decides, and anything short of a refusal, a -32003 or a committed receipt is an
+  unknown outcome to confirm on the ledger.
 
 ---
 
@@ -406,7 +418,8 @@ wallet needs no PartyLayer-specific code for them:
   nothing can be approved there after the dApp gave up.
 - **A transaction window that closes never makes a definite failure.** If the wallet
   reports its window closed, the submit is `SUBMISSION_OUTCOME_UNKNOWN`: confirm it on the
-  ledger and do not resubmit.
+  ledger and do not resubmit. A refusal (4001) after the window posted its transaction
+  approval is `SUBMISSION_OUTCOME_UNKNOWN` too; only a -32003 stays definite.
 
 The closed-window rule is on by default. A wallet that approves outside its window (over
 its own socket, or from another origin such as an auth subdomain) and may close the
@@ -505,8 +518,9 @@ const client = createPartyLayer({
 A URL a user saved works the same way: create one adapter per saved URL, each with its own
 `id`. Pass the URLs saved before startup in `additionalAdapters`, and add one the user saves
 during the session with `client.registerAdapter(createRemoteWalletAdapter({ ... }))`. That
-call emits `wallets:changed`, so the picker lists the wallet without a new client. What the
-adapter guarantees:
+call emits `wallets:changed`, so the picker lists the wallet without a new client. The
+adapter's `configKey` names the URL and networks it reaches; `PartyLayerKit` builds a new
+client when a saved URL is edited under the same `id`. What the adapter guarantees:
 
 - **The login window opens inside the click.** It opens synchronously, before the
   `connect` request is answered, and navigates to the login page the wallet names, so
@@ -638,6 +652,8 @@ request and result shape of every method and event.
 The catalog combines announce and discovery-adapter wallets with five legacy
 integrations (Loop, Cantor8, Bron, Nightly and WalletConnect) that still ship a
 PartyLayer-specific adapter package (5N Loop, Cantor8, Bron, Nightly, WalletConnect).
+The default client now connects Loop (Path B, Loop's own CIP-0103 provider) and
+Nightly (Path A, announce) through the generic paths; their packages are deprecated.
 
 Read plainly, that list could suggest that writing a PartyLayer-specific package is the
 expected route. It is not, and reading it that way has already cost an external

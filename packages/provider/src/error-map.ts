@@ -5,7 +5,7 @@
  * and provides a reverse path for the bridge.
  */
 
-import { jsonRpcError, PartyLayerError, SubmissionOutcomeUnknownError, TransportError, type ErrorCode } from '@partylayer/core';
+import { jsonRpcError, PartyLayerError, SubmissionOutcomeUnknownError, TransactionRejectedError, type ErrorCode } from '@partylayer/core';
 import { ProviderRpcError, RPC_ERRORS, JSON_RPC_ERRORS } from './errors';
 
 // ─── PartyLayer ErrorCode → CIP-0103 numeric code ──────────────────────────
@@ -43,6 +43,10 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
   // unconfirmed outcome; `data.originalCode` keeps it apart from the other
   // -32002 causes (POPUP_BLOCKED, WALLET_NOT_INSTALLED), which sent nothing.
   SUBMISSION_OUTCOME_UNKNOWN: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
+  // A definite rejection by the wallet or the ledger: CIP-0103's own code.
+  TRANSACTION_REJECTED: JSON_RPC_ERRORS.TRANSACTION_REJECTED,
+  // The caller's request was refused before anything was sent.
+  INVALID_REQUEST: JSON_RPC_ERRORS.INVALID_PARAMS,
 };
 
 /**
@@ -54,6 +58,9 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
  */
 function rpcCodeFor(err: PartyLayerError): number {
   if (err.code === 'SUBMISSION_OUTCOME_UNKNOWN') return JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE;
+  // A wallet's own code, kept by the client for a Ledger API refusal.
+  const walletRpcCode = err.details?.walletRpcCode;
+  if (typeof walletRpcCode === 'number' && Number.isInteger(walletRpcCode)) return walletRpcCode;
   const status = err.details?.transactionStatus;
   if (status === 'failed' || (status === 'rejected' && err.code !== 'USER_REJECTED')) {
     return JSON_RPC_ERRORS.TRANSACTION_REJECTED;
@@ -155,8 +162,13 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
   const bare = original === undefined && mayHaveDispatched;
   // A TIMEOUT answering a submission is retryable by its code, but the command
   // may still commit: it comes back unknown, as the forward path intends.
+  // A bare internal error (-32603) or disconnect (4900) answering a named
+  // submission also proves nothing about the ledger, as the SDK's own submit
+  // paths read it.
+  const submitted = original === undefined && options.method !== undefined && SUBMIT_METHODS.has(options.method);
   if (original === 'SUBMISSION_OUTCOME_UNKNOWN' || (mayHaveDispatched && original === 'TIMEOUT') || (bare &&
-      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT))) {
+      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT)) ||
+      (submitted && (err.code === JSON_RPC_ERRORS.INTERNAL_ERROR || err.code === RPC_ERRORS.DISCONNECTED))) {
     return new SubmissionOutcomeUnknownError(err.message, details, err);
   }
   // -32003 from a submission is CIP-0103's "the signing provider or the ledger
@@ -165,7 +177,7 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
   // trip that carries it keeps it, whatever originalCode says.
   const status = (err.data as { details?: { transactionStatus?: unknown } } | null | undefined)?.details?.transactionStatus;
   if (err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED && (bare || status === 'failed' || (status === 'rejected' && original !== 'USER_REJECTED'))) {
-    return new TransportError(err.message, err, { ...details, transactionStatus: 'failed' });
+    return new TransactionRejectedError(err.message, err, { ...details, transactionStatus: 'failed' });
   }
   // Otherwise a round trip keeps the PartyLayer code it started with.
   if (typeof original === 'string' && original in ERROR_CODE_TO_RPC) {

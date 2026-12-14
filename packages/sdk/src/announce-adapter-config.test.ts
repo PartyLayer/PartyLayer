@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { toPartyId, toWalletId, type CIP0103Provider } from '@partylayer/core';
-import { GenericAnnounceAdapter, type AnnounceAdapterConfig } from './announce-adapter';
+import { GenericAnnounceAdapter, announceConfigFromRegistry, type AnnounceAdapterConfig } from './announce-adapter';
 import { nativeOwnerBindings } from './native-owner-bindings';
 import type { NativeConnectionOwner } from './native-owner';
 
@@ -130,9 +130,28 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     const seen: unknown[] = [];
     adapter.on!('txStatus', p => seen.push(p));
     provider.emit('txChanged', { status: 'processing', commandId: 'c1' });
+    // A status naming no command cannot be tied to a submission: dropped.
+    provider.emit('txChanged', { status: 'failed' });
     provider.emit('txChanged', { status: 'rejected', commandId: 'c2' });
     // A user rejection reaches tx:status as rejected, not as a ledger failure.
     expect(seen).toEqual([{ status: 'rejected', commandId: 'c2', raw: { status: 'rejected', commandId: 'c2' } }]);
+  });
+
+  it('pushedFailureNotFinal: a pushed failed or rejected is never forwarded; progress and commits are', () => {
+    const { adapter, provider } = make({ events: true, pushedFailureNotFinal: true });
+    const seen: unknown[] = [];
+    adapter.on!('txStatus', p => seen.push(p));
+    provider.emit('txChanged', { status: 'signed', commandId: 'c1' });
+    provider.emit('txChanged', { status: 'failed', commandId: 'c1' });
+    provider.emit('txChanged', { status: 'rejected', commandId: 'c2' });
+    provider.emit('txChanged', { status: 'executed', commandId: 'c3' });
+    expect(seen.map((p) => (p as { status: string }).status)).toEqual(['submitted', 'committed']);
+  });
+
+  it('pushedFailureNotFinal comes from registry data only when set to true', () => {
+    expect(announceConfigFromRegistry({ adapter: { config: { pushedFailureNotFinal: true } } }).pushedFailureNotFinal).toBe(true);
+    expect('pushedFailureNotFinal' in announceConfigFromRegistry({ adapter: { config: { pushedFailureNotFinal: 'yes' } } })).toBe(false);
+    expect('pushedFailureNotFinal' in announceConfigFromRegistry({ adapter: { config: {} } })).toBe(false);
   });
 
   it('unsubscribes txChanged from the provider it subscribed to, even after a wallet switch', () => {

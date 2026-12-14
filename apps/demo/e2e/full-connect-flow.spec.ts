@@ -145,11 +145,10 @@ test.describe('Full Connect Flow — Landing Page', () => {
     // Connect to the mock wallet (uses .first() which grabs the nav Connect Wallet button)
     await connectToMockWallet(page);
 
-    // On the landing page, the nav Connect Wallet switches to connected state (green dot + partyId)
-    // but there may be another "Connect Wallet" in the demo section.
-    // Verify connection by checking that a connected-state element appeared (truncated partyId)
-    // The connected button shows monospace text and green dot
-    const connectedIndicator = page.locator('button').filter({ has: page.locator('span[style*="monospace"]') });
+    // On the landing page, the nav Connect Wallet switches to the account button
+    // (avatar + party short form), named "Account <hint>, ID ending …"; there may be
+    // another "Connect Wallet" in the demo section, so check the account directly.
+    const connectedIndicator = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
     await expect(connectedIndicator.first()).toBeVisible({ timeout: 5000 });
   });
 });

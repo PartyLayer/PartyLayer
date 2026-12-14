@@ -53,13 +53,15 @@ Use one client for the lifetime of your application integration. Call `await cli
 ## Configuration
 
 ```ts
-const walletConnect = { projectId: 'YOUR_PROJECT_ID' };
+// Your own WalletConnect project id from https://dashboard.reown.com.
+// Without one, WalletConnect stays hidden and development builds say how to enable it.
+const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
 
 const client = createPartyLayer({
   network: 'devnet',
   app: { name: 'My dApp' },
   channel: 'stable',
-  walletConnect,
+  ...(projectId ? { walletConnect: { projectId } } : {}),
 });
 ```
 
@@ -87,7 +89,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
-| Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, restore | No | Included |
+| Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |

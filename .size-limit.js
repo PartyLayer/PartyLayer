@@ -43,15 +43,80 @@ const LAZY_WALLET_SDKS = [
   '@partylayer/adapter-cantor8',
 ];
 
+/**
+ * Keep every dynamic import() out of the measured bundle. esbuild (as size-limit
+ * runs it, without code splitting) otherwise inlines lazy chunks, which would
+ * count bytes the page never downloads on load.
+ */
+function lazyChunksAsExternal(config) {
+  config.plugins = [...(config.plugins || []), {
+    name: 'lazy-chunks-as-external',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, (args) => (args.kind === 'dynamic-import' ? { path: args.path, external: true } : undefined));
+    },
+  }];
+  return config;
+}
+
 // Numbers are minified plus gzipped, the size a dApp downloads over the wire.
 module.exports = [
   {
-    name: 'react: connect surface (PartyLayerProvider + ConnectButton)',
+    // What a page pays on load. Dynamic imports stay out (see lazyChunksAsExternal):
+    // the wallet picker, the QR encoder and the 12 non-en/tr catalogs are separate
+    // chunks a bundler emits and the browser fetches only when used. The two
+    // entries below count them.
+    name: 'react: connect surface, initial (PartyLayerProvider + ConnectButton)',
+    path: 'packages/react/dist/index.mjs',
+    import: '{ PartyLayerProvider, ConnectButton }',
+    ignore: REACT_PEERS,
+    modifyEsbuildConfig: (config) => lazyChunksAsExternal(assetsAsEmpty(config)),
+    gzip: true,
+    // 2026-12-14 connect UI redesign: the picker moved to its own chunk
+    // (ConnectButton loads it on demand, prefetched on hover, focus and idle).
+    // Measured 23.16 kB; before the split the same initial graph was 29.9 kB.
+    // Added here: the shared stylesheet with focus rings and CSS hover (~1.9 kB),
+    // formatPartyId, the network chip, the activity ring and the guarded
+    // disconnect (~0.6 kB); removed: every JS hover handler and inline style object.
+    // 2026-12-14 compact/wide layouts: 24.75 kB (+1.59 kB): the party identicon,
+    // the new button and network-pill styles, the account panel's markup, the
+    // explorer link and edge flip, and nine new strings in the two eager catalogs
+    // (en, tr). The account panel's stylesheet is its own lazy chunk.
+    // 2026-12-14 polish, after merging main and the two release branches: 25.91 kB.
+    // Adds the explainer and copy strings (13 new keys, 15 rewritten) to the two eager
+    // catalogs, warm-up on intent, the balance slot, Switch Wallet and the restore skeleton.
+    limit: '26.05 kB',
+  },
+  {
+    // The initial surface plus the picker's chunk: what the page holds after the
+    // first click on Connect Wallet. The picker's own share is this minus the entry
+    // above.
+    name: 'react: connect surface + wallet picker chunk (after the first open)',
+    path: 'packages/react/dist/index.mjs',
+    import: '{ PartyLayerProvider, ConnectButton, WalletModal }',
+    ignore: REACT_PEERS,
+    modifyEsbuildConfig: (config) => lazyChunksAsExternal(assetsAsEmpty(config)),
+    gzip: true,
+    // 2026-12-14: measured 35.44 kB (picker chunk ~12.3 kB: the modal, its
+    // stylesheet with the sheet layout, last-used, Copy link, skeleton and height morph).
+    // 2026-12-14 compact/wide layouts: 42.39 kB (picker chunk ~17.6 kB): both
+    // layouts' stylesheet, the two-pane structure, the explainer illustration,
+    // the orbit stage, the dotted QR with the logo inset and the dev-only
+    // WalletConnect setup row.
+    // 2026-12-14 polish: 44.19 kB (explainer, Get a Wallet, trace ring, keyboard list, offline).
+    limit: '44.35 kB',
+  },
+  {
+    // Ceiling over everything, every lazy chunk inlined (all 12 lazy catalogs, the
+    // QR encoder and the picker), so total bytes cannot drift unseen. No page loads
+    // all of this: a visitor downloads one catalog at most.
+    name: 'react: connect surface, every lazy chunk included (ceiling)',
     path: 'packages/react/dist/index.mjs',
     import: '{ PartyLayerProvider, ConnectButton }',
     ignore: REACT_PEERS,
     modifyEsbuildConfig: assetsAsEmpty,
     gzip: true,
+    // 2026-12-14 compact/wide layouts: 53.44 kB (+7.1 kB over 46.32: the layouts,
+    // the lazy account-panel stylesheet and the nine new strings in all 14 catalogs).
     // Keyboard focus containment/restore and account menu navigation add ~0.9 kB.
     // English/Turkish UI dictionaries and SSR-safe locale/direction context add ~2.8 kB.
     // Optional authentication actions add ~0.42 kB. Backend challenge helpers
@@ -62,7 +127,28 @@ module.exports = [
     // Measured 37.02 kB gzip; retain ~0.23 kB of headroom.
     // Optional journal wiring and registry trust configuration add ~0.14 kB.
     // The persistence implementation itself stays in the opt-in /journal entry.
-    limit: '37.5 kB',
+    // The fund-safety fixes of the e2e transaction audit add ~0.23 kB here
+    // (37.44 -> 37.67 kB measured): the recent-activity store never evicts an
+    // open outcome for finished ones, merges another tab's journal records
+    // (storage event) and keeps open records on clear. That store is mounted
+    // by PartyLayerProvider itself, so it cannot move to a lazy entry. 37.9 kB
+    // keeps ~0.23 kB of headroom.
+    // Translated connect-error copy per code (en + tr, 15 keys), the wallet-list
+    // failure state with Try Again, screen-reader live regions, the restore state
+    // and content-keyed provider options add ~1.4 kB. Measured 38.83 kB gzip;
+    // retain ~0.17 kB of headroom.
+    // Combined with the transaction fixes above: limit set from the combined
+    // measurement (see the integration commit).
+    // The session store's switch, logout-broadcast and late-answer guards
+    // (end-to-end session audit) add ~0.16 kB: measured 37.60 kB, ~0.1 kB headroom.
+    // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
+    // 2026-12-14 connect UI redesign: 25 new strings in each of the 14 catalogs
+    // (the 12 lazy catalogs alone add ~9.5 kB compressed separately, ~0.8 kB per
+    // visitor), the picker's stylesheet, sheet layout and new views. Measured
+    // 46.32 kB; the initial bundle above fell by ~6.8 kB on the same change.
+    // The SDK's WalletConnect setup exports add ~10 B of re-export surface (main).
+    // 2026-12-14 polish: 55.51 kB.
+    limit: '55.65 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -303,7 +389,14 @@ module.exports = [
     // work: the screen reader affordances, the live region, the reduce-motion subscription,
     // the safe area inset, and resolving the client and theme from context instead of
     // props. Measured 5.07 kB, so this leaves headroom without hiding a regression.
-    limit: '5.5 kB',
+    // The empty-list state with Try again, the icon retry on a new URL and the caught
+    // disconnect failure add ~0.15 kB. Measured 5.58 kB.
+    // 2026-12-14 connect UI redesign: the account sheet (pressing the connected
+    // button no longer disconnects in one tap; identity, network chip, Copy party
+    // ID, Disconnect) ~0.9 kB, the chrome message table so every string can be
+    // translated ~1.0 kB, per-code error copy ~0.3 kB, the CIP-0103 badge and the
+    // last-used row ~0.3 kB. Measured 8.19 kB.
+    limit: '8.4 kB',
   },
   {
     name: 'sdk: createPartyLayer client',
@@ -600,6 +693,78 @@ module.exports = [
     // after a pushed `signed` stays unknown, the stored-session marker for
     // ConsoleAdapter, giving the page back on a failed load): measured
     // 69.97 kB, ~0.13 kB headroom.
-    limit: '70.1 kB',
+    //
+    // The e2e transaction audit fixes add ~2.4 kB (69.97 -> 72.37 kB measured),
+    // all on paths that decide whether a payment may have committed and so
+    // cannot be lazy: the submit path's unknown-after-dispatch, pushed signed
+    // and pushed commit rules (dispatched-commands), the identical-request
+    // in-flight guard and monotonic tx:status, the session ending on a 4100,
+    // the hosted window rules (close on a failed transaction, the window's own
+    // verdict, the after-close outcome bound), and the ledger reader's paging to
+    // the ledger end, error-body detection and NDJSON completions. Error texts
+    // were kept short. 72.75 kB keeps ~0.38 kB of headroom.
+    // RAISED for the session-lifecycle correctness fixes of the end-to-end
+    // connect and session audit (~1.12 kB, 70.02 -> 71.14 kB measured). All of
+    // it runs on the connect and restore path, so none of it can be lazy:
+    //   - a saved session the wallet could not be asked about is kept and
+    //     retried (adapter registered, announce, re-list, online, visible)
+    //     instead of being deleted on every offline or slow reload;
+    //   - removal compares the stored session id, so one tab cannot delete
+    //     another tab's newer session;
+    //   - disconnect always ends locally, expiry is reported once;
+    //   - a refused switch is not announced as a switch, and session events
+    //     say why they fired;
+    //   - a superseded connect is a typed cancellation and aborts its prompt;
+    //   - an aborted native connect frees the owner inside the click;
+    //   - the extension channel checks liveness before connect.
+    // Shortening the new messages recovered ~90 B. ~60 B headroom remains.
+    //
+    // Then +0.14 kB (71.14 -> 71.28 kB measured) for three transaction-side
+    // safety fixes on the same path: a remote wallet's approval window closes
+    // however the outcome wait ends (no approving after "unknown"), a session
+    // records that its network was assumed (strict refuses it on mainnet), and
+    // a Ledger API refusal keeps the wallet's JSON-RPC code on the bridge.
+    // ~70 B headroom.
+    // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
+    //
+    // Then +0.55 kB (74.64 kB measured on fix wave 2) for fund-safety and
+    // session fixes on the submit and connect paths: a signed push for a
+    // wallet-chosen command id makes a later refusal unknown (anonymous
+    // submit, asProvider, requestTransfer); a write re-checks an assumed
+    // network as reads did; a ledgerApi 4100 no longer ends the session; a
+    // refused session releases the wallet side; a click cancels a silent
+    // restore probe; listWallets retries a deferred restore at most every 5 s.
+    // ~100 B headroom.
+    //
+    // Then +0.1 kB (74.82 kB measured) for the final-review fixes: a pushed
+    // commit is sticky for calls without a command id, strict refuses a write
+    // on an assumed network it cannot re-check, a click on the wallet being
+    // restored keeps its source, and the restore throttle starts only when a
+    // restore is deferred. Sharing the unknown-outcome messages and builder
+    // between the id-bound and unbound paths was tried and saved nothing
+    // after gzip. ~30 B headroom.
+    //
+    // Then +0.65 kB (75.41 kB measured) for WalletConnect setup guidance: the
+    // client checks the app's project id (empty, whitespace and placeholder ids
+    // such as YOUR_PROJECT_ID never reach the relay) and a development build
+    // prints one warning naming the Reown dashboard. The messages are also
+    // the public getWalletConnectSetup() result. A RegExp literal instead of a
+    // constructed one keeps it out of bundles that never check an id. ~90 B headroom.
+    // CAME BACK DOWN, as promised above, when Loop and Nightly moved onto the
+    // generic CIP-0103 paths: the default client no longer registers
+    // LoopAdapter or NightlyAdapter (default-wallets.ts), so neither class is
+    // reachable from createPartyLayer any more; the deprecated re-exports are
+    // tree-shaken from this import. Loop now loads through the lazily loaded
+    // hosted Loop chunk this entry already counted. The loader's default Loop
+    // hosts add a few bytes. Measured 74.82 kB before and 64.95 kB after
+    // (-9.87 kB). 65.25 kB leaves ~0.3 kB of headroom. No other budget moved:
+    // react-native and react never reached either adapter.
+    // COMBINED with the WalletConnect setup check: 65.61 kB measured.
+    // COMBINED with the fresh-developer fixes (typed errors, multi-tab follow): 66.28 kB.
+    // COMBINED with WalletConnect setup: 76.11 kB measured; drops ~10 kB when
+    // Loop and Nightly leave the eager default list (#411).
+    // MERGED, #411's generic Loop/Nightly default plus main's WalletConnect
+    // setup check (#412): 66.28 kB measured. 66.6 kB leaves ~0.3 kB of headroom.
+    limit: '66.6 kB',
   },
 ];

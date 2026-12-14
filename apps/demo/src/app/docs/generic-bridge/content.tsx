@@ -252,6 +252,21 @@ export default function GenericBridgeContent() {
           <Code>{'adapter.config.restore: false'}</Code> or <Code>{'adapter.config.ledgerApi: false'}</Code>{' '}
           switch that capability off. Leaving a flag out keeps it on.
         </LI>
+        <LI>
+          <Code>{'adapter.config.announceChannel: true'}</Code> makes the SDK talk to the wallet only over the
+          target channel it announced, even when the wallet also owns <Code>{'window.canton'}</Code>. Use it for a
+          wallet whose injected object throws errors without JSON-RPC codes: over the channel, a failure after the
+          wallet had a command is reported as an unknown outcome, and a submit the wallet never answers ends at the
+          channel&apos;s 10-minute approval limit. Leaving it out keeps the provider discovery found.
+        </LI>
+        <LI>
+          <Code>{'adapter.config.pushedFailureNotFinal: true'}</Code> says the wallet&apos;s pushed <Code>{'failed'}</Code> or{' '}
+          <Code>{'rejected'}</Code> (<Code>{'txChanged'}</Code>) is not proof that a command did not commit. Use it for a
+          wallet that pushes <Code>{'failed'}</Code> from a catch-all on any error, including after the user signed. The
+          SDK then never reports such a push as the command&apos;s terminal <Code>{'tx:status'}</Code>: the call&apos;s own
+          answer decides, and anything short of a refusal, a -32003 or a committed receipt is an unknown outcome to
+          confirm on the ledger.
+        </LI>
       </UL>
 
       <H2 id="path-b-discovery-adapter-remote-and-popup-wallets">Path B: discovery adapter (remote and popup wallets)</H2>
@@ -543,7 +558,8 @@ const pl = createPartyLayer({
         <LI>
           <Strong>A transaction window that closes never makes a definite failure.</Strong> If the wallet
           reports its window closed, the submit is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm it
-          on the ledger and do not resubmit.
+          on the ledger and do not resubmit. A refusal (4001) after the window posted its transaction
+          approval is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> too; only a -32003 stays definite.
         </LI>
       </UL>
       <P>
@@ -646,8 +662,9 @@ const client = createPartyLayer({
         <Code>{'id'}</Code>. Pass the URLs saved before startup in <Code>{'additionalAdapters'}</Code>,
         and add one the user saves during the session with{' '}
         <Code>{'client.registerAdapter(createRemoteWalletAdapter({ ... }))'}</Code>. That call emits{' '}
-        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. What the
-        adapter guarantees:
+        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. The
+        adapter&apos;s <Code>{'configKey'}</Code> names the URL and networks it reaches; <Code>{'PartyLayerKit'}</Code> builds a
+        new client when a saved URL is edited under the same <Code>{'id'}</Code>. What the adapter guarantees:
       </P>
       <UL>
         <LI>
@@ -828,7 +845,9 @@ partylayer-conformance --help`}</CodeBlock>
       <P>
         The stable registry today has eight wallets: two on announce (Console, Send), one on the discovery
         adapter (Walley), and five with no declared transport that still ship a PartyLayer-specific adapter
-        package (5N Loop, Cantor8, Bron, Nightly, WalletConnect).
+        package (5N Loop, Cantor8, Bron, Nightly, WalletConnect). The default client now connects Loop
+        (Path B, Loop&apos;s own CIP-0103 provider) and Nightly (Path A, announce) through the generic paths;
+        their packages are deprecated.
       </P>
       <P>
         Read plainly, that list could suggest that writing a PartyLayer-specific package is the expected

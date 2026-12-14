@@ -29,10 +29,12 @@ function App() {
       <PropsTable data={[
         { prop: 'network', type: '"devnet" | "testnet" | "mainnet"', description: 'Canton network to connect to. Determines which wallets and registry entries are available.' },
         { prop: 'appName', type: 'string', description: 'Your application name, shown to wallets during connection requests.' },
-        { prop: 'locale', type: 'string', default: 'Browser language / English', description: 'Uses the first supported browser preference after hydration, with English fallback. An explicit locale overrides detection. Supports 14 languages and regional tags.' },
+        { prop: 'locale', type: 'string', default: '"en"', description: 'English by default. Pass a language tag to choose one, or "auto" to use the first supported browser language after hydration, with English fallback. Supports 14 languages and regional tags.' },
         { prop: 'direction', type: '"ltr" | "rtl"', default: 'Automatic', description: 'Override layout direction. Arabic defaults to RTL; other languages use LTR.' },
         { prop: 'authentication', type: 'PartyLayerAuthenticationAdapter', description: 'Application backend integration for server-verified sign-in. Omitted means wallet connection only.' },
-        { prop: 'showAttribution', type: 'boolean', default: 'true', description: 'Show Powered by PartyLayer in the connection modal.' },
+        { prop: 'showAttribution', type: 'boolean', default: 'false', description: 'Show Powered by PartyLayer in the connection modal footer.' },
+        { prop: 'layout', type: '"compact" | "wide"', default: '"compact"', description: 'Layout of the connect modal and account panel. See Quick start, Choose a layout.' },
+        { prop: 'appIcon', type: 'string', description: 'URL of your app icon, shown with appName in the connect modal header.' },
         { prop: 'disclaimer', type: 'ReactNode', description: 'Optional application terms/privacy content in the modal footer.' },
         { prop: 'children', type: 'ReactNode', description: 'Your application component tree.' },
         { prop: 'registryUrl', type: 'string', default: '"https://registry.partylayer.xyz"', description: 'Override the wallet registry URL. Useful for self-hosted registries.' },
@@ -60,15 +62,15 @@ function App() {
         Changing language preserves the client and wallet connection. English and
         Turkish render synchronously. Other catalogs load on demand; initial server
         and hydration output uses English, then updates when ready. When locale is
-        omitted, the first supported browser preference is selected after hydration,
-        with English fallback. An explicit locale takes priority; the application
+        omitted the UI is English. <Code>locale="auto"</Code> selects the first supported
+        browser preference after hydration, with English fallback. The application
         document is not mutated. Use <Code>usePartyLayerLocale()</Code> inside the
         provider to read the resolved language for a controlled picker.
       </P>
       <P>
-        Automatic browser-language selection and <Code>usePartyLayerLocale</Code>
-        require React 3.4.0 or later. React 3.3 uses English by default and supports
-        an explicit <Code>locale</Code> with the same fourteen language catalogs.
+        <Code>locale="auto"</Code> requires React 3.6.0 or later; React 3.4 and 3.5 used the
+        browser language when no locale was set. <Code>usePartyLayerLocale</Code> requires
+        React 3.4.0 or later.
       </P>
       <P>
         This translates PartyLayer connection, account, cost and transaction UI, including
@@ -99,7 +101,8 @@ function App() {
       </P>
       <CodeBlock language="tsx">{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
-const walletConnect = { projectId: 'your-walletconnect-project-id' };
+// Your own project id from https://dashboard.reown.com (see Quick start: Enable WalletConnect).
+const walletConnect = { projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID! };
 const bron = {
   auth: {
     clientId: 'your-client-id',
@@ -179,10 +182,16 @@ const myTheme = {
 
       <Callout type="tip">
         The client is re-created when <Code>{'network'}</Code>, <Code>{'appName'}</Code>,
-        <Code>{'registryUrl'}</Code>, <Code>{'channel'}</Code>, <Code>additionalAdapters</Code>,
-        <Code>walletConnect</Code> or <Code>bron</Code> change. Keep configuration objects stable.
-        Configure the replacement <Code>adapters</Code> catalog at mount; changing that array alone
-        does not rebuild the client. Theme, locale and direction changes preserve the connection.
+        <Code>{'registryUrl'}</Code>, <Code>{'channel'}</Code> or the content of
+        <Code>walletConnect</Code>, <Code>bron</Code> or <Code>registryPublicKeys</Code> changes,
+        or when the wallet ids in <Code>adapters</Code> or <Code>additionalAdapters</Code> change.
+        Configuration objects written inline are compared by content, so a parent re-render never
+        rebuilds the client, and callbacks such as <Code>walletConnect.onUri</Code> always reach
+        the latest render. The same holds for <Code>sessionOptions</Code> and the session store.
+        Theme, locale and direction changes preserve the connection.
+        An adapter is keyed by its wallet id and, for a remote wallet, its <Code>configKey</Code> (URL and
+        networks), so a remote wallet whose URL the user edits under the same id
+        (<Code>{'createRemoteWalletAdapter({ id, url })'}</Code>) gets a new client automatically.
       </Callout>
 
       <PrevNext />

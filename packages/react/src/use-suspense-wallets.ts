@@ -26,6 +26,7 @@ import {
 import type { WalletFilter, WalletInfo } from '@partylayer/sdk';
 import { usePartyLayer } from './hooks';
 import { partyLayerKeys } from './query-keys';
+import { useWalletListSync } from './wallet-list-sync';
 
 export interface UseSuspenseWalletsParameters {
   /** Forwarded to `client.listWallets` AND folded into the queryKey. */
@@ -55,6 +56,10 @@ export function useSuspenseWallets(
     // Same key + same call as useWallets, they share one cache entry.
     queryFn: () => client.listWallets(filter),
   });
+
+  // Refetch on wallets:changed / registry:updated; reload on a client swap.
+  // After the query, so a swap refetches with the new client's queryFn.
+  useWalletListSync(client);
 
   return {
     ...result,

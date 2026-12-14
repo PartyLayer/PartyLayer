@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/registry-client';
 import { createPartyLayer } from './client';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
+import { resetWalletConnectSetupWarning } from './walletconnect-dev-warning';
 import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@partylayer/core';
 // Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
 const UPDATE_1 = '1220' + '1a'.repeat(32);
@@ -31,14 +32,23 @@ vi.mock('#partylayer-hosted-cauri', () => ({ cauriHostedAdapterFactory: {
 vi.mock('#partylayer-hosted-vala', () => ({ valaHostedAdapterFactory: {
   providerId: 'vala', create: (host: string) => mocks.create(host, 'vala'),
 } }));
-// Loop's hosted profile must stay unused while LoopAdapter is in the default list.
-vi.mock('#partylayer-hosted-loop', () => ({ createLoopHostedFactory: mocks.loopProfile }));
+vi.mock('#partylayer-hosted-loop', () => ({
+  createLoopHostedFactory: mocks.loopProfile,
+  LOOP_WALLET_HOSTS: {
+    devnet: 'https://wallet.devnet.looptech.io',
+    testnet: 'https://wallet.testnet.looptech.io',
+    mainnet: 'https://wallet.looptech.io',
+  },
+}));
 vi.mock('#partylayer-hosted-wallet-profiles', () => ({
   createOneSwapHostedAdapter: ({ walletUrl }: { walletUrl: string }) => mocks.create(walletUrl, 'oneswap'),
 }));
 
 const clients: ReturnType<typeof createPartyLayer>[] = [];
 afterEach(() => { clients.splice(0).forEach(c => c.destroy()); vi.clearAllMocks(); });
+beforeEach(() => {
+  mocks.loopProfile.mockImplementation(() => ({ providerId: 'loop', name: '5N Loop', create: (host: string) => mocks.create(host, 'loop') }));
+});
 const registry = (channel: 'stable' | 'beta') => JSON.parse(readFileSync(
   new URL(`../../../registry/v1/${channel}/registry.json`, import.meta.url), 'utf8',
 )) as WalletRegistryV1;
@@ -98,7 +108,12 @@ describe('public default wallet catalog', () => {
       } });
       const wallets = await c.listWallets();
       expect(wallets.map(w => String(w.walletId)).sort()).toEqual(
-        r.wallets.filter(w => w.supportedNetworks.includes(network) || w.additionalNetworks?.includes(network)).map(w => w.id).sort(),
+        r.wallets.filter(w => w.supportedNetworks.includes(network) || w.additionalNetworks?.includes(network))
+          // The published Nightly entry still names the bundled NightlyAdapter,
+          // which the default client no longer registers. Nightly returns with
+          // its announce entry (transport 'announce'), which every client serves.
+          .filter(w => w.adapter.type !== '@partylayer/adapter-nightly')
+          .map(w => w.id).sort(),
       );
       for (const wallet of wallets) {
         expect(wallet.networks).toContain(network);
@@ -140,12 +155,36 @@ describe('public default wallet catalog', () => {
     expect(legacyAdapter.connect).not.toHaveBeenCalled();
   });
 
-  it.each(['stable', 'beta'] as const)('keeps Loop on the bundled LoopAdapter by default (%s)', async (channel) => {
+  it.each(['stable', 'beta'] as const)('serves Loop through its loader by default, on the vendor hosts while the entry names none (%s)', async (channel) => {
     const { LoopAdapter } = await import('@partylayer/adapter-loop');
-    const { c } = client({ channel });
-    expect(await c.listWallets()).toContainEqual(expect.objectContaining({ walletId: toWalletId('loop') }));
-    expect(c.getAdapter('loop')).toBeInstanceOf(LoopAdapter);
-    expect(mocks.loopProfile).not.toHaveBeenCalled();
+    for (const network of ['devnet', 'testnet', 'mainnet'] as const) {
+      const { c, r } = client({ channel, network });
+      // An entry published before Loop moved to the discovery path: no transport, no hosts.
+      const loop = r.wallets.find(w => w.id === 'loop')!;
+      loop.adapter = { type: '@partylayer/adapter-loop' };
+      expect(await c.listWallets()).toContainEqual(expect.objectContaining({ walletId: toWalletId('loop') }));
+      expect(c.getAdapter('loop')).toBeInstanceOf(GenericDiscoveryAdapter);
+      expect(c.getAdapter('loop')).not.toBeInstanceOf(LoopAdapter);
+      await c.connect({ walletId: toWalletId('loop') });
+      const host = { devnet: 'https://wallet.devnet.looptech.io', testnet: 'https://wallet.testnet.looptech.io', mainnet: 'https://wallet.looptech.io' }[network];
+      expect(mocks.create).toHaveBeenCalledWith(host, 'loop');
+    }
+    expect(mocks.loopProfile).toHaveBeenCalled();
+  });
+
+  it('lets a registry host map for Loop replace the vendor hosts whole', async () => {
+    const { c, r } = client({ network: 'mainnet' });
+    const loop = r.wallets.find(w => w.id === 'loop')!;
+    loop.adapter = { ...loop.adapter, transport: 'discovery-adapter', networkHosts: { devnet: 'https://loop-devnet.example' } };
+    loop.supportedNetworks = ['devnet', 'mainnet'];
+    // The registry names no mainnet host, so the vendor's mainnet host is not used.
+    await expect(c.connect({ walletId: toWalletId('loop') })).rejects.toThrow();
+    expect(mocks.create).not.toHaveBeenCalledWith('https://wallet.looptech.io', 'loop');
+    const { c: devnet, r: devnetRegistry } = client({ network: 'devnet' });
+    const devnetLoop = devnetRegistry.wallets.find(w => w.id === 'loop')!;
+    devnetLoop.adapter = { ...devnetLoop.adapter, transport: 'discovery-adapter', networkHosts: { devnet: 'https://loop-devnet.example' } };
+    await devnet.connect({ walletId: toWalletId('loop') });
+    expect(mocks.create).toHaveBeenCalledWith('https://loop-devnet.example', 'loop');
   });
 
   it('omits both transports that require developer credentials by default', async () => {
@@ -355,5 +394,60 @@ describe('public default wallet catalog', () => {
     const { c } = client();
     const wallets = await c.listWallets({ requiredCapabilities: ['signTransaction'] });
     expect(wallets.some(w => String(w.walletId) === 'cauri')).toBe(false);
+  });
+});
+
+describe('WalletConnect setup guidance', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); resetWalletConnectSetupWarning(); });
+  const warnings = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const listsWalletConnect = async (c: ReturnType<typeof createPartyLayer>) =>
+    (await c.listWallets()).some(w => String(w.walletId) === 'walletconnect');
+
+  it('prints one actionable warning in development when WalletConnect is not configured', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = warnings();
+    expect(await listsWalletConnect(client().c)).toBe(false);
+    // A second client (React StrictMode, a remount) does not repeat it.
+    await client().c.listWallets();
+    const lines = warn.mock.calls.map(([line]) => String(line)).filter(line => line.includes('WalletConnect'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[PartyLayer\] WalletConnect is off: no project id is configured/);
+    expect(lines[0]).toContain('https://dashboard.reown.com');
+    expect(lines[0]).toContain('walletConnect: { projectId }');
+  });
+
+  it.each([['   ', /is empty/], ['YOUR_PROJECT_ID', /"YOUR_PROJECT_ID" is a placeholder/]])(
+    'hides WalletConnect and explains the unusable id %j in development', async (projectId, reason) => {
+      vi.stubEnv('NODE_ENV', 'development');
+      const warn = warnings();
+      const { c } = client({ walletConnect: { projectId } });
+      expect(await listsWalletConnect(c)).toBe(false);
+      expect(c.getAdapter('walletconnect')).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toMatch(reason);
+    });
+
+  it.each(['production', 'test'])('stays silent when NODE_ENV is %s', async (mode) => {
+    vi.stubEnv('NODE_ENV', mode);
+    const warn = warnings();
+    expect(await listsWalletConnect(client({ walletConnect: { projectId: 'YOUR_PROJECT_ID' } }).c)).toBe(false);
+    expect(await listsWalletConnect(client().c)).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('stays silent when the app replaces the catalog with its own adapters', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = warnings();
+    await client({ adapters: [] }).c.listWallets();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('registers WalletConnect with a trimmed real id and does not warn', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = warnings();
+    const { c } = client({ walletConnect: { projectId: ' 0123456789abcdef0123456789abcdef ' } });
+    await c.listWallets();
+    expect(c.getAdapter('walletconnect')).toBeDefined();
+    expect(warn).not.toHaveBeenCalled();
   });
 });

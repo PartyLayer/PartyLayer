@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CIP0103Provider } from '@partylayer/core';
+import { mapUnknownErrorToPartyLayerError } from '@partylayer/core';
 import { walleyHostedAdapterFactory } from './hosted-walley';
+import { guardHostedProvider } from './hosted-window';
 import { cauriHostedAdapterFactory } from './hosted-cauri';
 import { createSupanovaHostedAdapter } from './hosted-supanova';
 import { createOneSwapHostedAdapter } from './hosted-wallet-profiles';
@@ -231,6 +233,44 @@ describe('Walley: an expired session', () => {
     }
   });
 
+  it.each([
+    [4001, 'USER_REJECTED'],
+    [-32003, 'TRANSACTION_REJECTED'],
+  ])('keeps the window\'s own %s answer definite, and closes the window', async (code, mapped) => {
+    const owner = await restoredOwner(Math.floor(Date.now() / 1000) + 3600);
+    try {
+      const pending = submitViaPrepareExecute(owner.getProvider('walley'), { signedTx: params }, { walletId: 'walley', state: {} })
+        .then(() => undefined, (e: unknown) => e);
+      post(popup, origin, { ready: true });
+      const sent = popup.postMessage.mock.calls[0][0] as { id: string };
+      post(popup, origin, { jsonrpc: '2.0', id: sent.id, error: { code, message: 'answered in the window' } });
+      const error = await pending;
+      const surfaced = mapUnknownErrorToPartyLayerError(error, { phase: 'submitTransaction' });
+      expect(surfaced.code).toBe(mapped);
+      expect(surfaced.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
+      if (code === -32003) expect(surfaced.details?.transactionStatus).toBe('failed');
+      expect(popup.closed).toBe(true);
+    } finally {
+      owner.destroy();
+    }
+  });
+
+  it('closes the approval window when the request ends without an answer', async () => {
+    const owner = await restoredOwner(Math.floor(Date.now() / 1000) + 3600);
+    try {
+      const pending = owner.getProvider('walley').request({ method: 'prepareExecuteAndWait', params })
+        .then(() => undefined, (e: unknown) => e);
+      post(popup, origin, { ready: true });
+      const sent = popup.postMessage.mock.calls[0][0] as { id: string };
+      // The vendor replaces the window's answer with a generic error.
+      post(popup, origin, { jsonrpc: '2.0', id: sent.id, error: { code: -32603, message: 'Request timed out' } });
+      await pending;
+      expect(popup.closed).toBe(true);
+    } finally {
+      owner.destroy();
+    }
+  });
+
   it('tells the session owner when the session expires', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const owner = await restoredOwner(Math.floor(Date.now() / 1000) + 60);
@@ -240,5 +280,91 @@ describe('Walley: an expired session', () => {
     } finally {
       owner.destroy();
     }
+  });
+});
+
+describe('a transaction whose outcome never arrives after its window closed', () => {
+  function guarded(outcomeAfterCloseMs?: number) {
+    const official = {
+      request: vi.fn(() => { window.open('https://wallet.example/tx'); return new Promise(() => { /* never settles */ }); }),
+      on: vi.fn(), emit: vi.fn(), removeListener: vi.fn(),
+    };
+    return guardHostedProvider(official as never, {
+      walletId: 'bounded', origin: 'https://wallet.example', approved: () => false,
+      ...(outcomeAfterCloseMs !== undefined ? { outcomeAfterCloseMs } : {}),
+    });
+  }
+
+  it('ends as an unknown outcome once the closed window had its time, never as a failure', async () => {
+    vi.useFakeTimers();
+    let outcome: unknown = 'pending';
+    guarded(1_000).request({ method: 'prepareExecuteAndWait', params: { commandId: 'c-bound', commands: [] } })
+      .then(() => { outcome = 'resolved'; }, (error: unknown) => { outcome = error; });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(outcome).toBe('pending'); // an open window keeps waiting
+    popup.close();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c-bound', reason: 'outcome_not_reported' } });
+  });
+
+  it('is unbounded without the option', async () => {
+    vi.useFakeTimers();
+    let outcome: unknown = 'pending';
+    guarded().request({ method: 'prepareExecuteAndWait', params: { commandId: 'c-free', commands: [] } })
+      .then(() => { outcome = 'resolved'; }, (error: unknown) => { outcome = error; });
+    popup.close();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(outcome).toBe('pending');
+  });
+});
+
+describe('a transaction window that approved, then answered 4001', () => {
+  const origin = 'https://wallet.example';
+  function guarded() {
+    let fail!: (error: unknown) => void;
+    const official = {
+      request: vi.fn(() => {
+        window.open(`${origin}/tx`);
+        return new Promise((_resolve, reject) => { fail = reject; });
+      }),
+      on: vi.fn(), emit: vi.fn(), removeListener: vi.fn(),
+    };
+    const provider = guardHostedProvider(official as never, {
+      walletId: 'approving', origin, approved: () => false,
+      transactionApproval: { approved: (data) => (data as { type?: unknown })?.type === 'tx-approved', timeoutMs: 600_000 },
+    });
+    const pending = provider.request({ method: 'prepareExecuteAndWait', params: { commandId: 'c-appr', commands: [] } })
+      .then(() => undefined, (error: unknown) => error);
+    return { pending, fail: (error: unknown) => fail(error) };
+  }
+  const rpcError = (code: number, message: string) => Object.assign(new Error(message), { code });
+
+  it('is SUBMISSION_OUTCOME_UNKNOWN when the window\'s own 4001 follows its approval', async () => {
+    const { pending, fail } = guarded();
+    post(popup, origin, { type: 'tx-approved' });
+    post(popup, origin, { jsonrpc: '2.0', id: 1, error: { code: 4001, message: 'User rejected' } });
+    fail(rpcError(-32603, 'Request failed'));
+    expect(await pending).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c-appr', reason: 'window_approved' } });
+  });
+
+  it('is SUBMISSION_OUTCOME_UNKNOWN when the vendor answers 4001 after the window approved', async () => {
+    const { pending, fail } = guarded();
+    post(popup, origin, { type: 'tx-approved' });
+    fail(rpcError(4001, 'User rejected'));
+    expect(await pending).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { reason: 'window_approved' } });
+  });
+
+  it('keeps a 4001 before any approval, and a -32003 after one, definite', async () => {
+    const before = guarded();
+    post(popup, origin, { jsonrpc: '2.0', id: 1, error: { code: 4001, message: 'User rejected' } });
+    before.fail(rpcError(-32603, 'Request failed'));
+    expect(await before.pending).toMatchObject({ code: 4001 });
+
+    popup = fakeWindow();
+    const after = guarded();
+    post(popup, origin, { type: 'tx-approved' });
+    post(popup, origin, { jsonrpc: '2.0', id: 1, error: { code: -32003, message: 'Transaction rejected' } });
+    after.fail(rpcError(-32603, 'Request failed'));
+    expect(await after.pending).toMatchObject({ code: -32003 });
   });
 });

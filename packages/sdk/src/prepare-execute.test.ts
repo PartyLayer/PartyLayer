@@ -13,7 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { CIP0103Provider, LoggerAdapter } from '@partylayer/core';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
-import { TimeoutError, TransportError, UserRejectedError } from '@partylayer/core';
+import { TimeoutError, TransactionRejectedError, TransportError, UserRejectedError } from '@partylayer/core';
 
 /** A wallet that rejects a method it does not implement, the way a real one does. */
 function unsupported(code = 4200): Error {
@@ -260,7 +260,7 @@ describe('execution receipt evidence', () => {
   it.each(['failed', 'rejected'])('surfaces explicit %s instead of returning an acknowledgement', async status => {
     const { provider, calls } = makeProvider(() => ({ tx: { status, commandId, payload: { updateId } } }));
     await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
-      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: status, commandId } });
+      .rejects.toMatchObject({ code: 'TRANSACTION_REJECTED', details: { transactionStatus: status, commandId } });
     expect(calls).toEqual(['prepareExecuteAndWait']);
   });
   it.each([
@@ -377,9 +377,9 @@ describe('CIP-0103 -32003 transaction rejected', () => {
     const { provider, calls } = makeProvider(() => { throw rejected(); });
     const error = await submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts(verb ? { verb } : {}))
       .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(TransportError);
+    expect(error).toBeInstanceOf(TransactionRejectedError);
     expect(error).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: { transactionStatus: 'failed', rpcCode: -32003, walletId: 'testwallet', commandId },
     });
     expect((error as { cause?: unknown }).cause).toMatchObject({ code: -32003 });
@@ -402,7 +402,7 @@ describe('a JSON-RPC error carried at err.error (gateway clients)', () => {
   it('reads -32003 at err.error.code as a definite failure', async () => {
     const { provider, calls } = makeProvider(() => { throw wrapped(-32003); });
     await expect(submitViaPrepareExecute(provider, { signedTx: { commandId } }, opts()))
-      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed', rpcCode: -32003, commandId } });
+      .rejects.toMatchObject({ code: 'TRANSACTION_REJECTED', details: { transactionStatus: 'failed', rpcCode: -32003, commandId } });
     expect(calls).toHaveLength(1);
   });
 

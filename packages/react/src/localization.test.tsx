@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
 import { PartyLayerLocaleProvider, useLocale } from './localization';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 import { WalletModal } from './modal';
 import { CostPreview } from './cost-preview';
 import { TransactionToast } from './transaction-toast';
@@ -64,17 +67,24 @@ afterEach(() => {
 
 function CurrentLocale() { const { locale } = useLocale(); return <span data-testid="locale">{locale}</span>; }
 
-describe('browser language defaults', () => {
-  it('chooses the first supported browser preference and keeps server output English', () => {
+describe('language defaults', () => {
+  it('uses English by default whatever the browser prefers', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['tr-TR', 'de']);
+    render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    expect(screen.getByTestId('locale').textContent).toBe('en');
+    act(() => window.dispatchEvent(new Event('languagechange')));
+    expect(screen.getByTestId('locale').textContent).toBe('en');
+  });
+  it('locale="auto" chooses the first supported browser preference and keeps server output English', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zz-ZZ', 'zh-Hant', 'tr-TR', 'en']);
-    const tree = <PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>;
+    const tree = <PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>;
     expect(renderToString(tree)).toContain('>en<');
     render(tree);
     expect(screen.getByTestId('locale').textContent).toBe('tr');
   });
   it('honors explicit application choices and English browser preference', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB', 'tr']);
-    const view = render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    const view = render(<PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('en');
     view.rerender(<PartyLayerLocaleProvider locale="tr"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('tr');
@@ -85,7 +95,7 @@ describe('browser language defaults', () => {
   });
   it('falls back to English if browser preferences are unsupported or inaccessible', () => {
     const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zz', 'zh-TW']);
-    render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    render(<PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('en');
     languages.mockImplementation(() => { throw new Error('Browser settings unavailable'); });
     act(() => window.dispatchEvent(new Event('languagechange')));
@@ -94,7 +104,7 @@ describe('browser language defaults', () => {
   it('uses navigator.language if the preferences list is empty', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue([]);
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('tr_TR');
-    render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    render(<PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('tr');
   });
 });
@@ -116,10 +126,12 @@ describe('localized connection UI', () => {
     expect(screen.getByRole('dialog', { name: 'Cüzdan Bağla' }).lang).toBe('tr');
     expect(screen.getByRole('button', { name: 'Kapat' })).not.toBeNull();
     expect(screen.getByText('Tarayıcı eklentisi')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Canton cüzdanlarında yeni misiniz?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cüzdanınız yok mu?' }));
     act(() => vi.advanceTimersByTime(130));
-    expect(screen.getByText(/Onay ve anahtar yönetimi cüzdanınızda gerçekleşir/)).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Cüzdanları görüntüle' })).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Canton cüzdanı nedir?' })).not.toBeNull();
+    expect(screen.getByText('Parti kimliğiniz')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Cüzdan Edinin' })).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Daha Fazla Bilgi' }).getAttribute('href')).toBe('https://partylayer.xyz/docs/wallets');
   });
 
   it('translates loading and connection rejection while preserving the wallet name', async () => {
@@ -143,9 +155,9 @@ describe('localized connection UI', () => {
       walletId: toWalletId('console'),
     } as Session;
     render(translated(<ConnectButton accountStatus="avatar" />, 'tr', 'rtl'));
-    fireEvent.click(screen.getByRole('button', { name: 'Hesap party::original' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hesap party, ID sonu i n a l' }));
     expect(screen.getByRole('menu', { name: 'Cüzdan hesabı' })).not.toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Adresi kopyala' })).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: "Party ID'yi kopyala" })).not.toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Bağlantıyı kes' })).not.toBeNull();
     expect(screen.getByRole('menu').closest('[dir="rtl"]')).not.toBeNull();
     expect(screen.getByTitle('party::original').textContent).toBe('party::original');

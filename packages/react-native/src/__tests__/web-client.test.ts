@@ -11,17 +11,20 @@ describe('React Native Web factory', () => {
     try {
       expect(client).toBeInstanceOf(SDKBrowserClient);
       expect(client).toBeInstanceOf(PartyLayerClient);
-      expect(client.getAdapter(toWalletId('loop'))).toBeDefined();
-      // Cantor8 loads on demand, once the registry lists it for the network.
+      // Loop (hosted CIP-0103 profile) and Cantor8 load on demand, once the
+      // registry lists them for the network; nothing is registered eagerly.
+      expect(client.getAdapter(toWalletId('loop'))).toBeUndefined();
       const stable = JSON.parse(readFileSync(
         new URL('../../../../registry/v1/stable/registry.json', import.meta.url), 'utf8',
       )) as WalletRegistryV1;
-      const registry = { ...stable, wallets: stable.wallets.filter((w) => w.id === 'cantor8') };
+      const registry = { ...stable, wallets: stable.wallets.filter((w) => w.id === 'cantor8' || w.id === 'loop') };
       vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue(registry);
       vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue(
         registry.wallets.map((w) => registryEntryToWalletInfo(w, 'stable')));
       expect((await client.listWallets()).map((w) => String(w.walletId))).toContain('cantor8');
       expect(client.getAdapter(toWalletId('cantor8'))).toBeDefined();
+      expect((await client.listWallets()).map((w) => String(w.walletId))).toContain('loop');
+      expect(client.getAdapter(toWalletId('loop'))).toBeDefined();
     } finally { client.destroy(); }
   });
   it('retains automatic browser configuration and explicit storage precedence', async () => {

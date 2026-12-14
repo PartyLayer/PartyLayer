@@ -46,6 +46,8 @@ export function useSignMessage(parameters: UseSignMessageParameters = {}): UseSi
     ...parameters.mutation,
     mutationKey: partyLayerKeys.signMessage(),
     // Underlying sign path is UNCHANGED, same call the v1 hook makes.
+    // A retry would reopen the wallet prompt outside the user's click, after a refusal.
+    retry: false,
     mutationFn: (params) => client.signMessage(params),
   });
 

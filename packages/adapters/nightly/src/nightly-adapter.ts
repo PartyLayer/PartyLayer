@@ -1,9 +1,11 @@
 /**
  * Nightly Wallet adapter implementation
  *
- * Nightly is a multichain wallet with Canton Network support.
- * The wallet injects at window.nightly.canton and uses a custom
- * (non-CIP-0103) interface with callback-based signing.
+ * Nightly is a multichain wallet with Canton Network support. This adapter
+ * drives the callback interface the wallet injected at window.nightly.canton
+ * before it served CIP-0103; extension 1.51.54 serves CIP-0103 through
+ * announce discovery and no longer has the methods this adapter submits and
+ * transfers with.
  *
  * Reference: https://docs.nightly.app/docs/canton/canton/connect/
  * Template:  https://github.com/nightly-labs/canton-web3-template
@@ -165,6 +167,12 @@ declare global {
 /**
  * Nightly Wallet adapter
  *
+ * @deprecated `@partylayer/sdk`'s default client connects Nightly through the
+ * generic CIP-0103 announce path (Canton Mainnet). Extension 1.51.54 no longer
+ * has `createTransferCommand` or `submitTransactionCommand`, so this adapter's
+ * submit and transfer do not work against it. Remove `NightlyAdapter` from
+ * `adapters`/`additionalAdapters`.
+ *
  * Implements WalletAdapter interface for Nightly Wallet's Canton support.
  * The wallet injects at window.nightly.canton and provides:
  * - connect/disconnect via Promise
@@ -235,9 +243,12 @@ export class NightlyAdapter implements WalletAdapter {
    */
   async connect(
     ctx: AdapterContext,
-    _opts?: { timeoutMs?: number; partyId?: PartyId },
+    opts?: { timeoutMs?: number; partyId?: PartyId; signal?: AbortSignal },
   ): Promise<AdapterConnectResult> {
+    const signal = opts?.signal ?? ctx.abortSignal;
     try {
+      // A connect the caller already gave up on opens nothing.
+      if (signal?.aborted) throw new Error('Nightly connection was canceled');
       const provider = window.nightly?.canton;
       if (!provider) {
         throw new WalletNotInstalledError(
@@ -251,8 +262,29 @@ export class NightlyAdapter implements WalletAdapter {
         network: ctx.network,
       });
 
-      // connect() opens the extension popup for approval
-      await provider.connect();
+      // connect() opens the extension popup for approval. When the caller
+      // gives up (its deadline or a newer connect), stop waiting; an approval
+      // that still arrives is disconnected rather than left half-connected.
+      const connecting = Promise.resolve(provider.connect());
+      if (signal) {
+        let onAbort!: () => void;
+        const aborted = new Promise<never>((_resolve, reject) => {
+          onAbort = () => reject(new Error('Nightly connection was canceled'));
+          signal.addEventListener('abort', onAbort, { once: true });
+        });
+        try {
+          await Promise.race([connecting, aborted]);
+        } catch (err) {
+          if (signal.aborted) {
+            connecting.then(() => provider.disconnect?.(), () => {}).catch(() => {});
+          }
+          throw err;
+        } finally {
+          signal.removeEventListener('abort', onAbort);
+        }
+      } else {
+        await connecting;
+      }
 
       // After connect, the provider itself acts as the wallet
       this.wallet = provider;
@@ -362,8 +394,13 @@ export class NightlyAdapter implements WalletAdapter {
       const signature = await new Promise<string>((resolve, reject) => {
         wallet.signMessage(params.message, (response) => {
           if (response.type === SignRequestResponseType.SIGN_REQUEST_APPROVED) {
-            const data = response.data as { signature?: string };
-            resolve(data.signature || '');
+            const data = response.data as { signature?: unknown };
+            // An approval without a signature is not a signature.
+            if (typeof data?.signature !== 'string' || !data.signature.trim()) {
+              reject(new TransportError('Nightly approved the request but returned no signature', undefined, { walletId: 'nightly' }));
+              return;
+            }
+            resolve(data.signature);
           } else if (
             response.type === SignRequestResponseType.SIGN_REQUEST_REJECTED
           ) {

@@ -41,6 +41,13 @@ export interface RegistryStatusEvent {
 export interface SessionConnectedEvent {
   type: 'session:connected';
   session: Session;
+  /**
+   * Why the session is (again) connected: `connect` for a new connection,
+   * `restore` for a saved session restored after a reload, `accountChanged` or
+   * `networkChanged` when the wallet moved the session to another party or
+   * network, `refreshed` when the wallet re-confirmed the same identity.
+   */
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
 }
 
 /**
@@ -49,6 +56,13 @@ export interface SessionConnectedEvent {
 export interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  /**
+   * `disconnect` when the application called `disconnect()`; `switched` when
+   * another wallet's connection replaced this session; `other_tab` when another
+   * tab of this origin connected a different session or logged out (this tab
+   * follows it; the wallet is not disconnected). Absent when the wallet ended
+   * it.
+   */
   reason?: string;
 }
 
@@ -159,3 +173,15 @@ export type PartyLayerEvent =
 export type EventHandler<T extends PartyLayerEvent = PartyLayerEvent> = (
   event: T
 ) => void | Promise<void>;
+
+/** Every event name `client.on` accepts. */
+export type PartyLayerEventType = PartyLayerEvent['type'];
+
+/** The event object delivered for one event name, e.g. `PartyLayerEventOf<'session:connected'>`. */
+export type PartyLayerEventOf<K extends PartyLayerEventType> = Extract<PartyLayerEvent, { type: K }>;
+
+/**
+ * Handler for one event name, inferred from the name. Its return value is
+ * ignored, so `(e) => list.push(e)` is accepted.
+ */
+export type PartyLayerEventListener<K extends PartyLayerEventType> = (event: PartyLayerEventOf<K>) => unknown;

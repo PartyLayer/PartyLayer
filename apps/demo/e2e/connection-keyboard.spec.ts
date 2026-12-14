@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectToMockWallet } from './helpers';
 
+// The account button's name is "<Account> party, <ID ending …>" in each catalog; the
+// hint (`party`, isolated with U+2069 in Arabic) is followed by that catalog's comma.
+const ACCOUNT_IN_ANY_LANGUAGE = /party\u2069?[,،、，]/i;
+
 // Protocol fixture only: these checks exercise real browser keyboard behavior,
 // not a real wallet or ledger submission.
 test.beforeEach(async ({ page }) => {
@@ -37,6 +41,10 @@ test('wallet dialog keeps Tab inside and restores the opener after Escape', asyn
   await opener.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Connect Wallet' });
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  // With a mouse or trackpad (fine pointer) the search takes focus on open.
+  const search = dialog.getByRole('textbox', { name: 'Search wallets' });
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(dialog.getByRole('link', { name: 'Powered by PartyLayer' })).toBeFocused();
@@ -79,10 +87,10 @@ test('network selector previews choices and only changes the network on confirma
 
 test('account actions support keyboard navigation and Tab leaves the menu', async ({ page }) => {
   await connectToMockWallet(page);
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await trigger.focus();
   await trigger.press('ArrowDown');
-  const copy = page.getByRole('menuitem', { name: 'Copy address' });
+  const copy = page.getByRole('menuitem', { name: 'Copy party ID' });
   const disconnect = page.getByRole('menuitem', { name: 'Disconnect' });
   await expect(copy).toBeFocused();
   await page.keyboard.press('End');
@@ -102,7 +110,7 @@ test('account actions support keyboard navigation and Tab leaves the menu', asyn
 
 test('keyboard disconnect restores focus to Connect Wallet', async ({ page }) => {
   await connectToMockWallet(page);
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await trigger.focus();
   await trigger.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: 'Disconnect' })).toBeFocused();
@@ -122,12 +130,12 @@ test('language and RTL changes preserve the connected account and keyboard actio
   const original = await identity.textContent();
   await selectWalletLanguage(page, 'tr');
   await page.getByRole('checkbox', { name: 'RTL', exact: true }).check();
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: ACCOUNT_IN_ANY_LANGUAGE });
   await trigger.focus();
   await trigger.press('ArrowDown');
   const menu = page.getByRole('menu', { name: 'Cüzdan hesabı' });
   await expect(menu).toHaveCSS('direction', 'rtl');
-  await expect(page.getByRole('menuitem', { name: 'Adresi kopyala' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: "Party ID'yi kopyala" })).toBeFocused();
   await expect(identity).toHaveText(original!);
   await page.keyboard.press('Escape');
   await selectWalletLanguage(page, 'en');
@@ -147,9 +155,10 @@ test('Turkish wallet dialog translates search and education in RTL layout', asyn
   await dialog.getByRole('textbox', { name: 'Cüzdan ara' }).fill('No such wallet');
   await expect(dialog.getByText('“No such wallet” ile eşleşen cüzdan yok')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Cüzdan ara' }).fill('');
-  await dialog.getByRole('button', { name: 'Canton cüzdanlarında yeni misiniz?' }).click();
-  await expect(dialog.getByText(/Onay ve anahtar yönetimi cüzdanınızda gerçekleşir/)).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Cüzdanları görüntüle' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cüzdanınız yok mu?' }).click();
+  await expect(dialog.getByText('Parti kimliğiniz')).toBeVisible();
+  await expect(dialog.getByText(/Siz cüzdanınızda onaylamadan hiçbir şey deftere ulaşmaz/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cüzdan Edinin' })).toBeVisible();
   await page.screenshot({
     path: 'test-results/localized-wallet-dialog-rtl.png',
     animations: 'disabled',
@@ -163,11 +172,14 @@ test('localized wallet controls and dialog fit a mobile viewport', async ({ page
   const dialog = page.locator('.pl-panel');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: /Canton Demo Wallet/ })).toBeVisible();
+  // The mobile sheet slides up on open: measure the settled layout.
+  await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
   const bounds = await dialog.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
   expect(bounds!.y).toBeGreaterThanOrEqual(0);
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(844);
+  // A bottom sheet ends at the viewport edge; allow sub-pixel rounding.
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(844.5);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   );
@@ -185,6 +197,6 @@ test('new language catalogs preserve the connected party and wallet session', as
   for (const locale of ['es', 'ar', 'ja']) {
     await selectWalletLanguage(page, locale);
     await expect(identity).toHaveText(original!);
-    await expect(page.getByRole('button', { name: /party:/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: ACCOUNT_IN_ANY_LANGUAGE })).toBeVisible();
   }
 });

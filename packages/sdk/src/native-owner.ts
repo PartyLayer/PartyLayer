@@ -14,6 +14,7 @@ import { detectNetworkMismatch, isUnknownNetworkReport } from '@partylayer/core'
 import { assertConnectionAccepted, assertPrimaryParty, explicitlyDisconnected } from './connection-result';
 import { readWalletNetwork } from './wallet-network';
 import { captureWindowOpen } from './hosted-window';
+import { restoreFailureEndsSession, sessionEndedErrors } from './native-owner-bindings';
 
 export interface NativeIdentity {
   account: CIP0103Account;
@@ -41,6 +42,10 @@ interface Operation {
   abort: AbortController;
   id?: string;
   identity?: NativeIdentity;
+  /** The wallet a silent restore probe checks; a user's connect may cancel it. */
+  restoreOf?: string;
+  /** Cancelled by a click on the same wallet, which now uses its source. */
+  sourceTaken?: boolean;
 }
 
 /** The live native connection: the official client's session, or one restored by PartyLayer. */
@@ -64,6 +69,12 @@ const IDENTITY_METHODS = ['status', 'getPrimaryAccount', 'listAccounts', 'getAct
 
 function disconnected(): Error {
   return new Error('Native wallet connection is no longer active');
+}
+
+/** Mark an error as the wallet's own answer that the session is over. */
+function ended(error: Error): Error {
+  sessionEndedErrors.add(error);
+  return error;
 }
 
 function teardown(source: { teardown?: () => void } | undefined): void {
@@ -149,11 +160,32 @@ async function readIdentity(
   registration: Registration,
   signal: AbortSignal
 ): Promise<NativeIdentity> {
-  const account = await abortable(
-    provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
-    signal
-  );
-  assertPrimaryParty(account);
+  let account: CIP0103Account;
+  try {
+    account = await abortable(
+      provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
+      signal
+    );
+  } catch (error) {
+    if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
+    // The wallet answered but gave no account (a reloaded extension answers
+    // "No authorized account"). Only its own "not connected" ends the session:
+    // a wallet that answers status with isConnected:false is reachable and
+    // says the session is over. One that cannot answer keeps it for a retry.
+    let status: unknown;
+    try {
+      status = await abortable(provider.request({ method: 'status' }), signal);
+    } catch {
+      throw error;
+    }
+    if (explicitlyDisconnected(status)) throw ended(disconnected());
+    throw error;
+  }
+  try {
+    assertPrimaryParty(account);
+  } catch (error) {
+    throw ended(error as Error);
+  }
   let status: NativeIdentity['status'];
   try {
     status = await abortable(provider.request({ method: 'status' }), signal);
@@ -161,7 +193,7 @@ async function readIdentity(
     if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
     /* Account-only providers are supported when optional status is unavailable. */
   }
-  if (explicitlyDisconnected(status)) throw disconnected();
+  if (explicitlyDisconnected(status)) throw ended(disconnected());
   // The wallet's own network: status, then the account, then getActiveNetwork.
   // An unrecognized report is kept, so the client reports the mismatch instead of
   // the session silently claiming the dApp's network.
@@ -180,7 +212,7 @@ async function readIdentity(
     (account.partyId !== registration.expected.partyId ||
       detectNetworkMismatch(registration.expected.network, network))
   )
-    throw disconnected();
+    throw ended(disconnected());
   if (signal.aborted) throw disconnected();
   return { account, network, networkReported: reading.reported, status };
 }
@@ -236,6 +268,22 @@ export class NativeConnectionOwner {
       if (running.length) await Promise.allSettled(running);
       else await new Promise((resolve) => setTimeout(resolve, 0));
     }
+  }
+
+  /**
+   * Abandon a silent restore probe that is still running, so a user's connect
+   * reaches its wallet inside the click's gesture instead of waiting for the
+   * probe. The restore then fails as "could not be reached": the saved
+   * session is kept, never ended. Nothing else is cancelled.
+   */
+  cancelRestore(walletId?: string): void {
+    const operation = this.operation;
+    if (!operation?.restoreOf) return;
+    // A click on the wallet being restored takes over its source: the
+    // abandoned probe must not tear it down under the new login window.
+    operation.sourceTaken = operation.restoreOf === walletId;
+    operation.abort.abort();
+    this.operation = null;
   }
 
   assertAvailable(): void {
@@ -312,7 +360,7 @@ export class NativeConnectionOwner {
     if (this.disposed) throw disconnected();
     this.registrations.set(id, { id, source, network });
     if (!this.initialization) {
-      this.initialization = (async () => {
+      const initialization = (async () => {
         const { DiscoveryClient } = await import('@canton-network/core-wallet-discovery');
         const client = await DiscoveryClient.create({ adapters: [] });
         if (this.disposed) {
@@ -321,6 +369,13 @@ export class NativeConnectionOwner {
         }
         this.client = client;
       })();
+      this.initialization = initialization;
+      // A failed load (a chunk that could not be fetched while offline, a
+      // create() that rejected once) must not stick: forget it so the next
+      // prepare or connect loads the discovery client again.
+      initialization.catch(() => {
+        if (this.initialization === initialization) this.initialization = null;
+      });
     }
     await this.initialization;
     if (this.disposed || !this.client) throw disconnected();
@@ -363,7 +418,7 @@ export class NativeConnectionOwner {
           operation.identity = await readIdentity(provider, registration, operation.abort.signal);
           return this.guard(provider, registration) as ReturnType<ProviderAdapter['provider']>;
         } catch (error) {
-          teardown(source);
+          if (!operation.sourceTaken) teardown(source);
           throw error;
         }
       },
@@ -472,7 +527,13 @@ export class NativeConnectionOwner {
       teardown(previous.adapter);
       if (previousId) this.changed(previousId, null);
     }
-    const abort = () => operation.abort.abort();
+    const abort = () => {
+      operation.abort.abort();
+      // The guard refuses this attempt's handshake from now on, so the owner is
+      // free at once: a newer click can reach its own wallet inside its
+      // gesture instead of waiting for this attempt to unwind.
+      if (this.operation === operation) this.operation = null;
+    };
     if (signal?.aborted) abort();
     signal?.addEventListener('abort', abort, { once: true });
     const task = (async () => {
@@ -491,6 +552,14 @@ export class NativeConnectionOwner {
         this.attach(id);
         return operation.identity;
       } catch (error) {
+        // An attempt aborted while a newer one already started: the newer one
+        // owns the official client and the previous session now. Only this
+        // attempt's own transport is released, unless the newer attempt reuses it.
+        const newer = this.operation !== null && this.operation !== operation ? this.operation : null;
+        if (newer) {
+          if (newer.id !== id) teardown(this.registrations.get(id)?.source);
+          throw error;
+        }
         const committed = this.client?.getActiveSession() as ActiveNative | null | undefined;
         const kept = !replaceNow && previous !== null && !this.disposed && this.active() === previous;
         if (!kept) {
@@ -544,7 +613,7 @@ export class NativeConnectionOwner {
     const registration = expected && this.registrations.get(expected.id);
     if (!registration) return null;
     registration.expected = expected;
-    const operation: Operation = { abort: new AbortController() };
+    const operation: Operation = { abort: new AbortController(), restoreOf: registration.id };
     this.operation = operation;
     const timeout = setTimeout(() => operation.abort.abort(), SILENT_PROBE_TIMEOUT_MS);
     const adapter = this.wrap(registration);
@@ -553,13 +622,18 @@ export class NativeConnectionOwner {
         let provider: ActiveNative['provider'] | null = null;
         try {
           provider = (await adapter.restore?.()) ?? null;
-        } catch {
-          return null;
+        } catch (error) {
+          // Only the wallet's own "this session is over" ends the saved session.
+          // A wallet that did not answer in time, or could not be reached, is
+          // reported as a failure so the caller keeps the session for later.
+          if (!operation.abort.signal.aborted && restoreFailureEndsSession(error)) return null;
+          throw error;
         }
         if (!provider) return null;
         if (!operation.identity || operation.abort.signal.aborted || this.disposed || !this.client ||
             this.client.getActiveSession()) {
-          teardown(registration.source);
+          if (!operation.sourceTaken) teardown(registration.source);
+          if (operation.abort.signal.aborted && !this.disposed) throw disconnected();
           return null;
         }
         this.restored = { providerId: registration.id, adapter, provider };

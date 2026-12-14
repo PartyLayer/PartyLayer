@@ -29,6 +29,7 @@ unsubscribe();`}</CodeBlock>
       <CodeBlock language="ts">{`interface SessionConnectedEvent {
   type: 'session:connected';
   session: Session;
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
 }
 
 interface Session {
@@ -44,9 +45,12 @@ interface Session {
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI><Code>{'client.connect()'}</Code> success</LI>
-        <LI>Session restore on SDK initialization</LI>
+        <LI><Code>{'client.connect()'}</Code> success (<Code>{"reason: 'connect'"}</Code>)</LI>
+        <LI>Session restore on SDK initialization (<Code>{"reason: 'restore'"}</Code>)</LI>
+        <LI>The wallet moving the session to another party or network (<Code>{"reason: 'accountChanged'"}</Code> or <Code>{"'networkChanged'"}</Code>), or re-confirming the same identity (<Code>{"reason: 'refreshed'"}</Code>)</LI>
       </UL>
+      <P>Use <Code>{'reason'}</Code> to skip welcome messages and connect analytics on a reload or an account change.</P>
+      <P>A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, an adapter the app registers after an <Code>{'await'}</Code>) is kept, not expired. It is restored, with <Code>{"reason: 'restore'"}</Code>, once the wallet can be reached: when its adapter is registered, the extension announces, <Code>{'listWallets()'}</Code> runs again, or the page comes back online or becomes visible.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI><Code>{'wallet_connect_success'}</Code> +1</LI>
@@ -61,10 +65,13 @@ interface Session {
       <CodeBlock language="ts">{`interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  reason?: string; // 'disconnect' | 'switched'; absent when the wallet ended it
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI><Code>{'client.disconnect()'}</Code> call</LI>
+        <LI><Code>{'client.disconnect()'}</Code> call (<Code>{"reason: 'disconnect'"}</Code>). The session always ends locally, even when the wallet cannot revoke it. A PartyLayer session store (React, Vue, React Native) reports every such logout to its other tabs, also after a connect made through the client or the modal, and does not reconnect until the next connect.</LI>
+        <LI>A connection to another wallet replacing the session (<Code>{"reason: 'switched'"}</Code>)</LI>
+        <LI>The wallet ending the session (no <Code>{'reason'}</Code>)</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
@@ -81,8 +88,8 @@ interface Session {
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI>Session expiration check in <Code>{'getActiveSession()'}</Code></LI>
-        <LI>Failed session restore</LI>
+        <LI>Session expiration check in <Code>{'getActiveSession()'}</Code>: emitted once, and with no <Code>{'session:disconnected'}</Code></LI>
+        <LI>A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports <Code>{'isConnected: false'}</Code> (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session. A connect click while a silent restore probe is still running ends that probe: a click on the same wallet connects it, and a click on another wallet leaves the saved session in storage, unrestored on this page.</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
@@ -96,8 +103,12 @@ interface Session {
       <CodeBlock language="ts">{`interface TxStatusEvent {
   type: 'tx:status';
   sessionId: SessionId;
-  txId: TransactionHash;
+  txId?: TransactionHash;     // absent when the wallet reported no hash
   status: TransactionStatus;
+  commandId?: string;         // the command id the wallet reported
+  requestCommandId?: string;  // your SessionCallOptions.requestCommandId
+  updateId?: string;          // Canton update id, only when the wallet reported a real one
+  source?: 'wallet';          // pushed by the wallet's own event stream
   raw?: unknown;
 }
 
@@ -153,7 +164,7 @@ interface RegistryStatus {
       <P>Emitted when an error occurs during any operation.</P>
       <CodeBlock language="ts">{`interface ErrorEvent {
   type: 'error';
-  error: PartyLayerError;
+  error: Error; // a PartyLayerError for every failure the SDK classifies
 }
 
 interface PartyLayerError extends Error {
@@ -189,7 +200,10 @@ interface PartyLayerError extends Error {
       <P><Strong>Triggered by:</Strong></P>
       <UL>
         <LI>A network mismatch detected at connect or restore time</LI>
+        <LI>The user switching a generic CIP-0103 wallet to another network while connected (once per change)</LI>
+        <LI>Under <Code>{'strict'}</Code> on mainnet, a wallet that did not report its network at all (<Code>{"actual: 'unreported'"}</Code>); the connect is refused</LI>
       </UL>
+      <P>A wallet that reports no network (nothing, or <Code>{'canton:unknown'}</Code>) and is not tied to one by its host gets a session with <Code>{'networkReported: false'}</Code>: its <Code>{'network'}</Code> is the dApp&apos;s, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read, and so does the client before every write (<Code>{'submitTransaction'}</Code>, <Code>{'requestTransfer'}</Code>, <Code>{'signTransaction'}</Code>, and <Code>{'prepareExecute'}</Code> / <Code>{'prepareExecuteAndWait'}</Code> on <Code>{'asProvider()'}</Code>): a write the wallet now places on another network is refused with <Code>{'NETWORK_MISMATCH'}</Code> before anything is sent, and under <Code>{"networkEnforcement: 'strict'"}</Code> a write is refused while the network stays unverified: on mainnet while the wallet still names no network, and on any network when the client has no native connection to ask the wallet through. The flag follows the wallet&apos;s latest identity report. A confirmation read through the wallet is not a settlement check; use <Code>{'createApplicationLedgerReader'}</Code> or your own participant for that.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI>No direct metric</LI>
@@ -345,7 +359,8 @@ client.on('session:connected', (event) => {
 
 // Subscribe with unsubscribe
 const unsubscribe = client.on('error', (event) => {
-  console.error('Error:', event.error.code);
+  const { error } = event;
+  console.error('Error:', error instanceof PartyLayerError ? error.code : error.message);
 });
 
 // Later: unsubscribe

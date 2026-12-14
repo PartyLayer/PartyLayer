@@ -4,6 +4,8 @@ import { createApplicationLedgerReader } from './application-ledger-reader';
 import { createWalletLedgerReader, type WalletLedgerClient, type WalletLedgerReaderOptions } from './wallet-ledger-reader';
 
 const interfaceId = 'abc123:Splice.Api.Token.HoldingV1:Holding';
+const U1 = `1220${'a1'.repeat(32)}`;
+const U2 = `1220${'b2'.repeat(32)}`;
 const options = { networkId: 'canton:da-devnet', holdingInterfaceId: interfaceId };
 let session: Session | null;
 const request = vi.fn();
@@ -152,7 +154,7 @@ describe('authorized wallet Ledger API v2 reads', () => {
       createdEvent: row().contractEntry.JsActiveContract.createdEvent,
       contractEntry: { JsIncompleteAssigned: {} },
     }]);
-    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/reassignment/);
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/reassigned/);
   });
 
   it.each(['disconnected', 'wrong-network', 'mismatch'])('blocks %s before calling the wallet ledger', async kind => {
@@ -179,6 +181,19 @@ describe('authorized wallet Ledger API v2 reads', () => {
     });
     await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/different network/);
     expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status']);
+  });
+
+  it('re-checks a session whose network was assumed, and refuses a read the wallet now places elsewhere', async () => {
+    session!.networkReported = false;
+    request.mockResolvedValueOnce({ connection: { isConnected: true }, network: { networkId: 'canton:mainnet' } });
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/different network/);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status']);
+  });
+
+  it('still reads a session whose network was assumed when the wallet still names none', async () => {
+    session!.networkReported = false;
+    request.mockResolvedValueOnce({ connection: { isConnected: true }, network: { networkId: 'canton:unknown' } });
+    expect((await createWalletLedgerReader(client, options).readHoldings()).holdings).toHaveLength(1);
   });
 
   it('rejects a changed primary account before reading through an unlisted provider', async () => {
@@ -227,13 +242,13 @@ describe('authorized wallet Ledger API v2 reads', () => {
     await expect(createWalletLedgerReader(client, { ...options, timeoutMs: 10 }).readHoldings()).rejects.toThrow(/timed out/);
   });
 
-  const transaction = () => ({ walletId: 'vala', partyId: 'alice', networkId: options.networkId, commandId: 'original-command', receipt: { submittedAt: 1, updateId: 'update-1' } });
+  const transaction = () => ({ walletId: 'vala', partyId: 'alice', networkId: options.networkId, commandId: 'original-command', receipt: { submittedAt: 1, updateId: U1 } });
   it('confirms only a ledger transaction correlated with the original app command', async () => {
-    request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', commandId: 'original-command', events: [] } } } });
+    request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, commandId: 'original-command', events: [] } } } });
     const result = await createWalletLedgerReader(client, options).confirmTransaction({ transaction: transaction() });
-    expect(result).toEqual({ status: 'confirmed', updateId: 'update-1' });
+    expect(result).toEqual({ status: 'confirmed', updateId: U1 });
     expect(request.mock.calls[0][0].params).toMatchObject({
-      resource: '/v2/updates/update-by-id', body: { updateId: 'update-1', updateFormat: { includeTransactions: {
+      resource: '/v2/updates/update-by-id', body: { updateId: U1, updateFormat: { includeTransactions: {
         eventFormat: { filtersByParty: { alice: {} }, verbose: false }, transactionShape: 'TRANSACTION_SHAPE_ACS_DELTA',
       } } },
     });
@@ -248,13 +263,13 @@ describe('authorized wallet Ledger API v2 reads', () => {
     }],
   ] as const)('requests scoped ledger effects for the named filter %j', async (transactionFilter, identifierFilter) => {
     request.mockResolvedValue({ update: { Transaction: { value: {
-      updateId: 'update-1', commandId: 'original-command', events: [{ ExercisedEvent: { contractId: 'transfer' } }],
+      updateId: U1, commandId: 'original-command', events: [{ ExercisedEvent: { contractId: 'transfer' } }],
     } } } });
     const reader = createWalletLedgerReader(client, { ...options, transactionFilter });
-    await expect(reader.confirmTransaction({ transaction: transaction() })).resolves.toEqual({ status: 'confirmed', updateId: 'update-1' });
+    await expect(reader.confirmTransaction({ transaction: transaction() })).resolves.toEqual({ status: 'confirmed', updateId: U1 });
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith({ method: 'ledgerApi', params: { requestMethod: 'post',
-      resource: '/v2/updates/update-by-id', body: { updateId: 'update-1', updateFormat: { includeTransactions: {
+      resource: '/v2/updates/update-by-id', body: { updateId: U1, updateFormat: { includeTransactions: {
         eventFormat: { filtersByParty: { alice: { cumulative: [{ identifierFilter }] } }, verbose: false },
         transactionShape: 'TRANSACTION_SHAPE_LEDGER_EFFECTS',
       } } },
@@ -266,7 +281,7 @@ describe('authorized wallet Ledger API v2 reads', () => {
     { commandId: 'rewritten-command', events: [{ ExercisedEvent: { contractId: 'transfer' } }] },
     { events: [{ ExercisedEvent: { contractId: 'transfer' } }] },
   ])('does not treat scoped effects as proof without events and matching command %j', async result => {
-    request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', ...result } } } });
+    request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, ...result } } } });
     const reader = createWalletLedgerReader(client, { ...options, transactionFilter: { templateId: 'abc123:Token.V1:Transfer' } });
     expect((await reader.confirmTransaction({ transaction: transaction() })).status).toBe('unknown');
     expect(request).toHaveBeenCalledTimes(1);
@@ -285,7 +300,7 @@ describe('authorized wallet Ledger API v2 reads', () => {
   });
 
   it.each(['different-command', 'missing-command', 'different-update'])('does not confirm %s', async kind => {
-    request.mockResolvedValue({ update: { Transaction: { value: { updateId: kind === 'different-update' ? 'other-update' : 'update-1', commandId: kind === 'missing-command' ? '' : 'unrelated', events: [] } } } });
+    request.mockResolvedValue({ update: { Transaction: { value: { updateId: kind === 'different-update' ? U2 : U1, commandId: kind === 'missing-command' ? '' : 'unrelated', events: [] } } } });
     expect((await createWalletLedgerReader(client, options).confirmTransaction({ transaction: transaction() })).status).toBe('unknown');
   });
   it('does not treat an uncorrelated receipt as confirmation', async () => {
@@ -308,11 +323,11 @@ describe('authorized wallet Ledger API v2 reads', () => {
       ['a rewritten command id', { commandId: 'walley-command' }],
       ['a hidden command id', {}],
     ])('confirms %s only when the app event check matches the reviewed inputs', async (_name, command) => {
-      request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', offset: 50, ...command, events: [transfer] } } } });
+      request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, offset: 50, ...command, events: [transfer] } } } });
       const reader = createWalletLedgerReader(client, options);
-      const rewritten = { ...transaction(), beginExclusive: 40, receipt: { submittedAt: 1, updateId: 'update-1', commandId: 'walley-command' } };
+      const rewritten = { ...transaction(), beginExclusive: 40, receipt: { submittedAt: 1, updateId: U1, commandId: 'walley-command' } };
       await expect(reader.confirmTransaction({ transaction: rewritten, verifyEvents: reviewed }))
-        .resolves.toEqual({ status: 'confirmed', updateId: 'update-1', correlatedBy: 'events' });
+        .resolves.toEqual({ status: 'confirmed', updateId: U1, correlatedBy: 'events' });
       await expect(reader.confirmTransaction({ transaction: rewritten, verifyEvents: () => false }))
         .resolves.toMatchObject({ status: 'unknown' });
       await expect(reader.confirmTransaction({ transaction: rewritten, verifyEvents: () => { throw new Error('x'); } }))
@@ -321,22 +336,22 @@ describe('authorized wallet Ledger API v2 reads', () => {
     });
 
     it('hands the check a copy, and never needs it when the command ids agree', async () => {
-      request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', offset: 50, commandId: 'other', events: [transfer] } } } });
+      request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, offset: 50, commandId: 'other', events: [transfer] } } } });
       const verifyEvents = vi.fn((tx: { events: unknown[] }) => { tx.events.length = 0; return true; });
       await createWalletLedgerReader(client, options).confirmTransaction({ transaction: { ...transaction(), beginExclusive: 40 }, verifyEvents });
-      expect(verifyEvents).toHaveBeenCalledWith(expect.objectContaining({ updateId: 'update-1', commandId: 'other' }));
-      request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', commandId: 'original-command', events: [transfer] } } } });
+      expect(verifyEvents).toHaveBeenCalledWith(expect.objectContaining({ updateId: U1, commandId: 'other' }));
+      request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, commandId: 'original-command', events: [transfer] } } } });
       const unused = vi.fn(() => false);
       await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: transaction(), verifyEvents: unused }))
-        .resolves.toEqual({ status: 'confirmed', updateId: 'update-1' });
+        .resolves.toEqual({ status: 'confirmed', updateId: U1 });
       expect(unused).not.toHaveBeenCalled();
     });
 
     it('never confirms by events a transaction committed before the submission, or without the pre-submit offset', async () => {
       // An earlier identical transfer: its events match the review exactly.
-      request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', offset: 30, commandId: 'walley-command', events: [transfer] } } } });
+      request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, offset: 30, commandId: 'walley-command', events: [transfer] } } } });
       const reader = createWalletLedgerReader(client, options);
-      const rewritten = { ...transaction(), receipt: { submittedAt: 1, updateId: 'update-1', commandId: 'walley-command' } };
+      const rewritten = { ...transaction(), receipt: { submittedAt: 1, updateId: U1, commandId: 'walley-command' } };
       await expect(reader.confirmTransaction({ transaction: { ...rewritten, beginExclusive: 40 }, verifyEvents: reviewed }))
         .resolves.toMatchObject({ status: 'unknown', reason: expect.stringMatching(/not newer/) });
       await expect(reader.confirmTransaction({ transaction: { ...rewritten, beginExclusive: 30 }, verifyEvents: reviewed }))
@@ -346,7 +361,7 @@ describe('authorized wallet Ledger API v2 reads', () => {
     });
 
     it('checks the pre-submit offset on a command-id match too when one is given', async () => {
-      request.mockResolvedValue({ update: { Transaction: { value: { updateId: 'update-1', offset: 30, commandId: 'original-command', events: [transfer] } } } });
+      request.mockResolvedValue({ update: { Transaction: { value: { updateId: U1, offset: 30, commandId: 'original-command', events: [transfer] } } } });
       await expect(createWalletLedgerReader(client, options).confirmTransaction({ transaction: { ...transaction(), beginExclusive: 40 } }))
         .resolves.toMatchObject({ status: 'unknown' });
     });
@@ -428,7 +443,7 @@ describe('resolveCommand: command id to update id through completions', () => {
     request.mockReset().mockImplementation(async () => [completion('other', ++offset), checkpoint(++offset)]);
     await expect(reader.resolveCommand({ commandId: 'cmd-1', limit: 2, maxPages: 3 })).resolves.toMatchObject({ status: 'unknown' });
     expect(request).toHaveBeenCalledTimes(3);
-    request.mockReset().mockResolvedValue([completion('cmd-1', 5, { submissionId: 'sub-2' })]);
+    request.mockReset().mockResolvedValue([completion('cmd-1', 5, { submissionId: 'sub-2', updateId: undefined, status: { code: 9, message: 'X' } })]);
     await expect(reader.resolveCommand({ commandId: 'cmd-1', submissionId: 'sub-1', limit: 10 })).resolves.toMatchObject({ status: 'unknown' });
   });
 

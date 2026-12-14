@@ -111,7 +111,7 @@ test('Walley confirms a transfer with a different ledger command ID after restor
   refreshed = true;
   try {
     await page.reload();
-    await expect(page.getByRole('button', { name: /walley.*111111/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /walley-fixture.*ID ending 1 1 1 1/i })).toBeVisible();
     await expect(recipient).toBeEnabled();
     await recipient.fill(recipientParty);
     await page.getByRole('textbox', { name: 'Amount' }).fill('0.01');

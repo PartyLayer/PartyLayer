@@ -19,6 +19,8 @@
 import {
   CapabilityNotSupportedError,
   TransportError,
+  WalletConnectSetupError,
+  getWalletConnectSetup,
   detectNetworkMismatch,
   fromCAIP2Network,
   isRecognizedNetwork,
@@ -90,7 +92,10 @@ export interface SignInWithCantonParams {
 }
 
 export interface WalletConnectAdapterConfig {
-  /** WalletConnect Cloud project id (required). */
+  /**
+   * Your application's WalletConnect (Reown) project id, from https://dashboard.reown.com (required).
+   * Empty or placeholder values throw `WalletConnectSetupError`.
+   */
   projectId: string;
   /** dApp metadata shown to the wallet during pairing. */
   metadata?: {
@@ -215,10 +220,11 @@ export class WalletConnectAdapter implements WalletAdapter {
   private disconnecting = false;
 
   constructor(config: WalletConnectAdapterConfig, options?: WalletConnectAdapterOptions) {
-    if (!config || typeof config.projectId !== 'string' || config.projectId.length === 0) {
-      throw new Error('WalletConnectAdapter requires a `projectId`.');
-    }
-    this.config = config;
+    // Empty, whitespace and example ids ("YOUR_PROJECT_ID") can never pair:
+    // fail here with the fix, not later at the relay.
+    const setup = getWalletConnectSetup(config);
+    if (setup.status !== 'ready') throw new WalletConnectSetupError(setup);
+    this.config = { ...config, projectId: setup.projectId };
     this.createOfficial = options?.createOfficialAdapter ?? defaultCreateOfficialAdapter;
   }
 
@@ -315,16 +321,39 @@ export class WalletConnectAdapter implements WalletAdapter {
       partyId?: PartyId;
       preferInstalled?: boolean;
       onDisplayUri?: (uri: string) => void;
+      signal?: AbortSignal;
     },
   ): Promise<AdapterConnectResult> {
+    const signal = opts?.signal ?? ctx.abortSignal;
+    const canceled = () => new TransportError('WalletConnect connection was canceled', undefined, { reason: 'aborted' });
     this.activeDisplayUri = opts?.onDisplayUri;
     const restorePopup = suppressBlankWalletPopup();
+    let onAbort: (() => void) | undefined;
     try {
+      // A connect the caller already gave up on opens no pairing.
+      if (signal?.aborted) throw canceled();
       const wc = await this.ensureOfficial(ctx.network);
+      if (signal?.aborted) throw canceled();
 
       // Establishes the WC session: fires `onUri` (→ display URI / modal QR),
-      // then awaits wallet approval.
-      const connected = await wc.request<{ isConnected?: boolean } | boolean>({ method: 'connect' });
+      // then awaits wallet approval. When the caller gives up, stop waiting and
+      // tear the pairing and its modal down; an approval that still arrives is
+      // disconnected rather than left behind.
+      const connecting = wc.request<{ isConnected?: boolean } | boolean>({ method: 'connect' });
+      const aborted = new Promise<never>((_resolve, reject) => {
+        onAbort = () => {
+          reject(canceled());
+          connecting.then(() => wc.request({ method: 'disconnect' }), () => {}).catch(() => {});
+          try { wc.teardown(); } catch { /* best-effort cleanup */ }
+          if (this.official === wc) {
+            this.official = null;
+            this.officialChain = undefined;
+          }
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      aborted.catch(() => {});
+      const connected = await Promise.race([connecting, aborted]);
       if (connected === false || (connected && typeof connected === 'object' && connected.isConnected === false)) {
         throw new TransportError('WalletConnect did not establish a connection');
       }
@@ -384,6 +413,7 @@ export class WalletConnectAdapter implements WalletAdapter {
         details: { origin: ctx.origin, network: ctx.network },
       });
     } finally {
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
       restorePopup();
       this.activeDisplayUri = undefined;
     }
@@ -617,7 +647,8 @@ export class WalletConnectAdapter implements WalletAdapter {
       event === 'txStatus'
         ? (...args: unknown[]) => {
             const tx = args[0] as { status?: string; commandId?: string } | undefined;
-            if (!tx) return;
+            // A status without a command id cannot be tied to any submission.
+            if (!tx || typeof tx.commandId !== 'string' || !tx.commandId) return;
             const status = mapTxStatus(tx.status);
             if (!status) return;
             handler({ status, commandId: tx.commandId, raw: tx });

@@ -45,8 +45,23 @@ describe('TransactionToast', () => {
     const error = new SubmissionOutcomeUnknownError('Submission outcome unknown; confirm on the ledger before retrying.');
     const w = mount(TransactionToast, { props: { status: 'error', error } });
     expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('unknown');
-    expect(w.text()).toContain('Transaction outcome unknown. Check the wallet or ledger before submitting again.');
+    expect(w.text()).toContain('Transaction outcome unknown: it may still go through. Check its status in the wallet or on the ledger.');
+    expect(w.text()).not.toMatch(/again|resubmit|resend/i);
     expect(w.text()).not.toContain('Transaction failed');
+  });
+
+  it.each(['TIMEOUT', 'TRANSPORT_ERROR', 'SESSION_EXPIRED', 'INTERNAL_ERROR'])(
+    'never shows a %s error as a failure: it proves nothing about the ledger', code => {
+      const error = Object.assign(new Error('lost'), { code });
+      const w = mount(TransactionToast, { props: { status: 'error', error } });
+      expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('unknown');
+      expect(w.text()).not.toContain('Transaction failed');
+    });
+
+  it('still shows a proven failure as failed', () => {
+    const error = Object.assign(new Error('rejected by the ledger'), { code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } });
+    const w = mount(TransactionToast, { props: { status: 'error', error } });
+    expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('error');
   });
 
   it('shows an explicit unknown status with the receipt detail', () => {

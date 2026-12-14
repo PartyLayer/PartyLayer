@@ -172,13 +172,21 @@ const NATIVE_TRANSACTION_KEYS = [
 ] as const;
 
 /**
- * Loop 0.18 errors raised before a transaction reaches the wallet. Everything
- * else from `prepareExecuteAndWait` may follow the send, so it is reported as
- * an unknown outcome unless Loop states the result (4001, -32003).
- * Codes: invalid request/params, unsupported method, reinitialized provider.
- * {@link NATIVE_COMMAND_REUSED} is the exception among the -32602 errors.
+ * Loop 0.18's own validation errors, raised by `Cip103Provider.request` and
+ * `createTransactionHandlers` before a transaction reaches the wallet
+ * (dist/index.js:3868, :3887, :4054, :4086-4093, :4472). The code alone proves
+ * nothing: a server `reject_request` after the send can carry any code (a
+ * `DISCONNECTED` refusal becomes 4900, dist/index.js:2529), so only these exact
+ * messages are read as "not sent". {@link NATIVE_COMMAND_REUSED} is handled
+ * separately.
  */
-const NATIVE_PRESUBMIT_CODES = new Set([-32600, -32601, -32602, -32004, 4200, 4900]);
+const NATIVE_VALIDATION_MESSAGES = [
+  'Invalid provider request',
+  'Invalid transaction timeout',
+  'Command ID must not be empty',
+  'Loop was reinitialized; reload before using this provider',
+];
+const NATIVE_VALIDATION_PATTERN = /^(?:Unsupported method|Method not implemented|Invalid parameters for) [\w.:-]+$/;
 /**
  * Loop 0.18 (`createTransactionHandlers`, code -32602) refuses a command id that
  * an earlier call in this page already used. The vendor records the id before
@@ -236,6 +244,7 @@ const NATIVE_PRESUBMIT_MESSAGES = new Set([
   'Load failed',
   'NetworkError when attempting to fetch resource.',
   'fetch failed',
+  ...NATIVE_VALIDATION_MESSAGES,
 ]);
 /** `Connection.verifySession` (:2749, :2751), reached through the bridge's `account`. */
 const NATIVE_PRESUBMIT_PATTERN = /^Session verification failed with status \d{3}\.$/;
@@ -380,6 +389,12 @@ function newCommandId(): string {
   return random ?? `partylayer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/**
+ * @deprecated `@partylayer/sdk`'s default client connects Loop through Loop's
+ * own CIP-0103 provider on the generic discovery path. Remove `LoopAdapter`
+ * from `adapters`/`additionalAdapters`; passing it keeps the old path during
+ * the deprecation window.
+ */
 export class LoopAdapter implements WalletAdapter {
   readonly walletId = toWalletId('loop');
   readonly name = '5N Loop';
@@ -596,6 +611,10 @@ export class LoopAdapter implements WalletAdapter {
     const tx = record(event);
     if (!tx || !nonempty(tx.commandId)) return;
     const payload = record(tx.payload);
+    if ((tx.status === 'pending' || tx.status === 'signed') && this.runtime?.inflight.has(tx.commandId)
+      && this.progressed.get(tx.commandId) !== 'signed') {
+      this.progressed.set(tx.commandId, tx.status);
+    }
     switch (tx.status) {
       case 'pending':
         return this.emitTransaction({ status: 'pending', commandId: tx.commandId, raw: event });
@@ -671,6 +690,13 @@ export class LoopAdapter implements WalletAdapter {
    * above it.
    */
   private readonly listeners = new Map<LoopAdapterEvent, Set<(payload: unknown) => void>>();
+
+  /**
+   * Progress Loop reported for each command this page is submitting: the wallet
+   * received it (`pending`) or signed it (`signed`). Read by
+   * {@link nativeSubmitError}, so an error after the send is never "not sent".
+   */
+  private readonly progressed = new Map<string, 'pending' | 'signed'>();
 
   /**
    * Turn Loop's `RunTransactionResponse` into core's transaction vocabulary.
@@ -1241,10 +1267,11 @@ export class LoopAdapter implements WalletAdapter {
     // Until this call ends with a definite "not committed", it may commit.
     this.rememberCommand(runtime, commandId, 'maybe');
     runtime.inflight.add(commandId);
+    this.progressed.delete(commandId);
     try {
       result = await runtime.native.request({ method: 'prepareExecuteAndWait', params: payload as never });
     } catch (err) {
-      const error = this.nativeSubmitError(err, base, earlier === 'not-committed');
+      const error = this.nativeSubmitError(err, base, earlier === 'not-committed', this.progressed.get(commandId));
       // Every outcome other than SUBMISSION_OUTCOME_UNKNOWN is definite: refused
       // before signing, rejected by the ledger, or never sent.
       if (error.code !== 'SUBMISSION_OUTCOME_UNKNOWN' && earlier !== 'maybe') {
@@ -1259,6 +1286,7 @@ export class LoopAdapter implements WalletAdapter {
       throw error;
     } finally {
       runtime.inflight.delete(commandId);
+      this.progressed.delete(commandId);
     }
     const tx = record(record(result)?.tx);
     const executed = record(tx?.payload);
@@ -1331,17 +1359,21 @@ export class LoopAdapter implements WalletAdapter {
    * Map a native `prepareExecuteAndWait` failure without ever guessing a failure.
    * `earlierNotCommitted`: every earlier call with this command id ended without
    * committing, so Loop's refusal of the reused id leaves nothing pending.
+   * `progressed`: the wallet already reported this call (`pending` or `signed`),
+   * so it was sent. Only a ledger rejection (-32003) or a refusal before signing
+   * (4001 without `signed`) is then definite; anything else is unknown.
    */
   private nativeSubmitError(
     err: unknown,
     base: { walletId: string; sessionId: string; commandId: string },
     earlierNotCommitted = false,
+    progressed?: 'pending' | 'signed',
   ): PartyLayerError {
     const source = err as { code?: unknown; message?: unknown; data?: unknown } | null;
     const code = source?.code;
     const message = typeof source?.message === 'string' ? source.message : String(err);
     const details = { ...base, loopCode: code, originalMessage: message };
-    if (code === 4001) {
+    if (code === 4001 && progressed !== 'signed') {
       // Loop reports 4001 only before signing; after signing it reports -32002.
       return new UserRejectedError('submitTransaction', { ...details, submitted: false, transactionStatus: 'rejected' });
     }
@@ -1369,8 +1401,8 @@ export class LoopAdapter implements WalletAdapter {
         err,
       );
     }
-    if (typeof code === 'number' && (
-      NATIVE_PRESUBMIT_CODES.has(code) || NATIVE_PRESUBMIT_MESSAGES.has(message) || NATIVE_PRESUBMIT_PATTERN.test(message)
+    if (!progressed && typeof code === 'number' && (
+      NATIVE_PRESUBMIT_MESSAGES.has(message) || NATIVE_PRESUBMIT_PATTERN.test(message) || NATIVE_VALIDATION_PATTERN.test(message)
     )) {
       // Nothing was sent, so no command id is reported: the caller may still
       // send this id, and it must not be read as a failed command.

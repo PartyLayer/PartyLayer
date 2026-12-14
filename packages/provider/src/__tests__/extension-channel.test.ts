@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createExtensionChannelProvider, EXTENSION_APPROVAL_TIMEOUT_MS } from '../extension-channel';
+import { createExtensionChannelProvider, EXTENSION_APPROVAL_TIMEOUT_MS, EXTENSION_LIVENESS_TIMEOUT_MS } from '../extension-channel';
 import { discoverAnnouncedProviders, isCIP0103Provider } from '../discovery';
 import { JSON_RPC_ERRORS, ProviderRpcError } from '../errors';
 import type { CIP0103RequestPayload } from '@partylayer/core';
@@ -25,6 +25,7 @@ function mockExtension(reply: Reply): () => void {
     const data = event.data as { type?: string; request?: { id: string; method: string; params?: unknown } };
     if (data?.type !== 'SPLICE_WALLET_REQUEST' || !data.request) return;
     const out = reply(data.request);
+    if (!out) return; // the extension never answers this request
     // Mirror a real content script: post on the page window with
     // source === window and the page origin, so the provider's origin/source
     // guard accepts it.
@@ -135,18 +136,20 @@ describe('createExtensionChannelProvider', () => {
    * reported early. The caller's own deadline or signal bounds an approval.
    */
   describe('user-approval methods are not cut off by the channel deadline', () => {
-    function delayedExtension(delayMs: number): () => void {
+    function delayedExtension(delayMs: number, liveStatus = false): () => void {
       const handler = (event: MessageEvent): void => {
         const data = event.data as { type?: string; request?: { id: string; method: string } };
         if (data?.type !== 'SPLICE_WALLET_REQUEST' || !data.request) return;
         const { id, method } = data.request;
+        // A live extension answers the silent status read at once; only the
+        // approval itself takes long.
         setTimeout(() => {
           window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'SPLICE_WALLET_RESPONSE', response: { jsonrpc: '2.0', id, result: { method } } },
             source: window,
             origin: window.location.origin,
           }));
-        }, delayMs);
+        }, liveStatus && method === 'status' ? 0 : delayMs);
       };
       window.addEventListener('message', handler as EventListener);
       return () => window.removeEventListener('message', handler as EventListener);
@@ -156,10 +159,17 @@ describe('createExtensionChannelProvider', () => {
       '%s answered after 35 s still resolves',
       async (method) => {
         vi.useFakeTimers();
-        stop = delayedExtension(35_000);
+        stop = delayedExtension(35_000, true);
         const p = createExtensionChannelProvider({ target: 't' });
+        const post = vi.spyOn(window, 'postMessage');
         try {
           const pending = p.request({ method, params: method === 'connect' ? undefined : {} });
+          // connect is posted once the extension answered the status read.
+          await vi.waitFor(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+            expect(post.mock.calls.some(([m]) => (m as { request?: { method?: string } }).request?.method === method)).toBe(true);
+          });
+          post.mockRestore();
           let settled: unknown = 'pending';
           pending.then((v) => { settled = v; }, (e) => { settled = e; });
           await vi.advanceTimersByTimeAsync(30_001);
@@ -227,9 +237,11 @@ describe('createExtensionChannelProvider', () => {
       },
     );
 
-    it('connect has no channel ceiling: the caller bounds it', async () => {
+    it('connect has no channel ceiling once the extension answered: the caller bounds it', async () => {
       vi.useFakeTimers();
-      const p = createExtensionChannelProvider({ target: 'nobody' });
+      // Answers the status read, never the approval.
+      stop = mockExtension((req) => (req.method === 'status' ? { result: { isConnected: false } } : undefined) as never);
+      const p = createExtensionChannelProvider({ target: 'quiet' });
       try {
         let settled: unknown = 'pending';
         p.request({ method: 'connect' }).then((v) => { settled = v; }, (e: unknown) => { settled = e; });
@@ -237,6 +249,27 @@ describe('createExtensionChannelProvider', () => {
         expect(settled).toBe('pending');
       } finally {
         p.destroy();
+        vi.useRealTimers();
+      }
+    });
+
+    it('connect to an extension that no longer answers fails fast as unresponsive, without asking for approval', async () => {
+      vi.useFakeTimers();
+      const post = vi.spyOn(window, 'postMessage');
+      const p = createExtensionChannelProvider({ target: 'nobody' });
+      try {
+        let settled: unknown = 'pending';
+        p.request({ method: 'connect' }).then((v) => { settled = v; }, (e: unknown) => { settled = e; });
+        await vi.advanceTimersByTimeAsync(EXTENSION_LIVENESS_TIMEOUT_MS - 1);
+        expect(settled).toBe('pending');
+        await vi.advanceTimersByTimeAsync(1);
+        expect(settled).toBeInstanceOf(ProviderRpcError);
+        expect(settled).toMatchObject({ code: 4900, data: { reason: 'unresponsive' } });
+        const methods = post.mock.calls.map(([message]) => (message as { request?: { method?: string } }).request?.method);
+        expect(methods).toEqual(['status']);
+      } finally {
+        p.destroy();
+        post.mockRestore();
         vi.useRealTimers();
       }
     });

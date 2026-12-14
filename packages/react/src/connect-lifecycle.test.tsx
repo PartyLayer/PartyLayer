@@ -163,3 +163,41 @@ it('still returns the pending attempt for a duplicate click on the same wallet',
   expect(hook.result.current.connect({ walletId: 'loop' } as never)).toBe(first);
   expect(context.client.connect).toHaveBeenCalledTimes(1);
 });
+
+// The client refuses a connect while an aborted wallet still holds the
+// connection ("Another wallet connection is still in progress", details.busy)
+// until that aborted call settles. Switching wallets mid-connect in a custom
+// picker must still end connected to the wallet picked last.
+it('switching wallet mid-connect waits for the aborted attempt instead of failing busy', async () => {
+  const session = { sessionId: 'vala', walletId: 'vala' } as unknown as Session;
+  let busy = false;
+  const busyError = () => Object.assign(new Error('Another wallet connection is still in progress.'),
+    { code: 'TRANSPORT_ERROR', details: { phase: 'connect', busy: true } });
+  context.client = { connect: vi.fn(({ walletId, signal }: { walletId: string; signal: AbortSignal }) => {
+    if (busy) return Promise.reject(busyError());
+    if (walletId === 'vala') return Promise.resolve(session);
+    busy = true;
+    return new Promise((_resolve, reject) => {
+      // Like the native owner: the abort is seen at once, but the wallet is
+      // released only when the aborted call settles a moment later.
+      signal.addEventListener('abort', () => setTimeout(() => { busy = false; reject(new Error('cancelled')); }, 5), { once: true });
+    });
+  }) };
+  const hook = renderHook(() => useConnect());
+  act(() => { void hook.result.current.connect({ walletId: 'loop' } as never); });
+  let second!: Promise<Session | null>;
+  act(() => { second = hook.result.current.connect({ walletId: 'vala' } as never); });
+  await act(async () => { await second; });
+  await expect(second).resolves.toBe(session);
+  expect(hook.result.current.error).toBeNull();
+});
+
+it('a busy refusal with no attempt of ours to wait for is reported as is', async () => {
+  context.client = { connect: vi.fn(() => Promise.reject(Object.assign(new Error('busy'), { details: { busy: true } }))) };
+  const hook = renderHook(() => useConnect());
+  let result!: Promise<Session | null>;
+  act(() => { result = hook.result.current.connect({ walletId: 'vala' } as never); });
+  await act(async () => { await result; });
+  expect(context.client.connect).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.error?.message).toBe('busy');
+});

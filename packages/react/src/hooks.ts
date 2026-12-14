@@ -18,8 +18,10 @@ import type {
   ConnectOptions,
   RegistryStatus,
 } from '@partylayer/sdk';
+import { submissionErrorOutcome, type SubmissionErrorOutcome } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 import { disconnectSession } from './disconnect-session';
+import { connectSuperseding } from './connect-supersede';
 
 /**
  * Hook to access PartyLayer client
@@ -36,8 +38,9 @@ export function usePartyLayer() {
  * Hook to get available wallets
  */
 export function useWallets() {
-  const { wallets, isLoading, error } = usePartyLayerContext();
-  return { wallets, isLoading, error };
+  const { wallets, isLoading, error, refreshWallets } = usePartyLayerContext();
+  /** `error` is the last wallet-list failure (cleared once a list loads); `refetch` loads the list again. */
+  return { wallets, isLoading, error, refetch: refreshWallets };
 }
 
 /**
@@ -104,7 +107,10 @@ export function useRegistryStatus(): {
  * popup wallet opens inside the click that started it. A second `connect()`
  * for the same wallet while one is in flight returns the SAME in-flight promise
  * instead of starting another wallet request. A `connect()` for a different
- * wallet cancels the pending attempt and starts its own.
+ * wallet cancels the pending attempt and starts its own. If the client refuses
+ * it because the cancelled wallet still holds the connection, the hook waits
+ * for that attempt to settle and asks once more, so the user ends up connected
+ * to the wallet they picked last.
  */
 export function useConnect() {
   const client = usePartyLayer();
@@ -117,6 +123,8 @@ export function useConnect() {
     walletId: string | undefined;
     controller: AbortController;
     dispose: () => void;
+    /** The client request itself, settled when the client has let go of it. */
+    request: Promise<Session>;
     promise: Promise<Session | null>;
   } | null>(null);
   const abortPending = useCallback((expectedClient?: typeof client) => {
@@ -151,6 +159,9 @@ export function useConnect() {
       const inFlight = pendingRef.current;
       if (inFlight?.client === client && inFlight.walletId === walletId) return inFlight.promise;
       const id = ++connectIdRef.current;
+      // The attempt this click replaces: the client may refuse the new one until
+      // that attempt has settled (see connectSuperseding).
+      const superseded = inFlight?.client === client ? inFlight.request : undefined;
       abortPending();
       const controller = new AbortController();
       const connectOptions: ConnectOptions = { ...options };
@@ -162,18 +173,14 @@ export function useConnect() {
 
       // Invoke the client synchronously: no await may precede this call, or
       // browsers stop treating the wallet popup as part of the user's click.
-      let request: Promise<Session>;
-      try {
-        request = client.connect(connectOptions);
-      } catch (err) {
-        request = Promise.reject(err);
-      }
+      const request = connectSuperseding(client, connectOptions, superseded);
 
       const pending = {
         client,
         walletId,
         controller,
         dispose: () => externalSignal?.removeEventListener('abort', abort),
+        request,
         promise: null as unknown as Promise<Session | null>,
       };
       pendingRef.current = pending;
@@ -306,32 +313,68 @@ export function useSignTransaction() {
 }
 
 /**
- * Hook to submit a transaction
+ * Hook to submit a transaction.
+ *
+ * Returns `null` on any failure; read `outcome` to tell them apart: `unknown`
+ * may still commit and must never be resent, `failed` or `rejected` did not
+ * commit. A second call while one is running is refused without reaching the
+ * wallet. After an `unknown` outcome `hasUnresolved` is true and every later
+ * call is refused the same way (it returns `null` and sets an
+ * `UNRESOLVED_TRANSACTION` error) until `acknowledgeUnknown()` is called, once
+ * the app has checked on the ledger that the transaction did not commit.
+ * Prefer `useTransactionFlow`, which also tracks and reconciles unknown
+ * outcomes.
  */
 export function useSubmitTransaction() {
   const client = usePartyLayer();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [outcome, setOutcome] = useState<SubmissionErrorOutcome | null>(null);
+  const [hasUnresolved, setHasUnresolved] = useState(false);
+  const inFlight = useRef(false);
+  const unresolved = useRef(false);
 
   const submitTransaction = useCallback(
     async (params: SubmitTransactionParams): Promise<TxReceipt | null> => {
+      if (inFlight.current) return null;
+      if (unresolved.current) {
+        setError(Object.assign(new Error(
+          'An earlier transaction outcome is still unknown. Check it on the ledger, then call acknowledgeUnknown() before sending another.',
+        ), { code: 'UNRESOLVED_TRANSACTION' }));
+        return null;
+      }
+      inFlight.current = true;
       setIsSubmitting(true);
       setError(null);
+      setOutcome(null);
 
       try {
         return await client.submitTransaction(params);
       } catch (err) {
         const error = err instanceof Error ? err : new Error('Submit failed');
+        const result = submissionErrorOutcome(err);
+        // It may still commit: nothing more goes out until the app checked it.
+        if (result === 'unknown') { unresolved.current = true; setHasUnresolved(true); }
         setError(error);
+        setOutcome(result);
         return null;
       } finally {
+        inFlight.current = false;
         setIsSubmitting(false);
       }
     },
     [client]
   );
 
-  return { submitTransaction, isSubmitting, error };
+  /** Release the block after the app verified that the unknown transaction did not commit. */
+  const acknowledgeUnknown = useCallback(() => {
+    unresolved.current = false;
+    setHasUnresolved(false);
+    setError(null);
+    setOutcome(null);
+  }, []);
+
+  return { submitTransaction, isSubmitting, error, outcome, hasUnresolved, acknowledgeUnknown };
 }
 
 /**

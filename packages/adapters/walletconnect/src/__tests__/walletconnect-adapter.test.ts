@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CapabilityNotSupportedError,
+  WalletConnectSetupError,
   detectNetworkMismatch,
   toPartyId,
   toSessionId,
@@ -165,6 +166,24 @@ describe('WalletConnectAdapter — identity & detection', () => {
     expect(() => new WalletConnectAdapter({ projectId: '' })).toThrow(/projectId/);
   });
 
+  it.each([
+    ['   ', 'empty-project-id'],
+    ['YOUR_PROJECT_ID', 'placeholder-project-id'],
+    ['your-walletconnect-project-id', 'placeholder-project-id'],
+    ['undefined', 'placeholder-project-id'],
+  ])('rejects the unusable projectId %j with a typed, actionable error', (projectId, issue) => {
+    let thrown: unknown;
+    try { new WalletConnectAdapter({ projectId }); } catch (error) { thrown = error; }
+    expect(thrown).toBeInstanceOf(WalletConnectSetupError);
+    expect((thrown as WalletConnectSetupError).issue).toBe(issue);
+    expect((thrown as Error).message).toContain('https://dashboard.reown.com');
+  });
+
+  it('trims surrounding whitespace from a real projectId', () => {
+    const a = new WalletConnectAdapter({ projectId: '  0123456789abcdef0123456789abcdef\n' });
+    expect((a as unknown as { config: { projectId: string } }).config.projectId).toBe('0123456789abcdef0123456789abcdef');
+  });
+
   it('has walletId "walletconnect" and name "WalletConnect"', () => {
     const a = new WalletConnectAdapter({ projectId: 'p' });
     expect(a.walletId).toBe(toWalletId('walletconnect'));
@@ -312,6 +331,8 @@ describe('WalletConnectAdapter — events (delegation + buffering)', () => {
     handler.mockClear(); // the buffered connect-time event
     official.__emit('txChanged', { status: 'rejected', commandId: 'cmd-r' });
     official.__emit('txChanged', { status: 'processing', commandId: 'cmd-p' });
+    // A status naming no command cannot be tied to a submission: dropped.
+    official.__emit('txChanged', { status: 'failed' });
     expect(handler.mock.calls.map(call => call[0])).toEqual([
       { status: 'rejected', commandId: 'cmd-r', raw: { status: 'rejected', commandId: 'cmd-r' } },
     ]);
@@ -818,8 +839,8 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
   });
 
   it.each([
-    [{ tx: { status: 'FAILED', commandId: 'cmd-9' } }, 'TRANSPORT_ERROR'],
-    [{ error: { message: 'insufficient funds' } }, 'TRANSPORT_ERROR'],
+    [{ tx: { status: 'FAILED', commandId: 'cmd-9' } }, 'TRANSACTION_REJECTED'],
+    [{ error: { message: 'insufficient funds' } }, 'TRANSACTION_REJECTED'],
     [{ tx: { commandId: 'cmd-other', payload: { updateId: UPDATE_2 } } }, 'SUBMISSION_OUTCOME_UNKNOWN'],
   ])('reads %j through the shared receipt contract as %s', async (response, code) => {
     const official = makeMockOfficial({});
@@ -859,7 +880,7 @@ describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mappin
   it('reports -32003 as a definite failure carrying the command id', async () => {
     const err = await adapterFailingWith(Object.assign(new Error('Transaction with commandId cmd-9 failed to execute.'), { code: -32003 }));
     expect(err).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-9' }),
     });
   });
@@ -880,5 +901,39 @@ describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mappin
   it('keeps a user rejection a user rejection', async () => {
     const err = await adapterFailingWith(Object.assign(new Error('User rejected'), { code: 4001 }));
     expect(err).toMatchObject({ code: 'USER_REJECTED' });
+  });
+});
+
+describe('WalletConnectAdapter — connect abort', () => {
+  it('opens no pairing for a connect that was already canceled', async () => {
+    const official = makeMockOfficial({});
+    const factory = vi.fn(() => official);
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: factory });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(adapter.connect(createMockContext(), { signal: controller.signal })).rejects.toThrow(/canceled/);
+    expect(official.request).not.toHaveBeenCalledWith({ method: 'connect' });
+  });
+
+  it('stops waiting on abort, tears the pairing down, and disconnects a late approval', async () => {
+    const official = makeMockOfficial({});
+    let approve!: () => void;
+    const base = official.request.getMockImplementation()!;
+    official.request.mockImplementation(async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'connect') {
+        await new Promise<void>((resolve) => { approve = resolve; });
+        return { isConnected: true };
+      }
+      return base(args);
+    });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const controller = new AbortController();
+    const connecting = adapter.connect(createMockContext(), { signal: controller.signal });
+    await vi.waitFor(() => expect(official.request).toHaveBeenCalledWith({ method: 'connect' }));
+    controller.abort();
+    await expect(connecting).rejects.toThrow(/canceled/);
+    expect(official.teardown).toHaveBeenCalled();
+    approve();
+    await vi.waitFor(() => expect(official.request).toHaveBeenCalledWith({ method: 'disconnect' }));
   });
 });

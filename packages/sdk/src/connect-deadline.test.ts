@@ -129,3 +129,41 @@ describe('D2: connect deadline', () => {
     }
   });
 });
+
+describe('a connect cancelled to switch to another wallet', () => {
+  it('emits no error event when a newer connect started right after the cancellation', async () => {
+    const a = hangingAdapter();
+    const b = { ...hangingAdapter(), walletId: toWalletId('other') } as unknown as WalletAdapter;
+    (b as unknown as { connect: unknown }).connect = async () => ({
+      partyId: toPartyId('party::b'), session: {}, capabilities: ['connect'],
+    });
+    const client = createPartyLayer({ network: 'devnet', app: { name: 'test' }, adapters: [a, b] as never });
+    vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
+    const errors: string[] = [];
+    client.on('error', (event) => { errors.push((event as { error: { code: string } }).error.code); });
+    const controller = new AbortController();
+    const first = client.connect({ walletId: toWalletId('hang'), signal: controller.signal });
+    await vi.waitFor(() => expect(a.sawSignal).toBe(true));
+    controller.abort();
+    const second = client.connect({ walletId: toWalletId('other') });
+    await expect(first).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    await expect(second).resolves.toMatchObject({ partyId: 'party::b' });
+    expect(errors).toEqual([]);
+    await client.disconnect();
+    client.destroy();
+  });
+
+  it('still emits USER_REJECTED when the user cancels with no newer connect', async () => {
+    const a = hangingAdapter();
+    const client = makeClient(a);
+    const errors: string[] = [];
+    client.on('error', (event) => { errors.push((event as { error: { code: string } }).error.code); });
+    const controller = new AbortController();
+    const first = client.connect({ walletId: toWalletId('hang'), signal: controller.signal });
+    await vi.waitFor(() => expect(a.sawSignal).toBe(true));
+    controller.abort();
+    await expect(first).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(errors).toEqual(['USER_REJECTED']);
+    client.destroy();
+  });
+});

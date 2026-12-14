@@ -98,6 +98,12 @@ export interface GenericDiscoveryAdapterArgs {
    */
   networkHosts?: NetworkHosts;
   /**
+   * Hosts the SDK's own profile ships for the factory form, used only while
+   * the registry entry names no `networkHosts` at all (an entry published
+   * before the wallet moved to this path). Any registry host map wins whole.
+   */
+  defaultNetworkHosts?: NetworkHosts;
+  /**
    * SDK walletId for this wallet. Defaults to `toWalletId(providerId)` so it
    * aligns with the registry entry whose `id` equals the provider id (the
    * convention for `transport: 'discovery-adapter'` entries). Pass explicitly
@@ -147,6 +153,14 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   readonly name: string;
   readonly icon?: string;
   /**
+   * A fingerprint of the configuration that decides which wallet this adapter
+   * reaches, when its wallet id alone does not (a remote wallet's URL and
+   * networks). Two adapters with the same wallet id and a different
+   * `configKey` reach different wallets, so a framework that keeps one client
+   * per adapter list should build a new client when it changes.
+   */
+  readonly configKey?: string;
+  /**
    * Resolved official adapter. Set at construction for the instance form; for
    * the factory form it stays null until {@link resolveOfficial} constructs it
    * with the network-resolved host.
@@ -155,7 +169,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   /** Factory form (null for the instance form). */
   private readonly factory: OfficialAdapterFactory | null;
   /** Network→host map for the factory form; injected by the SDK post-registry. */
-  private networkHosts: NetworkHosts;
+  private networkHosts: NetworkHosts = {};
+  private readonly defaultNetworkHosts?: NetworkHosts;
   /** Lazily resolved from `official.provider()` — NOT at construction (SSR-safe). */
   private providerInstance: CIP0103Provider | null = null;
 
@@ -168,7 +183,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   private readonly inflight = new InflightCommands();
   /** Registry-declared capabilities; the implemented set is derived per call. */
   private readonly declared?: Partial<Record<CapabilityKey, boolean>>;
-  readonly ledgerApi?: WalletAdapter['ledgerApi'];
+  readonly ledgerApi?: NonNullable<WalletAdapter['ledgerApi']>;
 
   constructor(args: GenericDiscoveryAdapterArgs) {
     const configuration = { ...args, capabilities: args.capabilities && { ...args.capabilities } };
@@ -198,7 +213,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     } else if (args.factory) {
       this.official = null;
       this.factory = args.factory;
-      this.networkHosts = args.networkHosts ?? {};
+      this.defaultNetworkHosts = args.defaultNetworkHosts;
+      this.setNetworkHosts(args.networkHosts);
       this.walletId = args.walletId ?? toWalletId(args.factory.providerId);
       this.name =
         args.name && args.name.length > 0
@@ -246,8 +262,10 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
    * the SDK calls this during the async warm phase once the registry entry is
    * loaded, BEFORE the (possibly gesture-synchronous) connect.
    */
-  setNetworkHosts(networkHosts: NetworkHosts): void {
-    if (this.factory) this.networkHosts = networkHosts ?? {};
+  setNetworkHosts(networkHosts: NetworkHosts | undefined): void {
+    if (this.factory) {
+      this.networkHosts = networkHosts && Object.keys(networkHosts).length ? networkHosts : { ...this.defaultNetworkHosts };
+    }
   }
 
   /**
@@ -366,7 +384,9 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     } catch (err) {
       // -32003 is a definite failure; an ambiguous answer after the wallet had
       // the request is an unknown outcome. Never retried.
-      throw mapSubmitError(err, {}, walletId);
+      // The wallet's error may name the command it built (`data.commandId`):
+      // keep it, so the failure or unknown outcome stays tied to that command.
+      throw mapSubmitError(err, { commandId: errorCommandId(err) }, walletId);
     }
     const result = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>;
     const offset = result.completionOffset;
@@ -456,7 +476,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     // host already fixes the network; only a wallet with nothing tying it to a
     // network is unverified. Walley reports `canton:unknown` on every host
     // (dev.walley.cc, staging.walley.cc, walley.cc), so this is its normal path.
-    if (!reading.reported && !this.hostFor(ctx.network)) warnUnreportedNetwork(ctx, String(this.walletId));
+    const unreported = !reading.reported && !this.hostFor(ctx.network);
+    if (unreported) warnUnreportedNetwork(ctx, String(this.walletId));
     const network = reading.network;
     const session: Partial<Session> = {
       walletId: this.walletId,
@@ -464,24 +485,31 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       network: network as NetworkId,
       // The wallet's payout-preapproval report, only when it gives one.
       ...preapprovalOf(account),
+      // The network is assumed, not verified: say so on the session.
+      ...(unreported ? { networkReported: false } : {}),
     };
     return { partyId, session, capabilities: this.getCapabilities() };
   }
 
   /** Restore silently and validate the live party before exposing a connected session. */
   async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
-    try {
-      if (persisted.expiresAt && Date.now() >= persisted.expiresAt) return null;
+    if (persisted.expiresAt && Date.now() >= persisted.expiresAt) return null;
+    const owner = nativeOwnerBindings.get(this);
+    if (owner) {
+      // Not caught: a wallet host not known yet (the registry was unreachable),
+      // a discovery client that did not load, or a wallet that did not answer
+      // leaves the saved session in place to be checked again. Only the
+      // wallet's own "no session" (null) ends it.
       this.resolveOfficial(ctx.network);
-      const owner = nativeOwnerBindings.get(this);
-      if (owner) {
-        await this.prepareNativeConnection(ctx.network);
-        const restored = await owner.restore({
-          id: String(this.walletId), partyId: persisted.partyId, network: persisted.network,
-        });
-        return restored?.id === String(this.walletId)
-          ? { ...persisted, walletId: this.walletId, capabilitiesSnapshot: this.getCapabilities() } as Session : null;
-      }
+      await this.prepareNativeConnection(ctx.network);
+      const restored = await owner.restore({
+        id: String(this.walletId), partyId: persisted.partyId, network: persisted.network,
+      });
+      return restored?.id === String(this.walletId)
+        ? { ...persisted, walletId: this.walletId, capabilitiesSnapshot: this.getCapabilities() } as Session : null;
+    }
+    try {
+      this.resolveOfficial(ctx.network);
       if (this.official?.restore) {
         const restored = await this.official.restore();
         if (!restored) return null;
@@ -580,4 +608,14 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       logger: ctx.logger,
     }));
   }
+}
+
+/** The command id a wallet error names (`data.commandId`, or `error.data.commandId`). */
+function errorCommandId(err: unknown): string | undefined {
+  const source = err && typeof err === 'object' ? err as { data?: unknown; error?: { data?: unknown } } : undefined;
+  for (const data of [source?.data, source?.error?.data]) {
+    const value = data && typeof data === 'object' ? (data as { commandId?: unknown }).commandId : undefined;
+    if (typeof value === 'string' && value) return value;
+  }
+  return undefined;
 }

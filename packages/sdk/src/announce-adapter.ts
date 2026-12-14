@@ -48,7 +48,7 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
+import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError, TimeoutError } from '@partylayer/core';
 import { canonicalLedgerApiParams } from './ledger-response';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
@@ -89,6 +89,9 @@ export function announceConfigFromRegistry(entry: {
     ledgerApi: cfg.ledgerApi !== false,
     metadata: cfg.metadata === true,
     signMessageBase64: cfg.signMessageBase64 === true,
+    // Only present when set, so the derived config of every other entry is unchanged.
+    ...(cfg.announceChannel === true && { announceChannel: true }),
+    ...(cfg.pushedFailureNotFinal === true && { pushedFailureNotFinal: true }),
   };
   // staticMetadata: declarative string to string only. Non-string values are dropped.
   const sm = cfg.staticMetadata;
@@ -161,6 +164,35 @@ export interface AnnounceAdapterConfig {
    * collision (EIP-6963: the wallet's runtime announce is authoritative).
    */
   staticMetadata?: Record<string, string>;
+  /**
+   * Reach the wallet only over the target channel it announced, even when it
+   * also owns an injected global such as `window.canton`. Read by the client
+   * when it builds the adapter; opt-in, so a wallet without it keeps the
+   * provider discovery found.
+   *
+   * For a wallet whose injected object throws bare errors: its announce channel
+   * carries JSON-RPC error codes, so a failure after the wallet had the command
+   * is reported as an unknown outcome rather than as a plain transport error,
+   * and a submit it never answers ends at the channel's approval ceiling
+   * instead of waiting forever. The channel is also scoped to the wallet's own
+   * target, so another extension that later takes over the injected global
+   * cannot receive its requests.
+   */
+  announceChannel?: boolean;
+  /**
+   * This wallet's pushed `failed` / `rejected` (`txChanged`) is not proof that
+   * a command did not commit, so it is never reported as a terminal status.
+   *
+   * For a wallet that pushes `failed` from a catch-all on any error, including
+   * one after the user signed (a gateway timeout on execute, which the ledger
+   * may still have, or a closed signing window). Reported, that push would end
+   * the command as a definite failure and invite a resubmit under a new command
+   * id. With the flag the call's own answer decides: a refusal, a -32003 or a
+   * committed receipt stays definite, and anything else is an unknown outcome
+   * to confirm on the ledger. Pushed `pending`, `signed` and `executed` are
+   * forwarded as usual. Opt-in; registry data, never a wallet id check.
+   */
+  pushedFailureNotFinal?: boolean;
   /**
    * Optional error-translation hook. Given first crack at a thrown error: return
    * an `Error` to surface it, or `undefined` to fall through to the SDK's
@@ -258,6 +290,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
   private readonly staticMetadata?: Record<string, string>;
   private readonly mapError?: (err: unknown) => Error | undefined;
   private readonly signMessageBase64: boolean;
+  /** See {@link AnnounceAdapterConfig.pushedFailureNotFinal}. */
+  private readonly pushedFailureNotFinal: boolean;
 
   /**
    * Which execute verb this wallet turned out to support. Resolved on the first
@@ -269,12 +303,12 @@ export class GenericAnnounceAdapter implements WalletAdapter {
 
   // Optional WalletAdapter surface: assigned in the ctor unless switched off, so
   // `getCapabilities()` and `'x' in adapter` feature detection stay honest.
-  restore?: WalletAdapter['restore'];
-  on?: WalletAdapter['on'];
-  ledgerApi?: WalletAdapter['ledgerApi'];
+  restore?: NonNullable<WalletAdapter['restore']>;
+  on?: NonNullable<WalletAdapter['on']>;
+  ledgerApi?: NonNullable<WalletAdapter['ledgerApi']>;
   // signMessage is optional too: assigned in the ctor only when the wallet
   // declares support, so a wallet that cannot sign is not advertised as able to.
-  signMessage?: WalletAdapter['signMessage'];
+  signMessage?: NonNullable<WalletAdapter['signMessage']>;
 
   constructor(args: GenericAnnounceAdapterArgs) {
     const configuration = { ...args, config: args.config && {
@@ -295,6 +329,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     this.staticMetadata = config?.staticMetadata;
     this.mapError = config?.mapError;
     this.signMessageBase64 = config?.signMessageBase64 === true;
+    this.pushedFailureNotFinal = config?.pushedFailureNotFinal === true;
     // The CIP-0103 baseline defaults ON and is omitted only on an explicit false.
     if (config?.events !== false) this.on = this.makeOn();
     if (config?.restore !== false) this.restore = this.makeRestore();
@@ -347,8 +382,18 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     return this.guarded(async () => {
       // CIP-0103 connect handshake over the target-scoped channel.
       const owner = nativeOwnerBindings.get(this);
-      const native = owner ? await owner.connect(String(this.walletId), options?.signal) : undefined;
-      if (!owner) assertConnectionAccepted(await this.provider.request({ method: 'connect' }));
+      let native: Awaited<ReturnType<NonNullable<typeof owner>['connect']>> | undefined;
+      try {
+        native = owner ? await owner.connect(String(this.walletId), options?.signal) : undefined;
+        if (!owner) assertConnectionAccepted(await this.provider.request({ method: 'connect' }));
+      } catch (error) {
+        // The extension announced on this page but did not answer in time:
+        // disabled or updated under an open page, or only slow (a service
+        // worker starting cold, a busy machine). It is installed, so this is
+        // a timeout the user can retry, never "not installed".
+        if (unresponsiveExtension(error)) throw extensionNotResponding(String(this.walletId));
+        throw error;
+      }
       const account = native?.account ?? await this.provider.request<CIP0103Account>({
         method: 'getPrimaryAccount',
       });
@@ -371,7 +416,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       const reading = native
         ? { network: native.network, reported: native.networkReported !== false }
         : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
-      if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+      const unreported = !reading.reported;
+      if (unreported) warnUnreportedNetwork(ctx, String(this.walletId));
       const network = reading.network;
       const session: Partial<Session> = {
         walletId: this.walletId,
@@ -379,6 +425,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         network: network as NetworkId,
         // The wallet's payout-preapproval report, only when it gives one.
         ...preapprovalOf(account),
+        // The network is assumed, not verified: say so on the session.
+        ...(unreported ? { networkReported: false } : {}),
       };
       // Additive: richer metadata only when opted in AND the provider returned it.
       // Static config fills gaps; runtime RPC wins on a key collision (static
@@ -447,9 +495,14 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       if (event !== 'txStatus') return () => {};
       const listener: CIP0103EventListener = (...args: unknown[]) => {
         const tx = args[0] as CIP0103TxChangedEvent | undefined;
-        if (!tx) return;
+        // A status without a command id cannot be tied to any submission: it
+        // is dropped, as the discovery bridge does.
+        if (!tx || typeof tx.commandId !== 'string' || !tx.commandId) return;
         const status = mapTxStatus(tx.status);
         if (!status) return;
+        // A wallet whose pushed failure is not proof (see
+        // pushedFailureNotFinal): the call's own answer decides the command.
+        if (this.pushedFailureNotFinal && (status === 'failed' || status === 'rejected')) return;
         const deliver = () => handler({ status, commandId: tx.commandId, raw: tx });
         // A failure pushed for a command this bridge is still submitting waits
         // for the call's own answer (see InflightCommands).
@@ -548,6 +601,24 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       throw mapped ?? err;
     }
   }
+}
+
+/** An announced extension that did not answer the liveness read: TIMEOUT, retryable. */
+function extensionNotResponding(walletId: string): TimeoutError {
+  const error = new TimeoutError('connect');
+  error.message = 'The wallet extension did not respond. Open the extension and try again.';
+  (error as { details?: Record<string, unknown> }).details = { ...error.details, walletId, reason: 'extension_not_responding' };
+  return error;
+}
+
+/** The extension channel's "no answer to the liveness read" refusal (see extension-channel). */
+function unresponsiveExtension(error: unknown): boolean {
+  for (let current = error, depth = 0; current && typeof current === 'object' && depth < 4; depth++) {
+    const value = current as { data?: { reason?: unknown }; cause?: unknown };
+    if (value.data?.reason === 'unresponsive') return true;
+    current = value.cause;
+  }
+  return false;
 }
 
 /** Build the string-only session metadata from a status/account (omit missing). */

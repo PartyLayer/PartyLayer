@@ -70,6 +70,7 @@ it('warms through listWallets when the SDK has no prewarm, and re-warms after Ba
   expect(state.client.listWallets).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: /Vala Wallet/ }));
   expect(state.client.connect).toHaveBeenCalledTimes(1);
+  act(() => { vi.advanceTimersByTime(300); }); // past the 150 ms anti-flicker delay
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(state.client.listWallets).toHaveBeenCalledTimes(2);
 });

@@ -17,7 +17,10 @@ import type { SessionStoreOptions } from '@partylayer/session';
 import { PartyLayerProvider } from './context';
 import type { TransactionJournal } from './transaction-journal';
 import { ThemeProvider } from './theme';
+import { adapterListKey, optionsKey, withLatestCallbacks } from './stable-options';
 import { PartyLayerLocaleProvider, type PartyLayerDirection } from './localization';
+import { getWalletConnectSetup } from '@partylayer/core';
+import { isDevelopmentBuild, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
 import { PartyLayerAuthenticationProvider, type PartyLayerAuthenticationAdapter } from './authentication';
 import type { ThemeInput } from './theme';
 
@@ -48,6 +51,14 @@ export function useWalletOrder(): readonly string[] | undefined {
 export interface AttributionConfig {
   showAttribution?: boolean;
   disclaimer?: React.ReactNode;
+  rememberLastWallet?: boolean;
+  /** The connect UI layout (see `ConnectLayout`). */
+  layout?: ConnectLayout;
+  /** The app's name and icon for the connect modal's brand header. */
+  appName?: string;
+  appIcon?: string;
+  /** Development builds only: the WalletConnect setup check, for the setup-needed row. */
+  walletConnectSetup?: WalletConnectSetupStatus | null;
 }
 
 const AttributionContext = createContext<AttributionConfig | undefined>(undefined);
@@ -89,7 +100,10 @@ export interface PartyLayerKitProps {
   /** Application name shown to wallets during connection */
   appName: string;
   children: React.ReactNode;
-  /** Defaults to a supported browser language after hydration, otherwise English. Explicit tags override detection. */
+  /**
+   * Defaults to English. Pass a language tag (`'tr'`, `'de-DE'`) to choose one,
+   * or `'auto'` to use the first supported browser language, falling back to English.
+   */
   locale?: string;
   /** UI layout direction override. Arabic defaults to rtl; other languages use ltr. */
   direction?: PartyLayerDirection;
@@ -104,14 +118,22 @@ export interface PartyLayerKitProps {
   transactionJournal?: TransactionJournal;
   /** Registry channel (default: 'stable') */
   channel?: 'stable' | 'beta';
-  /** Replace the default wallet catalog. Omit to enable all supported wallets. */
+  /**
+   * Replace the default wallet catalog. Omit to enable all supported wallets.
+   * The client is rebuilt when the list's wallet ids change; a new instance of
+   * an adapter whose wallet id is already listed is not picked up.
+   */
   adapters?: (
     | WalletAdapter
     | AdapterClass
     | OfficialProviderAdapter
     | OfficialAdapterFactory
   )[];
-  /** Extend the default catalog without replacing it. */
+  /**
+   * Extend the default catalog without replacing it. Keyed like `adapters`: the
+   * client is rebuilt when the list's wallet ids change, or when a remote
+   * wallet's `configKey` (URL and networks) changes under the same wallet id.
+   */
   additionalAdapters?: PartyLayerConfig['additionalAdapters'];
   /** WalletConnect Cloud project id and optional pairing metadata. */
   walletConnect?: PartyLayerConfig['walletConnect'];
@@ -141,7 +163,7 @@ export interface PartyLayerKitProps {
   sessionOptions?: Partial<SessionStoreOptions>;
   /**
    * Show the muted "Powered by PartyLayer" line in the connect modal footer.
-   * Default: true. Set false to hide the attribution.
+   * Default: false. Set true to show the attribution.
    */
   showAttribution?: boolean;
   /**
@@ -149,6 +171,20 @@ export interface PartyLayerKitProps {
    * the connect modal footer. Accepts any node, so you can include links.
    */
   disclaimer?: React.ReactNode;
+  /**
+   * List the wallet of the last successful connection first in the connect
+   * modal, marked "Last used". Stores only the wallet id and network in
+   * localStorage (`partylayer:last-wallet:v1`). Default: true.
+   */
+  rememberLastWallet?: boolean;
+  /**
+   * Layout of the connect modal and account panel: `'compact'` (default), one
+   * column with large wallet cards, or `'wide'`, the wallet list beside a
+   * contextual pane on desktop. Both are a bottom sheet on phones.
+   */
+  layout?: ConnectLayout;
+  /** URL of the app's icon, shown in the connect modal's header beside `appName`. */
+  appIcon?: string;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -175,13 +211,26 @@ export function PartyLayerKit({
   sessionOptions,
   showAttribution,
   disclaimer,
+  rememberLastWallet,
+  layout,
+  appIcon,
 }: PartyLayerKitProps) {
-  // Stable reference for adapters array to avoid re-creating client on every render
-  const adaptersRef = useRef(adapters);
-  adaptersRef.current = adapters;
+  // Configuration props are often written inline (`walletConnect={{ projectId }}`),
+  // so they are new objects on every parent render. The client is keyed on what
+  // they contain, never on their identity: rebuilding it would destroy the live
+  // client, abort an open wallet approval and drop the session. Adapter lists are
+  // keyed on their wallet ids, so a list that gains or loses a wallet rebuilds.
+  const latest = useRef({ adapters, additionalAdapters, walletConnect, bron, registryPublicKeys });
+  latest.current = { adapters, additionalAdapters, walletConnect, bron, registryPublicKeys };
   const supanovaProjectId = supanova?.projectId;
+  const adaptersKey = adapterListKey(adapters);
+  const additionalAdaptersKey = adapterListKey(additionalAdapters);
+  const walletConnectKey = optionsKey(walletConnect);
+  const bronKey = optionsKey(bron);
+  const registryPublicKeysKey = optionsKey(registryPublicKeys);
 
   const client = useMemo((): PartyLayerClient => {
+    const current = latest.current;
     return createPartyLayer({
       deferInitialization: true,
       network: network as NetworkId,
@@ -190,14 +239,16 @@ export function PartyLayerKit({
         origin: typeof window !== 'undefined' ? window.location.origin : undefined,
       },
       registryUrl,
-      registryPublicKeys,
+      registryPublicKeys: current.registryPublicKeys,
       channel,
-      adapters: adaptersRef.current,
-      additionalAdapters, walletConnect, bron,
+      adapters: current.adapters,
+      additionalAdapters: current.additionalAdapters,
+      // Callbacks (WalletConnect `onUri`, ...) reach the latest prop's handler.
+      walletConnect: withLatestCallbacks(current.walletConnect, () => latest.current.walletConnect),
+      bron: withLatestCallbacks(current.bron, () => latest.current.bron),
       supanova: supanovaProjectId === undefined ? undefined : { projectId: supanovaProjectId },
     });
-  // Keep configuration objects stable; changing them rebuilds the client.
-  }, [network, appName, registryUrl, registryPublicKeys, channel, additionalAdapters, walletConnect, bron, supanovaProjectId]);
+  }, [network, appName, registryUrl, registryPublicKeysKey, channel, adaptersKey, additionalAdaptersKey, walletConnectKey, bronKey, supanovaProjectId]);
 
   // StrictMode replays effects with the same client in development. Defer
   // disposal by one microtask so that replay does not destroy the live client
@@ -216,7 +267,16 @@ export function PartyLayerKit({
   }, [client]);
 
   const themeValue = typeof theme === 'string' ? theme : theme;
-  const attribution = useMemo<AttributionConfig>(() => ({ showAttribution, disclaimer }), [showAttribution, disclaimer]);
+  // Development builds only, and only for the default catalog (with `adapters`
+  // the app chose its wallets): tell the developer WalletConnect is off and why.
+  const walletConnectSetup = useMemo(() => {
+    if (!isDevelopmentBuild() || adapters) return null;
+    const setup = getWalletConnectSetup(latest.current.walletConnect);
+    return setup.status === 'needs-setup' ? setup : null;
+  }, [adaptersKey, walletConnectKey]); // keyed on content, like the client
+  const attribution = useMemo<AttributionConfig>(
+    () => ({ showAttribution, disclaimer, rememberLastWallet, layout, appName, appIcon, walletConnectSetup }),
+    [showAttribution, disclaimer, rememberLastWallet, layout, appName, appIcon, walletConnectSetup]);
 
   return (
     <PartyLayerLocaleProvider locale={locale} direction={direction}>

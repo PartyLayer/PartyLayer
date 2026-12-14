@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { PartyLayerProvider, usePartyLayer, useRegistryStatus } from '@partylayer/react';
 import { createPartyLayer } from '@partylayer/sdk';
+import { describeAdapter } from '../../lib/adapter-path';
 import type { PartyLayerClient, PartyLayerEvent } from '@partylayer/sdk';
 import { ConsoleAdapter } from '@partylayer/adapter-console';
 import { LoopAdapter } from '@partylayer/adapter-loop';
@@ -558,9 +559,163 @@ function ConsoleMobilePanel({ enabled }: { enabled: boolean }) {
   );
 }
 
+// ─── Debug-only experiment: Nightly on the generic CIP-0103 announce path ───
+//
+// NOT a supported configuration and NOT how apps should build a client. With
+// the toggle on, this page's client leaves out the bundled NightlyAdapter and
+// overrides the registry's `nightly` entry with the announce entry proposed for
+// the registry (not published yet), so the Nightly extension is driven through
+// the SDK's generic announce adapter over its own `nightly` announce target. It
+// exists so that path can be tried live before the default changes. The
+// client internals it touches are private and may change without notice.
+
+const NIGHTLY_GENERIC_KEY = 'partylayer:debug:nightly-generic';
+
+/**
+ * The proposed `nightly` registry entry. Nightly's Canton provider reports
+ * `canton:mainnet` only (or `canton:local`), so it lists Mainnet only.
+ */
+const PROPOSED_NIGHTLY_ENTRY = {
+  id: 'nightly',
+  name: 'Nightly',
+  description: 'Nightly Multichain Wallet for Canton Network',
+  homepage: 'https://nightly.app',
+  icon: 'https://registry.partylayer.xyz/wallets/nightly.png',
+  supportedNetworks: ['mainnet'],
+  capabilities: {
+    signMessage: true, signTransaction: false, submitTransaction: true, transactionStatus: true,
+    switchNetwork: false, multiParty: false, ledgerApi: true, events: true,
+  },
+  adapter: {
+    type: 'nightly-announce',
+    transport: 'announce',
+    config: { restore: true, metadata: true, ledgerApi: true, announceChannel: true, pushedFailureNotFinal: true },
+  },
+  installation: { windowProperty: 'nightly', extensionId: 'fiikommddbeccaoicoejoniammnalkfa' },
+  sdkVersion: '>=0.1.0',
+  providerDetection: {
+    transport: 'window.canton',
+    matchers: [{ field: 'provider.id', match: 'exact', values: ['nightly'] }],
+  },
+  cip0103: {
+    native: true,
+    evidence: 'https://github.com/nightly-labs/canton-web3-template',
+    since: '2026-02-23',
+  },
+};
+
+function nightlyGenericEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(NIGHTLY_GENERIC_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Before `initialize()`: drop the eagerly registered NightlyAdapter and serve a
+ * registry whose `nightly` entry is the proposed announce entry, so the client
+ * builds a generic announce adapter when Nightly announces.
+ */
+function routeNightlyThroughAnnounce(client: PartyLayerClient): void {
+  const internal = client as unknown as { adapters: Map<string, unknown> };
+  internal.adapters.delete('nightly');
+  const registryClient = client.registryClient;
+  const getRegistry = registryClient.getRegistry.bind(registryClient);
+  registryClient.getRegistry = (async (...args: Parameters<typeof getRegistry>) => {
+    const registry = await getRegistry(...args);
+    const others = registry.wallets.filter((entry) => entry.id !== 'nightly');
+    return { ...registry, wallets: [...others, PROPOSED_NIGHTLY_ENTRY] } as typeof registry;
+  }) as typeof registryClient.getRegistry;
+}
+
+function NightlyGenericPanel({ enabled }: { enabled: boolean }) {
+  const client = usePartyLayer();
+  const [output, setOutput] = useState<string>('');
+  const [command, setCommand] = useState<string>(COMMAND_TEMPLATE);
+
+  const run = (label: string, action: () => Promise<unknown>) => {
+    const started = Date.now();
+    setOutput(`${label}: running...`);
+    action().then(
+      (result) => setOutput(`${label} (${Date.now() - started} ms): ${JSON.stringify(result, null, 2)}`),
+      (error: unknown) => {
+        const e = error as { code?: unknown; message?: unknown; details?: unknown };
+        setOutput(`${label} failed (${Date.now() - started} ms): ${JSON.stringify({ code: e?.code, message: e?.message, details: e?.details }, null, 2)}`);
+      },
+    );
+  };
+
+  const toggle = () => {
+    try {
+      if (enabled) window.localStorage.removeItem(NIGHTLY_GENERIC_KEY);
+      else window.localStorage.setItem(NIGHTLY_GENERIC_KEY, '1');
+    } catch { /* Storage unavailable. */ }
+    // The client's adapters are fixed when it starts: switching paths needs a fresh page.
+    window.location.reload();
+  };
+
+  const adapterInfo = async () => {
+    const wallets = await client.listWallets({ includeExperimental: true });
+    const ids = wallets.map((wallet) => String(wallet.walletId)).filter((id) => id.includes('nightly'));
+    return ids.map((id) => ({
+      walletId: id,
+      adapter: describeAdapter(client.getAdapter(id)),
+      capabilities: client.getAdapter(id)?.getCapabilities() ?? null,
+    }));
+  };
+
+  const submit = () => {
+    const signedTx = JSON.parse(command) as Record<string, unknown>;
+    // Each press is a new command unless a command id is given on purpose.
+    if (typeof signedTx.commandId !== 'string' || !signedTx.commandId) signedTx.commandId = crypto.randomUUID();
+    return client.submitTransaction({ signedTx });
+  };
+
+  const button = { padding: '6px 12px', marginRight: '8px', marginBottom: '8px', cursor: 'pointer' };
+  return (
+    <div style={{ marginTop: '24px', padding: '12px', border: '2px dashed #d32f2f', borderRadius: '4px' }}>
+      <h2>Debug experiment: Nightly on the generic CIP-0103 announce path</h2>
+      <p style={{ fontSize: '13px' }}>
+        Debug only. Not a supported setup. When on, this page&apos;s client leaves out the bundled NightlyAdapter and
+        uses a proposed `nightly` registry entry that no published channel has yet, so the Nightly extension connects
+        through the SDK&apos;s generic announce adapter over its own announce target. It affects only this page&apos;s
+        client. Nightly reports Canton Mainnet only: on another network this page lists it as
+        &quot;browser:ext:nightly&quot; and the session reports a network mismatch. Toggling reloads the page.
+      </p>
+      <label style={{ display: 'block', marginBottom: '12px' }}>
+        <input type="checkbox" checked={enabled} onChange={toggle} /> Route Nightly through the generic announce path
+      </label>
+      {enabled && (
+        <div>
+          <button style={button} onClick={() => run('adapter', adapterInfo)}>Which adapter?</button>
+          <button style={button} onClick={() => run('connect', () => client.connect({ walletId: 'nightly' as never }))}>Connect Nightly</button>
+          <button style={button} onClick={() => run('connect', () => client.connect({ walletId: 'browser:ext:nightly' as never }))}>Connect Nightly (not on Mainnet)</button>
+          <button style={button} onClick={() => run('session', () => client.getActiveSession())}>Session</button>
+          <button style={button} onClick={() => run('signMessage', () => client.signMessage({ message: `PartyLayer debug ${new Date().toISOString()}` }))}>Sign message</button>
+          <button style={button} onClick={() => run('ledgerApi GET', () => client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))}>Ledger end (GET)</button>
+          <button style={button} onClick={() => run('disconnect', () => client.disconnect())}>Disconnect</button>
+          <div style={{ marginTop: '8px' }}>
+            <textarea
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              rows={8}
+              style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px' }}
+            />
+            <button style={button} onClick={() => run('submitTransaction', async () => submit())}>
+              Submit (prepareExecuteAndWait)
+            </button>
+          </div>
+          <pre style={{ fontSize: '12px', background: '#f8f9fa', padding: '8px', whiteSpace: 'pre-wrap' }}>{output}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Debug Page Content ────────────────────────────────────────────────────
 
-function DebugPageContent({ loopGeneric, consoleMobile }: { loopGeneric: boolean; consoleMobile: boolean }) {
+function DebugPageContent({ loopGeneric, consoleMobile, nightlyGeneric }: { loopGeneric: boolean; consoleMobile: boolean; nightlyGeneric: boolean }) {
   const client = usePartyLayer();
   const { status: registryStatus, refresh: refreshRegistry } = useRegistryStatus();
   const [events, setEvents] = useState<PartyLayerEvent[]>([]);
@@ -611,6 +766,8 @@ function DebugPageContent({ loopGeneric, consoleMobile }: { loopGeneric: boolean
       <LoopGenericPanel enabled={loopGeneric} />
 
       <ConsoleMobilePanel enabled={consoleMobile} />
+
+      <NightlyGenericPanel enabled={nightlyGeneric} />
 
       <div style={{ marginTop: '24px' }}>
         <h2>Registry Status</h2>
@@ -700,17 +857,20 @@ function DebugPageWrapper() {
   const [client, setClient] = useState<PartyLayerClient | null>(null);
   const [loopGeneric, setLoopGeneric] = useState(false);
   const [consoleMobile, setConsoleMobile] = useState(false);
+  const [nightlyGeneric, setNightlyGeneric] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const generic = loopGenericEnabled();
     const relay = consoleMobileEnabled();
+    const nightly = nightlyGenericEnabled();
     setLoopGeneric(generic);
     setConsoleMobile(relay);
+    setNightlyGeneric(nightly);
     const cantonClient = createPartyLayer({
-      // The Loop and Console mobile experiments adjust the client before it starts.
-      deferInitialization: generic || relay,
+      // The Loop, Console mobile and Nightly experiments adjust the client before it starts.
+      deferInitialization: generic || relay || nightly,
       registryUrl: process.env.NEXT_PUBLIC_REGISTRY_URL || 'http://localhost:3001',
       channel: (process.env.NEXT_PUBLIC_REGISTRY_CHANNEL as 'stable' | 'beta') || 'stable',
       network: (process.env.NEXT_PUBLIC_NETWORK as 'devnet' | 'testnet' | 'mainnet') || 'devnet',
@@ -728,7 +888,8 @@ function DebugPageWrapper() {
     if (generic) routeLoopThroughDiscovery(cantonClient);
     else clientInternal.registerAdapter(new LoopAdapter());
     if (relay) addConsoleMobileEntry(cantonClient);
-    if (generic || relay) cantonClient.initialize();
+    if (nightly) routeNightlyThroughAnnounce(cantonClient);
+    if (generic || relay || nightly) cantonClient.initialize();
 
     setClient(cantonClient);
 
@@ -748,7 +909,7 @@ function DebugPageWrapper() {
 
   return (
     <PartyLayerProvider client={client}>
-      <DebugPageContent loopGeneric={loopGeneric} consoleMobile={consoleMobile} />
+      <DebugPageContent loopGeneric={loopGeneric} consoleMobile={consoleMobile} nightlyGeneric={nightlyGeneric} />
     </PartyLayerProvider>
   );
 }

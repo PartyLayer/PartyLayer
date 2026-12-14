@@ -9,12 +9,16 @@ DAML), mirroring how the React package uses react-query.
 ## Install
 
 ```bash
-npm install @partylayer/vue @partylayer/session vue @tanstack/vue-query
+npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query
 # optional, only for the Pinia integration:
 npm install pinia
 ```
 
 Peers: `vue` (>=3.4), `@tanstack/vue-query` (>=5), and `pinia` (>=2, optional).
+`@partylayer/sdk` supplies the wallet provider (`createPartyLayer().asProvider()`) and
+the wallet list. `@partylayer/session` is installed with `@partylayer/vue`; list it
+yourself because you import from it (`createCookieStorage`, storage options), and a
+strict package manager such as pnpm only lets an app import what it declares.
 
 ## Setup
 
@@ -23,17 +27,61 @@ the Vue analog of React's `QueryClientProvider`. The session store is for the wa
 connection; vue-query is the cache for the cost and DAML composables.
 
 ```ts
+// partylayer.ts: one client for the app; it knows the wallets and connects them
+import { createPartyLayer } from '@partylayer/sdk';
+
+export const client = createPartyLayer({ network: 'devnet', app: { name: 'My dApp' } });
+```
+
+```ts
 // main.ts
 import { createApp } from 'vue';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createPartyLayerSession } from '@partylayer/vue';
+import { client } from './partylayer';
 import App from './App.vue';
 
 createApp(App)
   .use(VueQueryPlugin)
-  .use(createPartyLayerSession({ provider /* any CIP0103Provider */, persistSnapshot: true }))
+  // Any CIP-0103 provider works; client.asProvider() reaches every wallet the client lists.
+  .use(createPartyLayerSession({ provider: client.asProvider(), persistSnapshot: true }))
   .mount('#app');
 ```
+
+### Connect a wallet: list the wallets, let the user pick one
+
+`@partylayer/vue` has no connect modal: your app renders the wallet list. Read it from
+`client.listWallets()` and pass the chosen `walletId` to `connect`.
+
+```vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import type { WalletInfo } from '@partylayer/sdk';
+import { useSession } from '@partylayer/vue';
+import { client } from './partylayer';
+
+const { isConnected, isConnecting, lastError, connect } = useSession();
+const wallets = ref<WalletInfo[]>([]);
+onMounted(async () => { wallets.value = await client.listWallets(); });
+</script>
+
+<template>
+  <ul v-if="!isConnected">
+    <li v-for="wallet in wallets" :key="wallet.walletId">
+      <button :disabled="isConnecting" @click="connect({ walletId: wallet.walletId })">{{ wallet.name }}</button>
+    </li>
+  </ul>
+  <p v-if="lastError" role="alert">Connect failed: {{ lastError.message }}</p>
+</template>
+```
+
+`connect()` never rejects. A connection that fails (the wallet is not installed, the
+user declined, it timed out) resolves with `status: 'disconnected'` and the error in
+`lastError`, so render `lastError` or check `isConnected` after awaiting. Pass the
+`walletId` the user picked. Without one, the client connects only a wallet already
+present on the page (an installed extension, or a wallet that announced itself); when
+there is none, `lastError` is a `WALLET_NOT_INSTALLED` error asking for a `walletId`.
+The `vue-nuxt-pinia` template of `create-partylayer-app` wires exactly this.
 
 You can also provide the store from a root `setup()` with `provideSessionStore(config)`
 instead of the plugin. `config` is either a pre-built `SessionStore` or
@@ -65,7 +113,8 @@ const { party: activeParty } = usePartyState();    // party-focused subset
 - `usePartyState()`: the party-focused subset (`party`, `account`, `accounts`, `status`,
   `isConnected`, `isDisconnected`, `networkId`, `lastError`).
 - `useAccountEffect({ onConnect, onDisconnect, onPartyChanged })`: fire-and-forget side
-  effects on session transitions; auto-cleans on scope teardown.
+  effects on session transitions; auto-cleans on scope teardown. A wallet switch from
+  A to B fires `onDisconnect` for A and then `onConnect` for B.
 
 ### CIP-0104 cost (Model 2)
 

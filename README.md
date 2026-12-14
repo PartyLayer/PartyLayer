@@ -25,6 +25,16 @@ Reviewed wallet runtimes are dependencies of the kit and load as needed. Develop
 
 ### 1. Install
 
+One command per stack. Wallet runtimes come with it; there is no per-wallet package to install.
+
+| Stack | Command |
+| --- | --- |
+| New app (any template) | `npm create partylayer-app@latest my-dapp` |
+| React, Vite, Next.js | `npm install @partylayer/react @tanstack/react-query` |
+| Vue, Nuxt | `npm install @partylayer/vue @partylayer/session @tanstack/vue-query` |
+| React Native, Expo | `npm install @partylayer/react-native` (add `react-native-svg` for the `./ui` entrypoint) |
+| Any other framework | `npm install @partylayer/sdk` |
+
 In an existing React application:
 
 ```bash
@@ -71,7 +81,7 @@ Read the [Canton React wallet connection guide](https://partylayer.xyz/docs/rain
 | Supported wallets on your network | Set `network="devnet"`, `"testnet"` or `"mainnet"` |
 | Beta wallets | Included; the picker marks them with a Beta badge |
 | Send | Select the same Canton network in your dApp and Send Connect |
-| WalletConnect | Pass a stable `walletConnect={{ projectId: 'YOUR_PROJECT_ID' }}` configuration |
+| WalletConnect | Pass a stable `walletConnect={{ projectId }}` with your own id from [dashboard.reown.com](https://dashboard.reown.com) ([setup](docs/quick-start.md#enable-walletconnect)) |
 | Bron | Pass application-owned OAuth/API configuration through `bron` |
 | Extend the catalog | Use `additionalAdapters` |
 | Replace the catalog | Use `adapters` explicitly |
@@ -89,7 +99,7 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
-| Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, restore | No | Included |
+| Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |

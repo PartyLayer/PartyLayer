@@ -17,6 +17,7 @@
  */
 
 import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { contrast, parseHex } from './color';
 
 // ─── Theme Types ─────────────────────────────────────────────────────────────
 
@@ -39,11 +40,58 @@ export interface PartyLayerTheme {
     warning: string;
     warningBg: string;
     overlay: string;
+    /** Hover tint laid over a surface. Default: a 6% (light) or 8% (dark) wash. */
+    surfaceHover?: string;
+    /** Border on hover and on emphasised outlines. */
+    borderStrong?: string;
+    /** Keyboard focus ring. Default: the accent when it reaches 3:1 on the background, otherwise the text colour. */
+    focusRing?: string;
+    /** CIP-0103 badge background (any CSS background, gradients included) and text. */
+    badgeNativeBg?: string;
+    badgeNativeFg?: string;
+    /** Faint tint and border of a CIP-0103 native wallet row. */
+    nativeTint?: string;
+    nativeBorder?: string;
+    /** Beta badge. */
+    badgeBetaBg?: string;
+    badgeBetaFg?: string;
+    badgeBetaBorder?: string;
+    /** Network chips. Each pair is checked at 4.5:1 for the built-in themes. */
+    networkDevnetBg?: string;
+    networkDevnetFg?: string;
+    networkTestnetBg?: string;
+    networkTestnetFg?: string;
+    networkMainnetBg?: string;
+    networkMainnetFg?: string;
+    /** QR code colours. Keep dark on light: scanners need it. Default #000 on #FFF in both modes. */
+    qrForeground?: string;
+    qrBackground?: string;
   };
   borderRadius: string;
   fontFamily: string;
-  /** Backdrop blur behind the modal (the target the backdrop animation ramps to). */
+  /** Monospace stack for party-id fingerprints and transaction ids. */
+  fontFamilyMono?: string;
+  /** Backdrop blur behind the modal (the target the backdrop animation ramps to). Never applied to the mobile sheet. */
   overlayBlur?: string;
+  /** Optional shadow overrides (any CSS box-shadow). */
+  shadows?: PartyLayerShadows;
+  /**
+   * Motion. 'full' (default) follows the OS setting; 'reduced' always uses the
+   * reduced path (short fades, no movement); 'none' removes transitions too.
+   */
+  motion?: 'full' | 'reduced' | 'none';
+  /** Width of the desktop connect modal. Default '440px'. */
+  modalWidth?: string;
+  /** Stacking order of the modal overlay (default 10000) and the account menu (default 1000). */
+  zIndex?: { overlay?: number; menu?: number };
+}
+
+/** Shadow tokens of the connect UI. */
+export interface PartyLayerShadows {
+  panel?: string;
+  menu?: string;
+  button?: string;
+  buttonHover?: string;
 }
 
 /** Friendly tunables accepted by `lightTheme(...)` / `darkTheme(...)`. */
@@ -60,6 +108,16 @@ export interface ThemeOverrides {
   fontStack?: 'system' | 'rounded' | string;
   /** Deep color overrides merged onto the resolved palette. */
   colors?: Partial<PartyLayerTheme['colors']>;
+  /** Monospace font stack for ids. */
+  fontStackMono?: string;
+  /** Shadow overrides. */
+  shadows?: PartyLayerShadows;
+  /** Motion preference; see `PartyLayerTheme.motion`. */
+  motion?: PartyLayerTheme['motion'];
+  /** Desktop modal width, e.g. '480px'. */
+  modalWidth?: string;
+  /** Stacking order of the modal overlay and the account menu. */
+  zIndex?: PartyLayerTheme['zIndex'];
 }
 
 // ─── Scales (keyword -> concrete value) ──────────────────────────────────────
@@ -78,14 +136,6 @@ const DEFAULT_FOREGROUND = '#0B0F1A';
 
 // ─── Color helpers (hex only; other formats pass through unchanged) ───────────
 
-function parseHex(hex: string): [number, number, number] | null {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  let h = m[1];
-  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-}
-
 /** Mix a hex color toward black (pct < 0) or white (pct > 0). Non-hex passes through. */
 function shade(hex: string, pct: number): string {
   const rgb = parseHex(hex);
@@ -94,23 +144,6 @@ function shade(hex: string, pct: number): string {
   const p = Math.abs(pct);
   const mixed = rgb.map((c) => Math.round(c + (target - c) * p));
   return '#' + mixed.map((c) => c.toString(16).padStart(2, '0')).join('');
-}
-
-/** WCAG relative luminance; non-hex overrides remain the application's choice. */
-function luminance(hex: string): number | null {
-  const rgb = parseHex(hex);
-  if (!rgb) return null;
-  const linear = rgb.map((c) => {
-    const value = c / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
-}
-
-function contrast(a: string, b: string): number {
-  const x = luminance(a), y = luminance(b);
-  if (x === null || y === null) return Infinity;
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 /** Pick the higher-contrast foreground, with pure black for middle luminance. */
@@ -203,6 +236,11 @@ function applyOverrides(base: PartyLayerTheme, o?: ThemeOverrides): PartyLayerTh
   if (o.overlayBlur) t.overlayBlur = BLUR_SCALE[o.overlayBlur] ?? o.overlayBlur;
   if (o.fontStack) t.fontFamily = FONT_STACKS[o.fontStack] ?? o.fontStack;
   if (o.colors) t.colors = { ...t.colors, ...o.colors };
+  if (o.fontStackMono) t.fontFamilyMono = o.fontStackMono;
+  if (o.shadows) t.shadows = { ...t.shadows, ...o.shadows };
+  if (o.motion) t.motion = o.motion;
+  if (o.modalWidth) t.modalWidth = o.modalWidth;
+  if (o.zIndex) t.zIndex = { ...t.zIndex, ...o.zIndex };
   return t;
 }
 

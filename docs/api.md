@@ -30,7 +30,10 @@ interface PartyLayerConfig {
   registryUrl?: string;
   /** Registry channel (default: 'stable') */
   channel?: 'stable' | 'beta';
-  /** Network-mismatch enforcement policy (default: 'guard') */
+  /**
+   * Network-mismatch enforcement policy (default: 'guard'). 'strict' also
+   * refuses, on mainnet, a wallet that does not report its network at all.
+   */
   networkEnforcement?: 'off' | 'guard' | 'strict';
   /** Custom storage adapter (default: localStorage) */
   storage?: StorageAdapter;
@@ -49,8 +52,34 @@ interface PartyLayerConfig {
   telemetry?: TelemetryConfig | TelemetryAdapter;
   /** Custom logger */
   logger?: LoggerAdapter;
+  /**
+   * WalletConnect with your own project id from https://dashboard.reown.com.
+   * Omitted, empty or placeholder ids keep WalletConnect hidden.
+   */
+  walletConnect?: WalletConnectAdapterConfig;
 }
 ```
+
+#### WalletConnect setup check
+
+WalletConnect needs the application's own project id; PartyLayer never ships a shared one.
+`getWalletConnectSetup(config.walletConnect)` reports whether an id can work:
+
+```typescript
+type WalletConnectSetup =
+  | { status: 'ready'; projectId: string } // trimmed
+  | {
+      status: 'needs-setup';
+      issue: 'not-configured' | 'empty-project-id' | 'placeholder-project-id';
+      message: string;  // what is wrong and how to fix it
+      setupUrl: string; // https://dashboard.reown.com
+    };
+```
+
+The client offers WalletConnect only when the result is `ready`. In a development build
+(`NODE_ENV=development`) it logs `message` once with `console.warn`; production builds print nothing.
+`new WalletConnectAdapter(config)` throws `WalletConnectSetupError` (with `issue` and `setupUrl`) for
+the same ids. See [Enable WalletConnect](./quick-start.md#enable-walletconnect).
 
 ### Session cryptography
 
@@ -141,6 +170,12 @@ Sign an arbitrary message.
 signMessage(params: SignMessageParams): Promise<SignedMessage>
 ```
 
+A CIP-0103 signature does not name the account that made it. A signature that
+arrives after the session it was requested for ended (the wallet reported an
+account switch or the session expired) is refused with `SESSION_EXPIRED`. The
+returned `partyId` is the session's, so a server that relies on the signature
+must verify it against that party's public key itself.
+
 #### signTransaction
 
 Sign a transaction.
@@ -196,8 +231,10 @@ Migrate native `asProvider` ledger consumers to use raw JSON instead of parsing
 requires real signature or ledger update/offset evidence for signed/executed events.
 Native `prepareExecute` / `prepareExecuteAndWait` calls are reported on `tx:status`
 like `client.submitTransaction`, and a failure after the request may have reached
-the wallet (timeout, transport or internal error) is `SUBMISSION_OUTCOME_UNKNOWN`
-(-32603 with `data.originalCode`), as on the bridge path. Never resubmit it.
+the wallet (timeout, transport or internal error, or a disconnect) is
+`SUBMISSION_OUTCOME_UNKNOWN` (-32002, with `data.originalCode:
+'SUBMISSION_OUTCOME_UNKNOWN'`), as on the bridge path and on
+`client.submitTransaction`. Never resubmit it.
 See [CIP-0103 alignment and limits](./CIP-0103-ALIGNMENT.md) and
 [Protocol ownership](./protocol-ownership.md).
 
@@ -264,6 +301,15 @@ import { PartyLayerKit } from '@partylayer/react';
 | `walletIcons` | `Record<string, string>` | `{}` | Custom wallet icon URLs by walletId |
 | `authentication` | `PartyLayerAuthenticationAdapter` | Omitted | Application backend challenge/verify/session/logout integration |
 
+Configuration props written inline (`walletConnect={{ projectId }}`, `sessionOptions={{ storage }}`)
+are compared by content, not by object identity, so a parent re-render never rebuilds the client or
+the session store. The client is rebuilt when `network`, `appName`, `registryUrl`, `channel`, the
+content of `walletConnect`, `bron` or `registryPublicKeys`, or the wallet ids in `adapters` or
+`additionalAdapters` change. Callbacks such as `walletConnect.onUri` always reach the latest render.
+An adapter is keyed by its wallet id and, for a remote wallet, its `configKey` (URL and networks),
+so a remote wallet whose URL the user edits under the same id (`createRemoteWalletAdapter({ id, url })`)
+gets a new client automatically.
+
 With `authentication` configured, `ConnectButton` adds explicit sign-in and app
 sign-out. `useAuthentication()` exposes `status`, `identity`, `isPending`, `canSignIn`, `error`,
 `signIn()`, `signOut()` and `refresh()`. For advanced compositions, nest
@@ -299,7 +345,11 @@ import { ConnectButton } from '@partylayer/react';
 
 **States:**
 - **Disconnected**: Brand yellow button, opens WalletModal on click
-- **Connecting**: Disabled with spinner animation
+- **Connecting**: Disabled with spinner animation, while a saved session is
+  restored. The server render and the first moments of a restore show the plain
+  disconnected button, disabled and `aria-busy`, so a first visit (nothing to
+  restore) never shows "Connecting..."; it appears only when the restore takes
+  longer than 300 ms.
 - **Connected**: Compact button showing truncated party ID, dropdown with disconnect
 
 The account dropdown exposes menu semantics and keyboard navigation: Arrow Up/Down,
@@ -418,6 +468,14 @@ function useSession(): UseSessionReturn
 > deprecated `useClientSession(): Session | null`. Migrate
 > `useSession()` → `useClientSession()` if you need `{ sessionId, walletId, … }`.
 
+### useAccountEffect
+
+Side effects on session transitions, with no re-render: `onConnect` (once per
+session, when the account is available), `onDisconnect` and `onPartyChanged`.
+A wallet switch from A to B keeps the session store `connected`, and still fires
+`onDisconnect` for A and then `onConnect` for B, also when both wallets use the
+same party. The store reports the switch as `session:switched`.
+
 ### useWallets
 
 Get available wallets (registry + discovered native CIP-0103).
@@ -427,8 +485,14 @@ function useWallets(): {
   wallets: WalletInfo[];
   isLoading: boolean;
   error: Error | null;
+  refetch: () => Promise<void>;
 }
 ```
+
+`error` is the last wallet-list failure, cleared once a list loads; a failed
+connect, signature or transaction never appears here. `refetch()` loads the list
+again. The list loads independently of the saved session, so a slow restore never
+holds the picker on "Loading wallets...".
 
 ### useConnect
 
@@ -488,8 +552,17 @@ function useSubmitTransaction(): {
   submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>;
   isSubmitting: boolean;
   error: Error | null;
+  outcome: 'rejected' | 'failed' | 'unknown' | null;
+  hasUnresolved: boolean;
+  acknowledgeUnknown: () => void;
 }
 ```
+
+After an `unknown` outcome the transaction may still commit, so `hasUnresolved`
+is true and every later call returns `null` without reaching the wallet (with an
+`UNRESOLVED_TRANSACTION` error) until `acknowledgeUnknown()` is called, once the
+app has checked on the ledger that it did not commit. `useTransactionFlow`
+tracks and reconciles such outcomes for you.
 
 ### useRegistryStatus
 
@@ -627,6 +700,8 @@ interface Session {
   capabilitiesSnapshot: CapabilityKey[];
   metadata?: Record<string, string>;
   networkMismatch?: { expected: string; actual: string };
+  /** false: the wallet did not report a network; `network` is the dApp's, assumed */
+  networkReported?: boolean;
 }
 
 interface WalletInfo {

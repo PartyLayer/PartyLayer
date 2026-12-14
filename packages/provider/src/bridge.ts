@@ -161,6 +161,12 @@ function connectOptionsFrom(params: unknown): Record<string, unknown> | undefine
       typeof signal.addEventListener === 'function') options.signal = signal;
   if (typeof source.preferInstalled === 'boolean') options.preferInstalled = source.preferInstalled;
   if (typeof source.onDisplayUri === 'function') options.onDisplayUri = source.onDisplayUri;
+  const strings = (value: unknown): string[] | undefined =>
+    Array.isArray(value) && value.every((item) => typeof item === 'string') ? [...value] : undefined;
+  const allowWallets = strings(source.allowWallets);
+  if (allowWallets) options.allowWallets = allowWallets;
+  const requiredCapabilities = strings(source.requiredCapabilities);
+  if (requiredCapabilities) options.requiredCapabilities = requiredCapabilities;
   return Object.keys(options).length ? options : undefined;
 }
 
@@ -445,8 +451,12 @@ function wireEvents(
     } satisfies CIP0103ConnectResult);
   });
 
-  // session:disconnected and session:expired → statusChanged (disconnected)
-  const disconnectedStatus = () => {
+  // session:disconnected and session:expired → statusChanged (disconnected).
+  // The SDK's reason is passed on, so a session store can tell a wallet switch
+  // ('switched'), an application logout ('disconnect') and a session another
+  // tab replaced or ended ('other_tab') from a dropped session.
+  const disconnectedStatus = (event?: unknown) => {
+    const reason = record(event)?.reason;
     eventBus.emit(CIP0103_EVENTS.STATUS_CHANGED, {
       connection: { isConnected: false },
       provider: {
@@ -454,7 +464,8 @@ function wireEvents(
         version: PROVIDER_VERSION,
         providerType: 'browser',
       },
-    } satisfies CIP0103StatusEvent);
+      ...(reason === 'switched' || reason === 'disconnect' || reason === 'other_tab' ? { reason } : {}),
+    } satisfies CIP0103StatusEvent & { reason?: string });
   };
   client.on('session:disconnected', disconnectedStatus);
   client.on('session:expired', disconnectedStatus);

@@ -148,3 +148,16 @@ describe('useConnect', () => {
     expect(calls[0][0].signal.aborted).toBe(true);
   });
 });
+
+describe('useConnect: client swap during restore', () => {
+  it("never shows the previous client's restored session on the new client", async () => {
+    let finishOld!: (s: Session | null) => void;
+    const oldClient = makeClient({ getActiveSession: vi.fn(() => new Promise<Session | null>((r) => { finishOld = r; })) });
+    const newClient = makeClient();
+    const { result, rerender } = renderHook(({ client }) => useConnect(client), { initialProps: { client: oldClient } });
+    rerender({ client: newClient });
+    await act(async () => { finishOld({ ...session, sessionId: 'old' } as Session); });
+    expect(result.current.session).toBeNull();
+    expect(result.current.status).toBe('idle');
+  });
+});

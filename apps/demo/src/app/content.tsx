@@ -1,5 +1,6 @@
 'use client';
 
+import { useConnectLayoutParam } from '../lib/connect-layout-param';
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 // Note: useClientSession = the legacy SDK-layer getter (partyId/walletId here);
@@ -1915,6 +1916,8 @@ const APEX_SESSION_OPTIONS: Partial<SessionStoreOptions> = {
 
 export default function Home() {
   const networkControl = useDemoNetwork();
+  // `?layout=wide` shows the two-pane picker; compact is the default.
+  const [layout] = useConnectLayoutParam();
   const { network } = networkControl;
   // No mount gate: PartyLayerKit renders server-side in its disconnected state
   // (session restore runs in a mount effect, not during render, so the first
@@ -1927,10 +1930,12 @@ export default function Home() {
       channel="beta"
       walletIcons={DEMO_WALLET_ICONS}
       appName="PartyLayer"
+      appIcon="/favicon-new.svg"
       walletOrder={CANONICAL_WALLET_ORDER}
       additionalAdapters={DEMO_ADDITIONAL_ADAPTERS} walletConnect={DEMO_WALLET_CONNECT}
       registryUrl="/registry"
       sessionOptions={APEX_SESSION_OPTIONS}
+      layout={layout}
     >
       <LandingContent networkControl={networkControl} />
     </PartyLayerKit>

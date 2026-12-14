@@ -49,7 +49,9 @@ describe('explicit submit result status through the client and provider bridge',
     const events: unknown[] = [];
     const provider = client.asProvider();
     provider.on('txChanged', event => { events.push(event); });
-    await expect(provider.request({ method: 'prepareExecute', params: { commandId: 'command', commands: [] } })).rejects.toThrow(/Connection closed/);
+    // A disconnect after dispatch proves nothing: -32002, never the raw 4900.
+    await expect(provider.request({ method: 'prepareExecute', params: { commandId: 'command', commands: [] } }))
+      .rejects.toMatchObject({ code: -32002 });
     expect(events).toEqual([{ status: 'pending', commandId: 'command' }]);
     expect(request).toHaveBeenCalledTimes(1);
   });

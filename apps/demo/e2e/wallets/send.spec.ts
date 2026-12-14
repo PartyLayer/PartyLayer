@@ -63,7 +63,7 @@ async function openWalletModal(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('heading', { name: /One SDK for every/i }).waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: /Connect Wallet/i }).first().click();
-  await expect(page.getByRole('dialog').getByRole('heading', { name: /Connect Wallet/i })).toBeVisible({
+  await expect(page.getByRole('dialog').getByRole('heading', { name: /Connect (a )?Wallet/i })).toBeVisible({
     timeout: 5000,
   });
 }
@@ -151,15 +151,18 @@ test.describe('Send Connect registry and discovery', () => {
 
     test('the rule is registration, not transport class', async ({ page }) => {
       // The control that makes the test above a rule rather than a coincidence.
-      // Cantor8 and Nightly sit in the SAME class as Bron — no announce
-      // transport, so they too can only connect through an adapter the app
-      // registers. The demo registers theirs, so they are visible. The only
-      // variable separating them from Bron is registration; without this,
-      // "Bron is hidden" would be equally consistent with the SDK hiding every
-      // adapter-backed wallet, which would be a real defect.
+      // Cantor8 sits in the SAME class as Bron — no announce transport, so it
+      // too can only connect through an adapter the app registers. The demo
+      // registers it, so it is visible. The only variable separating it from
+      // Bron is registration; without this, "Bron is hidden" would be equally
+      // consistent with the SDK hiding every adapter-backed wallet, which would
+      // be a real defect. Nightly used to be the second control, but it now
+      // connects over the generic announce path on Mainnet only (registry
+      // transport "announce", supportedNetworks ["mainnet"]), so it is neither
+      // in this class nor offered on this Devnet page.
       await openWalletModal(page);
       const modal = page.getByRole('dialog');
-      for (const label of [/^Cantor8/i, /^Nightly/i]) {
+      for (const label of [/^Cantor8/i]) {
         await expect(
           modal.getByText(label).first(),
           'a same-class wallet WITH a registered adapter must stay visible',
@@ -247,10 +250,13 @@ test.describe('Send Connect registry and discovery', () => {
     // on the new session, so the user sees what to switch.
     const dialog = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
     await expect(dialog.getByText('Wrong network', { exact: true })).toBeVisible();
-    await expect(dialog).toContainText(/canton:(da-)?mainnet/);
+    // The mismatch copy names both networks in readable form (the typed error copy
+    // per code maps canton:da-mainnet to "Mainnet"), so it still says which network
+    // the wallet is actually on and which one the app requires.
+    await expect(dialog).toContainText(/Your wallet is on Mainnet\. This app requires Devnet\./);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    const wrongNetwork = page.getByRole('button', { name: 'Wrong network', exact: true });
+    const wrongNetwork = page.getByRole('button', { name: /^Wrong network/ });
     await expect(wrongNetwork).toBeVisible();
     await wrongNetwork.click();
     await expect(page.getByText(/switch to (canton:da-)?devnet in your wallet, then reconnect/i)).toBeVisible();

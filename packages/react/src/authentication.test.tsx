@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import React, { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createAuthenticationChallenge, formatAuthenticationMessage, type AuthenticationIdentity } from '@partylayer/core/authentication';
 import { PartyLayerAuthenticationProvider, useAuthentication, type PartyLayerAuthenticationAdapter } from './authentication';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 import { PartyLayerLocaleProvider } from './localization';
 
 const state = vi.hoisted(() => ({
@@ -305,10 +308,10 @@ describe('backend authentication lifecycle', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Giriş yap' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Giriş yap' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Giriş yap' })).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Hesap alice::party' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hesap alice, ID sonu a r t y, Devnet' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Uygulamadan çıkış yap' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Giriş yap' })).not.toBeNull());
-    expect(screen.getByRole('button', { name: 'Hesap alice::party' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Hesap alice, ID sonu a r t y, Devnet' })).not.toBeNull();
     expect(adapter.signOut).toHaveBeenCalledTimes(1);
   });
 });

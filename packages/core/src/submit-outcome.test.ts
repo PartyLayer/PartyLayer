@@ -4,7 +4,10 @@ import {
   mapSubmitError,
   mapUnknownErrorToPartyLayerError,
   SubmissionOutcomeUnknownError,
-  TransportError,
+  submissionErrorOutcome,
+  TransactionRejectedError,
+  InsufficientTrafficError,
+  transactionRejected,
 } from './index';
 
 const wrapped = (code: number, data?: unknown) =>
@@ -31,7 +34,7 @@ describe('mapSubmitError', () => {
   it('turns -32003 into a definite failure carrying the command id', () => {
     for (const err of [Object.assign(new Error('rejected'), { code: -32003 }), wrapped(-32003)]) {
       const mapped = mapSubmitError(err, { commandId: 'cmd-1' }, 'w');
-      expect(mapped).toBeInstanceOf(TransportError);
+      expect(mapped).toBeInstanceOf(TransactionRejectedError);
       expect(mapped).toMatchObject({ details: { transactionStatus: 'failed', rpcCode: -32003, walletId: 'w', commandId: 'cmd-1' } });
     }
   });
@@ -49,5 +52,26 @@ describe('mapSubmitError', () => {
 describe('mapUnknownErrorToPartyLayerError reads err.error', () => {
   it('maps a nested 4001 to USER_REJECTED', () => {
     expect(mapUnknownErrorToPartyLayerError(wrapped(4001), { phase: 'submitTransaction' }).code).toBe('USER_REJECTED');
+  });
+});
+
+describe('submissionErrorOutcome', () => {
+  it('calls an error failed only when it proves nothing committed', () => {
+    expect(submissionErrorOutcome({ code: 'USER_REJECTED' })).toBe('rejected');
+    expect(submissionErrorOutcome({ code: 4001 })).toBe('rejected');
+    expect(submissionErrorOutcome({ code: 'USER_REJECTED', details: { submitted: true } })).toBe('unknown');
+    expect(submissionErrorOutcome({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } })).toBe('failed');
+    expect(submissionErrorOutcome({ code: -32003 })).toBe('failed');
+    expect(submissionErrorOutcome({ code: 'TRANSPORT_ERROR', details: { submitted: false } })).toBe('failed');
+    expect(submissionErrorOutcome({ code: 'POPUP_BLOCKED' })).toBe('failed');
+    expect(submissionErrorOutcome({ code: 'CAPABILITY_NOT_SUPPORTED' })).toBe('failed');
+  });
+  it.each(['SUBMISSION_OUTCOME_UNKNOWN', 'TIMEOUT', 'TRANSPORT_ERROR', 'SESSION_EXPIRED', 'INTERNAL_ERROR', -32002, -32603])(
+    'keeps %s unknown', (code) => {
+      expect(submissionErrorOutcome({ code })).toBe('unknown');
+    });
+  it('keeps a plain error or nothing unknown', () => {
+    expect(submissionErrorOutcome(new Error('Failed to fetch'))).toBe('unknown');
+    expect(submissionErrorOutcome(null)).toBe('unknown');
   });
 });

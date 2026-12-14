@@ -129,6 +129,50 @@ describe('useAccountEffect', () => {
   });
 });
 
+describe('useAccountEffect across a wallet switch', () => {
+  it.each([['party::b'], ['party::a']])('ends A and starts B, with no store status edge (B on %s)', async (party) => {
+    const p = mockProvider();
+    const store = makeStore(p);
+    const log: string[] = [];
+    mountWith(store, () => {
+      useAccountEffect({
+        onConnect: ({ account }) => log.push(`connect:${account?.partyId}`),
+        onDisconnect: () => log.push('disconnect'),
+      });
+      return () => h('div');
+    });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct('party::a')]);
+    await nextTick();
+    // The SDK ends A with reason `switched`, then reports B.
+    p.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct(party)]);
+    await nextTick();
+    expect(store.getSnapshot().status).toBe('connected');
+    expect(log).toEqual(['connect:party::a', 'disconnect', `connect:${party}`]);
+  });
+});
+
+describe('useAccountEffect mounted while connected', () => {
+  it('does not fire onConnect on a later network or status update', async () => {
+    const p = mockProvider();
+    const store = makeStore(p);
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct('party::a')]);
+    expect(store.getSnapshot().status).toBe('connected');
+    const onConnect = vi.fn();
+    // A view that mounts after the session restored (a route change, a lazy view).
+    mountWith(store, () => {
+      useAccountEffect({ onConnect });
+      return () => h('div');
+    });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } });
+    await nextTick();
+    expect(onConnect).not.toHaveBeenCalled();
+  });
+});
+
 describe('SSR / no-store safety', () => {
   it('with no provided store: disconnected refs + no-throw no-op actions', async () => {
     let s!: ReturnType<typeof useSession>;

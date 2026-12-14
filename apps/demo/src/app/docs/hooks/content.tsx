@@ -76,19 +76,32 @@ function Profile() {
         <Code>{'useSession()'}</Code> → <Code>{'useClientSession()'}</Code> if you need that shape.
       </Callout>
 
+      <H3 id="use-account-effect">useAccountEffect</H3>
+      <P>
+        Side effects on session transitions, with no re-render: <Code>{'onConnect'}</Code> (once per
+        session, when the account is available), <Code>{'onDisconnect'}</Code> and{' '}
+        <Code>{'onPartyChanged'}</Code>. A wallet switch from A to B keeps the session store{' '}
+        <Code>{'connected'}</Code>, and still fires <Code>{'onDisconnect'}</Code> for A and then{' '}
+        <Code>{'onConnect'}</Code> for B, also when both wallets use the same party. The store reports
+        the switch as <Code>{'session:switched'}</Code>.
+      </P>
+
       <HR />
 
       <H3 id="use-wallets">useWallets</H3>
       <P>
         Fetch and list all available wallets (from both the registry and registered adapters).
+        <Code>{'error'}</Code> is the last wallet-list failure, cleared once a list loads (a failed
+        connect, signature or transaction never appears here), and <Code>{'refetch()'}</Code> loads
+        the list again.
       </P>
       <CodeBlock language="tsx">{`import { useWallets } from '@partylayer/react';
 
 function WalletList() {
-  const { wallets, isLoading, error } = useWallets();
+  const { wallets, isLoading, error, refetch } = useWallets();
 
   if (isLoading) return <p>Loading wallets...</p>;
-  if (error) return <p>Error: {error.message}</p>;
+  if (error) return <button onClick={() => refetch()}>Could not load wallets. Try again</button>;
 
   return (
     <ul>
@@ -247,7 +260,14 @@ function SubmitTx() {
   return <button onClick={handleSubmit}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>;
 }`}</CodeBlock>
       <P>
-        <Strong>Return type:</Strong> <Code>{'{ submitTransaction: (params) => Promise<TxReceipt | null>, isSubmitting: boolean, error: Error | null }'}</Code>
+        <Strong>Return type:</Strong> <Code>{'{ submitTransaction: (params) => Promise<TxReceipt | null>, isSubmitting: boolean, error: Error | null, outcome, hasUnresolved: boolean, acknowledgeUnknown: () => void }'}</Code>
+      </P>
+      <P>
+        After an <Code>{'unknown'}</Code> outcome the transaction may still commit, so{' '}
+        <Code>{'hasUnresolved'}</Code> is true and every later call returns <Code>{'null'}</Code> without
+        reaching the wallet (with an <Code>{'UNRESOLVED_TRANSACTION'}</Code> error) until{' '}
+        <Code>{'acknowledgeUnknown()'}</Code> is called, once the app has checked on the ledger that it did
+        not commit. <Code>{'useTransactionFlow'}</Code> tracks and reconciles such outcomes for you.
       </P>
 
       <HR />

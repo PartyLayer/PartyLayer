@@ -81,9 +81,39 @@ function App() {
     warning: string;        // Warning state text
     warningBg: string;      // Warning state background
     overlay: string;        // Modal backdrop overlay
+    // Optional, derived when omitted:
+    focusRing?: string;     // Keyboard focus ring (accent when it reaches 3:1, else text)
+    surfaceHover?: string;  // Hover wash over a surface
+    borderStrong?: string;  // Hover / emphasised border
+    networkDevnetBg?: string; networkDevnetFg?: string;   // Network chips (4.5:1 pairs)
+    networkTestnetBg?: string; networkTestnetFg?: string;
+    networkMainnetBg?: string; networkMainnetFg?: string;
+    badgeNativeBg?: string; badgeNativeFg?: string;       // CIP-0103 badge
+    badgeBetaBg?: string; badgeBetaFg?: string; badgeBetaBorder?: string;
+    nativeTint?: string; nativeBorder?: string;           // CIP-0103 row tint
+    qrForeground?: string; qrBackground?: string;         // Keep dark on light
   };
-  borderRadius: string;     // Default: '10px'
+  borderRadius: string;     // Default: '10px' (drives the sm / md / lg / xl radii)
   fontFamily: string;       // System font stack
+  fontFamilyMono?: string;  // Fingerprints and transaction ids
+  overlayBlur?: string;     // Desktop backdrop blur (never on the mobile sheet)
+  shadows?: { panel?: string; menu?: string; button?: string; buttonHover?: string };
+  motion?: 'full' | 'reduced' | 'none'; // 'reduced' forces the reduced-motion path
+  modalWidth?: string;      // Default: '440px'
+  zIndex?: { overlay?: number; menu?: number }; // Defaults: 10000 / 1000
+}`}</CodeBlock>
+
+      <H2 id="css-variables">CSS Variables</H2>
+      <P>
+        The resolved theme is also written as scoped <Code>{'--pl-*'}</Code> custom properties on each
+        root (the button, the account menu, the modal overlay; never on <Code>{':root'}</Code>), and one
+        shared stylesheet reads them for hover, press and keyboard focus. Prefer the theme object; to
+        override a single variable with plain CSS, target <Code>{'.pl-root'}</Code> with
+        <Code>{' !important'}</Code>, because the variables are set inline.
+      </P>
+      <CodeBlock language="css">{`.pl-root {
+  --pl-focus-ring: #2563eb !important;
+  --pl-modal-width: 480px !important;
 }`}</CodeBlock>
 
       <H2 id="presets">Theme Presets</H2>

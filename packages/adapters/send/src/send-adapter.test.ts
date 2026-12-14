@@ -612,7 +612,7 @@ describe('SendAdapter: submitTransaction', () => {
       .submitTransaction(ctx, createMockSession(), { signedTx: baseSubmitPayload })
       .catch((e: unknown) => e);
     expect(err).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: { transactionStatus: status.toLowerCase(), commandId: 'cmd-1', walletId: 'send' },
     });
   });
@@ -659,7 +659,7 @@ describe('SendAdapter: submitTransaction', () => {
       .submitTransaction(ctx, createMockSession(), { signedTx: { ...baseSubmitPayload, commandId: 'cmd-1' } })
       .catch((e: unknown) => e);
     expect(err).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-1' }),
     });
   });
@@ -876,6 +876,17 @@ describe('SendAdapter: events', () => {
       'submitted',
       'failed',
     ]);
+  });
+
+  it('drops a status without a command id and one it does not know', async () => {
+    const provider = installMockCanton();
+    await adapter.detectInstalled();
+    const handler = vi.fn();
+    adapter.on('txStatus', handler);
+    provider.emit('txChanged', { status: 'failed' });
+    provider.emit('txChanged', { status: 'queued', commandId: 'cmd-q' });
+    provider.emit('txChanged', { status: 'failed', commandId: 'cmd-f' });
+    expect(handler.mock.calls.map((c) => [c[0].status, c[0].commandId])).toEqual([['failed', 'cmd-f']]);
   });
 
   it('returned unsubscribe function removes the listener', async () => {

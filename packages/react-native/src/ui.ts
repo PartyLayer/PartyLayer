@@ -18,3 +18,5 @@ export type { WalletListProps } from './ui/wallet-list';
 export { WalletIcon } from './ui/wallet-icon';
 export type { WalletIconProps } from './ui/wallet-icon';
 export { Spinner, CloseIcon, BackIcon, ErrorIcon } from './ui/chrome-icons';
+export { defaultMessages } from './ui/messages';
+export type { ReactNativeMessages } from './ui/messages';

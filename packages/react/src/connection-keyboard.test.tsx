@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import React, { StrictMode, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 import { WalletModal } from './modal';
 import { useDialogFocus } from './dialog-focus';
 
@@ -37,7 +40,7 @@ function ModalHarness({ hide = false }: { hide?: boolean }) {
     <>
       <button onClick={() => setOpen(true)}>Open wallets</button>
       <input aria-label="Vendor approval" />
-      <WalletModal isOpen={open && !hide} onClose={() => setOpen(false)} />
+      <WalletModal isOpen={open && !hide} onClose={() => setOpen(false)} showAttribution />
     </>
   );
 }
@@ -122,12 +125,12 @@ describe('connected account menu', () => {
   it('closes the previous account menu when a connected session is replaced', () => {
     connected();
     const view = render(<ConnectButton />);
-    fireEvent.click(screen.getByRole('button', { name: 'party::keyboard' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Account party, ID ending o a r d/ }));
     expect(screen.getByRole('menu')).toBeTruthy();
     state.session = { ...state.session!, partyId: toPartyId('party::next') };
     view.rerender(<ConnectButton />);
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.getByRole('button', { name: 'party::next' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Account party, ID ending n e x t/ })).toBeTruthy();
   });
 
   it('shows the actual network and wallet-side recovery for a mismatched connection', () => {
@@ -135,7 +138,7 @@ describe('connected account menu', () => {
     state.session = { ...state.session!, network: 'mainnet',
       networkMismatch: { expected: 'canton:da-devnet', actual: 'canton:da-mainnet' } };
     render(<ConnectButton />);
-    const trigger = screen.getByRole('button', { name: 'Wrong network' });
+    const trigger = screen.getByRole('button', { name: /^Wrong network: Account party, ID ending o a r d/ });
     fireEvent.click(trigger);
     expect(screen.getByText('Network: Mainnet')).not.toBeNull();
     expect(screen.getByText('Switch to Devnet in your wallet, then reconnect.')).not.toBeNull();
@@ -144,10 +147,10 @@ describe('connected account menu', () => {
   it('supports arrow navigation, Home/End and Escape with focus returning to the trigger', () => {
     connected();
     render(<ConnectButton accountStatus="avatar" />);
-    const trigger = screen.getByRole('button', { name: 'Account party::keyboard' });
+    const trigger = screen.getByRole('button', { name: /^Account party, ID ending o a r d/ });
     trigger.focus();
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    const copy = screen.getByRole('menuitem', { name: 'Copy address' });
+    const copy = screen.getByRole('menuitem', { name: 'Copy party ID' });
     const disconnect = screen.getByRole('menuitem', { name: 'Disconnect' });
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('menu').id).toBe(trigger.getAttribute('aria-controls'));
@@ -169,7 +172,7 @@ describe('connected account menu', () => {
   it('opens at the last action with ArrowUp and exits normally with Tab', () => {
     connected();
     render(<ConnectButton accountStatus="avatar" />);
-    const trigger = screen.getByRole('button', { name: 'Account party::keyboard' });
+    const trigger = screen.getByRole('button', { name: /^Account party, ID ending o a r d/ });
     trigger.focus();
     fireEvent.keyDown(trigger, { key: 'ArrowUp' });
     const disconnect = screen.getByRole('menuitem', { name: 'Disconnect' });
@@ -187,7 +190,7 @@ describe('connected account menu', () => {
         <button>Next action</button>
       </>
     );
-    fireEvent.click(screen.getByRole('button', { name: 'party::keyboard' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Account party, ID ending o a r d/ }));
     const next = screen.getByRole('button', { name: 'Next action' });
     act(() => next.focus());
     expect(screen.queryByRole('menu')).toBeNull();
@@ -197,7 +200,7 @@ describe('connected account menu', () => {
   it('preserves focus when disconnect replaces the connected button', async () => {
     connected();
     const view = render(<ConnectButton />);
-    fireEvent.click(screen.getByRole('button', { name: 'party::keyboard' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Account party, ID ending o a r d/ }));
     await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' })));
     expect(state.disconnect).toHaveBeenCalledOnce();
     state.session = null;
@@ -208,7 +211,7 @@ describe('connected account menu', () => {
   it('does not expose a menu when account actions are disabled', () => {
     connected();
     render(<ConnectButton showDisconnect={false} accountStatus="avatar" />);
-    const trigger = screen.getByRole('button', { name: 'Account party::keyboard' });
+    const trigger = screen.getByRole('button', { name: /^Account party, ID ending o a r d/ });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     fireEvent.click(trigger);
     expect(screen.queryByRole('menu')).toBeNull();

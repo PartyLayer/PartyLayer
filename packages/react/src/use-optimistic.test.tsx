@@ -52,6 +52,17 @@ describe('optimisticMutationOptions (the trio, direct)', () => {
     expect(queryClient.getQueryData(KEY)).toEqual(['original']); // rolled back
   });
 
+  it('keeps the optimistic value when the write outcome is unknown, and still rolls back a proven failure', () => {
+    const queryClient = new QueryClient();
+    const opts = optimisticMutationOptions<string[], string>({ queryClient, queryKey: KEY, update: (previous) => previous ?? [] });
+    const onError = opts.onError as (error: Error, variables: string, context: { previous: string[] | undefined }) => void;
+    queryClient.setQueryData(KEY, ['optimistic']);
+    onError(Object.assign(new Error('lost'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' }), 'b', { previous: ['original'] });
+    expect(queryClient.getQueryData(KEY)).toEqual(['optimistic']);
+    onError(Object.assign(new Error('ledger'), { code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } }), 'b', { previous: ['original'] });
+    expect(queryClient.getQueryData(KEY)).toEqual(['original']);
+  });
+
   it('onSettled invalidates by default, and skips invalidation when invalidate is false', () => {
     const queryClient = new QueryClient();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);

@@ -121,3 +121,19 @@ describe('Server-side query fetching + hydration (vue-query dehydrate/hydrate)',
     expect(clientClient.getQueryData(partyLayerKeys.transactionCostEstimate({ input: 'tx-1' }))).toEqual(estimate);
   });
 });
+
+describe('SSR: owned stores never subscribe on the server', () => {
+  it('renders many requests over one shared provider without leaking listeners', async () => {
+    const p = mockProvider();
+    const on = vi.spyOn(p, 'on');
+    const Root = defineComponent({
+      setup() {
+        provideSessionStore({ provider: p as unknown as CIP0103Provider });
+        return () => h('div', 'ok');
+      },
+    });
+    for (let i = 0; i < 5; i++) await renderToString(createSSRApp(Root));
+    expect(on).not.toHaveBeenCalled();
+  });
+});
+

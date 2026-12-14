@@ -19,7 +19,9 @@ export function normalizeSignedMessage(
   }
   const reportedMessage = response && typeof response === 'object'
     ? (response as { message?: unknown }).message : undefined;
-  if (reportedMessage !== undefined && reportedMessage !== params.message) {
+  // A wallet asked for a base64 message (Console's signMessageBase64) may echo
+  // the encoded form: that is the same message.
+  if (reportedMessage !== undefined && reportedMessage !== params.message && reportedMessage !== base64Utf8(params.message)) {
     throw new TransportError('Wallet signed an unexpected message');
   }
   return {
@@ -29,4 +31,16 @@ export function normalizeSignedMessage(
     nonce: params.nonce,
     domain: params.domain,
   };
+}
+
+/** The base64 encoding of a string's UTF-8 bytes, or undefined where unavailable. */
+function base64Utf8(value: string): string | undefined {
+  try {
+    const bytes = new TextEncoder().encode(value);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return typeof btoa === 'function' ? btoa(binary) : undefined;
+  } catch {
+    return undefined;
+  }
 }

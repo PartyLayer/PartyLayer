@@ -68,7 +68,7 @@ application-owned configuration. Select the dApp network in Send Connect.
 | 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
-| Nightly | devnet, testnet, mainnet | signMessage, submitTransaction, restore | No | Included |
+| Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cauri Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
@@ -202,7 +202,7 @@ return (
   <ul>
     {wallets.map((wallet) => (
       <li key={wallet.walletId}>
-        <img src={wallet.icon} alt={wallet.name} />
+        {wallet.icons.sm && <img src={wallet.icons.sm} alt="" />}
         {wallet.name}
       </li>
     ))}
@@ -217,11 +217,12 @@ Hook for connecting to a wallet.
 ```tsx
 const { connect, isConnecting, error } = useConnect();
 
-// Connect to first available wallet
-await connect();
-
-// Connect to specific wallet
+// Connect to a specific wallet (a plain string id is accepted)
 await connect({ walletId: 'console' });
+
+// Without a walletId the client chooses: it never picks a wallet that is
+// not installed. A picker should pass the id the user chose.
+await connect();
 
 // With options
 await connect({
@@ -252,7 +253,8 @@ const { signMessage, isSigning, error } = useSignMessage();
 
 const handleSign = async () => {
   const result = await signMessage({ message: 'Hello, Canton!' });
-  console.log('Signature:', result.signature);
+  // null when signing failed or was cancelled; `error` holds the reason.
+  if (result) console.log('Signature:', result.signature);
 };
 ```
 
@@ -272,10 +274,11 @@ const wallets = await client.listWallets();
 Returns the wallet registry status.
 
 ```tsx
-const status = useRegistryStatus();
+const { status, refresh } = useRegistryStatus();
 
 if (status?.stale) {
   console.log('Registry data may be outdated');
+  void refresh();
 }
 ```
 
@@ -387,7 +390,9 @@ A pre-built modal for wallet selection.
 | `onConnect` | `(sessionId: string) => void` | No | Optional; called with the new session id after a successful connection |
 | `walletIcons` | `Record<string, string>` | No | Override wallet logos by wallet id |
 | `walletOrder` | `readonly string[]` | No | Wallet ids in display order; unlisted wallets fall to the end |
-| `showAttribution` | `boolean` | No | Show the muted "Powered by PartyLayer" footer line (default `true`) |
+| `showAttribution` | `boolean` | No | Show the muted "Powered by PartyLayer" footer line (default `false`) |
+| `layout` | `'compact' \| 'wide'` | No | Connect modal and account panel layout (default `'compact'`) |
+| `appIcon` | `string` | No | App icon URL for the connect modal header |
 | `disclaimer` | `ReactNode` | No | Optional legal line (e.g. Terms / Privacy) shown above the footer |
 | `showWalletGuide` | `boolean` | No | Show the "New to Canton wallets?" explainer row (default `true`) |
 
@@ -395,7 +400,7 @@ The modal also shows a search field once the wallet list is long enough, and a c
 
 ### `ConnectButton`
 
-A drop-in button that opens the wallet modal, then, once connected, shows a deterministic account avatar with the truncated party id and a dropdown with a copy-address action and disconnect.
+A drop-in button that opens the wallet modal (loaded on demand), then, once connected, shows a deterministic account avatar with the party short form (`hint::abcd…wxyz`, from `formatPartyId`), a network chip on Devnet and Testnet, and an account menu with Copy party ID and Disconnect. Disconnect asks first while a transaction is open. On narrow screens the modal and the menu become bottom sheets.
 
 ```tsx
 import { ConnectButton } from '@partylayer/react';
@@ -409,15 +414,16 @@ import { ConnectButton } from '@partylayer/react';
 |------|------|----------|-------------|
 | `label` | `string` | No | Text when disconnected (default `"Connect Wallet"`) |
 | `accountStatus` | `'avatar' \| 'address' \| 'full'` | No | What the connected button shows (default `'full'` = avatar + id) |
-| `connectedLabel` | `'address' \| 'wallet' \| 'custom'` | No | Which identity to display when connected |
+| `connectedLabel` | `'address' \| 'wallet' \| 'custom'` | No | Which identity to display when connected (`'wallet'` shows the registry name) |
 | `formatAddress` | `(partyId: string) => string` | No | Custom formatter (with `connectedLabel="custom"`) |
 | `showDisconnect` | `boolean` | No | Show the dropdown with copy and disconnect (default `true`) |
+| `showNetwork` | `'auto' \| 'always' \| 'never'` | No | Network chip: `'auto'` (default) shows Devnet and Testnet only |
 | `className` / `style` | `string` / `CSSProperties` | No | Styling overrides |
 
 **Keyboard behavior:** The wallet dialog moves focus inside on open, wraps Tab and
 Shift+Tab, and restores the opener after closing. The connected account menu
 supports Enter/Space, Arrow Up/Down, Home/End and Escape; Tab leaves the menu.
-Avatar-only buttons have an accessible account name. Actions use `type="button"`
+Every keyboard stop shows a visible focus ring (theme `focusRing`). The account button's accessible name is the party hint and the spelled-out end of its fingerprint. Actions use `type="button"`
 so embedding the component in a form does not submit the form. Vendor approval
 surfaces keep their own keyboard handling.
 
@@ -506,18 +512,22 @@ import { PartyAvatar } from '@partylayer/react';
 import { PartyLayerKit, darkTheme, accentPresets } from '@partylayer/react';
 
 // A custom accent, larger radius, and a stronger backdrop blur:
-<PartyLayerKit
-  network="mainnet"
-  appName="My dApp"
-  theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large', overlayBlur: 'large' })}
->
-  {children}
-</PartyLayerKit>
+const custom = (
+  <PartyLayerKit
+    network="mainnet"
+    appName="My dApp"
+    theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large', overlayBlur: 'large' })}
+  >
+    {children}
+  </PartyLayerKit>
+);
 
 // Or a ready-made preset:
-<PartyLayerKit network="mainnet" appName="My dApp" theme={darkTheme({ ...accentPresets.purple })}>
-  {children}
-</PartyLayerKit>
+const preset = (
+  <PartyLayerKit network="mainnet" appName="My dApp" theme={darkTheme({ ...accentPresets.purple })}>
+    {children}
+  </PartyLayerKit>
+);
 ```
 
 **`ThemeOverrides`** (accepted by `lightTheme(...)` / `darkTheme(...)` / `createTheme(base, overrides)`):
@@ -625,14 +635,37 @@ useAccountEffect({
 });
 ```
 
-Adopt the session layer via `PartyLayerKit`:
+A wallet switch from A to B fires `onDisconnect` for A and then `onConnect` for
+B, even though the session status stays `connected`.
+
+Adopt the session layer via `PartyLayerKit`. The storage and retry helpers come
+from `@partylayer/session`; install it next to `@partylayer/react` when you import
+from it directly (`npm install @partylayer/session`), since a strict package
+manager such as pnpm does not let an app import a package it did not declare:
 ```tsx
-<PartyLayerKit … sessionOptions={{
-  storage: createEncryptedIndexedDBStorage(), // @partylayer/session
-  persistSnapshot: true,
-  reconnect: DEFAULT_RETRY_POLICY,
-  broadcast: true,                            // multi-tab sync
-}}>…</PartyLayerKit>
+import type { ReactNode } from 'react';
+import { PartyLayerKit } from '@partylayer/react';
+import { createEncryptedIndexedDBStorage, DEFAULT_RETRY_POLICY } from '@partylayer/session';
+
+export function Providers({ children }: { children: ReactNode }) {
+  return (
+    <PartyLayerKit
+      network="devnet"
+      appName="My dApp"
+      sessionOptions={{
+        storage: createEncryptedIndexedDBStorage(),
+        persistSnapshot: true,
+        reconnect: DEFAULT_RETRY_POLICY,
+        // Store-level multi-tab sync. The client already follows another
+        // tab's connect, switch or logout through its default browser storage;
+        // this also covers a custom client storage that fires no storage events.
+        broadcast: true,
+      }}
+    >
+      {children}
+    </PartyLayerKit>
+  );
+}
 ```
 
 ## Migrating from v1

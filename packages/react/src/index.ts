@@ -17,6 +17,10 @@ export type { AuthenticationIdentity, AuthenticationChallenge } from '@partylaye
 // ConnectButton: RainbowKit-style connection button
 export { ConnectButton, truncatePartyId, PartyAvatar } from './connect-button';
 export type { ConnectButtonProps, PartyAvatarProps } from './connect-button';
+export type { ConnectLayout, WalletConnectSetupStatus, WalletConnectSetupIssue } from './connect-layout';
+// Canton party id display form (hint::abcd…wxyz), shared with React Native via core.
+export { formatPartyId } from '@partylayer/core';
+export type { FormattedPartyId, FormatPartyIdOptions } from '@partylayer/core';
 
 // CostPreview: presentational traffic-cost panel (dApp passes cost data as props)
 export { CostPreview } from './cost-preview';
@@ -34,6 +38,7 @@ export type { TransactionToastProps, TransactionToastStatus } from './transactio
 export { useTransactionFlow, UnresolvedTransactionError } from './use-transaction-flow';
 export type { UseTransactionFlowParameters, UseTransactionFlowReturn, TransactionFlowRecord, TransactionFlowStatus, TransactionConfirmation, TransactionFlowMetadata } from './use-transaction-flow';
 export { RecentTransactions, useRecentTransactions, useClearRecentTransactions } from './transaction-history';
+export type { ClearRecentTransactionsOptions } from './transaction-history';
 export type { TransactionJournal, TransactionJournalOptions } from './transaction-journal';
 export { TokenBalances } from './token-balances';
 export type { TokenBalancesProps, AccountHoldings } from './token-balances';
@@ -44,7 +49,7 @@ export type { SynchronizerSwitcherProps, SynchronizerOption } from './synchroniz
 
 // Theme system
 export { ThemeProvider, useTheme, lightTheme, darkTheme, createTheme, accentPresets } from './theme';
-export type { PartyLayerTheme, ThemeOverrides, ThemeInput, DynamicTheme, CallableTheme } from './theme';
+export type { PartyLayerTheme, PartyLayerShadows, ThemeOverrides, ThemeInput, DynamicTheme, CallableTheme } from './theme';
 
 // Professional theme families (additive; original palettes, WCAG AA verified).
 // Each family ships a light and a dark callable theme, plus the `themes` catalog
@@ -100,6 +105,9 @@ export { usePartyLayer as useCantonConnect } from './hooks';
 
 // Re-export registry status type
 export type { RegistryStatus } from '@partylayer/registry-client';
+
+// SDK types the hooks return or accept, so an app needs no direct SDK import.
+export type { Session, WalletInfo, WalletId, PartyId, ConnectOptions } from '@partylayer/sdk';
 
 // UI localization for PartyLayerKit and advanced provider compositions.
 export { PartyLayerLocaleProvider, useLocale as usePartyLayerLocale } from './localization';

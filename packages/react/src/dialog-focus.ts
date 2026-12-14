@@ -25,21 +25,33 @@ function controls(panel: HTMLElement): HTMLElement[] {
   });
 }
 
-/** Keep keyboard navigation inside our panel without intercepting vendor overlays. */
+/**
+ * Keep keyboard navigation inside our panel without intercepting vendor overlays.
+ *
+ * On open, focus goes to `initialFocus()` when it returns an element (the
+ * picker's search or first wallet), else the first control. On a later view
+ * change, focus moves to the new view's heading (`[data-pl-heading]`) so a
+ * screen reader announces where the user is, unless focus has already left
+ * the panel for a vendor's own approval surface.
+ */
 export function useDialogFocus(
   ref: RefObject<HTMLElement>,
   open: boolean,
   view: string,
-  onClose: () => void
+  onClose: () => void,
+  initialFocus?: (panel: HTMLElement) => HTMLElement | null,
 ): void {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const initialRef = useRef(initialFocus);
+  initialRef.current = initialFocus;
+  const viewRef = useRef<string | null>(null);
 
   useEffect(() => {
     const panel = ref.current;
     if (!open || !panel) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (controls(panel)[0] ?? panel).focus();
+    (initialRef.current?.(panel) ?? controls(panel)[0] ?? panel).focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
@@ -83,8 +95,13 @@ export function useDialogFocus(
 
   useEffect(() => {
     const panel = ref.current;
-    if (open && panel && document.activeElement === document.body) {
-      (controls(panel)[0] ?? panel).focus();
-    }
+    if (!open || !panel) { viewRef.current = null; return; }
+    const changed = viewRef.current !== null && viewRef.current !== view;
+    viewRef.current = view;
+    const active = document.activeElement;
+    const ours = active === document.body || active === null || panel.contains(active);
+    const heading = changed && ours ? panel.querySelector<HTMLElement>('[data-pl-heading]') : null;
+    if (heading) heading.focus();
+    else if (active === document.body) (controls(panel)[0] ?? panel).focus();
   }, [open, view, ref]);
 }

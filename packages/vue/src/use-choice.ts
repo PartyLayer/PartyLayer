@@ -71,6 +71,8 @@ export function useChoice<R, V>(
     ...mutation,
     mutationKey: partyLayerKeys.exerciseChoice(),
     // mutationFn is the dApp's fetcher. PartyLayer does not own ledger transport.
+    // A lost response can follow a successful ledger write. Never replay automatically.
+    retry: false,
     mutationFn: (variables) => exercise(variables),
   });
 

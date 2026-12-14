@@ -260,6 +260,33 @@ describe('NightlyAdapter', () => {
       installNightly(provider);
       await expect(adapter.connect(ctx)).rejects.toBeInstanceOf(UserRejectedError);
     });
+
+    it('opens nothing for a connect that was already canceled', async () => {
+      const provider = createNightlyProvider();
+      installNightly(provider);
+      const controller = new AbortController();
+      controller.abort();
+      await expect(adapter.connect(ctx, { signal: controller.signal })).rejects.toThrow(/canceled/);
+      expect(provider.connect).not.toHaveBeenCalled();
+    });
+
+    it('stops waiting when the caller aborts, and disconnects an approval that arrives later', async () => {
+      let approve!: () => void;
+      const provider = createNightlyProvider({
+        connect: vi.fn(() => new Promise<{ partyId: string; publicKey: string }>((resolve) => {
+          approve = () => resolve({ partyId: 'party::nightly-abc', publicKey: 'pubkey-nightly-xyz' });
+        })),
+      });
+      installNightly(provider);
+      const controller = new AbortController();
+      const connecting = adapter.connect(ctx, { signal: controller.signal });
+      controller.abort();
+      await expect(connecting).rejects.toThrow(/canceled/);
+      approve();
+      await vi.waitFor(() => expect(provider.disconnect).toHaveBeenCalledTimes(1));
+      // Nothing is left half-connected on the adapter.
+      await expect(adapter.signMessage(ctx, createMockSession(), { message: 'hi' })).rejects.toThrow(/Not connected/);
+    });
   });
 
   // ── signMessage (callback-based) ───────────────────────────────────────────
@@ -281,6 +308,12 @@ describe('NightlyAdapter', () => {
       const result = await adapter.signMessage(ctx, createMockSession(), { message: 'hello' });
       expect(String(result.signature)).toBe('approved-sig');
       expect(result.message).toBe('hello');
+    });
+
+    it.each([{}, { signature: '' }, { signature: '  ' }])('rejects an approval with no signature (%o)', async (data) => {
+      await connectedAdapter({ signResponse: { type: 'sign_request_approved', data } as never });
+      await expect(adapter.signMessage(ctx, createMockSession(), { message: 'hi' }))
+        .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', message: expect.stringMatching(/no signature/) });
     });
 
     it('rejects (UserRejectedError) on sign_request_rejected', async () => {

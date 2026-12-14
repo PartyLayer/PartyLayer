@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 const emitTx = (event: Record<string, unknown>) => act(async () => { for (const listener of [...state.listeners]) listener({ type: 'tx:status', ...event }); });
 const UPDATE = `1220${'ab'.repeat(32)}`;
+const LEDGER_UPDATE = `1220${'cd'.repeat(32)}`;
 afterEach(cleanup);
 
 describe('transaction lifecycle', () => {
@@ -58,9 +59,9 @@ describe('transaction lifecycle', () => {
     await act(async () => { submission.resolve(receipt); });
     await waitFor(() => expect(view.result.current.transaction?.status).toBe('submitted'));
     expect(view.result.current.transaction?.updateId).toBeUndefined();
-    await act(async () => { confirmation.resolve({ status: 'confirmed', updateId: 'ledger-update' }); await result; });
+    await act(async () => { confirmation.resolve({ status: 'confirmed', updateId: LEDGER_UPDATE }); await result; });
     expect(view.result.current.transaction?.status).toBe('confirmed');
-    expect(view.result.current.transaction?.updateId).toBe('ledger-update');
+    expect(view.result.current.transaction?.updateId).toBe(LEDGER_UPDATE);
     expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
   });
 
@@ -82,7 +83,7 @@ describe('transaction lifecycle', () => {
 
   it('keeps a lost response unknown and reconciles without sending again', async () => {
     state.client.submitTransaction.mockRejectedValue(new Error('Timed out after request was accepted'));
-    const confirm = vi.fn(async (_parameters: { transaction: TransactionFlowRecord; signal: AbortSignal }): Promise<TransactionConfirmation> => ({ status: 'confirmed', updateId: 'actual-ledger-update' }));
+    const confirm = vi.fn(async (_parameters: { transaction: TransactionFlowRecord; signal: AbortSignal }): Promise<TransactionConfirmation> => ({ status: 'confirmed', updateId: LEDGER_UPDATE }));
     const view = renderHook(() => useTransactionFlow({ confirm }));
     let result!: TransactionFlowRecord;
     await act(async () => { result = await view.result.current.submitTransaction(input); });
@@ -103,7 +104,7 @@ describe('transaction lifecycle', () => {
     let result!: TransactionFlowRecord;
     await act(async () => { result = await view.result.current.submitTransaction(input); });
     expect(result.status).toBe('unknown');
-    confirm.mockResolvedValueOnce({ status: 'confirmed', updateId: 'after-read-retry' });
+    confirm.mockResolvedValueOnce({ status: 'confirmed', updateId: LEDGER_UPDATE });
     await act(async () => { result = await view.result.current.reconcile(result.id); });
     expect(result.status).toBe('confirmed');
     expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
@@ -362,7 +363,7 @@ describe('blockWhileUnknown', () => {
 
   it('allows the next submission once reconcile resolves the unknown outcome', async () => {
     lost();
-    const confirm = vi.fn(async (): Promise<TransactionConfirmation> => ({ status: 'confirmed', updateId: 'ledger-update' }));
+    const confirm = vi.fn(async (): Promise<TransactionConfirmation> => ({ status: 'confirmed', updateId: LEDGER_UPDATE }));
     const view = renderHook(() => useTransactionFlow({ blockWhileUnknown: true, confirm }));
     let first!: TransactionFlowRecord;
     await act(async () => { first = await view.result.current.submitTransaction(input); });
@@ -587,6 +588,45 @@ describe('refining from the wallet\'s tx:status', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('keeps a committed update id pushed before the submit deadline and confirms it read-only', async () => {
+    vi.useFakeTimers();
+    try {
+      const confirm = vi.fn(async ({ transaction }: { transaction: TransactionFlowRecord }): Promise<TransactionConfirmation> =>
+        transaction.receipt?.updateId ? { status: 'confirmed', updateId: transaction.receipt.updateId } : { status: 'unknown' });
+      const flow = await pendingSubmission({ submitTimeoutMs: 1_000, confirm });
+      await emitTx({ sessionId: 'session-1', status: 'committed', commandId: 'app-command', updateId: UPDATE, source: 'wallet' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); await flow.result(); });
+      expect(flow.view.result.current.transaction).toMatchObject({ status: 'confirmed', updateId: UPDATE });
+      expect(flow.view.result.current.isPending).toBe(false);
+      // A late definite error does not undo the pushed commit.
+      await act(async () => { flow.fail(Object.assign(new Error('ledger'), { details: { transactionStatus: 'failed' } })); });
+      expect(flow.view.result.current.transaction).toMatchObject({ status: 'confirmed', updateId: UPDATE });
+      expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([
+    ['a refusal', () => Object.assign(new Error('Declined'), { code: 4001 })],
+    ['a ledger failure', () => Object.assign(new Error('ledger'), { details: { transactionStatus: 'failed' } })],
+  ])('keeps a committed update id pushed before %s instead of ending the record', async (_name, failure) => {
+    const confirm = vi.fn(async ({ transaction }: { transaction: TransactionFlowRecord }): Promise<TransactionConfirmation> =>
+      transaction.receipt?.updateId ? { status: 'confirmed', updateId: transaction.receipt.updateId } : { status: 'unknown' });
+    const flow = await pendingSubmission({ confirm });
+    await emitTx({ sessionId: 'session-1', status: 'committed', commandId: 'app-command', updateId: UPDATE, source: 'wallet' });
+    await act(async () => { flow.fail(failure()); await flow.result(); });
+    await waitFor(() => expect(flow.view.result.current.transaction?.status).toBe('confirmed'));
+    expect(flow.view.result.current.transaction?.receipt?.updateId).toBe(UPDATE);
+  });
+
+  it('never confirms a lookup that returns something other than a Canton update id', async () => {
+    const confirm = vi.fn(async (): Promise<TransactionConfirmation> => ({ status: 'confirmed', updateId: 'cmd-1' }));
+    const view = renderHook(() => useTransactionFlow({ confirm }));
+    let result!: TransactionFlowRecord;
+    await act(async () => { result = await view.result.current.submitTransaction(input); });
+    expect(result.status).toBe('unknown');
+    expect(result.updateId).toBeUndefined();
+  });
+
   /**
    * Attempt 1 with the app command id passes the submit deadline and is
    * acknowledged; the same command is then sent again and is still awaiting
@@ -664,5 +704,35 @@ describe('refining from the wallet\'s tx:status', () => {
     expect(view.result.current.transaction?.updateId).toBe(UPDATE);
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a submission still awaiting the wallet as unresolved, for another flow on the same account too', async () => {
+    const submission = deferred<TxReceipt>();
+    state.client.submitTransaction.mockReturnValueOnce(submission.promise);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <TransactionHistoryProvider client={state.client} session={state.session as unknown as Session}>{children}</TransactionHistoryProvider>);
+    const view = renderHook(() => ({ first: useTransactionFlow(), second: useTransactionFlow({ blockWhileUnknown: true }) }), { wrapper });
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.first.submitTransaction(input, { commandId: 'app-command' }); });
+    await waitFor(() => expect(view.result.current.first.transaction?.status).toBe('awaitingApproval'));
+    expect(view.result.current.first.hasUnresolved).toBe(true);
+    expect(view.result.current.second.hasUnresolved).toBe(true);
+    // Another flow (a remounted form, for example) cannot send a second transfer meanwhile.
+    await expect(view.result.current.second.submitTransaction(input)).rejects.toBeInstanceOf(UnresolvedTransactionError);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+    await act(async () => { submission.resolve(receipt); await result; });
+    expect(view.result.current.second.hasUnresolved).toBe(false);
+  });
+
+  it('with a confirm reader, counts a submitted transfer whose ledger check is still running as unresolved', async () => {
+    const confirmation = deferred<TransactionConfirmation>();
+    const confirm = vi.fn(() => confirmation.promise);
+    const view = renderHook(() => useTransactionFlow({ confirm }));
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.submitTransaction(input); });
+    await waitFor(() => expect(view.result.current.transaction?.status).toBe('submitted'));
+    expect(view.result.current.hasUnresolved).toBe(true);
+    await act(async () => { confirmation.resolve({ status: 'confirmed', updateId: LEDGER_UPDATE }); await result; });
+    expect(view.result.current.hasUnresolved).toBe(false);
   });
 });

@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-11T08:19:46Z",
+    "publishedAt": "2026-12-14T12:26:15Z",
     "channel": "beta",
-    "sequence": 23,
+    "sequence": 24,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -67,15 +67,26 @@
         "submitTransaction": true,
         "transactionStatus": true,
         "switchNetwork": false,
-        "multiParty": false
+        "multiParty": false,
+        "events": true
       },
       "adapter": {
-        "type": "@partylayer/adapter-loop"
+        "type": "@fivenorth/loop-sdk",
+        "transport": "discovery-adapter",
+        "config": { "providerId": "loop", "ledgerApi": true },
+        "networkHosts": {
+          "devnet": "https://wallet.devnet.looptech.io",
+          "testnet": "https://wallet.testnet.looptech.io",
+          "mainnet": "https://wallet.looptech.io"
+        }
       },
-      "installation": {
-        "scriptTag": "@fivenorth/loop-sdk"
-      },
-      "sdkVersion": ">=0.1.0"
+      "connect": ["relay", "popup"],
+      "sdkVersion": ">=0.1.0",
+      "cip0103": {
+        "native": true,
+        "evidence": "https://www.npmjs.com/package/@fivenorth/loop-sdk",
+        "since": "2026-12-01"
+      }
     },
     {
       "id": "cantor8",
@@ -130,22 +141,43 @@
       "description": "Nightly Multichain Wallet for Canton Network",
       "homepage": "https://nightly.app",
       "icon": "https://registry.partylayer.xyz/wallets/nightly.png",
-      "supportedNetworks": ["devnet", "testnet", "mainnet"],
+      "supportedNetworks": ["mainnet"],
       "capabilities": {
         "signMessage": true,
         "signTransaction": false,
         "submitTransaction": true,
-        "transactionStatus": false,
+        "transactionStatus": true,
         "switchNetwork": false,
-        "multiParty": false
+        "multiParty": false,
+        "events": true
       },
       "adapter": {
-        "type": "@partylayer/adapter-nightly"
+        "type": "nightly-announce",
+        "transport": "announce",
+        "config": {
+          "restore": true,
+          "metadata": true,
+          "ledgerApi": true,
+          "announceChannel": true,
+          "pushedFailureNotFinal": true
+        }
       },
       "installation": {
-        "windowProperty": "nightly"
+        "windowProperty": "nightly",
+        "extensionId": "fiikommddbeccaoicoejoniammnalkfa"
       },
-      "sdkVersion": ">=0.1.0"
+      "sdkVersion": ">=0.1.0",
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          { "field": "provider.id", "match": "exact", "values": ["nightly"] }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://github.com/nightly-labs/canton-web3-template",
+        "since": "2026-02-23"
+      }
     },
     {
       "id": "cauri",

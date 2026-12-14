@@ -58,6 +58,8 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
   // connect or disconnect anywhere is reflected here.
   useEffect(() => {
     mounted.current = true;
+    // Per effect run: a late read from a previous client never reaches this one.
+    let active = true;
 
     // A client swap starts from a clean slate: the previous client's session must not
     // remain visible while the new client's session is still being read.
@@ -67,9 +69,9 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
 
     client
       .getActiveSession()
-      .then((active) => {
-        if (!mounted.current || !active) return;
-        setSession(active);
+      .then((restored) => {
+        if (!active || !restored) return;
+        setSession(restored);
         setStatus('connected');
       })
       .catch(() => {
@@ -77,13 +79,13 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
       });
 
     const onConnected = (event: PartyLayerEvent) => {
-      if (!mounted.current || event.type !== 'session:connected') return;
+      if (!active || event.type !== 'session:connected') return;
       setSession(event.session);
       setStatus('connected');
       setError(null);
     };
     const onGone = (_event: PartyLayerEvent) => {
-      if (!mounted.current) return;
+      if (!active) return;
       setSession(null);
       setStatus('idle');
     };
@@ -92,6 +94,7 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
     client.on('session:expired', onGone);
 
     return () => {
+      active = false;
       mounted.current = false;
       // The attempt belongs to this client: end it on a swap or unmount.
       endAttempt();
@@ -139,7 +142,12 @@ export function useConnect(explicitClient?: PartyLayerClient): UseConnectResult 
   );
 
   const disconnect = useCallback(async (): Promise<void> => {
-    await client.disconnect();
+    try {
+      await client.disconnect();
+    } catch (err) {
+      if (mounted.current) setError(err instanceof Error ? err : new Error(String(err)));
+      throw err;
+    }
     if (mounted.current) {
       setSession(null);
       setStatus('idle');

@@ -16,7 +16,7 @@
  * fallthrough.
  */
 import { defineComponent, h, type PropType, type VNodeChild } from 'vue';
-import type { TxReceipt } from '@partylayer/core';
+import { submissionErrorOutcome, type TxReceipt } from '@partylayer/core';
 
 export type TransactionToastStatus = 'idle' | 'pending' | 'success' | 'error' | 'unknown';
 
@@ -57,7 +57,9 @@ export const TransactionToast = defineComponent({
     return () => {
       // A submission whose outcome is unknown may still commit. Never present it
       // as a failure that invites a resend, whatever status the caller derived.
-      const outcomeUnknown = (props.error as { code?: unknown } | null)?.code === 'SUBMISSION_OUTCOME_UNKNOWN';
+      // A typed error is a failure only when it proves nothing committed.
+      const outcomeUnknown = (props.error as { code?: unknown } | null)?.code !== undefined &&
+        submissionErrorOutcome(props.error) === 'unknown';
       const status: TransactionToastStatus = outcomeUnknown && props.status === 'error' ? 'unknown' : props.status;
       // Render nothing when idle (mirrors CostPreview's empty state).
       if (status === 'idle') {
@@ -74,7 +76,7 @@ export const TransactionToast = defineComponent({
           : status === 'success'
             ? 'Transaction submitted'
             : status === 'unknown'
-              ? 'Transaction outcome unknown. Check the wallet or ledger before submitting again.'
+              ? 'Transaction outcome unknown: it may still go through. Check its status in the wallet or on the ledger.'
               : `Transaction failed: ${props.error?.message ?? 'unknown error'}`;
 
       children.push(
