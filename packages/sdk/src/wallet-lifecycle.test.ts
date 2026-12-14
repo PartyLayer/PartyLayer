@@ -408,8 +408,9 @@ describe('a wallet switch ends the previous session with reason switched', () =>
     expect(connectCalls(b.request)).toBe(1); // reached B's wallet with no await
     expect((await second).partyId).toBe('party::beta');
     expect(await first).toMatchObject({ code: 'USER_REJECTED' });
-    // Only A's own cancellation: no busy refusal, no blocked window.
-    expect(errors.map((event) => (event as { error: { code: string } }).error.code)).toEqual(['USER_REJECTED']);
+    // No error event: not a busy refusal, not a blocked window, and A's
+    // cancellation for the switch is not a failure to show either.
+    expect(errors.map((event) => (event as { error: { code: string } }).error.code)).toEqual([]);
     expect((await client.getActiveSession())?.walletId).toBe('beta');
   });
 
