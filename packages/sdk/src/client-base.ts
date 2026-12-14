@@ -2878,6 +2878,9 @@ export class PartyLayerClientBase {
     subscribe('txStatus', (payload) => {
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
+      // A failure that names no command cannot be tied to any submission, and
+      // reported it would end nothing but a listener's view.
+      if (!update.commandId && (update.status === 'failed' || update.status === 'rejected')) return;
       // A pushed commit (a committed status always carries a Canton update id)
       // means the command may have committed, whatever the wallet said before
       // or says later.

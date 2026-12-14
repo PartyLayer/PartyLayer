@@ -420,9 +420,13 @@ export class SendAdapter implements WalletAdapter {
     }
     const listener: SendEventListener = (...args) => {
       const tx = args[0] as SendTxChangedEvent | undefined;
-      if (!tx) return;
+      // A status without a command id cannot be tied to any submission, and
+      // a status this adapter does not know is not a verdict: both are dropped.
+      if (!tx || typeof tx.commandId !== 'string' || !tx.commandId) return;
+      const status = mapTxStatus(tx.status);
+      if (!status) return;
       handler({
-        status: mapTxStatus(tx.status),
+        status,
         commandId: tx.commandId,
         raw: tx,
       });
@@ -446,7 +450,7 @@ export class SendAdapter implements WalletAdapter {
  */
 function mapTxStatus(
   status: SendTxChangedEvent['status'],
-): 'pending' | 'submitted' | 'committed' | 'failed' {
+): 'pending' | 'submitted' | 'committed' | 'failed' | undefined {
   switch (status) {
     case 'pending':
       return 'pending';
@@ -455,8 +459,10 @@ function mapTxStatus(
     case 'executed':
       return 'committed';
     case 'failed':
-    default:
       return 'failed';
+    default:
+      // An unknown status never becomes a terminal failure.
+      return undefined;
   }
 }
 

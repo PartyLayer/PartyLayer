@@ -312,6 +312,8 @@ describe('WalletConnectAdapter — events (delegation + buffering)', () => {
     handler.mockClear(); // the buffered connect-time event
     official.__emit('txChanged', { status: 'rejected', commandId: 'cmd-r' });
     official.__emit('txChanged', { status: 'processing', commandId: 'cmd-p' });
+    // A status naming no command cannot be tied to a submission: dropped.
+    official.__emit('txChanged', { status: 'failed' });
     expect(handler.mock.calls.map(call => call[0])).toEqual([
       { status: 'rejected', commandId: 'cmd-r', raw: { status: 'rejected', commandId: 'cmd-r' } },
     ]);

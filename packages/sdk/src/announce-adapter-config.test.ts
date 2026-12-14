@@ -130,6 +130,8 @@ describe('GenericAnnounceAdapter — opt-in config', () => {
     const seen: unknown[] = [];
     adapter.on!('txStatus', p => seen.push(p));
     provider.emit('txChanged', { status: 'processing', commandId: 'c1' });
+    // A status naming no command cannot be tied to a submission: dropped.
+    provider.emit('txChanged', { status: 'failed' });
     provider.emit('txChanged', { status: 'rejected', commandId: 'c2' });
     // A user rejection reaches tx:status as rejected, not as a ledger failure.
     expect(seen).toEqual([{ status: 'rejected', commandId: 'c2', raw: { status: 'rejected', commandId: 'c2' } }]);

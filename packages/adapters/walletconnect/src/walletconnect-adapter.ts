@@ -617,7 +617,8 @@ export class WalletConnectAdapter implements WalletAdapter {
       event === 'txStatus'
         ? (...args: unknown[]) => {
             const tx = args[0] as { status?: string; commandId?: string } | undefined;
-            if (!tx) return;
+            // A status without a command id cannot be tied to any submission.
+            if (!tx || typeof tx.commandId !== 'string' || !tx.commandId) return;
             const status = mapTxStatus(tx.status);
             if (!status) return;
             handler({ status, commandId: tx.commandId, raw: tx });
