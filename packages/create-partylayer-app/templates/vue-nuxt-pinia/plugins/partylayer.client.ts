@@ -17,7 +17,15 @@ import { createCookieStorage } from '@partylayer/session';
  */
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.vueApp.use(VueQueryPlugin);
-  const client = createPartyLayer({ network: 'devnet', app: { name: '{{PROJECT_NAME}}' } });
+  // WalletConnect needs your own project id (NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID,
+  // see .env.example). Without one the WalletConnect entry stays hidden and
+  // development builds log how to enable it.
+  const walletConnectProjectId = String(useRuntimeConfig().public.walletconnectProjectId ?? '');
+  const client = createPartyLayer({
+    network: 'devnet',
+    app: { name: '{{PROJECT_NAME}}' },
+    ...(walletConnectProjectId ? { walletConnect: { projectId: walletConnectProjectId } } : {}),
+  });
   nuxtApp.vueApp.use(
     createPartyLayerSession({
       provider: client.asProvider(),
