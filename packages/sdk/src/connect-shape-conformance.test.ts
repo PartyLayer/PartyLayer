@@ -19,9 +19,22 @@
  * classification is wrong, and this test says which by failing.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { LoopAdapter } from '@partylayer/adapter-loop';
 import { Cantor8Adapter } from '@partylayer/adapter-cantor8';
-import { NightlyAdapter } from '@partylayer/adapter-nightly';
+import type { NetworkId } from '@partylayer/core';
+import { loadDefaultWallet } from './default-wallets';
+import type { DefaultWalletFactory } from './client-base';
+import { GenericDiscoveryAdapter } from './discovery-adapter';
+import { GenericAnnounceAdapter } from './announce-adapter';
+import type { PartyLayerConfig } from './config';
+
+vi.mock('#partylayer-hosted-loop', () => import('./hosted-loop'));
+
+/** Loop as the default client builds it, through its loader (Loop is never initialized by this). */
+async function defaultLoop(): Promise<GenericDiscoveryAdapter> {
+  const config = { network: 'devnet' as NetworkId, app: { name: 'Connect shape' } } as PartyLayerConfig;
+  const factory = (await loadDefaultWallet('loop', config, 'https://dapp.example')) as DefaultWalletFactory;
+  return new GenericDiscoveryAdapter({ factory, defaultNetworkHosts: factory.defaultNetworkHosts });
+}
 
 /** The shape each wallet's registry entry will declare. */
 const CONNECT_SHAPE = {
@@ -36,19 +49,18 @@ describe('D6: connect shape ↔ adapter behaviour', () => {
   it('a non-injected wallet has no local install to report', async () => {
     for (const [id, shape] of Object.entries(CONNECT_SHAPE)) {
       if (shape === 'injected') continue;
-      const adapter = id === 'loop' ? new LoopAdapter() : new Cantor8Adapter();
+      const adapter = id === 'loop' ? await defaultLoop() : new Cantor8Adapter();
       const r = await adapter.detectInstalled();
       expect(r.availability?.kind, `${id} (${shape})`).toBe('no-local-install');
     }
   });
 
-  it('an injected wallet probes a local artefact and can report either answer', async () => {
-    const adapter = new NightlyAdapter();
-    delete (window as unknown as Record<string, unknown>).nightly;
-    expect((await adapter.detectInstalled()).availability?.kind).toBe('not-installed');
-    (window as unknown as Record<string, unknown>).nightly = { canton: {} };
+  it('an injected wallet is installed by the announce that created its adapter', async () => {
+    // The default client builds Nightly's adapter only when the extension
+    // announces on the page, so presence is proven by construction.
+    const provider = { request: async () => null, on: () => provider, emit: () => false, removeListener: () => provider };
+    const adapter = new GenericAnnounceAdapter({ announceId: 'nightly', walletId: 'nightly' as never, provider: provider as never });
     expect((await adapter.detectInstalled()).availability?.kind).toBe('installed');
-    delete (window as unknown as Record<string, unknown>).nightly;
   });
 
   it('a wallet declaring relay must not open a window on the picker path', async () => {
@@ -56,7 +68,7 @@ describe('D6: connect shape ↔ adapter behaviour', () => {
     // window.open here would pop a window at render time, off any user gesture —
     // which browsers block, and which is the signal that it is not a relay.
     const spy = vi.spyOn(window, 'open').mockReturnValue(null);
-    await new LoopAdapter().detectInstalled();
+    await (await defaultLoop()).detectInstalled();
     expect(spy, 'loop is relay: it must not open a window').not.toHaveBeenCalled();
     spy.mockRestore();
   });

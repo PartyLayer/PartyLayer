@@ -9,8 +9,8 @@ candidate code, not live wallet or ledger acceptance. Review date: 2026-10-24.
 
 | Wallet | `requestTransfer` | Current integration boundary |
 | --- | --- | --- |
-| Nightly | Implemented in the default integration | `createTransferCommand` receives receiver, decimal-string amount, instrument ID **and admin**, memo and expiry. `submitTransactionCommand` reports approval/rejection and the actual update ID. |
-| Loop | Implemented in the default integration | Loop's backend prepares the transfer from receiver, decimal-string amount, `instrument_id` **and `instrument_admin`**, memo and expiry (the two steps of the official `transfer`). The prepared command is sent once, in wait mode, with a command id. A failed preparation is a preparation failure; a timeout, closed window or lost session after sending is `SUBMISSION_OUTCOME_UNKNOWN` with that command id. Success must include the actual `update_id`. |
+| Nightly | Unavailable | The default client connects Nightly through the generic announce path, and Nightly's CIP-0103 surface has no transfer method: build the transfer as Ledger commands and use `submitTransaction`. The deprecated `NightlyAdapter` called `createTransferCommand` and `submitTransactionCommand`, which Nightly extension 1.51.54 no longer has, so its transfer already failed before anything was sent. |
+| Loop | Implemented in the default integration (the hosted Loop profile's transfer hook on the generic discovery path) | Loop's backend prepares the transfer from receiver, decimal-string amount, `instrument_id` **and `instrument_admin`**, memo and expiry (the two steps of the official `transfer`). The prepared command is sent once, in wait mode, with a command id. A failed preparation is a preparation failure; a timeout, closed window or lost session after sending is `SUBMISSION_OUTCOME_UNKNOWN` with that command id. Success must include the actual `update_id`. |
 | Console | Implemented only in the explicit legacy wrapper | `submitCommands` takes token ID, amount, receiver, memo and required expiry. Its token field does not carry the issuer/admin; the wallet's resolution and approval display still need live acceptance. The default native connection does not expose this optional verb. |
 | Send | Unavailable | Native CIP-0103 command submission remains available; the kit does not invent a universal transfer command builder. Select the dApp network in Send Connect. |
 | Cauri | Unavailable | Official generic provider accepts application-prepared commands, not this kit intent-level verb. |
@@ -59,7 +59,7 @@ See [Console integration](./wallets/console.md).
 
 ## Receipt semantics
 
-Nightly uses the actual wallet approval response update ID. Loop's typed transfer
+Loop's typed transfer
 uses the actual `update_id` from wait mode; it must not substitute `submission_id`
 or `command_id`. Loop's generic `submitTransaction` also preserves command IDs
 separately and includes an update ID only when one is supplied.
@@ -92,8 +92,7 @@ steps. See [available Devnet environments](./wallet-acceptance.md) and the
 
 ## Code and primary references
 
-- [Nightly integration](../packages/adapters/nightly/src/nightly-adapter.ts), [official command API](https://docs.nightly.app/docs/canton/canton/transaction_commands/)
-- [Loop integration](../packages/adapters/loop/src/loop-adapter.ts), [official SDK API](https://github.com/fivenorth-io/loop-sdk/blob/main/docs/api-reference.md)
+- [Loop integration](../packages/sdk/src/hosted-loop.ts), [official SDK API](https://github.com/fivenorth-io/loop-sdk/blob/main/docs/api-reference.md)
 - [Console compatibility integration](../packages/adapters/console/src/console-adapter.ts)
 - [Cantor8 compatibility integration](../packages/adapters/cantor8/src/cantor8-adapter.ts)
 - [Generic discovery integration](../packages/sdk/src/discovery-adapter.ts)

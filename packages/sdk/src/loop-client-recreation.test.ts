@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { WalletNotFoundError, toWalletId, type StorageAdapter } from '@partylayer/core';
 import { createPartyLayer } from './client';
+import { LoopAdapter } from './builtin-adapters';
 
 const vendor = vi.hoisted(() => {
   const onAccept = { current: undefined as ((provider: { party_id: string }) => void) | undefined };
@@ -25,7 +26,10 @@ const vendor = vi.hoisted(() => {
 });
 vi.mock('@fivenorth/loop-sdk', () => ({ loop: vendor }));
 
-it('restores Loop on the same page after disposing a client with an active session', async () => {
+// The deprecated LoopAdapter, passed explicitly by an app that keeps the old
+// path: each client gets its own instance, as the default list once did, and
+// they share one Loop initialization per page.
+it('restores Loop on the same page after disposing a client with an active session (explicit LoopAdapter)', async () => {
   const data = new Map<string, string>();
   const storage: StorageAdapter = {
     get: async (key) => data.get(key) ?? null,
@@ -40,6 +44,7 @@ it('restores Loop on the same page after disposing a client with an active sessi
         encrypt: async data => data, decrypt: async data => data, generateKey: async () => 'fixture',
       },
       discovery: { announce: false },
+      additionalAdapters: [new LoopAdapter()],
     });
     vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
     vi.spyOn(client.registryClient, 'getWalletEntry').mockImplementation(async id => { throw new WalletNotFoundError(id); });

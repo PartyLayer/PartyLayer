@@ -202,49 +202,53 @@ const console = new ConsoleAdapter();
 
   loop: {
     summary:
-      'Loop opens its own QR or popup connection flow. PartyLayer loads the official SDK when the user connects or restores a session. Testnet requires an SDK and Loop adapter with Testnet support.',
-    installPackage: '@partylayer/adapter-loop',
-    construct: `import { LoopAdapter } from '@partylayer/adapter-loop';
+      'PartyLayer connects Loop through Loop\'s own CIP-0103 provider from the official SDK, on Devnet, Testnet and Mainnet. The SDK loads when the user connects or restores a session. The bundled LoopAdapter is deprecated.',
+    installPackage: '',
+    construct: `// Deprecated: keeps the old LoopAdapter path during the deprecation window.
+// It shadows the default path; the two never both initialize Loop on a page.
+import { LoopAdapter } from '@partylayer/sdk';
 
-// No configuration required.
-const loop = new LoopAdapter();`,
+<PartyLayerKit network="devnet" appName="My dApp" additionalAdapters={[new LoopAdapter()]} />`,
     requiresConfig: false,
     connectionFlow:
-      'The official SDK opens the Loop connection window. On a return visit PartyLayer tries to restore the existing vendor session. If restoration fails, the user can connect again.',
+      'Choosing Loop opens Loop\'s QR or popup flow. Loop approves over its own connection, so closing a Loop window is never read as a refusal; cancelling the flow is. On a return visit PartyLayer restores the session Loop still authorizes, without a QR. Loop is initialized once per page, so reload before changing networks.',
     transportImplication:
       'There is no install state to render, which changes the shape of your picker: selecting this wallet always opens a flow, and a user with no Loop account discovers that only after the window appears. Budget for a visible cancel path and a retry, because a QR flow that the user abandons is a normal outcome here rather than an error condition.',
     notAvailable: [
       {
         what: 'signTransaction',
-        why: 'The registry entry declares signTransaction: false. LoopAdapter offers submit but no detached sign-only path.',
+        why: 'The registry entry declares signTransaction: false. Loop approves and submits in one step; there is no detached sign-only path.',
+      },
+      {
+        what: 'Preapproval fields',
+        why: 'Loop\'s CIP-0103 account does not report payout preapproval, so the session carries none rather than a guessed value.',
       },
     ],
     gotchas: [
       {
+        title: 'Upgrading from LoopAdapter signs users out once',
+        body: 'A session saved by the bundled LoopAdapter is not restored on the new path: the first load after the upgrade emits session:expired. Loop keeps its own authorization, so connecting again shows no QR, and the new session restores on later reloads.',
+      },
+      {
         title: 'updateId is the ledger update id, and is omitted when absent',
-        body: "LoopAdapter previously reported the SDK's submission_id under updateId. A submission id identifies the request, not the committed update. It now reads the SDK's own update_id and omits the field entirely when there is none, so a caller can tell \"no update id\" apart from a substituted one. This was our defect, not the wallet's.",
+        body: 'A transaction receipt carries Loop\'s update id only when Loop returns one. A request or submission id is never substituted, so a caller can tell "no update id" apart from a real one.',
       },
     ],
     troubleshooting: [
       {
-        symptom: '"Connection timeout, user did not complete QR scan"',
-        cause: 'The connect flow opened and no scan completed inside the adapter\'s window.',
-        fix: 'This is a user outcome, not a fault. Keep the modal open, offer a retry, and do not log it as an error.',
+        symptom: 'USER_REJECTED "Connection canceled by user"',
+        cause: 'The user closed Loop\'s QR or connection window before approving.',
+        fix: 'This is a user outcome, not a fault. Offer a retry and do not log it as an error.',
       },
       {
-        symptom: '"Loop Wallet auto-connect timed out, session not restorable"',
-        cause: 'The restore path ran on a return visit and did not complete in time.',
-        fix: 'Fall back to a fresh connect. Treat restore as an optimisation that may not land, not as a step that must succeed.',
+        symptom: '"Loop was initialized for another network. Reload the page before changing Loop networks."',
+        cause: 'Loop\'s SDK can be initialized once per page, and this page already initialized it for another network.',
+        fix: 'Reload the page after changing the app\'s network, then connect again.',
       },
       {
-        symptom: '"Browser environment required"',
-        cause: 'A connect or restore call ran where there is no window, typically during server-side rendering.',
-        fix: 'Guard the call behind a client-side effect. The wallet UI in this repository already does this; a custom picker has to do it too.',
-      },
-      {
-        symptom: '"Not connected to Loop Wallet"',
-        cause: 'signMessage, submitTransaction or a ledger read was called before connect resolved.',
-        fix: 'Gate those calls on session state rather than firing them optimistically after opening the modal.',
+        symptom: '"Loop is in use on this page by the deprecated LoopAdapter; reload to switch."',
+        cause: 'An explicitly registered LoopAdapter already initialized Loop on this page, so the default path refuses to initialize it a second time.',
+        fix: 'Use one Loop path per page: remove LoopAdapter from adapters or additionalAdapters, or keep it everywhere on the page.',
       },
     ],
   },
@@ -302,52 +306,35 @@ const cantor8 = new Cantor8Adapter();
 
   nightly: {
     summary:
-      'NightlyAdapter is a browser-extension integration, discovered through the window property the registry entry names. It supports message signing and transaction submission across all three networks, and unlike the popup and QR wallets it can tell you whether the extension is present before the user commits to a flow.',
-    installPackage: '@partylayer/adapter-nightly',
-    construct: `import { NightlyAdapter } from '@partylayer/adapter-nightly';
-
-// No configuration required.
-const nightly = new NightlyAdapter();`,
+      'PartyLayer connects the Nightly extension (1.51.54 and later) through standard CIP-0103 announce discovery on Canton Mainnet. The bundled NightlyAdapter is deprecated: the extension no longer has the methods it submits and transfers with.',
+    installPackage: '',
+    construct: '',
     requiresConfig: false,
     connectionFlow:
-      'Detection reads the window property declared in the registry entry, so the adapter can distinguish an installed extension from a missing one before the user picks the wallet. A return visit attempts a session restore before opening a fresh prompt.',
+      'The kit matches Nightly\'s announcement and talks to it over its own announce channel. Choosing Nightly opens Nightly\'s approval window; Nightly never approves a connect on its own. Nightly starts disconnected after a reload, so a saved session expires and the user connects again.',
     transportImplication:
-      'Because detection is real here, your picker can show an install call to action instead of a connect button when the extension is absent, which is the single biggest usability difference between an extension wallet and a QR one. Extensions also inject on page load, so a wallet selected immediately after a hard refresh can occasionally be probed before injection lands; treat a first-attempt miss as retryable rather than final.',
+      'Nightly is listed only where the extension announces itself, so presence is proven by the announcement. Nightly reports only Canton Mainnet: an app on Devnet or Testnet sees the installed extension but its network check blocks signing and submission.',
     notAvailable: [
-      {
-        what: 'signTransaction',
-        why: 'The registry entry declares signTransaction: false. Submission is available; a detached sign-only path is not.',
-      },
-      {
-        what: 'transaction status',
-        why: 'The registry entry declares transactionStatus: false, so this integration does not report a committed status back to the app.',
-      },
+      { what: 'Devnet and Testnet', why: 'Extension 1.51.54 reports only Canton Mainnet.' },
+      { what: 'requestTransfer', why: 'Nightly\'s CIP-0103 surface has no transfer method. Build the transfer as Ledger commands and use submitTransaction.' },
+      { what: 'signTransaction', why: 'Nightly approves and submits in one step; there is no detached sign-only path.' },
     ],
     gotchas: [
       {
-        title: 'submitTransaction throws rather than returning a synthetic hash',
-        body: "When neither an updateId nor a signature comes back, NightlyAdapter.submitTransaction throws instead of returning a generated tx_<timestamp>_<random> value. Handle the rejection; do not expect a placeholder. This was our defect, not the wallet's.",
-      },
-      {
-        title: 'No committed status to poll',
-        body: 'With transactionStatus false, a successful submit tells you the wallet accepted and forwarded the command, not that it committed. If your UI needs a settled state, read it from the ledger yourself rather than waiting on this adapter.',
+        title: 'A pushed failure is not the final answer',
+        body: 'Nightly pushes a failed transaction status on any error, including after it may already have sent the command. PartyLayer waits for the call\'s own answer: a refusal before signing stays rejected, and anything ambiguous is SUBMISSION_OUTCOME_UNKNOWN. Check the ledger before offering a resend.',
       },
     ],
     troubleshooting: [
       {
-        symptom: 'WalletNotInstalledError: "Nightly wallet not detected. Install from https://nightly.app/download"',
-        cause: 'The window property the registry entry names was not present when the adapter probed for it.',
-        fix: 'Render an install link rather than a connect button. If it fires immediately after a page load, retry once before showing it, in case the extension had not injected yet.',
+        symptom: 'TRANSPORT_ERROR "The wallet did not establish a connection"',
+        cause: 'Nightly has no Canton wallet yet, or the user declined the connect in Nightly.',
+        fix: 'Ask the user to finish Nightly onboarding, then connect again.',
       },
       {
-        symptom: '"Failed to restore Nightly wallet session"',
-        cause: 'The restore attempt on a return visit did not produce a usable session.',
-        fix: 'Fall back to a fresh connect. Restore is an optimisation here, not a guarantee.',
-      },
-      {
-        symptom: '"Browser environment required"',
-        cause: 'Detection or connect ran with no window, typically during server-side rendering.',
-        fix: 'Guard the call behind a client-side effect.',
+        symptom: 'A network mismatch on Devnet or Testnet',
+        cause: 'Nightly reports Canton Mainnet whatever network the app is on.',
+        fix: 'Offer Nightly on Mainnet only.',
       },
     ],
   },

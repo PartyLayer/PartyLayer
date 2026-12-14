@@ -1,11 +1,16 @@
 # @partylayer/adapter-nightly
 
-> **Default application integration:** The React kit already includes this compatibility
-> runtime where applicable. Install `@partylayer/react @tanstack/react-query` in one
-> command and use `PartyLayerKit` with `ConnectButton`; no per-wallet package
-> installation is required. See [the quick start](https://partylayer.xyz/docs/quick-start).
-> The instructions below are for explicitly using this standalone compatibility package.
+> **Default application integration:** `PartyLayerKit` and `ConnectButton` use
+> official CIP-0103 announce discovery for Nightly on Canton Mainnet. Install
+> `@partylayer/react @tanstack/react-query` and follow the
+> [quick start](https://partylayer.xyz/docs/quick-start).
 > Native provider paths and limits are recorded in the [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md).
+
+> **Deprecated.** `@partylayer/sdk`'s default client connects Nightly (extension 1.51.54
+> and later) through official CIP-0103 announce discovery on Canton Mainnet, without this
+> package. Extension 1.51.54 no longer has `createTransferCommand` or
+> `submitTransactionCommand`, so this adapter's submit and transfer do not work against
+> it. Remove `NightlyAdapter` from `adapters`/`additionalAdapters`.
 
 > **Legacy integration.** This package predates the generic bridge and is kept for
 > compatibility; a new wallet should not copy this pattern. New wallets integrate
@@ -27,7 +32,7 @@
 
 Adapter for the [Nightly Wallet](https://nightly.app/), a multichain wallet with Canton Network support. The wallet injects at `window.nightly.canton` and uses a callback-based signing interface.
 
-> **Note**: This adapter is included in `@partylayer/sdk` by default. You only need to install it separately if building a custom setup.
+> **Note**: `@partylayer/sdk` no longer registers or returns this adapter by default.
 
 ---
 

@@ -3,20 +3,16 @@ import type { NetworkId, WalletAdapter } from '@partylayer/core';
 import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
 import { getWalletConnectSetup, toCAIP2Network } from '@partylayer/core';
-import { LoopAdapter } from '@partylayer/adapter-loop';
-import { NightlyAdapter } from '@partylayer/adapter-nightly';
 import { markOwnWindowRules } from './hosted-window';
 import { warnWalletConnectSetupOnce } from './walletconnect-dev-warning';
 
-/**
- * Adapters the browser client registers when it is created. Cantor8 is not one
- * of them: it loads on demand in `loadDefaultWallet`, once the registry lists it
- * for the client's network, so its adapter is a separate chunk that a dApp only
- * downloads where Cantor8 can be offered.
- */
-export function getEagerDefaultAdapters(): WalletAdapter[] {
-  return [new LoopAdapter(), new NightlyAdapter()];
-}
+// The browser client registers no wallet adapter when it is created. Every
+// default wallet comes from the registry: announce wallets (Console, Send,
+// Nightly) through the generic CIP-0103 announce path, and the wallets below
+// through a loader, on demand, only where the registry lists them for the
+// client's network. The deprecated LoopAdapter and NightlyAdapter are still
+// exported for an app that passes them in `adapters` or `additionalAdapters`;
+// an adapter the app registers under an id shadows that id's loader.
 
 /**
  * Ledger reads are switched on here, by the SDK that implements them, not by a
@@ -56,12 +52,19 @@ const loaders: Record<string, (network: NetworkId, config: PartyLayerConfig) => 
     const { valaHostedAdapterFactory } = await import('#partylayer-hosted-vala');
     return { ...valaHostedAdapterFactory, defaultCapabilities: LEDGER_READS };
   },
-  // Not reached by the default client yet: getEagerDefaultAdapters() registers
-  // LoopAdapter, and an adapter already registered under an id shadows its loader.
+  // Loop's own CIP-0103 provider. Shadowed when the app registers the
+  // deprecated LoopAdapter itself; the two paths never both initialize Loop
+  // on one page (see hosted-loop.ts).
   loop: async (network, config) => {
-    const { createLoopHostedFactory } = await import('#partylayer-hosted-loop');
+    const { createLoopHostedFactory, LOOP_WALLET_HOSTS } = await import('#partylayer-hosted-loop');
     // Loop's provider emits txChanged; an explicit registry value still wins.
-    return { ...createLoopHostedFactory(network, config.app.name), defaultCapabilities: { ...LEDGER_READS, events: true } };
+    // The vendor's own hosts serve a registry entry that predates this path
+    // (no networkHosts); a registry host map replaces them whole.
+    return {
+      ...createLoopHostedFactory(network, config.app.name),
+      defaultCapabilities: { ...LEDGER_READS, events: true },
+      defaultNetworkHosts: LOOP_WALLET_HOSTS,
+    };
   },
   // Not listed by any registry channel yet, so the default client never loads
   // it. The vendor SDK itself loads only on the first connect or restore.
