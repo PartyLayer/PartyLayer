@@ -2939,6 +2939,18 @@ export class PartyLayerClientBase {
     this.setActiveSession(null);
     void this.removeSession(active.sessionId, true);
     this.emit('session:expired', { type: 'session:expired', sessionId: active.sessionId });
+    // Release the wallet's side too (a WalletConnect pairing, the native
+    // owner's connection), best effort: the wallet already refused the session.
+    const adapter = this.adapters.get(active.walletId);
+    if (adapter && !this.disconnecting.has(active)) {
+      this.disconnecting.add(active);
+      const failed = (error: unknown) => this.log('warn', 'wallet:revoke_failed', 'The wallet could not release a session it refused', {
+        walletId: String(active.walletId), error: error instanceof Error ? error.message : String(error),
+      });
+      // Called now, not later: a native owner starts closing at once, so a
+      // click that follows waits for it instead of being torn down by it.
+      try { void adapter.disconnect(this.createAdapterContext(), active).catch(failed); } catch (error) { failed(error); }
+    }
     this.scheduleRewarm();
   }
 

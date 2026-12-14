@@ -131,8 +131,10 @@ describe('a wallet that no longer accepts the session', () => {
   it.each([
     ['submitTransaction', (client: ReturnType<typeof createPartyLayer>) => client.submitTransaction({ signedTx: { commandId: 'e1', commands: [] } }), 'SESSION_EXPIRED'],
     ['signMessage', (client: ReturnType<typeof createPartyLayer>) => client.signMessage({ message: 'hi' }), 'SESSION_EXPIRED'],
-  ])('ends the session once when %s is refused with 4100', async (_name, call, code) => {
+  ])('ends the session once when %s is refused with 4100, and releases the wallet connection', async (_name, call, code) => {
+    const disconnect = vi.fn(async () => {});
     const { client } = await fixture({
+      disconnect,
       getCapabilities: () => ['connect', 'submitTransaction', 'signMessage', 'ledgerApi'],
       submitTransaction: async () => { throw unauthorized(); },
       signMessage: (async () => { throw unauthorized(); }) as never,
@@ -142,6 +144,8 @@ describe('a wallet that no longer accepts the session', () => {
     client.on('session:expired', expired);
     await expect(call(client)).rejects.toMatchObject({ code });
     expect(expired).toHaveBeenCalledOnce();
+    // The wallet's side of the dead session (a pairing, an owner) is released too.
+    await vi.waitFor(() => expect(disconnect).toHaveBeenCalledOnce());
     // Later calls fail as "not connected", typed, not on a dead session.
     await expect(client.submitTransaction({ signedTx: { commandId: 'e2', commands: [] } }))
       .rejects.toMatchObject({ code: 'SESSION_EXPIRED', details: { reason: 'no_active_session' } });
