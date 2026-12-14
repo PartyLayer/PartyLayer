@@ -113,7 +113,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning covers only <html>'s own attributes: the
+    // landing page's inline theme script sets data-lp-theme before hydration.
+    <html lang="en" suppressHydrationWarning>
       <body>
         <script
           type="application/ld+json"

@@ -63,48 +63,51 @@
   font-family: var(--lp-font);
 }
 
-@media (prefers-color-scheme: dark) {
-  .root {
-    --lp-canvas: #0b0c0e;
-    --lp-surface: #131519;
-    --lp-fg: #f4f5f7;
-    --lp-fg-2: #b4bac5;
-    --lp-fg-3: #8a919e;
-    --lp-muted: #181a1f;
-    --lp-muted-2: #1f2228;
-    --lp-line: rgba(255, 255, 255, 0.08);
-    --lp-line-strong: rgba(255, 255, 255, 0.15);
-    --lp-brand-hover: #ffd633;
-    --lp-brand-50: rgba(255, 204, 0, 0.07);
-    --lp-brand-100: rgba(255, 204, 0, 0.14);
-    --lp-brand-600: #ffd43b;
-    --lp-slate-300: #3a3f48;
-    --lp-slate-400: #6b7280;
-    --lp-slate-500: #8a919e;
-    --lp-slate-600: #a7aebb;
-    --lp-slate-700: #c5cad3;
-    --lp-slate-900: #f1f3f5;
-    --lp-ink-btn: #f4f5f7;
-    --lp-ink-btn-fg: #0b0c0e;
-    --lp-ink-btn-hover: #ffffff;
-    --lp-skel: rgba(255, 255, 255, 0.07);
-    --lp-skel-2: rgba(255, 255, 255, 0.04);
-    --lp-focus: #f4f5f7;
-    --lp-glow: rgba(255, 204, 0, 0.06);
-    --lp-wash: rgba(255, 255, 255, 0.015);
-    --lp-wash-2: rgba(255, 255, 255, 0.03);
-    --lp-link: #ffd43b;
-    --lp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --lp-shadow-card-hover: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
-    --lp-shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --lp-shadow-modal: 0 4px 16px rgba(0, 0, 0, 0.4), 0 16px 48px rgba(0, 0, 0, 0.5);
-    --lp-shadow-frame:
-      0 0 0 1px rgba(255, 255, 255, 0.07),
-      0 2px 4px -1px rgba(0, 0, 0, 0.5),
-      0 12px 24px -4px rgba(0, 0, 0, 0.45),
-      0 40px 80px -16px rgba(0, 0, 0, 0.6);
-  }
+/* Dark is opt-in only: the footer and nav toggles set data-lp-theme on <html>
+   (applied before first paint by an inline script); the OS preference is ignored. */
+:global(html[data-lp-theme="dark"]) .root {
+  --lp-canvas: #0b0c0e;
+  --lp-surface: #131519;
+  --lp-fg: #f4f5f7;
+  --lp-fg-2: #b4bac5;
+  --lp-fg-3: #8a919e;
+  --lp-muted: #181a1f;
+  --lp-muted-2: #1f2228;
+  --lp-line: rgba(255, 255, 255, 0.08);
+  --lp-line-strong: rgba(255, 255, 255, 0.15);
+  --lp-brand-hover: #ffd633;
+  --lp-brand-50: rgba(255, 204, 0, 0.07);
+  --lp-brand-100: rgba(255, 204, 0, 0.14);
+  --lp-brand-600: #ffd43b;
+  --lp-slate-300: #3a3f48;
+  --lp-slate-400: #6b7280;
+  --lp-slate-500: #8a919e;
+  --lp-slate-600: #a7aebb;
+  --lp-slate-700: #c5cad3;
+  --lp-slate-900: #f1f3f5;
+  --lp-ink-btn: #f4f5f7;
+  --lp-ink-btn-fg: #0b0c0e;
+  --lp-ink-btn-hover: #ffffff;
+  --lp-skel: rgba(255, 255, 255, 0.07);
+  --lp-skel-2: rgba(255, 255, 255, 0.04);
+  --lp-focus: #f4f5f7;
+  --lp-glow: rgba(255, 204, 0, 0.06);
+  --lp-wash: rgba(255, 255, 255, 0.015);
+  --lp-wash-2: rgba(255, 255, 255, 0.03);
+  --lp-link: #ffd43b;
+  --lp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --lp-shadow-card-hover: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+  --lp-shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lp-shadow-modal: 0 4px 16px rgba(0, 0, 0, 0.4), 0 16px 48px rgba(0, 0, 0, 0.5);
+  --lp-shadow-frame:
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 2px 4px -1px rgba(0, 0, 0, 0.5),
+    0 12px 24px -4px rgba(0, 0, 0, 0.45),
+    0 40px 80px -16px rgba(0, 0, 0, 0.6);
+
 }
+
+
 
 /* One quiet glow behind the hero; no grid, no noise. */
 .glow {
@@ -552,11 +555,12 @@
   color: #15803d;
 }
 
-@media (prefers-color-scheme: dark) {
-  .copy[data-copied="true"] {
-    color: #4ade80;
-  }
+:global(html[data-lp-theme="dark"]) .copy[data-copied="true"] {
+  color: #4ade80;
+
 }
+
+
 
 .copy svg {
   width: 15px;
@@ -1172,4 +1176,78 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ─── Theme toggle and logo variants ──────────────────────────────────────── */
+
+.logoDark {
+  display: none !important;
+}
+
+:global(html[data-lp-theme="dark"]) .logoLight {
+  display: none !important;
+
+}
+
+:global(html[data-lp-theme="dark"]) .logoDark {
+  display: block !important;
+
+}
+
+
+
+.themeIcon {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.themeIcon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--lp-muted);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--lp-fg-3);
+  font: 500 13px/1 var(--lp-font);
+  cursor: pointer;
+  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.segment:hover {
+  color: var(--lp-fg);
+}
+
+.segment[aria-pressed="true"] {
+  background: var(--lp-surface);
+  color: var(--lp-fg);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--lp-line);
+}
+
+.segment svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 640px) {
+  .themeIcon {
+    display: none;
+  }
 }

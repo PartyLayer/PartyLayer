@@ -1,7 +1,7 @@
 'use client';
 
 import { useConnectLayoutParam } from '../lib/connect-layout-param';
-import { useState, useRef, useEffect, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 // Note: useClientSession = the legacy SDK-layer getter (partyId/walletId here);
 // useAccount = the new reactive session-store hook (the live session indicator).
@@ -170,11 +170,11 @@ function GlobalStyles() {
         from { opacity: 0; transform: translateY(-4px); }
         to { opacity: 1; transform: translateY(0); }
       }
-      html { scroll-behavior: smooth; color-scheme: light dark; background: #fafaf9; }
+      html { scroll-behavior: smooth; color-scheme: light; background: #fafaf9; }
+      html[data-lp-theme="dark"] { color-scheme: dark; background: #0b0c0e; }
       /* overflow-x: hidden (globals.css) turns body into a scroll container, which
          silently disables position: sticky on the nav; clip keeps the guard without that. */
       html, body { overflow-x: clip; }
-      @media (prefers-color-scheme: dark) { html { background: #0b0c0e; } }
       @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
       /* Architecture Showcase animations */
@@ -208,6 +208,90 @@ function GlobalStyles() {
   );
 }
 
+/* ─── Theme (light by default; dark is opt-in) ──────────────────────────────
+ * The choice lives in localStorage and on <html data-lp-theme>. THEME_SCRIPT
+ * runs inline, before the page body is parsed, so a saved dark theme paints
+ * dark from the first frame. The OS preference is deliberately ignored. */
+
+type LandingTheme = 'light' | 'dark';
+const THEME_KEY = 'partylayer:landing-theme';
+const THEME_EVENT = 'partylayer:landing-theme';
+const THEME_SCRIPT = `try{if(localStorage.getItem('${THEME_KEY}')==='dark')document.documentElement.setAttribute('data-lp-theme','dark')}catch(e){}`;
+
+function readTheme(): LandingTheme {
+  return document.documentElement.getAttribute('data-lp-theme') === 'dark' ? 'dark' : 'light';
+}
+
+function subscribeTheme(onChange: () => void): () => void {
+  window.addEventListener(THEME_EVENT, onChange);
+  return () => window.removeEventListener(THEME_EVENT, onChange);
+}
+
+function setLandingTheme(theme: LandingTheme): void {
+  if (theme === 'dark') document.documentElement.setAttribute('data-lp-theme', 'dark');
+  else document.documentElement.removeAttribute('data-lp-theme');
+  try { window.localStorage.setItem(THEME_KEY, theme); } catch { /* private mode: the choice lasts this visit */ }
+  window.dispatchEvent(new Event(THEME_EVENT));
+}
+
+function useLandingTheme(): LandingTheme {
+  return useSyncExternalStore(subscribeTheme, readTheme, () => 'light');
+}
+
+/** Re-applies the saved theme after a client-side return to the page, and
+ *  clears the attribute when leaving it, so other routes stay untouched. */
+function useThemeAttribute(): void {
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(THEME_KEY) === 'dark' && readTheme() !== 'dark') setLandingTheme('dark');
+    } catch { /* ignore */ }
+    return () => document.documentElement.removeAttribute('data-lp-theme');
+  }, []);
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20.5 14.5A8.5 8.5 0 019.5 3.5a8.5 8.5 0 1011 11z" />
+    </svg>
+  );
+}
+
+/** Compact nav control: one icon that switches to the other theme. */
+function ThemeIconButton() {
+  const theme = useLandingTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button type="button" className={`${styles.iconLink} ${styles.themeIcon}`} onClick={() => setLandingTheme(next)}
+      aria-label={next === 'dark' ? 'Switch to dark theme' : 'Switch to light theme'}>
+      {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+    </button>
+  );
+}
+
+/** Footer control: an explicit Light / Dark pair. */
+function ThemeSegmented() {
+  const theme = useLandingTheme();
+  return (
+    <div className={styles.segmented} role="group" aria-label="Theme">
+      <button type="button" className={styles.segment} aria-pressed={theme === 'light'} onClick={() => setLandingTheme('light')}>
+        <SunIcon /> Light
+      </button>
+      <button type="button" className={styles.segment} aria-pressed={theme === 'dark'} onClick={() => setLandingTheme('dark')}>
+        <MoonIcon /> Dark
+      </button>
+    </div>
+  );
+}
+
 /* ─── Background ───────────────────────────────────────────────────────── */
 
 function Background({ children }: { children: ReactNode }) {
@@ -221,15 +305,14 @@ function Background({ children }: { children: ReactNode }) {
 
 /* ─── Logo ─────────────────────────────────────────────────────────────── */
 
-// The brand mark and wordmark, cropped to their bounds (no negative margins),
-// with a light wordmark for dark schemes chosen by the browser, not by JS.
+// The brand mark and wordmark, cropped to their bounds (no negative margins).
+// The light wordmark for the dark theme is swapped by CSS from the html
+// attribute, so it is right on first paint.
 function Logo() {
   return (
     <a href="/" className={styles.logo}>
-      <picture>
-        <source srcSet="/partylayer-wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
-        <img src="/partylayer-wordmark.svg" alt="PartyLayer" width={144} height={30} draggable={false} />
-      </picture>
+      <img className={styles.logoLight} src="/partylayer-wordmark.svg" alt="PartyLayer" width={144} height={30} draggable={false} />
+      <img className={styles.logoDark} src="/partylayer-wordmark-dark.svg" alt="" width={144} height={30} draggable={false} />
     </a>
   );
 }
@@ -535,6 +618,7 @@ function Nav({ onConnect }: { onConnect: () => void }) {
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label="PartyLayer on GitHub" className={`${styles.iconLink} ${styles.github}`}>
               <GitHubIcon size={18} />
             </a>
+            <ThemeIconButton />
             {isConnected ? (
               /* Connected: the shipped ConnectButton (identicon with the wallet
                  badge, Copy address, Disconnect). It manages its own menu. */
@@ -1798,6 +1882,8 @@ function Footer() {
               &copy; {year} PartyLayer. MIT License.
             </p>
 
+            <ThemeSegmented />
+
             {/* Built by Cayvox Labs */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, color: t.slate400 }}>
               <span>Built by</span>
@@ -1855,6 +1941,7 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
 
   return (
     <>
+      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
@@ -1902,6 +1989,9 @@ const APEX_SESSION_OPTIONS: Partial<SessionStoreOptions> = {
 
 export default function Home() {
   const networkControl = useDemoNetwork();
+  // The kit follows the page's chosen theme, never the OS.
+  const theme = useLandingTheme();
+  useThemeAttribute();
   // `?layout=wide` shows the two-pane picker; compact is the default.
   const [layout] = useConnectLayoutParam();
   const { network } = networkControl;
@@ -1918,7 +2008,7 @@ export default function Home() {
       appName="PartyLayer"
       appIcon="/favicon-new.svg"
       walletOrder={CANONICAL_WALLET_ORDER}
-      theme="auto"
+      theme={theme}
       additionalAdapters={DEMO_ADDITIONAL_ADAPTERS} walletConnect={DEMO_WALLET_CONNECT}
       registryUrl="/registry"
       sessionOptions={APEX_SESSION_OPTIONS}
