@@ -247,7 +247,10 @@ test.describe('Send Connect registry and discovery', () => {
     // on the new session, so the user sees what to switch.
     const dialog = page.getByRole('dialog', { name: 'Connect Wallet', exact: true });
     await expect(dialog.getByText('Wrong network', { exact: true })).toBeVisible();
-    await expect(dialog).toContainText(/canton:(da-)?mainnet/);
+    // The mismatch copy names both networks in readable form (the typed error copy
+    // per code maps canton:da-mainnet to "Mainnet"), so it still says which network
+    // the wallet is actually on and which one the app requires.
+    await expect(dialog).toContainText(/Your wallet is on Mainnet\. This app requires Devnet\./);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     const wrongNetwork = page.getByRole('button', { name: 'Wrong network', exact: true });

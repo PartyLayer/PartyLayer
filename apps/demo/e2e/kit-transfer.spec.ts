@@ -239,13 +239,16 @@ test('blocks a new send while a transfer is unknown, and settles it after a relo
   }, { id: send.id, name: send.name, rdns: send.rdns, sender, admin, updateId });
 
   const writeCount = () => page.evaluate(() => (window as unknown as { testWalletWrites: unknown[] }).testWalletWrites.length);
-  const connectAndReview = async () => {
-    const connect = page.getByRole('button', { name: 'Connect Wallet', exact: true });
-    if (await connect.isVisible()) {
-      await connect.click();
+  const recipientField = page.getByRole('textbox', { name: 'Recipient' });
+  const connect = async () => {
+    const button = page.getByRole('button', { name: 'Connect Wallet', exact: true });
+    if (await button.isVisible()) {
+      await button.click();
       await page.getByRole('dialog').getByRole('button', { name: send.label }).click();
     }
-    const recipientField = page.getByRole('textbox', { name: 'Recipient' });
+  };
+  const connectAndReview = async () => {
+    await connect();
     await expect(recipientField).toBeEnabled({ timeout: 12000 });
     await recipientField.fill(receiver);
     await page.getByRole('textbox', { name: 'Amount' }).fill('0.01');
@@ -261,11 +264,14 @@ test('blocks a new send while a transfer is unknown, and settles it after a relo
   expect(await writeCount()).toBe(1);
 
   // After a reload the journal restores the transfer as unknown, and a new send is refused.
+  // TransferForm blocks while any outcome is open, so the refusal now comes before a
+  // review can even start: the form stays disabled and offers no review button.
   await page.reload();
-  await connectAndReview();
-  await expect(unknownNotice).toBeVisible();
-  await page.getByRole('button', { name: /Approve in wallet/i }).click();
-  await expect(page.getByRole('alert').filter({ hasText: /earlier transaction outcome is still unknown/i })).toBeVisible();
+  await connect();
+  await expect(unknownNotice).toBeVisible({ timeout: 12000 });
+  await expect(recipientField).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Review transfer' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Approve in wallet/i })).toHaveCount(0);
   expect(await writeCount()).toBe(0);
 
   // The ledger now shows the command; the restored review and ledger end settle it without sending again.
@@ -273,4 +279,6 @@ test('blocks a new send while a transfer is unknown, and settles it after a relo
   await unknownNotice.getByRole('button', { name: 'Check status' }).click();
   await expect(unknownNotice).toHaveCount(0);
   expect(await writeCount()).toBe(0);
+  // Settled, the form accepts a new transfer again.
+  await expect(recipientField).toBeEnabled();
 });

@@ -97,6 +97,15 @@ export {
   SubmissionOutcomeUnknownError,
 } from '@partylayer/core';
 export type { ErrorCode } from '@partylayer/core';
+// WalletConnect needs the app's own project id. Check one before passing it,
+// or to show setup guidance in a custom picker.
+export {
+  getWalletConnectSetup,
+  WalletConnectSetupError,
+  WALLETCONNECT_SETUP_URL,
+  WALLETCONNECT_SETUP_DOCS_URL,
+} from '@partylayer/core';
+export type { WalletConnectSetup, WalletConnectSetupIssue } from '@partylayer/core';
 // One receipt contract for every wallet result, so apps that import only the
 // SDK can read receipts and Canton update ids the same way the adapters do.
 export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } from '@partylayer/core';

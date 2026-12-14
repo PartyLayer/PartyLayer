@@ -12,6 +12,9 @@
  *   --pm               npm | pnpm | yarn
  *   --no-install       skip dependency install
  *   --no-git           skip git init
+ *   --walletconnect-project-id <id>
+ *                      WalletConnect (Reown) project id, written to the
+ *                      template's git-ignored env file (optional)
  *   --help, -h         show this help
  */
 import { spawnSync } from 'node:child_process';
@@ -23,7 +26,8 @@ import mri from 'mri';
 import pc from 'picocolors';
 import { runPrompts, type PackageManager } from './prompts.js';
 import { scaffold } from './scaffold.js';
-import { isTemplateId, TEMPLATES } from './templates.js';
+import { getTemplate, isTemplateId, TEMPLATES } from './templates.js';
+import { checkProjectIdInput, enableWalletConnectNote, REOWN_DASHBOARD_URL, writeProjectIdEnv } from './walletconnect.js';
 
 const HELP = `${pc.bold('create-partylayer-app')} — scaffold a PartyLayer dApp
 
@@ -36,6 +40,9 @@ ${pc.bold('Options')}
       --pm <manager>    npm | pnpm | yarn
       --no-install      skip dependency install
       --no-git          skip git init
+      --walletconnect-project-id <id>
+                        enable WalletConnect with your project id
+                        (free at ${REOWN_DASHBOARD_URL}; optional)
       --doctor          diagnose an existing app without changing it
       --json            machine-readable doctor report (requires --doctor)
   -h, --help            show this help
@@ -44,6 +51,8 @@ ${pc.bold('Options')}
 async function main(): Promise<void> {
   const argv = mri(process.argv.slice(2), {
     boolean: ['install', 'git', 'help', 'doctor', 'json'],
+    // A string, so an all-digit id is never parsed as a number.
+    string: ['walletconnect-project-id'],
     default: { install: true, git: true, help: false },
     alias: { t: 'template', h: 'help' },
   });
@@ -90,13 +99,27 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const flagProjectId = argv['walletconnect-project-id'] as string | string[] | undefined;
+  let walletConnectProjectId: string | undefined;
+  if (flagProjectId !== undefined) {
+    const checked = checkProjectIdInput(Array.isArray(flagProjectId) ? flagProjectId[flagProjectId.length - 1] : flagProjectId);
+    if (!checked.ok) {
+      p.cancel(`--walletconnect-project-id: ${checked.error}`);
+      process.exit(1);
+    }
+    // An explicit empty value means "not now" and suppresses the prompt.
+    walletConnectProjectId = checked.projectId ?? '';
+  }
+
   const opts = await runPrompts({
     projectDir: typeof argv._[0] === 'string' ? argv._[0] : undefined,
     template: flagTemplate,
     pm: flagPm,
     install: argv.install,
     git: argv.git,
+    walletConnectProjectId,
   });
+  const walletConnectEnv = getTemplate(opts.template).walletConnect;
 
   const targetDir = resolve(process.cwd(), opts.projectDir);
   if (existsSync(targetDir) && readdirSync(targetDir).length > 0) {
@@ -110,6 +133,9 @@ async function main(): Promise<void> {
   const s = p.spinner();
   s.start(`Scaffolding ${pc.cyan(opts.projectName)} (${opts.template})`);
   await scaffold(templateDir, targetDir, { PROJECT_NAME: opts.projectName });
+  if (opts.walletConnectProjectId) {
+    await writeProjectIdEnv(targetDir, walletConnectEnv, opts.walletConnectProjectId);
+  }
   s.stop(`Created ${pc.cyan(opts.projectDir)}`);
 
   if (opts.git) {
@@ -149,6 +175,14 @@ async function main(): Promise<void> {
     `${opts.pm} run dev`,
   ];
   p.note(steps.join('\n'), 'Next steps');
+  if (opts.walletConnectProjectId) {
+    p.note([
+      `Project id saved to ${walletConnectEnv.file} as ${walletConnectEnv.variable} (git-ignored).`,
+      `Before deploying, add your site's domain to the project's allowed domains at ${REOWN_DASHBOARD_URL}.`,
+    ].join('\n'), 'WalletConnect enabled');
+  } else {
+    p.note(enableWalletConnectNote(walletConnectEnv), 'Enable WalletConnect (optional, 1 minute)');
+  }
   p.outro(`${pc.green('Done.')} Open the app and click Connect Wallet.`);
 }
 

@@ -142,6 +142,7 @@ module.exports = [
     // (the 12 lazy catalogs alone add ~9.5 kB compressed separately, ~0.8 kB per
     // visitor), the picker's stylesheet, sheet layout and new views. Measured
     // 46.32 kB; the initial bundle above fell by ~6.8 kB on the same change.
+    // The SDK's WalletConnect setup exports add ~10 B of re-export surface (main).
     limit: '53.6 kB',
   },
   {
@@ -737,6 +738,13 @@ module.exports = [
     // restore is deferred. Sharing the unknown-outcome messages and builder
     // between the id-bound and unbound paths was tried and saved nothing
     // after gzip. ~30 B headroom.
-    limit: '74.85 kB',
+    //
+    // Then +0.65 kB (75.41 kB measured) for WalletConnect setup guidance: the
+    // client checks the app's project id (empty, whitespace and placeholder ids
+    // such as YOUR_PROJECT_ID never reach the relay) and a development build
+    // prints one warning naming the Reown dashboard. The messages are also
+    // the public getWalletConnectSetup() result. A RegExp literal instead of a
+    // constructed one keeps it out of bundles that never check an id. ~90 B headroom.
+    limit: '75.5 kB',
   },
 ];

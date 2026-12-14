@@ -2,10 +2,11 @@
 import type { NetworkId, WalletAdapter } from '@partylayer/core';
 import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
-import { toCAIP2Network } from '@partylayer/core';
+import { getWalletConnectSetup, toCAIP2Network } from '@partylayer/core';
 import { LoopAdapter } from '@partylayer/adapter-loop';
 import { NightlyAdapter } from '@partylayer/adapter-nightly';
 import { markOwnWindowRules } from './hosted-window';
+import { warnWalletConnectSetupOnce } from './walletconnect-dev-warning';
 
 /**
  * Adapters the browser client registers when it is created. Cantor8 is not one
@@ -83,10 +84,19 @@ export async function loadDefaultWallet(
   config: PartyLayerConfig,
   origin: string,
 ): Promise<DefaultWalletFactory | WalletAdapter | undefined> {
-  if (id === 'walletconnect' && config.walletConnect?.projectId.trim()) {
+  if (id === 'walletconnect') {
+    // The catalog offers WalletConnect on this network. It needs the app's own
+    // project id; PartyLayer never substitutes a shared one. Without a usable id
+    // the row stays hidden and a development build says how to enable it.
+    const setup = getWalletConnectSetup(config.walletConnect);
+    if (setup.status !== 'ready' || !config.walletConnect) {
+      warnWalletConnectSetupOnce(setup);
+      return undefined;
+    }
     const { WalletConnectAdapter } = await import('@partylayer/adapter-walletconnect');
     return new WalletConnectAdapter({
       ...config.walletConnect,
+      projectId: setup.projectId,
       metadata: config.walletConnect.metadata ?? {
         name: config.app.name, description: config.app.name,
         url: origin === 'unknown' ? '' : origin, icons: [],

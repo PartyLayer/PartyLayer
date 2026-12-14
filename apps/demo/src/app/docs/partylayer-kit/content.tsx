@@ -99,7 +99,8 @@ function App() {
       </P>
       <CodeBlock language="tsx">{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
-const walletConnect = { projectId: 'your-walletconnect-project-id' };
+// Your own project id from https://dashboard.reown.com (see Quick start: Enable WalletConnect).
+const walletConnect = { projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID! };
 const bron = {
   auth: {
     clientId: 'your-client-id',
