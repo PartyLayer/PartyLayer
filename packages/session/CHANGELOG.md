@@ -1,5 +1,41 @@
 # @partylayer/session
 
+## 1.1.13
+
+### Patch Changes
+
+- 8f4e619: `useAccountEffect` fires `onDisconnect` for wallet A and then `onConnect` for wallet B again when the user switches wallets. Since the session store stays `connected` through a switch, the hooks had no status change to react to, so per-account work (sign-in, data loads) never ran for the new wallet, and nothing fired at all when both wallets used the same party. The session store now emits `session:switched { previous, current }` once the new wallet's accounts are applied, and the React, Vue and React Native hooks use it.
+- f5600c8: Tabs of one origin now show the same session. When another tab connects a different session, switches wallet or logs out, the client follows it through its default browser storage: its own session ends locally (`session:disconnected` with `reason: 'other_tab'`, and no wallet disconnect, since the wallet connection may be the one the other tab now uses), then the other tab's session is restored without a wallet prompt, even after a logout in this tab. A tab never writes or clears the stored session while following, so a tab that is behind cannot delete a newer tab's session, and a session it cannot restore stays stored for the tab that owns it. The provider bridge forwards `other_tab`, and the session store ends the session without reconnecting, clearing or broadcasting. `PartyLayerKit`'s other tab no longer shows a stale account after a disconnect or a switch.
+- dd4bd97: With `broadcast` on, a successful `connect()` in one tab now reaches the other tabs. Before, only a disconnect, a party change and a network change were broadcast, so a tab that had been disconnected stayed disconnected after another tab connected. A receiving tab that is not already showing that party reads its provider's live session, as `restore()` does; it never asks the wallet to connect, so no prompt opens in that tab.
+- f7f3b56: A failed `connect()` no longer overwrites a newer state. After a failure the store reads the wallet's live session before it settles; if `disconnect()` or another `connect()` ran meanwhile, that read is now dropped, so the store no longer reports the old session as connected again.
+- 54d8274: A failed or cancelled `connect()` no longer reports the store as disconnected while the wallet is still connected. When the user refuses a switch, the SDK keeps the previous wallet connected; the store now sets `lastError` and re-reads the provider's live session, so the UI keeps showing the connected account and `onDisconnect` does not fire. A failed first connect still ends in `disconnected`.
+- 4390a53: A logout made through the client (`client.disconnect()`, for example from the React Native connect button or a vanilla app) now reaches the other tabs every time. Before, only the first one per page was broadcast: after the user reconnected through the modal and logged out again, other tabs stayed connected, and a transient connection drop was never reconnected for the rest of the page's life. Any new connected session now re-arms both.
+- 7a44e16: The session store follows wallet switches, logouts and late answers more accurately:
+  - A switch from one wallet to another made through the client is now one party change. It emits `party:changed` and calls `onInvalidate`, with no `disconnected` status in between and no reconnect scheduled. Before, it looked like a disconnect followed by a new connect.
+  - A logout made through the client's `disconnect()` (for example the React Native connect button) is now broadcast to the other tabs and never reconnects.
+  - A party or network message from another tab is ignored when this tab already shows that value or is not connected. Before, it could emit a duplicate `party:changed`, or give a disconnected tab a network.
+  - A restore that answers after the user started a connect or a disconnect no longer overwrites that state.
+  - A reconnect attempt in flight stops when the user connects or disconnects.
+  - A first visit with no saved session no longer shows `reconnecting`.
+  - The provider bridge passes the reason a session ended on as `reason` on `statusChanged`, and forwards `allowWallets` and `requiredCapabilities` from `connect` params to the client.
+
+- dd4bd97: `store.on(name, handler)` narrows the event to the one named, so `store.on('reconnect:scheduled', (e) => e.attempt)` compiles under strict TypeScript, as the README shows. Handlers typed for the whole `SessionEvent` union keep working.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 1.1.12
 
 ### Patch Changes

@@ -1,5 +1,46 @@
 # @partylayer/provider
 
+## 0.7.1
+
+### Patch Changes
+
+- 24f4e2d: A wallet's Ledger API error now keeps its JSON-RPC code on the provider bridge (`client.asProvider()`) for app-supplied and bespoke adapters. Before, a 4100 scope refusal came out as 4900 "disconnected", and 4900, 4200 and -32602 came out as -32603 "internal error". The PartyLayer error code is unchanged; the wallet's code is kept as `details.walletRpcCode`.
+- 7388d5a: A wallet error whose JSON-RPC error object sits at `err.error` (`{ code, message, data }`, with no `code` of its own) now keeps its code. A -32003 is reported as a definite failure, 4100 and -32602 keep their meaning on `asProvider()` instead of becoming -32603, and an internal error after the request was sent is an unknown outcome. Core now exports the shared submit-error mapping (`mapSubmitError`, `unknownIfDispatched`, `isTransactionRejected`) and the reader `jsonRpcError`, so every CIP-0103 submit path applies the same rules.
+- f5600c8: Tabs of one origin now show the same session. When another tab connects a different session, switches wallet or logs out, the client follows it through its default browser storage: its own session ends locally (`session:disconnected` with `reason: 'other_tab'`, and no wallet disconnect, since the wallet connection may be the one the other tab now uses), then the other tab's session is restored without a wallet prompt, even after a logout in this tab. A tab never writes or clears the stored session while following, so a tab that is behind cannot delete a newer tab's session, and a session it cannot restore stays stored for the tab that owns it. The provider bridge forwards `other_tab`, and the session store ends the session without reconnecting, clearing or broadcasting. `PartyLayerKit`'s other tab no longer shows a stale account after a disconnect or a switch.
+- a51c5c5: Announced browser-extension wallets are no longer cut off after 30 seconds while the user approves. `connect` has no channel deadline: the caller's own `connect({ timeoutMs })` or abort signal ends the wait, instead of a fixed 30 s limit. `signMessage`, `prepareExecute` and `prepareExecuteAndWait` wait up to 10 minutes (`EXTENSION_APPROVAL_TIMEOUT_MS`), so a slow approval (unlock, then a passkey) is no longer reported as a timeout while the extension still shows it, and an extension that died mid-request still ends the call. That ceiling, `destroy()`, and the new `abortPending()` end a pending request marked as delivered, so a submission they interrupt is reported as outcome unknown, never as failed. Silent reads keep the 30 s limit, also marked as delivered.
+- a51c5c5: The provider bridge now passes `walletId`, `timeoutMs`, `signal`, `preferInstalled` and `onDisplayUri` from `connect` params to the client. `useSession().connect({ walletId })` (React and Vue) and `store.connect({ walletId })` connect the wallet that was asked for, instead of the first wallet in the list, and can be cancelled with a signal.
+- 199197c: `toPartyLayerError` maps a bare -32603 or 4900 answering `prepareExecute` / `prepareExecuteAndWait` to `SUBMISSION_OUTCOME_UNKNOWN`, as the SDK's own submit paths do, instead of `INTERNAL_ERROR` / `SESSION_EXPIRED`.
+- 7a44e16: The session store follows wallet switches, logouts and late answers more accurately:
+  - A switch from one wallet to another made through the client is now one party change. It emits `party:changed` and calls `onInvalidate`, with no `disconnected` status in between and no reconnect scheduled. Before, it looked like a disconnect followed by a new connect.
+  - A logout made through the client's `disconnect()` (for example the React Native connect button) is now broadcast to the other tabs and never reconnects.
+  - A party or network message from another tab is ignored when this tab already shows that value or is not connected. Before, it could emit a duplicate `party:changed`, or give a disconnected tab a network.
+  - A restore that answers after the user started a connect or a disconnect no longer overwrites that state.
+  - A reconnect attempt in flight stops when the user connects or disconnects.
+  - A first visit with no saved session no longer shows `reconnecting`.
+  - The provider bridge passes the reason a session ended on as `reason` on `statusChanged`, and forwards `allowWallets` and `requiredCapabilities` from `connect` params to the client.
+
+- 952f878: A browser extension that announced itself on the page but does not answer the silent `status` read before `connect` is no longer reported as `WALLET_NOT_INSTALLED`, which made apps tell the user to install a wallet they have. It is now a retryable `TIMEOUT` with `details.reason: 'extension_not_responding'` and a message asking the user to open the extension and try again. The extension channel also waits 5 seconds instead of 3 (`EXTENSION_LIVENESS_TIMEOUT_MS`), so an extension whose service worker starts cold is less likely to miss it.
+- 9ec83a5: A transaction the wallet or the ledger definitively rejected (CIP-0103 `-32003`, or the wallet's explicit failed or rejected result) is now `TransactionRejectedError` with code `TRANSACTION_REJECTED`, instead of `TRANSPORT_ERROR` with "please try again" advice. It is still a definite failure: `details.transactionStatus` stays `'failed'`, `tx:status` reports `failed`, and PartyLayer never submits it again on its own. A `-32003` whose message names exhausted traffic is `InsufficientTrafficError`. If you matched `code === 'TRANSPORT_ERROR'` together with `details.transactionStatus === 'failed'`, match `TRANSACTION_REJECTED` instead.
+
+  A malformed transfer intent, such as a numeric `amount`, is now `InvalidRequestError` (`INVALID_REQUEST`, `details.submitted: false`) instead of `TRANSPORT_ERROR`: nothing was sent.
+
+- 0ac3527: Connecting to a browser extension that announced itself but no longer answers (disabled, removed, or updated while the page stayed open) now fails within about 3 seconds as `WALLET_NOT_INSTALLED`, with a message saying the extension is not responding. Before, the click waited for the whole connect deadline (two minutes by default) and then reported a timeout. Before `connect`, the extension channel sends a silent `status` read; any answer, an error included, lets the connect go ahead as before. The new `livenessTimeoutMs` option of `createExtensionChannelProvider` sets that wait.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.7.0
 
 ### Minor Changes

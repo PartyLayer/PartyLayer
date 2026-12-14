@@ -1,5 +1,44 @@
 # @partylayer/vue
 
+## 2.1.0
+
+### Minor Changes
+
+- d1bab70: `TransactionToast` no longer shows an unknown outcome as "Transaction failed". It has a new `unknown` status, and an `error` whose code is SUBMISSION_OUTCOME_UNKNOWN is shown as "Transaction outcome unknown. Check the wallet or ledger before submitting again.", the same wording as the React kit, so a submission that may still commit does not invite a resend.
+
+### Patch Changes
+
+- 8f4e619: `useAccountEffect` fires `onDisconnect` for wallet A and then `onConnect` for wallet B again when the user switches wallets. Since the session store stays `connected` through a switch, the hooks had no status change to react to, so per-account work (sign-in, data loads) never ran for the new wallet, and nothing fired at all when both wallets used the same party. The session store now emits `session:switched { previous, current }` once the new wallet's accounts are applied, and the React, Vue and React Native hooks use it.
+- f95ece9: Vue `useChoice` never retries an exercise, whatever the query client's mutation `retry` default, matching React: a lost response can follow a ledger write. React `useSignMessage` no longer retries either, so a refusal does not reopen the wallet prompt.
+- b10757a: `TransactionToast` (React and Vue) no longer shows "Transaction failed" for a timeout, transport, session or internal error: those prove nothing about the ledger, so the toast shows the unknown outcome and asks the user to check before sending again. Core exports the classifier it uses, `submissionErrorOutcome(error)`, which returns `rejected`, `failed` (proven not committed) or `unknown`.
+- dd4bd97: The unknown-outcome message no longer suggests sending the transaction again. `TransactionToast`, the transaction history and the submit-deadline error now say "Transaction outcome unknown: it may still go through. Check its status in the wallet or on the ledger." (translated in every bundled locale). No action ever resends an unknown outcome; the wording now matches. The React README also documents that tabs are not kept in step unless `sessionOptions.broadcast` is on.
+- 038475d: Stores that `provideSessionStore` or `createPartyLayerSession` build from a provider now subscribe to it only in `init()`, which runs on the client. Before, every server-rendered request (for example in Nuxt) left a live store and three listeners on a shared provider. `useAccountEffect` set up while a session is already connected no longer fires `onConnect` when the network or error state later changes. The docs now say how to swap clients: key the providing component on the client.
+- dd4bd97: The README now shows the whole setup: the install command (`@partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query`), a provider from `createPartyLayer().asProvider()`, and a wallet picker that lists `client.listWallets()` and connects the chosen `walletId`. It also states that `connect()` never rejects: a failed connection is recorded in `lastError`.
+- Updated dependencies [8f4e619]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [f5600c8]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [f7f3b56]
+- Updated dependencies [54d8274]
+- Updated dependencies [4390a53]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [7a44e16]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/session@1.1.13
+  - @partylayer/core@0.18.0
+
 ## 2.0.4
 
 ### Patch Changes

@@ -1,5 +1,28 @@
 # @partylayer/adapter-loop
 
+## 0.7.1
+
+### Patch Changes
+
+- 6bba0a2: Deprecated. `@partylayer/sdk`'s default client connects Loop through Loop's own CIP-0103 provider on the generic discovery path, without this package. Remove `LoopAdapter` from `adapters`/`additionalAdapters`. Passing `new LoopAdapter()` keeps the old path during the deprecation window. The README and the class's JSDoc say so; behaviour is unchanged.
+- e2aaf30: `LoopAdapter` now refuses to connect or restore, with a clear error, when PartyLayer's generic Loop path has already initialized Loop on the same page, instead of initializing Loop a second time and leaving Loop's provider failing until a reload. Loop supports one initialization per page; use one Loop integration per page, or reload before switching.
+- d2d3d10: LoopAdapter no longer reports an error that arrives after Loop received or signed a transaction as "not sent". A disconnect (4900) or any other coded refusal from Loop's server after the send is now `SUBMISSION_OUTCOME_UNKNOWN`, so the app does not return to review and resend a command that may commit. Only Loop's own validation errors, raised before anything is sent, stay definite preparation failures.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.7.0
 
 ### Minor Changes
