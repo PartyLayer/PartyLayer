@@ -171,3 +171,15 @@ export type PartyLayerEvent =
 export type EventHandler<T extends PartyLayerEvent = PartyLayerEvent> = (
   event: T
 ) => void | Promise<void>;
+
+/** Every event name `client.on` accepts. */
+export type PartyLayerEventType = PartyLayerEvent['type'];
+
+/** The event object delivered for one event name, e.g. `PartyLayerEventOf<'session:connected'>`. */
+export type PartyLayerEventOf<K extends PartyLayerEventType> = Extract<PartyLayerEvent, { type: K }>;
+
+/**
+ * Handler for one event name, inferred from the name. Its return value is
+ * ignored, so `(e) => list.push(e)` is accepted.
+ */
+export type PartyLayerEventListener<K extends PartyLayerEventType> = (event: PartyLayerEventOf<K>) => unknown;

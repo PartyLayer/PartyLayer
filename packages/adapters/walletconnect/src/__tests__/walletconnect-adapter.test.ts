@@ -820,8 +820,8 @@ describe('WalletConnectAdapter — submitTransaction invents nothing', () => {
   });
 
   it.each([
-    [{ tx: { status: 'FAILED', commandId: 'cmd-9' } }, 'TRANSPORT_ERROR'],
-    [{ error: { message: 'insufficient funds' } }, 'TRANSPORT_ERROR'],
+    [{ tx: { status: 'FAILED', commandId: 'cmd-9' } }, 'TRANSACTION_REJECTED'],
+    [{ error: { message: 'insufficient funds' } }, 'TRANSACTION_REJECTED'],
     [{ tx: { commandId: 'cmd-other', payload: { updateId: UPDATE_2 } } }, 'SUBMISSION_OUTCOME_UNKNOWN'],
   ])('reads %j through the shared receipt contract as %s', async (response, code) => {
     const official = makeMockOfficial({});
@@ -861,7 +861,7 @@ describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mappin
   it('reports -32003 as a definite failure carrying the command id', async () => {
     const err = await adapterFailingWith(Object.assign(new Error('Transaction with commandId cmd-9 failed to execute.'), { code: -32003 }));
     expect(err).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-9' }),
     });
   });

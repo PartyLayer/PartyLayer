@@ -112,8 +112,12 @@ Emitted when transaction status changes.
 interface TxStatusEvent {
   type: 'tx:status';
   sessionId: SessionId;
-  txId: TransactionHash;
+  txId?: TransactionHash;     // absent when the wallet reported no hash
   status: TransactionStatus;
+  commandId?: string;         // the command id the wallet reported
+  requestCommandId?: string;  // your SessionCallOptions.requestCommandId
+  updateId?: string;          // Canton update id, only when the wallet reported a real one
+  source?: 'wallet';          // pushed by the wallet's own event stream
   raw?: unknown;
 }
 
@@ -174,7 +178,7 @@ Emitted when an error occurs during any operation.
 ```typescript
 interface ErrorEvent {
   type: 'error';
-  error: PartyLayerError;
+  error: Error; // a PartyLayerError for every failure the SDK classifies
 }
 
 interface PartyLayerError extends Error {
@@ -318,7 +322,8 @@ client.on('session:connected', (event) => {
 
 // Subscribe with unsubscribe
 const unsubscribe = client.on('error', (event) => {
-  console.error('Error:', event.error.code);
+  const { error } = event;
+  console.error('Error:', error instanceof PartyLayerError ? error.code : error.message);
 });
 
 // Later: unsubscribe

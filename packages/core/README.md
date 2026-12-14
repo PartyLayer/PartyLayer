@@ -227,6 +227,8 @@ try {
 | `SessionExpiredError` | `SESSION_EXPIRED` |
 | `CapabilityNotSupportedError` | `CAPABILITY_NOT_SUPPORTED` |
 | `TransportError` | `TRANSPORT_ERROR` |
+| `TransactionRejectedError` | `TRANSACTION_REJECTED` |
+| `InvalidRequestError` | `INVALID_REQUEST` |
 | `TimeoutError` | `TIMEOUT` |
 | `InternalError` | `INTERNAL_ERROR` |
 

@@ -132,6 +132,8 @@ Error codes are stable identifiers for programmatic handling:
 | `REGISTRY_SCHEMA_INVALID` | Invalid registry format |
 | `INTERNAL_ERROR` | Unexpected internal error |
 | `NETWORK_MISMATCH` | Wallet is on a different network than the dApp requires |
+| `TRANSACTION_REJECTED` | Wallet or ledger definitively rejected the transaction; it did not commit |
+| `INVALID_REQUEST` | The app's request was invalid; nothing was sent |
 
 ---
 

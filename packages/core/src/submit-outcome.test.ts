@@ -5,7 +5,9 @@ import {
   mapUnknownErrorToPartyLayerError,
   SubmissionOutcomeUnknownError,
   submissionErrorOutcome,
-  TransportError,
+  TransactionRejectedError,
+  InsufficientTrafficError,
+  transactionRejected,
 } from './index';
 
 const wrapped = (code: number, data?: unknown) =>
@@ -32,7 +34,7 @@ describe('mapSubmitError', () => {
   it('turns -32003 into a definite failure carrying the command id', () => {
     for (const err of [Object.assign(new Error('rejected'), { code: -32003 }), wrapped(-32003)]) {
       const mapped = mapSubmitError(err, { commandId: 'cmd-1' }, 'w');
-      expect(mapped).toBeInstanceOf(TransportError);
+      expect(mapped).toBeInstanceOf(TransactionRejectedError);
       expect(mapped).toMatchObject({ details: { transactionStatus: 'failed', rpcCode: -32003, walletId: 'w', commandId: 'cmd-1' } });
     }
   });

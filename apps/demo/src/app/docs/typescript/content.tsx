@@ -159,7 +159,14 @@ const partyId = 'party::abc123' as PartyId;`}</CodeBlock>
   | 'REGISTRY_SCHEMA_INVALID'
   | 'INTERNAL_ERROR'
   | 'NETWORK_MISMATCH'
-  | 'TIMEOUT';`}</CodeBlock>
+  | 'TIMEOUT'
+  | 'INSUFFICIENT_TRAFFIC'
+  | 'SYNCHRONIZER_ERROR'
+  | 'WALLET_REFUSED'
+  | 'POPUP_BLOCKED'
+  | 'SUBMISSION_OUTCOME_UNKNOWN'
+  | 'TRANSACTION_REJECTED'
+  | 'INVALID_REQUEST';`}</CodeBlock>
 
       <H2 id="event-types">Event Types</H2>
       <CodeBlock language="typescript">{`// Session events
