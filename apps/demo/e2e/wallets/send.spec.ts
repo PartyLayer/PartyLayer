@@ -151,15 +151,18 @@ test.describe('Send Connect registry and discovery', () => {
 
     test('the rule is registration, not transport class', async ({ page }) => {
       // The control that makes the test above a rule rather than a coincidence.
-      // Cantor8 and Nightly sit in the SAME class as Bron — no announce
-      // transport, so they too can only connect through an adapter the app
-      // registers. The demo registers theirs, so they are visible. The only
-      // variable separating them from Bron is registration; without this,
-      // "Bron is hidden" would be equally consistent with the SDK hiding every
-      // adapter-backed wallet, which would be a real defect.
+      // Cantor8 sits in the SAME class as Bron — no announce transport, so it
+      // too can only connect through an adapter the app registers. The demo
+      // registers it, so it is visible. The only variable separating it from
+      // Bron is registration; without this, "Bron is hidden" would be equally
+      // consistent with the SDK hiding every adapter-backed wallet, which would
+      // be a real defect. Nightly used to be the second control, but it now
+      // connects over the generic announce path on Mainnet only (registry
+      // transport "announce", supportedNetworks ["mainnet"]), so it is neither
+      // in this class nor offered on this Devnet page.
       await openWalletModal(page);
       const modal = page.getByRole('dialog');
-      for (const label of [/^Cantor8/i, /^Nightly/i]) {
+      for (const label of [/^Cantor8/i]) {
         await expect(
           modal.getByText(label).first(),
           'a same-class wallet WITH a registered adapter must stay visible',
