@@ -479,6 +479,8 @@ export class PartyLayerClientBase {
   private activeSessionNeedsProbe = false;
   /** Wallet of a saved session kept for a later restore (see {@link deferRestore}). */
   private deferredRestore: WalletId | null = null;
+  /** Calls to `connect()`, to tell a cancellation followed by a newer connect. */
+  private connectCalls = 0;
   /** When `listWallets` last retried a deferred restore. */
   private lastListRetry = 0;
   /** Removes the online / visibility listeners that retry a deferred restore. */
@@ -1458,6 +1460,7 @@ export class PartyLayerClientBase {
     }
     this.restorationBlocked = true;
     const attempt = ++this.connectionAttempt;
+    const call = ++this.connectCalls;
     ++this.sessionRevision;
     // Track connect attempt
     this.telemetry?.increment?.(METRICS.WALLET_CONNECT_ATTEMPTS);
@@ -1500,7 +1503,10 @@ export class PartyLayerClientBase {
         timeoutMs,
       });
       // A superseded attempt is not a failure to show: the newer one decides.
-      if (!isSuperseded(error)) this.emit('error', { type: 'error', error }, correlationId);
+      // Neither is a cancellation followed at once by a newer connect (a hook
+      // switching wallets aborts its pending connect, then starts the next).
+      const switched = error.code === 'USER_REJECTED' && call !== this.connectCalls;
+      if (!isSuperseded(error) && !switched) this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
   }
