@@ -1,5 +1,25 @@
 # partylayer-authentication-server-example
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.0.2
 
 ### Patch Changes

@@ -79,6 +79,10 @@ export function announceMockWallet(options: AnnounceMockWalletOptions = {}): Ann
     if (!disposed) window.dispatchEvent(new CustomEvent('canton:announceProvider', { detail }));
   };
   const onMessage = (event: MessageEvent): void => {
+    // The mock answers only requests posted by this page itself: the page's
+    // own origin, or the empty origin jsdom and same-window dispatch use.
+    const own = window.location?.origin && window.location.origin !== 'null' ? window.location.origin : '';
+    if (event.origin !== '' && event.origin !== own) return;
     const data = event.data as { type?: unknown; target?: unknown; request?: { id?: unknown; method?: unknown; params?: unknown } } | null;
     if (!data || data.type !== REQUEST || data.target !== id) return;
     const request = data.request;

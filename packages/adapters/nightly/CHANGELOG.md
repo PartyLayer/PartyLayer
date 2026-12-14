@@ -1,5 +1,30 @@
 # @partylayer/adapter-nightly
 
+## 0.3.5
+
+### Patch Changes
+
+- 6bba0a2: Deprecated. `@partylayer/sdk`'s default client connects Nightly (extension 1.51.54 and later) through the generic CIP-0103 announce path on Canton Mainnet, without this package. Extension 1.51.54 no longer has `createTransferCommand` or `submitTransactionCommand`, so this adapter's submit and transfer do not work against it. Remove `NightlyAdapter` from `adapters`/`additionalAdapters`. The README and the class's JSDoc say so; behaviour is unchanged.
+- 0147710: The WalletConnect and Nightly adapters honour the connect abort signal (the client's connect deadline, or a newer connect). An already-canceled connect opens nothing; an aborted one stops waiting at once, WalletConnect tears its pairing and modal down, and an approval that still arrives afterwards is disconnected instead of being left half-connected.
+- d086f8e: `NightlyAdapter.signMessage` rejects an approval that carries no signature with `TRANSPORT_ERROR` instead of returning an empty signature.
+- 8f2ffeb: Nightly no longer advertises the `events` capability. Its injected interface emits no transaction or session events, so an app that requires `events` is no longer offered a wallet that cannot deliver them.
+- 1280896: Nightly failures before anything reaches the wallet for submission (not connected, account changed, the wallet could not build the transfer command) now carry `submitted: false`, so `requestTransfer` and `submitTransaction` report them as definite `TRANSPORT_ERROR`s instead of `SUBMISSION_OUTCOME_UNKNOWN`. Nightly's error answer to a submission now rejects with `SUBMISSION_OUTCOME_UNKNOWN` (with the command id when known) instead of `TRANSPORT_ERROR`: it can come after the wallet sent the command, so it must not be resent blindly.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.3.4
 
 ### Patch Changes

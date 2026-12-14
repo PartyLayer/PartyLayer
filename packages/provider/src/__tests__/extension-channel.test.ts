@@ -138,6 +138,8 @@ describe('createExtensionChannelProvider', () => {
   describe('user-approval methods are not cut off by the channel deadline', () => {
     function delayedExtension(delayMs: number, liveStatus = false): () => void {
       const handler = (event: MessageEvent): void => {
+        // Only this page's own window.postMessage (jsdom delivers it with an empty origin).
+        if (event.origin !== '' && event.origin !== window.location.origin) return;
         const data = event.data as { type?: string; request?: { id: string; method: string } };
         if (data?.type !== 'SPLICE_WALLET_REQUEST' || !data.request) return;
         const { id, method } = data.request;

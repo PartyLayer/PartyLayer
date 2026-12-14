@@ -1,5 +1,37 @@
 # @partylayer/adapter-send
 
+## 1.2.13
+
+### Patch Changes
+
+- 4bdcda1: A wallet `txChanged` that names no command id is no longer reported as a `tx:status`: it cannot be tied to any submission, and a pushed `failed` without a command id showed a failure next to the payment that committed. The announced-extension bridge, the WalletConnect and Send adapters drop it, as the discovery bridge already did, and the client never reports a failure that names no command. Send no longer turns a status it does not know into `failed`.
+- 4117c7f: `SendAdapter` is deprecated. Send Connect speaks CIP-0103 natively, and `@partylayer/sdk`'s default client connects it through the generic announce path without this package. Remove it from `adapters` or `additionalAdapters`.
+- 3f2734d: WalletConnect and Send now report a failed submit the same way as every other CIP-0103 wallet. A -32003 from the wallet is a definite failure (`transactionStatus: 'failed'`, a `tx:status failed`, and -32003 on `asProvider()`) instead of a transport error, and an ambiguous error after the request was sent is SUBMISSION_OUTCOME_UNKNOWN, so it is never shown as a failure that invites a resend.
+- Updated dependencies [24f4e2d]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [f5600c8]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [199197c]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [7a44e16]
+- Updated dependencies [952f878]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [0ac3527]
+- Updated dependencies [8a78056]
+  - @partylayer/provider@0.7.1
+  - @partylayer/core@0.18.0
+
 ## 1.2.12
 
 ### Patch Changes

@@ -446,6 +446,8 @@ function installSend() {
     detail: { id: SEND_ID, name: 'Send Connect', target: SEND_ID, rdns: 'it.send.connect' },
   }));
   const onMessage = (event: MessageEvent) => {
+    // Only this page's own window.postMessage (jsdom delivers it with an empty origin).
+    if (event.origin !== '' && event.origin !== window.location.origin) return;
     const data = event.data as { type?: string; target?: string; request?: { id?: unknown; method: string } } | undefined;
     if (!data || data.type !== 'SPLICE_WALLET_REQUEST' || !data.request || data.request.id == null) return;
     if (data.target !== SEND_ID) return;
