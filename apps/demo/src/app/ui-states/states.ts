@@ -27,6 +27,12 @@ export interface UiState {
   lastWallet?: string;
   holdings?: boolean;
   journal?: Array<'confirmed' | 'failed' | 'unknown' | 'submitted' | 'awaitingApproval'>;
+  /** A stubbed WalletConnect setup check (the dev-only "setup needed" row). */
+  wcSetup?: 'not-configured' | 'empty-project-id' | 'placeholder-project-id';
+  /** Put the button at the start of the header (the account panel then flips). */
+  buttonAtStart?: boolean;
+  /** App name and icon for the brand header. */
+  brand?: boolean;
 }
 
 const click = (text: string): Step => ({ click: text });
@@ -41,6 +47,8 @@ export const MODAL_STATES: UiState[] = [
   { id: 'v1d-nomatch', title: 'V1d Search, no match', phase: 'P0', kind: 'modal', scenario: { wallets: MANY }, steps: [{ type: 'zzz' }, wait(100)] },
   { id: 'v1-sections', title: 'V1 Natives + available + Beta, guide, disclaimer, attribution (5 wallets, no search)', phase: 'P0', kind: 'modal', scenario: { wallets: FIVE }, disclaimer: true },
   { id: 'v1e-lastused', title: 'V1e Last used hoisted', phase: 'P0', kind: 'modal', scenario: { wallets: FIVE }, lastWallet: 'quill' },
+  { id: 'v1-brand', title: 'V1 Brand header (appName + appIcon)', phase: 'P1', kind: 'modal', scenario: { wallets: FIVE }, brand: true },
+  { id: 'v1-wcsetup', title: 'V1 WalletConnect: setup needed (development builds only, stubbed check)', phase: 'P1', kind: 'modal', scenario: { wallets: FIVE }, wcSetup: 'not-configured', note: 'Never shown in production or test builds.' },
   { id: 'v1-search', title: 'V1 More than 5 wallets (search shown) + Detected chip', phase: 'P0', kind: 'modal', scenario: { wallets: MANY } },
   { id: 'v2-guide', title: 'V2 Wallet guide (badge explanations)', phase: 'P0', kind: 'modal', scenario: { wallets: FIVE }, steps: pick('New to Canton wallets?') },
   { id: 'v3a-default', title: 'V3a Connecting (default)', phase: 'P0', kind: 'modal', scenario: { wallets: FIVE, outcomes: { atlas: { kind: 'pending' } } }, steps: pick('Atlas') },
@@ -77,6 +85,7 @@ export const MENU_STATES: UiState[] = [
   { id: 'm-recent', title: 'Menu: recent transactions (confirmed, failed, unknown) + unknown-outcome callout', phase: 'P0', kind: 'menu', scenario: connected('devnet'), journal: ['unknown', 'failed', 'confirmed'], steps: openMenu },
   { id: 'm-pending', title: 'Menu: awaiting approval callout', phase: 'P1', kind: 'menu', scenario: connected('devnet'), journal: ['awaitingApproval', 'confirmed'], steps: openMenu },
   { id: 'm-wrongnet', title: 'Menu: wrong-network callout', phase: 'P0', kind: 'menu', scenario: connected('mainnet', { networkMismatch: { expected: 'canton:da-devnet', actual: 'canton:da-mainnet' } } as Scenario['session']), steps: openMenu },
+  { id: 'm-flip', title: 'Menu: button at the start of a narrow header (panel flips to open toward the inline end)', phase: 'P1', kind: 'menu', scenario: connected('devnet'), buttonAtStart: true, steps: openMenu },
   { id: 'm-confirm', title: 'Menu: guarded disconnect (transaction open)', phase: 'P1', kind: 'menu', scenario: connected('devnet'), journal: ['submitted'], steps: [...openMenu, click('Disconnect'), wait(50)] },
 ];
 

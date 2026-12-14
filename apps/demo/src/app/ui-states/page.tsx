@@ -18,7 +18,7 @@ import {
   type PartyLayerAuthenticationAdapter,
 } from '@partylayer/react';
 import { MENU_STATES, MODAL_STATES, LIVE_STATE, LIVE_GUIDE } from './states';
-import { DEFAULT_LOOK, MockEnv, lookToQuery, pageColors, useMounted, type Accent, type Family, type Look } from './env';
+import { DEFAULT_LOOK, MockEnv, layoutProp, lookToQuery, pageColors, useMounted, type Accent, type Direction, type Family, type Look } from './env';
 import { PARTY, MANY, type Scenario } from './mock-client';
 import { FORCE_CSS } from './shared';
 
@@ -105,7 +105,7 @@ const BUTTON_TILES: ButtonTile[] = [
 
 function ButtonCell({ tile, look }: { tile: ButtonTile; look: Look }) {
   const c = pageColors(look);
-  const button = <ConnectButton {...tile.props} />;
+  const button = <ConnectButton layout={layoutProp(look.layout)} {...tile.props} />;
   return (
     <div dir={look.rtl ? 'rtl' : 'ltr'} style={{ background: c.bg, border: `1px solid ${c.line}`, borderRadius: 12, padding: '22px 18px',
       minHeight: 92, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -129,6 +129,30 @@ function Select<T extends string>({ label, value, options, onChange }: { label: 
   );
 }
 
+const DIRECTIONS: Array<[Direction, string, string]> = [
+  ['wide', 'A  Wide', 'Two panes on desktop: grouped list beside a contextual pane'],
+  ['compact', 'B  Compact', 'One premium column with wallet cards (the default)'],
+  ['previous', 'Previous', 'The look before this round, for comparison'],
+];
+
+function DirectionSwitch({ value, onChange, dark }: { value: Direction; onChange: (d: Direction) => void; dark: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Direction" style={{ display: 'inline-flex', padding: 3, gap: 2, borderRadius: 12,
+      background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }}>
+      {DIRECTIONS.map(([id, text, hint]) => {
+        const on = id === value;
+        return (
+          <button key={id} type="button" role="radio" aria-checked={on} title={hint} onClick={() => onChange(id)}
+            style={{ font: '600 13px/18px inherit', fontFamily: 'inherit', padding: '7px 14px', border: 0, borderRadius: 9, cursor: 'pointer', whiteSpace: 'pre',
+              background: on ? (dark ? '#E5E7EB' : '#0F172A') : 'transparent', color: on ? (dark ? '#0F172A' : '#FFFFFF') : 'inherit' }}>
+            {text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Section({ id, title, children, note }: { id: string; title: string; note?: string; children: React.ReactNode }) {
   return (
     <section id={id} style={{ marginTop: 40 }}>
@@ -149,16 +173,27 @@ export default function UiStatesPage() {
   const [radius, setRadius] = useState<Look['radius']>('');
   const [viewport, setViewport] = useState<ViewportChoice>('both');
   const [liveKey, setLiveKey] = useState(0);
+  const [direction, setDirection] = useState<Direction>(() => {
+    if (typeof window === 'undefined') return 'compact';
+    const saved = new URLSearchParams(window.location.search).get('dir');
+    return saved === 'wide' || saved === 'previous' ? saved : 'compact';
+  });
+  const chooseDirection = (d: Direction) => {
+    setDirection(d);
+    const url = new URL(window.location.href);
+    url.searchParams.set('dir', d);
+    window.history.replaceState(null, '', url);
+  };
 
   const looks = useMemo(() => {
-    const base = { ...DEFAULT_LOOK, family, accent, rtl, reduced, radius };
+    const base = { ...DEFAULT_LOOK, family, accent, rtl, reduced, radius, layout: direction };
     return (mode === 'both' ? ['light', 'dark'] as const : [mode]).map((m) => ({ ...base, mode: m }));
-  }, [family, accent, mode, rtl, reduced, radius]);
+  }, [family, accent, mode, rtl, reduced, radius, direction]);
   const primary = looks[0];
   const c = pageColors(primary);
 
   // Remount the live demo when the look changes, so it starts disconnected.
-  useEffect(() => { setLiveKey((k) => k + 1); }, [family, accent, mode, rtl, reduced, radius]);
+  useEffect(() => { setLiveKey((k) => k + 1); }, [family, accent, mode, rtl, reduced, radius, direction]);
 
   if (!mounted) return null;
 
@@ -171,7 +206,8 @@ export default function UiStatesPage() {
       <style>{FORCE_CSS}</style>
       <div style={{ position: 'sticky', top: 0, zIndex: 50, background: c.card, borderBottom: `1px solid ${c.line}`,
         padding: '12px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
-        <strong style={{ fontSize: 15, marginInlineEnd: 8 }}>Connect UI states</strong>
+        <strong style={{ fontSize: 15, marginInlineEnd: 4 }}>Connect UI states</strong>
+        <DirectionSwitch value={direction} onChange={chooseDirection} dark={primary.mode === 'dark'} />
         <Select label="Theme" value={family} options={families} onChange={setFamily} />
         <Select label="Accent" value={accent} options={accents} onChange={setAccent} />
         <Select label="Mode" value={mode} options={[['light', 'Light'], ['dark', 'Dark'], ['both', 'Light + dark']]} onChange={setMode} />
@@ -191,15 +227,20 @@ export default function UiStatesPage() {
       </div>
 
       <main style={{ padding: '8px 24px 80px', maxWidth: 1680, margin: '0 auto' }}>
-        <Section id="live" title="Live" note="A working button and picker on a scripted client. Each fictional wallet shows a different path; reload the frame or change any control to start again.">
+        <Section id="live" title={`Live: ${DIRECTIONS.find(([id]) => id === direction)?.[1].replace(/\s+/g, ' ')}`} note="Click Connect Wallet and try each fictional wallet: every one takes a different path. Change the direction or any control above to start again.">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, alignItems: 'flex-start' }}>
-            <div style={{ flex: '1 1 420px', minWidth: 320 }}>
-              <div dir={rtl ? 'rtl' : 'ltr'} style={{ background: c.card, border: `1px solid ${c.line}`, borderRadius: 14, padding: '16px 20px',
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <span style={{ fontWeight: 700 }}>Example App</span>
-                <MockEnv key={liveKey} look={primary} scenario={LIVE_STATE.scenario}>
-                  <ConnectButton />
-                </MockEnv>
+            <div style={{ flex: '1 1 520px', minWidth: 320 }}>
+              <div dir={rtl ? 'rtl' : 'ltr'} style={{ background: c.card, border: `1px solid ${c.line}`, borderRadius: 18, overflow: 'hidden',
+                boxShadow: primary.mode === 'dark' ? '0 20px 60px -30px rgba(0,0,0,0.8)' : '0 20px 60px -30px rgba(15,23,42,0.35)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '16px 20px', borderBottom: `1px solid ${c.line}` }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontWeight: 700 }}>
+                    <span style={{ width: 24, height: 24, borderRadius: 7, background: 'linear-gradient(135deg,#0EA5E9,#6366F1)' }} />Example App
+                  </span>
+                  <MockEnv key={liveKey} look={primary} scenario={LIVE_STATE.scenario}>
+                    <ConnectButton layout={layoutProp(direction)} explorerUrl={(party) => `https://explorer.example/party/${encodeURIComponent(party)}`} />
+                  </MockEnv>
+                </div>
+                <div style={{ height: 180, display: 'grid', placeItems: 'center', color: c.muted, fontSize: 13 }}>Your app</div>
               </div>
               <ul style={{ margin: '16px 0 0', paddingInlineStart: 18, fontSize: 13, lineHeight: '22px', color: c.muted }}>
                 {LIVE_GUIDE.map(([name, what]) => <li key={name}><strong style={{ color: c.text }}>{name}</strong>: {what}</li>)}

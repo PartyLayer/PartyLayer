@@ -9,10 +9,15 @@
 import { useEffect, useState } from 'react';
 import { ConnectButton, WalletModal } from '@partylayer/react';
 import { ALL_STATES, type UiState } from '../states';
-import { fixtureHoldings, lookFromQuery, MockEnv, pageColors, runSteps, useMounted, type Look } from '../env';
+import { fixtureHoldings, layoutProp, lookFromQuery, MockEnv, pageColors, runSteps, useMounted, type Look } from '../env';
 import { LAST_WALLET_KEY_FOR_DEMO } from '../shared';
 
-function AppChrome({ look, children }: { look: Look; children?: React.ReactNode }) {
+/** The app's icon in the brand-header state: a neutral shape, no real brand. */
+const APP_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0EA5E9"/><stop offset="1" stop-color="#6366F1"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><path d="M18 40l10-16 8 11 5-6 7 11z" fill="#fff" fill-opacity=".9"/></svg>')}`;
+
+const WC_MESSAGE = 'WalletConnect is off: no project id is configured. Create a free project id at https://dashboard.reown.com, add your site\'s domain to its allowed domains, and pass walletConnect: { projectId }.';
+
+function AppChrome({ look, children, start }: { look: Look; children?: React.ReactNode; start?: boolean }) {
   const c = pageColors(look);
   return (
     <div dir={look.rtl ? 'rtl' : 'ltr'} style={{ minHeight: '100vh', background: c.bg, color: c.text, fontFamily: 'system-ui, sans-serif' }}>
@@ -22,7 +27,8 @@ function AppChrome({ look, children }: { look: Look; children?: React.ReactNode 
           <span style={{ width: 22, height: 22, borderRadius: 6, background: 'linear-gradient(135deg,#94A3B8,#475569)' }} />
           Example App
         </div>
-        {children}
+        {start && <div style={{ marginInlineEnd: 'auto' }}>{children}</div>}
+        {!start && children}
       </header>
       <main style={{ maxWidth: 960, margin: '0 auto', padding: 24, display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -47,10 +53,14 @@ function StateView({ state, look }: { state: UiState; look: Look }) {
   if (state.kind === 'modal') {
     return (
       <AppChrome look={look}>
-        <ConnectButton />
+        <ConnectButton layout={layoutProp(look.layout)} />
         <WalletModal
           isOpen
           onClose={() => {}}
+          layout={layoutProp(look.layout)}
+          appName={state.brand ? 'Example App' : undefined}
+          appIcon={state.brand ? APP_ICON : undefined}
+          walletConnectSetup={state.wcSetup ? { status: 'needs-setup', issue: state.wcSetup, message: WC_MESSAGE, setupUrl: 'https://dashboard.reown.com' } : undefined}
           rememberLastWallet={!!state.lastWallet}
           disclaimer={state.disclaimer ? <>By connecting you agree to the <a href="#terms" style={{ color: 'inherit' }}>Terms</a> and <a href="#privacy" style={{ color: 'inherit' }}>Privacy Policy</a>.</> : undefined}
         />
@@ -58,8 +68,8 @@ function StateView({ state, look }: { state: UiState; look: Look }) {
     );
   }
   return (
-    <AppChrome look={look}>
-      <ConnectButton holdings={state.holdings ? fixtureHoldings(network, String(state.scenario.session?.partyId ?? '') || undefined) : undefined} />
+    <AppChrome look={look} start={state.buttonAtStart}>
+      <ConnectButton layout={layoutProp(look.layout)} explorerUrl={(party) => `https://explorer.example/party/${encodeURIComponent(party)}`} holdings={state.holdings ? fixtureHoldings(network, String(state.scenario.session?.partyId ?? '') || undefined) : undefined} />
     </AppChrome>
   );
 }

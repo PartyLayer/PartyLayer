@@ -15,6 +15,7 @@ import {
   type PartyLayerTheme,
   type TransactionJournal,
   type AccountHoldings,
+  type ConnectLayout,
 } from '@partylayer/react';
 import { createMockClient, PARTY, type NetworkName, type Scenario } from './mock-client';
 import type { Step, UiState } from './states';
@@ -29,9 +30,22 @@ export interface Look {
   rtl: boolean;
   reduced: boolean;
   radius: '' | 'none' | 'small' | 'large';
+  /** The direction under review: 'previous' renders the base look (no layout class). */
+  layout: Direction;
 }
 
-export const DEFAULT_LOOK: Look = { family: 'default', mode: 'light', accent: '', rtl: false, reduced: false, radius: '' };
+export type Direction = 'wide' | 'compact' | 'previous';
+
+/**
+ * The value for the components' `layout` prop. 'previous' is not a layout the
+ * library offers: the components then render their base look, which this page
+ * keeps for side-by-side review.
+ */
+export function layoutProp(direction: Direction): ConnectLayout {
+  return direction as ConnectLayout;
+}
+
+export const DEFAULT_LOOK: Look = { family: 'default', mode: 'light', accent: '', rtl: false, reduced: false, radius: '', layout: 'compact' };
 
 export function lookToQuery(look: Look): string {
   const q = new URLSearchParams();
@@ -41,6 +55,7 @@ export function lookToQuery(look: Look): string {
   if (look.rtl) q.set('d', 'rtl');
   if (look.reduced) q.set('r', '1');
   if (look.radius) q.set('rad', look.radius);
+  if (look.layout !== 'compact') q.set('l', look.layout);
   return q.toString();
 }
 
@@ -54,6 +69,7 @@ export function lookFromQuery(params: URLSearchParams): Look {
     rtl: params.get('d') === 'rtl',
     reduced: params.get('r') === '1',
     radius: (['none', 'small', 'large'] as const).find((r) => r === params.get('rad')) ?? '',
+    layout: (['wide', 'previous'] as const).find((l) => l === params.get('l')) ?? 'compact',
   };
 }
 
