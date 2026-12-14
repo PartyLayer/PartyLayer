@@ -195,7 +195,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   { title: 'Wallet Discovery', section: 'Wallets & Adapters', href: '/docs/wallets#discovery', keywords: ['discovery', 'registry', 'CIP-0103', 'native', 'detection'] },
   { title: 'Custom Adapter', section: 'Wallets & Adapters', href: '/docs/wallets#custom-adapter', keywords: ['custom', 'adapter', 'WalletAdapter', 'interface', 'implement'] },
   { title: 'WalletAdapter Interface', section: 'Wallets & Adapters', href: '/docs/wallets#adapter-interface', keywords: ['interface', 'detectInstalled', 'connect', 'signMessage', 'ledgerApi'] },
-  { title: 'getBuiltinAdapters', section: 'Wallets & Adapters', href: '/docs/wallets#builtin-adapters-function', keywords: ['builtin', 'adapters', 'default', 'ConsoleAdapter'] },
+  { title: 'getBuiltinAdapters', section: 'Wallets & Adapters', href: '/docs/wallets#builtin-adapters-function', keywords: ['builtin', 'adapters', 'default', 'ConsoleAdapter', 'LoopAdapter', 'NightlyAdapter'] },
   { title: 'Send Wallet', href: '/docs/wallets/send', keywords: ['send', 'sigilry', 'passkey', 'webauthn', 'cantonwallet', 'beta', 'mainnet'] },
   { title: 'How Send Differs', section: 'Send', href: '/docs/wallets/send#how-send-differs', keywords: ['send', 'differences', 'kernel.id', 'passkey', 'webauthn-prf'] },
   { title: 'Send Connection Flow', section: 'Send', href: '/docs/wallets/send#connection-flow', keywords: ['send', 'connect', 'passkey', 'touch id', 'face id'] },

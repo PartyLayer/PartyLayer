@@ -652,6 +652,8 @@ request and result shape of every method and event.
 The catalog combines announce and discovery-adapter wallets with five legacy
 integrations (Loop, Cantor8, Bron, Nightly and WalletConnect) that still ship a
 PartyLayer-specific adapter package (5N Loop, Cantor8, Bron, Nightly, WalletConnect).
+The default client now connects Loop (Path B, Loop's own CIP-0103 provider) and
+Nightly (Path A, announce) through the generic paths; their packages are deprecated.
 
 Read plainly, that list could suggest that writing a PartyLayer-specific package is the
 expected route. It is not, and reading it that way has already cost an external

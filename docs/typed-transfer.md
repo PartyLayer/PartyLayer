@@ -145,8 +145,8 @@ try {
 
 | Wallet | `transfer` | Notes |
 |---|---|---|
-| Nightly | yes | `createTransferCommand` + `submitTransactionCommand`. Carries the instrument admin through. Default path. |
-| Loop | yes | The SDK's `transfer()` in `wait` mode. Default path. |
+| Loop | yes | Loop's backend prepares the transfer, sent once in `wait` mode through the hosted Loop profile's transfer hook. Default path. |
+| Nightly | no | Its CIP-0103 surface has no transfer method; use `submitTransaction` with Ledger commands. The deprecated `NightlyAdapter`'s transfer called methods Nightly 1.51.54 no longer has. |
 | Console | yes, opt-in only | `submitCommands`; update id from the `txChanged` stream. Its registry entry is `transport: announce`, so you must pass `adapters: [new ConsoleAdapter()]` to get it — the registry path does not carry it. |
 | Send | no | Real update id and passkey approval; its RPC surface has no intent-level verb. |
 | Cauri | no | Real update id and an approval that separates `rejected`/`timeout`/`popup_closed`; no intent verb in the standard it implements. |
