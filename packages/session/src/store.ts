@@ -410,6 +410,17 @@ export function createSessionStore(
       }
       // Anything else ends the session: a switch that was under way did not happen.
       switchingFrom = null;
+      // Another tab replaced or ended the session (the client follows it).
+      // That tab owns the saved snapshot and already told the others: clear
+      // nothing, broadcast nothing, never reconnect.
+      if (reason === 'other_tab') {
+        explicitDisconnect = true;
+        ++connectGeneration;
+        cancelReconnect();
+        disarmExpiry();
+        setState({ status: 'disconnected', account: null, accounts: [], networkId: null });
+        return;
+      }
       // The application ended the session through the client (not through
       // this store): never reconnect, and tell the other tabs.
       if (reason === 'disconnect' && !explicitDisconnect) {

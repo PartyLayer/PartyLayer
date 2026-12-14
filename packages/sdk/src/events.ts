@@ -58,8 +58,10 @@ export interface SessionDisconnectedEvent {
   sessionId: SessionId;
   /**
    * `disconnect` when the application called `disconnect()`; `switched` when
-   * another wallet's connection replaced this session. Absent when the wallet
-   * ended it.
+   * another wallet's connection replaced this session; `other_tab` when another
+   * tab of this origin connected a different session or logged out (this tab
+   * follows it; the wallet is not disconnected). Absent when the wallet ended
+   * it.
    */
   reason?: string;
 }

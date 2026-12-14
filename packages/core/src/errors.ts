@@ -570,12 +570,8 @@ export function mapUnknownErrorToPartyLayerError(
   if (!(err instanceof Error)) {
     const rpc = jsonRpcError(err);
     if (rpc) {
-      const named = (err as { name?: unknown }).name;
-      const wrapped = Object.assign(new Error(rpc.message || `Wallet error ${rpc.code}`), {
-        code: rpc.code, ...(rpc.data !== undefined ? { data: rpc.data } : {}),
-      });
-      if (typeof named === 'string' && named) wrapped.name = named;
-      return mapUnknownErrorToPartyLayerError(wrapped, context);
+      return mapUnknownErrorToPartyLayerError(
+        Object.assign(new Error(rpc.message || `Wallet error ${rpc.code}`), { code: rpc.code, data: rpc.data }), context);
     }
   }
 
@@ -647,8 +643,7 @@ export function mapUnknownErrorToPartyLayerError(
       });
     }
     if (rpcCode === 4200 || rpcCode === -32601) {
-      const error = new CapabilityNotSupportedError(context.walletId ?? 'unknown', context.phase);
-      return Object.assign(error, { cause: err, details: { ...error.details, rpcCode, originalMessage: err.message } });
+      return Object.assign(new CapabilityNotSupportedError(context.walletId ?? 'unknown', context.phase), { cause: err });
     }
 
     // A refusal that is NOT the user's: keep the wallet's own words.

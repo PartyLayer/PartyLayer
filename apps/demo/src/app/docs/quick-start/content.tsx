@@ -159,10 +159,12 @@ export function Account() {
         <LI>Confirm <Code>useAccount()</Code> reports the party and actual wallet network.</LI>
         <LI>Disconnect and confirm the account clears. Test reload/restoration separately; a cached hint alone is not a live connection.</LI>
         <LI>
-          Open a second tab. Tabs are not kept in step by default: a disconnect or wallet switch in one tab
-          leaves the other showing the old account until it reloads. Pass{' '}
+          Open a second tab. Tabs follow each other: a connect, a wallet switch or a disconnect in one tab
+          shows in the other (the other tab restores the new session without a wallet prompt, or ends its own
+          without disconnecting the wallet). This uses the client&apos;s default browser storage; with a custom{' '}
+          <Code>{'storage'}</Code> that fires no <Code>{'storage'}</Code> events, pass{' '}
           <Code>{'sessionOptions={{ broadcast: true }}'}</Code> to carry a disconnect, party change and network
-          change to the other tabs; a connect makes them read their wallet session again (a tab whose own session ended picks up the new one when it reloads).
+          change instead.
         </LI>
       </OL>
       <Callout type="note">

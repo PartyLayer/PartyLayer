@@ -489,6 +489,8 @@ export class PartyLayerClientBase {
   private lastListRetry = 0;
   /** Removes the online / visibility listeners that retry a deferred restore. */
   private wakeUnsubscribe: (() => void) | null = null;
+  /** The queue of syncs with the session another tab saved (see syncWithOtherTab). */
+  private tabSync: Promise<unknown> = Promise.resolve();
   public readonly registryClient: RegistryClient; // Expose for React hooks
   private logger: import('@partylayer/core').LoggerAdapter;
   /** Configured log verbosity; filtering happens centrally in {@link log}. */
@@ -587,10 +589,17 @@ export class PartyLayerClientBase {
       const wake = () => {
         if (typeof document === 'undefined' || document.visibilityState !== 'hidden') this.retryDeferredRestore();
       };
+      // Another tab of this origin saved or cleared the session (`storage`
+      // fires only in the OTHER tabs): follow it (see syncWithOtherTab).
+      const tabChanged = (event: StorageEvent) => {
+        if (event.key === null || event.key.endsWith(SESSION_STORAGE_KEY)) this.syncWithOtherTab();
+      };
       window.addEventListener('online', wake);
+      window.addEventListener('storage', tabChanged);
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', wake);
       this.wakeUnsubscribe = () => {
         window.removeEventListener('online', wake);
+        window.removeEventListener('storage', tabChanged);
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake);
       };
     }
@@ -1566,7 +1575,7 @@ export class PartyLayerClientBase {
       }
     }
     throw new WalletNotInstalledError('', 'no_installed_wallet', {
-      message: 'No installed wallet to connect to. Pass connect({ walletId }) with an id from listWallets(), or let the user choose one in a wallet picker (ConnectButton or your own list).',
+      message: 'No installed wallet. Pass connect({ walletId }) from listWallets(), or show a wallet picker.',
       details: { walletId: undefined, reason: 'no_installed_wallet', candidates: wallets.map((wallet) => String(wallet.walletId)) },
     });
   }
@@ -3387,6 +3396,51 @@ export class PartyLayerClientBase {
 
 
   /**
+   * Follow the session another tab of this origin saved or cleared, so every
+   * tab shows the same account. Passes run one after another; each reads the
+   * storage as it is then, so a burst of changes settles on the last.
+   */
+  private syncWithOtherTab(): void {
+    this.tabSync = this.tabSync.then(() => this.adoptStoredSession()).catch(() => {});
+  }
+
+  /**
+   * One pass of {@link syncWithOtherTab}. The other tab's session replaces
+   * ours here only: ours ends with `session:disconnected` (`reason:
+   * 'other_tab'`) and NO wallet disconnect (the wallet connection may be the
+   * one the other tab now uses), then theirs is restored, even after a logout
+   * in this tab blocked restoring. Storage is never written or cleared here, so
+   * a tab that is behind can never delete a newer tab's session; a restore
+   * that fails here keeps it too. A connect or disconnect running in this tab
+   * wins: it writes storage last, and the other tabs follow it.
+   */
+  private async adoptStoredSession(): Promise<void> {
+    await this.restoreTask;
+    const busy = () => this.destroyed || this.connectingAdapters.size > 0 ||
+      (!!this.activeSession && this.disconnecting.has(this.activeSession));
+    if (busy()) return;
+    const stored = await this.storage.get(SESSION_STORAGE_KEY);
+    const active = this.activeSession;
+    // Ours is still the stored one (or the stored one cannot be read): nothing to follow.
+    if (active ? await this.storedSessionIs(active.sessionId) : !stored) return;
+    if (busy() || active !== this.activeSession) return;
+    ++this.sessionRevision;
+    this.deferredRestore = null;
+    if (active) {
+      this.setActiveSession(null);
+      this.emit('session:disconnected', { type: 'session:disconnected', sessionId: active.sessionId, reason: 'other_tab' });
+    }
+    if (!stored) {
+      // Logged out in another tab: as after a logout here.
+      this.restorationBlocked = true;
+      this.scheduleRewarm();
+      return;
+    }
+    this.restorationBlocked = false;
+    await this.restoreSession(true);
+  }
+
+  /**
    * Persist session to storage
    */
   private async persistSession(session: Session): Promise<void> {
@@ -3454,10 +3508,10 @@ export class PartyLayerClientBase {
   /**
    * Restore session from storage
    */
-  private restoreSession(): Promise<Session | null> {
+  private restoreSession(fromOtherTab = false): Promise<Session | null> {
     if (this.destroyed || this.restorationBlocked) return Promise.resolve(null);
     if (this.restoreTask) return this.restoreTask;
-    const task = this.restoreSessionOnce();
+    const task = this.restoreSessionOnce(fromOtherTab);
     this.restoreTask = task;
     const clear = () => {
       if (this.restoreTask !== task) return;
@@ -3469,7 +3523,12 @@ export class PartyLayerClientBase {
     return task;
   }
 
-  private async restoreSessionOnce(): Promise<Session | null> {
+  /**
+   * @param fromOtherTab Following another tab (see adoptStoredSession): a
+   *   session this tab cannot restore is left in storage for the tab that
+   *   owns it, and reported as nothing rather than as expired.
+   */
+  private async restoreSessionOnce(fromOtherTab = false): Promise<Session | null> {
     const revision = this.sessionRevision;
     const current = () => !this.destroyed && !this.restorationBlocked && revision === this.sessionRevision;
     // Track restore attempt
@@ -3492,7 +3551,7 @@ export class PartyLayerClientBase {
 
       // Check expiration
       if (session.expiresAt && Date.now() >= session.expiresAt) {
-        await this.removeSession(session.sessionId);
+        if (!fromOtherTab) await this.removeSession(session.sessionId);
         return null;
       }
 
@@ -3520,6 +3579,7 @@ export class PartyLayerClientBase {
           enforced: this.enforcement !== 'off',
         }, correlationId);
         if (this.enforcement !== 'off') {
+          if (fromOtherTab) return null;
           this.log('warn', 'session:restore_network_mismatch', 'Refused session restore: network mismatch', {
             expected: mismatch.expected,
             actual: mismatch.actual,
@@ -3553,6 +3613,7 @@ export class PartyLayerClientBase {
           !this.nativeOwner?.legacyHintNames(String(session.walletId))) {
         // Saved by a non-native integration: a native wallet is not restored
         // from it; the user reconnects explicitly.
+        if (fromOtherTab) return null;
         await this.removeSession(session.sessionId);
         this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
         return null;
@@ -3628,7 +3689,8 @@ export class PartyLayerClientBase {
           // says nothing about the saved one, so keep it.
           return null;
         } else {
-          // Restore failed - clear session
+          // Restore failed - clear session (unless it is another tab's).
+          if (fromOtherTab) return null;
           await this.removeSession(session.sessionId);
           this.emit('session:expired', {
             type: 'session:expired',
@@ -3645,6 +3707,7 @@ export class PartyLayerClientBase {
         return this.deferRestore(session, 'wallet not available', correlationId);
       }
       if (this.nativeOwner && adapter && nativeOwnerBindings.has(adapter)) {
+        if (fromOtherTab) return null;
         await this.removeSession(session.sessionId);
         this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
         return null;
@@ -3662,7 +3725,7 @@ export class PartyLayerClientBase {
       // Corrupt or legacy plaintext caches cannot authenticate a restore. A
       // superseded restore must not clear a newer connection's queued storage.
       if (!current()) return this.activeSession;
-      await this.removeSession();
+      if (!fromOtherTab) await this.removeSession();
       this.log('warn', 'session:restore_failed', 'Failed to restore session', {
         error: err instanceof Error ? err.message : String(err),
       }, correlationId);

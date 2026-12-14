@@ -649,9 +649,9 @@ export function Providers({ children }: { children: ReactNode }) {
         storage: createEncryptedIndexedDBStorage(),
         persistSnapshot: true,
         reconnect: DEFAULT_RETRY_POLICY,
-        // Multi-tab sync, off by default: a disconnect, party change or network
-        // change in one tab reaches the others; a connect makes them re-read
-        // their wallet session.
+        // Store-level multi-tab sync. The client already follows another
+        // tab's connect, switch or logout through its default browser storage;
+        // this also covers a custom client storage that fires no storage events.
         broadcast: true,
       }}
     >

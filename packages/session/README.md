@@ -281,6 +281,11 @@ rebroadcasting** (loop-safe, verified: BroadcastChannel never echoes to the
 sender). When BroadcastChannel is **unavailable** (SSR / Node) it is a **graceful
 no-op**, single-tab behavior is unchanged.
 
+With `@partylayer/sdk`'s `asProvider()` and the client's default browser storage,
+the client itself follows another tab: a connect, a switch or a logout there shows
+here, and the store receives the end as `statusChanged` with `reason: 'other_tab'`
+(no reconnect, nothing cleared or broadcast).
+
 A logout made through the client (`client.disconnect()`, for example from the
 React Native connect button) reaches the store as `statusChanged` with
 `reason: 'disconnect'`; it is broadcast like `store.disconnect()` and never

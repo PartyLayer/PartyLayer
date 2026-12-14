@@ -678,6 +678,14 @@ module.exports = [
     // connect window is USER_REJECTED, not "Unknown error"); and the registry
     // client reads a 304 body so browsers stop logging an aborted request.
     // ~80 B headroom.
-    limit: '75.4 kB',
+    //
+    // Then +0.17 kB (75.49 kB measured) for multi-tab sync: a tab follows the
+    // session another tab saved or cleared (a storage listener, one queued
+    // pass, and restore paths that leave another tab's session stored). It
+    // came in at +0.32 kB; trimmed by reusing storedSessionIs instead of a
+    // second decrypt, a single promise queue instead of a coalescing flag, a
+    // shorter no-installed-wallet message and a leaner plain-object mapping.
+    // ~60 B headroom.
+    limit: '75.55 kB',
   },
 ];

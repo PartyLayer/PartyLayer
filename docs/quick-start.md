@@ -154,7 +154,7 @@ Supported runtimes ship with the kit and load as needed. A registry listing or c
 2. Select a wallet from the button's user-initiated flow. Complete login, installation and approval if required.
 3. Confirm `useAccount()` reports a party and the actual wallet network.
 4. Disconnect and check that the account UI clears. Reload and test restoration separately: a stored hint alone does not prove the wallet is connected.
-5. Open the app in a second tab. Tabs are not kept in step by default: a disconnect or a wallet switch in one tab leaves the other tab showing the old account until it reloads. Pass `sessionOptions={{ broadcast: true }}` to `PartyLayerKit` to carry a disconnect, a party change and a network change to the other tabs; a connect in one tab makes the other tabs read their wallet session again (a tab whose own session was ended picks up the new one when it reloads). Never act on a party a tab shows without checking it against the live session.
+5. Open the app in a second tab. Tabs follow each other: a connect, a wallet switch or a disconnect in one tab shows in the other (the other tab restores the new session without a wallet prompt, or ends its own without disconnecting the wallet). This uses the client's default browser storage; with a custom `storage` that fires no `storage` events, pass `sessionOptions={{ broadcast: true }}` to `PartyLayerKit` to carry a disconnect, a party change and a network change instead. Never act on a party a tab shows without checking it against the live session.
 
 A successful connection or message signature does not verify a token transfer or swap. Your app needs valid commands, test balance and independent ledger confirmation for those operations.
 
