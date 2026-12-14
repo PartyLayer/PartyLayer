@@ -859,8 +859,9 @@ function createRemoteOfficialAdapter(options: RemoteWalletAdapterOptions, config
 class RemoteWalletAdapter extends GenericDiscoveryAdapter {
   private readonly networks?: readonly string[];
   private readonly remote: RemoteOfficialAdapter;
+  override readonly configKey: string;
 
-  constructor(official: RemoteOfficialAdapter, options: RemoteWalletAdapterOptions) {
+  constructor(official: RemoteOfficialAdapter, options: RemoteWalletAdapterOptions, url: string) {
     super({
       official,
       walletId: toWalletId(options.id),
@@ -871,6 +872,7 @@ class RemoteWalletAdapter extends GenericDiscoveryAdapter {
     });
     this.remote = official;
     this.networks = options.networks && [...options.networks];
+    this.configKey = JSON.stringify([url, this.networks ?? null]);
     // A copy for another client gets its own connection, never this one's.
     nativeAdapterCopies.set(this, () => createRemoteWalletAdapter(options));
   }
@@ -952,5 +954,5 @@ export function createRemoteWalletAdapter(options: RemoteWalletAdapterOptions): 
     origin: url.origin,
     storageKey: `partylayer:remote-wallet:${options.id}:${url.href}`,
   };
-  return new RemoteWalletAdapter(createRemoteOfficialAdapter(options, config), options);
+  return new RemoteWalletAdapter(createRemoteOfficialAdapter(options, config), options, url.href);
 }

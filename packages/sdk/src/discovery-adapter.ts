@@ -147,6 +147,14 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   readonly name: string;
   readonly icon?: string;
   /**
+   * A fingerprint of the configuration that decides which wallet this adapter
+   * reaches, when its wallet id alone does not (a remote wallet's URL and
+   * networks). Two adapters with the same wallet id and a different
+   * `configKey` reach different wallets, so a framework that keeps one client
+   * per adapter list should build a new client when it changes.
+   */
+  readonly configKey?: string;
+  /**
    * Resolved official adapter. Set at construction for the instance form; for
    * the factory form it stays null until {@link resolveOfficial} constructs it
    * with the network-resolved host.

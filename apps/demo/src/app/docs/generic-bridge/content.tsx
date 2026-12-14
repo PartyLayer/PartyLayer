@@ -661,8 +661,9 @@ const client = createPartyLayer({
         <Code>{'id'}</Code>. Pass the URLs saved before startup in <Code>{'additionalAdapters'}</Code>,
         and add one the user saves during the session with{' '}
         <Code>{'client.registerAdapter(createRemoteWalletAdapter({ ... }))'}</Code>. That call emits{' '}
-        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. What the
-        adapter guarantees:
+        <Code>{'wallets:changed'}</Code>, so the picker lists the wallet without a new client. The
+        adapter&apos;s <Code>{'configKey'}</Code> names the URL and networks it reaches; <Code>{'PartyLayerKit'}</Code> builds a
+        new client when a saved URL is edited under the same <Code>{'id'}</Code>. What the adapter guarantees:
       </P>
       <UL>
         <LI>
