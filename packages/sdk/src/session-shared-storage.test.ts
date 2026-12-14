@@ -142,3 +142,19 @@ describe('ending a session', () => {
     client.destroy();
   });
 });
+
+describe('session:connected', () => {
+  it('says whether the session is new or restored', async () => {
+    const storage = sharedStorage();
+    const first = tab(storage);
+    const reasons: unknown[] = [];
+    first.on('session:connected', (event) => reasons.push(event.reason));
+    await first.connect({ walletId: toWalletId('wallet-a') });
+    const reloaded = tab(storage);
+    reloaded.on('session:connected', (event) => reasons.push(event.reason));
+    expect(await reloaded.getActiveSession()).not.toBeNull();
+    expect(reasons).toEqual(['connect', 'restore']);
+    first.destroy();
+    reloaded.destroy();
+  });
+});

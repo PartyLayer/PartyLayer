@@ -781,7 +781,23 @@ export class PartyLayerClientBase {
     else delete session.networkMismatch;
     this.setActiveSession(session);
     void this.persistSession(session);
-    this.emit('session:connected', { type: 'session:connected', session });
+    // The user moved the wallet to another network: tell listeners, as at
+    // connect and restore. Calls stay refused by the network guard.
+    if (mismatch && mismatch.actual !== active.networkMismatch?.actual) {
+      this.emit('session:networkMismatch', {
+        type: 'session:networkMismatch',
+        sessionId: session.sessionId,
+        expected: mismatch.expected,
+        actual: mismatch.actual,
+        enforced: this.enforcement !== 'off',
+      });
+    }
+    this.emit('session:connected', {
+      type: 'session:connected',
+      session,
+      reason: session.partyId !== active.partyId ? 'accountChanged'
+        : session.network !== active.network ? 'networkChanged' : 'refreshed',
+    });
   }
 
   /**
@@ -1220,7 +1236,7 @@ export class PartyLayerClientBase {
                       this.activeSessionNeedsProbe = false;
                       await this.persistSession(reprobed);
                       if (this.destroyed || revision !== this.sessionRevision || this.activeSession !== reprobed) continue;
-                      this.emit('session:connected', { type: 'session:connected', session: reprobed });
+                      this.emit('session:connected', { type: 'session:connected', session: reprobed, reason: 'restore' });
                     } else {
                       // Wallet disconnected between reloads — clear the stale as-is session.
                       //
@@ -1819,6 +1835,7 @@ export class PartyLayerClientBase {
     this.emit('session:connected', {
       type: 'session:connected',
       session,
+      reason: 'connect',
     }, correlationId);
 
     return session;
@@ -3275,6 +3292,7 @@ export class PartyLayerClientBase {
           this.emit('session:connected', {
             type: 'session:connected',
             session: restored,
+            reason: 'restore',
           }, correlationId);
           return restored;
         } else if (!restored && this.adapters.get(session.walletId) !== adapter) {
