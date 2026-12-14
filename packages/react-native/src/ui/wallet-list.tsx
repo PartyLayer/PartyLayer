@@ -13,6 +13,8 @@ import type { PartyLayerClient } from '../client';
 
 import type { ReactNativeTheme } from '../theme';
 import { ConnectModal, type ConnectModalInsets } from './connect-modal';
+import type { ReactNativeMessages } from './messages';
+import type { RNAsyncStorage } from '../types';
 
 export interface WalletListProps {
   /** Omit to use the client from `PartyLayerProvider`. */
@@ -23,6 +25,10 @@ export interface WalletListProps {
   onClose: () => void;
   /** Safe area insets. Only `bottom` affects a bottom sheet. */
   insets?: ConnectModalInsets;
+  /** Translated chrome strings; any key left out stays English. */
+  messages?: Partial<ReactNativeMessages>;
+  /** Optional storage (pass AsyncStorage) to list the last connected wallet first. */
+  lastWalletStorage?: Pick<RNAsyncStorage, 'getItem' | 'setItem'>;
   testID?: string;
 }
 

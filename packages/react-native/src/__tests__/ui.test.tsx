@@ -194,10 +194,11 @@ describe('ConnectButton reflects connect state', () => {
     mockUseWallets.mockReturnValue({ wallets: [], walletIcons: [{ walletId: 'console', url: 'https://x/console.svg', format: 'svg' }], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
     const r = render(<ConnectButton client={{} as never} theme={theme} />);
     await flush();
-    // The connected wallet's svg logo renders (not a letter), and the party id is shown truncated.
+    // The connected wallet's svg logo renders (not a letter), and the party id is shown in
+    // its short form: the hint and fingerprint characters, never the hint alone.
     expect(r.root.findAllByType(MockSvgXml as never).length).toBe(1);
     const texts = r.root.findAllByType('Text' as never).map((n) => String(n.props.children));
-    expect(texts.some((t) => t.includes('...'))).toBe(true);
+    expect(texts).toContain('party::abcd\u2026mnop');
   });
 
   it('uses the theme pressed color, not a hardcoded value', () => {
@@ -245,8 +246,10 @@ describe('WalletList', () => {
       (r.root.find((n) => n.props.testID === 'wallet-row-console').props.onPress as () => void)();
     });
     expect(has(r, 'state-error')).toBe(true);
+    // Per-code copy, never the adapter's raw (developer-facing) message.
     const texts = r.root.findAllByType('Text' as never).map((n) => String(n.props.children));
-    expect(texts).toContain('user rejected');
+    expect(texts).toContain('Something went wrong. Please try again.');
+    expect(texts).not.toContain('user rejected');
 
     await act(async () => {
       (r.root.find((n) => n.props.testID === 'retry').props.onPress as () => void)();
@@ -281,7 +284,9 @@ describe('round-4 RN UI fixes', () => {
     process.on('unhandledRejection', unhandled);
     try {
       const r = render(<ConnectButton client={{} as never} theme={theme} />);
+      // Pressing the account opens the sheet; Disconnect is inside it.
       await act(async () => { (r.root.find((n) => n.props.testID === 'connect-button').props.onPress as () => void)(); });
+      await act(async () => { (r.root.find((n) => n.props.testID === 'disconnect').props.onPress as () => void)(); });
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(disconnect).toHaveBeenCalledTimes(1);
       expect(unhandled).not.toHaveBeenCalled();
@@ -300,3 +305,124 @@ describe('round-4 RN UI fixes', () => {
   });
 });
 
+
+describe('account sheet (the connected button never disconnects in one tap)', () => {
+  const FP = `1220abcd${'0'.repeat(56)}wxyz`;
+  const connected = (disconnect = vi.fn().mockResolvedValue(undefined)) => {
+    mockUseConnect.mockReturnValue({ session: { walletId: 'console', partyId: `alice::${FP}`, network: 'canton:da-testnet' }, status: 'connected', connect: vi.fn(), disconnect, isConnecting: false, isConnected: true, error: null });
+    return disconnect;
+  };
+  const press = (r: ReactTestRenderer, id: string) => act(() => { (r.root.find((n) => n.props.testID === id).props.onPress as () => void)(); });
+
+  it('opens a sheet on press and disconnects only from inside it', () => {
+    const disconnect = connected();
+    const r = render(<ConnectButton client={{} as never} theme={theme} />);
+    const button = r.root.find((n) => n.props.testID === 'connect-button');
+    expect(button.props.accessibilityLabel).toBe('Account alice, ID ending w x y z, Testnet');
+    press(r, 'connect-button');
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(has(r, 'account-sheet')).toBe(true);
+    expect(r.root.find((n) => n.props.testID === 'account-network').props.children).toBe('Testnet');
+    press(r, 'disconnect');
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a bottom sheet: top-only radius and a decorative handle hidden from the reader', () => {
+    connected();
+    const r = render(<ConnectButton client={{} as never} theme={theme} />);
+    press(r, 'connect-button');
+    const sheet = r.root.find((n) => n.props.accessibilityViewIsModal === true);
+    expect(sheet.props.style.borderTopLeftRadius).toBe(theme.borderRadius + 10);
+    expect(sheet.props.style.borderRadius).toBeUndefined();
+    expect(r.root.findAll((n) => (n.type as unknown) === 'View' && n.props.importantForAccessibility === 'no').length).toBe(1);
+  });
+
+  it('offers Copy party ID only when the app supplies a clipboard, and copies the full id', async () => {
+    connected();
+    const plain = render(<ConnectButton client={{} as never} theme={theme} />);
+    press(plain, 'connect-button');
+    expect(has(plain, 'copy-party-id')).toBe(false);
+    const onCopy = vi.fn().mockResolvedValue(undefined);
+    const r = render(<ConnectButton client={{} as never} theme={theme} onCopy={onCopy} />);
+    press(r, 'connect-button');
+    await act(async () => { (r.root.find((n) => n.props.testID === 'copy-party-id').props.onPress as () => void)(); });
+    expect(onCopy).toHaveBeenCalledWith(`alice::${FP}`);
+    expect(r.root.find((n) => n.props.testID === 'copy-party-id').props.accessibilityLabel).toBe('Party ID copied');
+  });
+
+  it('uses translated chrome strings when the app passes messages', () => {
+    connected();
+    const r = render(<ConnectButton client={{} as never} theme={theme} messages={{ disconnect: 'Bağlantıyı kes', cancel: 'İptal' }} />);
+    press(r, 'connect-button');
+    expect(r.root.find((n) => n.props.testID === 'disconnect').props.accessibilityLabel).toBe('Bağlantıyı kes');
+    expect(r.root.find((n) => n.props.testID === 'account-cancel').props.accessibilityLabel).toBe('İptal');
+  });
+});
+
+describe('connect sheet chrome, badges and last-used', () => {
+  const wallets = [
+    { walletId: 'console', name: 'Console', website: 'https://c', icons: {}, cip0103: { native: true } },
+    { walletId: 'walley', name: 'Walley', website: 'https://w', icons: {} },
+  ];
+
+  it('has top-only corners, a hidden handle, and a CIP-0103 badge on native wallets', () => {
+    mockUseWallets.mockReturnValue({ wallets, walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
+    const r = render(<WalletList client={{} as never} theme={theme} visible onClose={vi.fn()} />);
+    const panel = r.root.find((n) => n.props.accessibilityViewIsModal === true);
+    expect(panel.props.style.borderTopRightRadius).toBe(theme.borderRadius + 10);
+    expect(r.root.findAll((n) => (n.type as unknown) === 'View' && n.props.importantForAccessibility === 'no').length).toBe(1);
+    expect(has(r, 'cip-badge-console')).toBe(true);
+    expect(has(r, 'cip-badge-walley')).toBe(false);
+    expect(r.root.find((n) => n.props.testID === 'wallet-row-console').props.accessibilityLabel).toBe('Connect Console, CIP-0103');
+  });
+
+  it('lists the last connected wallet first when the app supplies storage, and records a new connection', async () => {
+    const connect = vi.fn().mockResolvedValue({});
+    mockUseConnect.mockReturnValue({ session: null, status: 'idle', connect, disconnect: vi.fn(), isConnecting: false, isConnected: false, error: null });
+    mockUseWallets.mockReturnValue({ wallets, walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
+    const storage = { getItem: vi.fn().mockResolvedValue(JSON.stringify({ walletId: 'walley' })), setItem: vi.fn().mockResolvedValue(undefined) };
+    const r = render(<WalletList client={{} as never} theme={theme} visible onClose={vi.fn()} lastWalletStorage={storage} />);
+    await flush();
+    const rows = r.root.findAll((n) => typeof n.props.testID === 'string' && n.props.testID.startsWith('wallet-row-') && (n.type as unknown) === 'Pressable');
+    expect(rows.map((row) => row.props.testID)).toEqual(['wallet-row-walley', 'wallet-row-console']);
+    expect(has(r, 'last-badge-walley')).toBe(true);
+    await act(async () => { (r.root.find((n) => n.props.testID === 'wallet-row-console').props.onPress as () => void)(); });
+    expect(storage.setItem).toHaveBeenCalledWith('partylayer:last-wallet:v1', JSON.stringify({ walletId: 'console' }));
+  });
+
+  it('a storage failure only means no last-used row', async () => {
+    mockUseWallets.mockReturnValue({ wallets, walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
+    const storage = { getItem: vi.fn().mockRejectedValue(new Error('denied')), setItem: vi.fn() };
+    const r = render(<WalletList client={{} as never} theme={theme} visible onClose={vi.fn()} lastWalletStorage={storage} />);
+    await flush();
+    expect(has(r, 'last-badge-walley')).toBe(false);
+    expect(has(r, 'wallet-row-console')).toBe(true);
+  });
+
+  it('maps a cancellation to its own title and copy', async () => {
+    const connect = vi.fn().mockRejectedValue(Object.assign(new Error('raw adapter text'), { code: 'USER_REJECTED' }));
+    mockUseConnect.mockReturnValue({ session: null, status: 'idle', connect, disconnect: vi.fn(), isConnecting: false, isConnected: false, error: null });
+    mockUseWallets.mockReturnValue({ wallets, walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
+    const r = render(<WalletList client={{} as never} theme={theme} visible onClose={vi.fn()} />);
+    await act(async () => { (r.root.find((n) => n.props.testID === 'wallet-row-console').props.onPress as () => void)(); });
+    const texts = r.root.findAllByType('Text' as never).map((n) => String(n.props.children));
+    expect(texts).toContain('Request cancelled');
+    expect(texts).toContain('Connection was cancelled.');
+    expect(texts).not.toContain('raw adapter text');
+  });
+});
+
+describe('no hard-coded English in the RN connect UI', () => {
+  it('routes every visible string and accessibility label through the message table', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    for (const file of ['connect-button.tsx', 'connect-modal.tsx']) {
+      const source = readFileSync(join(__dirname, '..', 'ui', file), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      // JSX text children made of words, e.g. >Connect a wallet<
+      expect(source.match(/>\s*[A-Za-z][A-Za-z ,.'!?-]{2,}\s*</g) ?? [], file).toEqual([]);
+      // Literal accessibility labels, e.g. accessibilityLabel="Close"
+      expect(source.match(/accessibilityLabel="[^"]+"/g) ?? [], file).toEqual([]);
+    }
+  });
+});

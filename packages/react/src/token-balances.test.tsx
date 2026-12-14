@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Session, TokenHoldingV2Ref } from '@partylayer/core';
 import type { TokenHoldingRef } from './token-holdings';
 import { summarizeTokenHoldings } from './token-balance-summary';
 import { TokenBalances } from './token-balances';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 
 const state = vi.hoisted(() => ({ session: null as Session | null }));
 vi.mock('./hooks', () => ({
@@ -73,7 +76,7 @@ it('shows invalid data as unavailable and loading/error states do not display st
 it('displays account-panel holdings only for the exact connected party and network', () => {
   const holdings = { partyId: 'alice', networkId: 'canton:da-devnet', holdings: [holding('1', '42')] };
   const view = render(<ConnectButton holdings={holdings} />);
-  fireEvent.click(screen.getByRole('button', { name: 'alice' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Account alice, ID ending l i c e/ }));
   expect(screen.getByRole('region', { name: 'Token balances' })).not.toBeNull();
   for (const changed of [{ partyId: 'bob' }, { networkId: 'canton:da-mainnet' }]) {
     view.rerender(<ConnectButton holdings={{ ...holdings, ...changed }} />);

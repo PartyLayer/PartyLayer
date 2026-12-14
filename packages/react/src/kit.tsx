@@ -19,6 +19,8 @@ import type { TransactionJournal } from './transaction-journal';
 import { ThemeProvider } from './theme';
 import { adapterListKey, optionsKey, withLatestCallbacks } from './stable-options';
 import { PartyLayerLocaleProvider, type PartyLayerDirection } from './localization';
+import { getWalletConnectSetup } from '@partylayer/core';
+import { isDevelopmentBuild, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
 import { PartyLayerAuthenticationProvider, type PartyLayerAuthenticationAdapter } from './authentication';
 import type { ThemeInput } from './theme';
 
@@ -49,6 +51,14 @@ export function useWalletOrder(): readonly string[] | undefined {
 export interface AttributionConfig {
   showAttribution?: boolean;
   disclaimer?: React.ReactNode;
+  rememberLastWallet?: boolean;
+  /** The connect UI layout (see `ConnectLayout`). */
+  layout?: ConnectLayout;
+  /** The app's name and icon for the connect modal's brand header. */
+  appName?: string;
+  appIcon?: string;
+  /** Development builds only: the WalletConnect setup check, for the setup-needed row. */
+  walletConnectSetup?: WalletConnectSetupStatus | null;
 }
 
 const AttributionContext = createContext<AttributionConfig | undefined>(undefined);
@@ -153,7 +163,7 @@ export interface PartyLayerKitProps {
   sessionOptions?: Partial<SessionStoreOptions>;
   /**
    * Show the muted "Powered by PartyLayer" line in the connect modal footer.
-   * Default: true. Set false to hide the attribution.
+   * Default: false. Set true to show the attribution.
    */
   showAttribution?: boolean;
   /**
@@ -161,6 +171,20 @@ export interface PartyLayerKitProps {
    * the connect modal footer. Accepts any node, so you can include links.
    */
   disclaimer?: React.ReactNode;
+  /**
+   * List the wallet of the last successful connection first in the connect
+   * modal, marked "Last used". Stores only the wallet id and network in
+   * localStorage (`partylayer:last-wallet:v1`). Default: true.
+   */
+  rememberLastWallet?: boolean;
+  /**
+   * Layout of the connect modal and account panel: `'compact'` (default), one
+   * column with large wallet cards, or `'wide'`, the wallet list beside a
+   * contextual pane on desktop. Both are a bottom sheet on phones.
+   */
+  layout?: ConnectLayout;
+  /** URL of the app's icon, shown in the connect modal's header beside `appName`. */
+  appIcon?: string;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -187,6 +211,9 @@ export function PartyLayerKit({
   sessionOptions,
   showAttribution,
   disclaimer,
+  rememberLastWallet,
+  layout,
+  appIcon,
 }: PartyLayerKitProps) {
   // Configuration props are often written inline (`walletConnect={{ projectId }}`),
   // so they are new objects on every parent render. The client is keyed on what
@@ -240,7 +267,16 @@ export function PartyLayerKit({
   }, [client]);
 
   const themeValue = typeof theme === 'string' ? theme : theme;
-  const attribution = useMemo<AttributionConfig>(() => ({ showAttribution, disclaimer }), [showAttribution, disclaimer]);
+  // Development builds only, and only for the default catalog (with `adapters`
+  // the app chose its wallets): tell the developer WalletConnect is off and why.
+  const walletConnectSetup = useMemo(() => {
+    if (!isDevelopmentBuild() || adapters) return null;
+    const setup = getWalletConnectSetup(latest.current.walletConnect);
+    return setup.status === 'needs-setup' ? setup : null;
+  }, [adaptersKey, walletConnectKey]); // keyed on content, like the client
+  const attribution = useMemo<AttributionConfig>(
+    () => ({ showAttribution, disclaimer, rememberLastWallet, layout, appName, appIcon, walletConnectSetup }),
+    [showAttribution, disclaimer, rememberLastWallet, layout, appName, appIcon, walletConnectSetup]);
 
   return (
     <PartyLayerLocaleProvider locale={locale} direction={direction}>

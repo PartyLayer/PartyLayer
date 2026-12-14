@@ -13,6 +13,8 @@ declare module 'react-native' {
     accessibilityViewIsModal?: boolean;
     accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
     pointerEvents?: 'auto' | 'none' | 'box-none' | 'box-only';
+    importantForAccessibility?: 'auto' | 'yes' | 'no' | 'no-hide-descendants';
+    accessibilityElementsHidden?: boolean;
     onLayout?: (event: { nativeEvent: { layout: { width: number; height: number } } }) => void;
   }>;
   export const Text: ComponentType<{

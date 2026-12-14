@@ -50,13 +50,12 @@ export async function assertConnected(page: Page): Promise<void> {
   // live in <main>) can never interfere.
   const nav = page.locator('header').first();
 
-  // Connected ⇒ the Nav renders the partyId chip (a button whose label is the
-  // truncated partyId). The mock wallet's id is `party::demo-user-…`, and
-  // truncatePartyId keeps the leading `party:` segment, so the chip's accessible
-  // name contains `party:`. Generous timeout: restore-after-reload and new-tab
+  // Connected ⇒ the Nav renders the account button, whose accessible name is
+  // "Account <hint>, ID ending …". The mock wallet's id is `party::demo-user-…`,
+  // so the hint is `party`. Generous timeout: restore-after-reload and new-tab
   // restore are async (the prior hardcoded 5s was tighter than the spec's own
   // 10s restore waits).
-  const partyChip = nav.getByRole('button', { name: /party:/i });
+  const partyChip = nav.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await expect(partyChip).toBeVisible({ timeout: 10_000 });
 
   // And the Nav's own connect button is gone (nav-scoped, so this does NOT

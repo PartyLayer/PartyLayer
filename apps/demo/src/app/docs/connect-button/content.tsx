@@ -30,12 +30,16 @@ function Navbar() {
       <PropsTable data={[
         { prop: 'label', type: 'string', default: '"Connect Wallet"', description: 'Text shown on the button when disconnected.' },
         { prop: 'accountStatus', type: '"avatar" | "address" | "full"', default: '"full"', description: 'Choose avatar-only, address-only or full account button display.' },
-        { prop: 'connectedLabel', type: '"address" | "wallet" | "custom"', default: '"address"', description: 'What to display when connected: truncated party ID, wallet ID, or custom format.' },
+        { prop: 'connectedLabel', type: '"address" | "wallet" | "custom"', default: '"address"', description: 'What to display when connected: the party short form (hint::abcd…wxyz), the wallet name from the registry, or a custom format.' },
         { prop: 'formatAddress', type: '(partyId: string) => string', description: 'Custom formatter for the connected label. Only used when connectedLabel="custom".' },
         { prop: 'className', type: 'string', description: 'CSS class name for the outer container.' },
         { prop: 'style', type: 'CSSProperties', description: 'Inline styles for the outer container.' },
         { prop: 'showDisconnect', type: 'boolean', default: 'true', description: 'Show the account dropdown and disconnect action. False renders a compact account display without the menu.' },
         { prop: 'holdings', type: 'AccountHoldings', description: 'Authorized holdings bound to the exact party and CAIP-2 network; shows available and locked balances in the account panel.' },
+        { prop: 'showNetwork', type: '"auto" | "always" | "never"', default: '"auto"', description: 'Network chip beside the account. "auto" shows Devnet and Testnet and hides Mainnet; "always" also shows Mainnet; "never" hides it. The menu always names the network.' },
+        { prop: 'layout', type: '"compact" | "wide"', default: '"compact"', description: 'Layout of the wallet modal and the account panel (see the WalletModal docs). Also a PartyLayerKit prop.' },
+        { prop: 'explorerUrl', type: '(partyId: string, network: string) => string | undefined', description: 'A link to the party on a block explorer, shown in the account panel as "View on Explorer". Only https links are shown; return undefined to hide it.' },
+        { prop: 'balance', type: 'ReactNode', description: 'Optional balance shown after the party ID in the connected button, for example a formatted amount from your own ledger read.' },
       ]} />
 
       <H2 id="states">Button States</H2>
@@ -48,9 +52,17 @@ function Navbar() {
         <Code>{'ConnectButton'}</Code> automatically transitions between three states:
       </P>
 
+      <P>
+        Every state is 40px tall with a 148px minimum width, so switching between them does not move
+        the layout. Hover, press and keyboard focus come from one stylesheet the component inserts once;
+        keyboard focus shows a 2px ring in the theme&apos;s focus colour.
+      </P>
+
       <H3>Disconnected</H3>
       <P>
-        Shows a yellow branded button with the connect label. Clicking opens the <Code>{'WalletModal'}</Code>.
+        Shows the accent button with the connect label. Clicking opens the <Code>{'WalletModal'}</Code>.
+        The picker is a separate chunk: the button loads it on demand and prefetches it on hover,
+        focus and when the browser is idle, so it adds nothing to the initial bundle.
       </P>
       <CodeBlock language="tsx">{`<ConnectButton label="Connect Wallet" />`}</CodeBlock>
 
@@ -68,15 +80,20 @@ function Navbar() {
 
       <H3>Connected</H3>
       <P>
-        Shows the connected party ID (truncated) with a green status dot. Clicking opens
-        a dropdown with session details and a disconnect button.
+        Shows the party in its short form, <Code>{'hint::abcd…wxyz'}</Code>: the hint in the interface
+        font and the fingerprint in monospace, skipping the <Code>{'1220'}</Code> prefix every party shares.
+        The hint is chosen by whoever created the party, so it is never shown without fingerprint
+        characters. On Devnet and Testnet a network chip sits beside it (see <Code>{'showNetwork'}</Code>);
+        its name is part of the button&apos;s accessible label, not a separate stop. A ring on the avatar
+        marks a transaction that is awaiting approval or whose outcome is unknown.
       </P>
-      <P>The dropdown shows:</P>
+      <P>The account menu (a popover, or a bottom sheet on narrow screens) shows:</P>
       <UL>
-        <LI><Strong>Status badge</Strong>: green "CONNECTED" indicator</LI>
-        <LI><Strong>Party ID</Strong>: the full connected party ID</LI>
-        <LI><Strong>Wallet ID</Strong>: which wallet is connected</LI>
-        <LI><Strong>Disconnect button</Strong>: cleanly ends the session</LI>
+        <LI><Strong>Identity</Strong>: the hint, the fingerprint, the wallet and the network</LI>
+        <LI><Strong>Callouts</Strong>: wrong network, an unknown transaction outcome, or an approval in progress</LI>
+        <LI><Strong>Recent transactions</Strong> and authorized <Strong>holdings</Strong></LI>
+        <LI><Strong>Copy party ID</Strong>: copies the full id, never the short form</LI>
+        <LI><Strong>Disconnect</Strong>: asks first while a transaction is open, with Stay connected as the default, because disconnecting does not cancel it</LI>
       </UL>
 
       <H2 id="keyboard">Keyboard Navigation</H2>
@@ -93,13 +110,13 @@ function Navbar() {
       </P>
 
       <H2 id="connected-label">Connected Label Formats</H2>
-      <CodeBlock language="tsx">{`// Show truncated party ID (default)
+      <CodeBlock language="tsx">{`// Party short form (default)
 <ConnectButton connectedLabel="address" />
-// Result: "party::abc1...xyz9"
+// Result: "alice::7f3a…1d3f"
 
-// Show the wallet ID
+// The wallet's name from the registry
 <ConnectButton connectedLabel="wallet" />
-// Result: "console"
+// Result: "Console Wallet"
 
 // Custom format
 <ConnectButton
@@ -128,7 +145,7 @@ function Navbar() {
         For full control, skip <Code>{'ConnectButton'}</Code> and use hooks directly:
       </P>
       <CodeBlock language="tsx">{`import { useState } from 'react';
-import { WalletModal, useAccount, useDisconnect, truncatePartyId } from '@partylayer/react';
+import { WalletModal, useAccount, useDisconnect, formatPartyId } from '@partylayer/react';
 
 function CustomConnect() {
   const [modalOpen, setModalOpen] = useState(false);
@@ -138,7 +155,7 @@ function CustomConnect() {
   if (isConnected) {
     return (
       <div>
-        <span>{truncatePartyId(String(party))}</span>
+        <span title={String(party)}>{formatPartyId(String(party)).short}</span>
         <button onClick={() => disconnect()}>Disconnect</button>
       </div>
     );

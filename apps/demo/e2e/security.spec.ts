@@ -128,7 +128,7 @@ test.describe('Security Tests', () => {
       // No correlated request is pending, so the channel must drop all of it.
       // Assert on the connected indicator, not on absence of the word "party":
       // the page contains that string in prose.
-      await expect(nav.getByRole('button', { name: /party:/i })).toHaveCount(0);
+      await expect(nav.getByRole('button', { name: /^(Wrong network: )?Account party/i })).toHaveCount(0);
       await expect(nav.getByRole('button', { name: /connect wallet/i })).toBeVisible();
     });
   });

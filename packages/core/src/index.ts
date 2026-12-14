@@ -34,3 +34,5 @@ export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } fr
 export type { NormalizedTxReceipt, WalletReceiptOptions } from './receipt';
 export { mapSubmitError, transactionRejected, unknownIfDispatched, isTransactionRejected, submissionErrorOutcome } from './submit-outcome';
 export type { SubmissionErrorOutcome } from './submit-outcome';
+export { formatPartyId } from './party-id';
+export type { FormatPartyIdOptions, FormattedPartyId } from './party-id';

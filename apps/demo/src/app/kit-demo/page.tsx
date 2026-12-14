@@ -1,5 +1,6 @@
 'use client';
 
+import { useConnectLayoutParam } from '../../lib/connect-layout-param';
 import { useState, useEffect, createContext, useContext } from 'react';
 import {
   PartyLayerKit,
@@ -740,6 +741,7 @@ export default function KitDemoPage() {
   const [locale, setLocale] = useState<PartyLayerLocale>('en');
   const [direction, setDirection] = useState<'ltr' | 'rtl' | undefined>(undefined);
   const [accountStatus, setAccountStatus] = useState<'full' | 'avatar' | 'address'>('full');
+  const [layout, setLayout] = useConnectLayoutParam();
   const [systemDark, setSystemDark] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
@@ -828,7 +830,7 @@ export default function KitDemoPage() {
         fontFamily: font,
         transition: 'background-color 200ms, color 200ms',
       }}>
-        <PartyLayerKit locale={locale} direction={direction} network={network} channel="beta" appName="PartyLayer Kit Demo" theme={kitTheme} showAttribution={showAttr} walletOrder={CANONICAL_WALLET_ORDER} walletIcons={DEMO_WALLET_ICONS} additionalAdapters={DEMO_ADDITIONAL_ADAPTERS} walletConnect={DEMO_WALLET_CONNECT} registryUrl="/registry">
+        <PartyLayerKit locale={locale} direction={direction} network={network} channel="beta" appName="PartyLayer Kit Demo" appIcon="/favicon-new.svg" theme={kitTheme} layout={layout} showAttribution={showAttr} walletOrder={CANONICAL_WALLET_ORDER} walletIcons={DEMO_WALLET_ICONS} additionalAdapters={DEMO_ADDITIONAL_ADAPTERS} walletConnect={DEMO_WALLET_CONNECT} registryUrl="/registry">
           <div style={{ maxWidth: '880px', margin: '0 auto', padding: '0 24px' }}>
 
             {/* Navbar */}
@@ -1056,6 +1058,24 @@ export default function KitDemoPage() {
               padding: '14px 16px', marginTop: '10px',
               borderRadius: '12px', border: `1px solid ${c.border}`, backgroundColor: c.muted,
             }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: c.fg }}>layout</span>
+              <div style={{ display: 'inline-flex', borderRadius: '8px', overflow: 'hidden', border: `1px solid ${c.border}` }}>
+                {(['compact', 'wide'] as const).map((l) => (
+                  <button
+                    key={l}
+                    onClick={() => setLayout(l)}
+                    aria-pressed={layout === l}
+                    style={{
+                      padding: '6px 12px', fontSize: '12px', fontWeight: 500, cursor: 'pointer',
+                      border: 'none', fontFamily: font,
+                      background: layout === l ? c.brand500 : c.bg,
+                      color: layout === l ? '#0B0F1A' : c.fg,
+                    }}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
               <span style={{ fontSize: '13px', fontWeight: 600, color: c.fg }}>accountStatus</span>
               <div style={{ display: 'inline-flex', borderRadius: '8px', overflow: 'hidden', border: `1px solid ${c.border}` }}>
                 {(['full', 'avatar', 'address'] as const).map((s) => (

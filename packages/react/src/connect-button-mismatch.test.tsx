@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
 import type { WalletInfo } from '@partylayer/sdk';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 
 const wallet = { walletId: 'console', name: 'Console Wallet', capabilities: ['connect'],
   icons: {}, website: '', adapter: { packageName: 'test', versionRange: '*' }, docs: [],

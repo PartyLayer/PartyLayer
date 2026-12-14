@@ -13,12 +13,12 @@ test.describe('Provider-owned session restoration', () => {
     await connectToMockWallet(page);
     await assertConnected(page);
 
-    const identity = await page.locator('header').first().getByRole('button', { name: /party:/i }).textContent();
+    const identity = await page.locator('header').first().getByRole('button', { name: /^(Wrong network: )?Account party/i }).textContent();
 
     // Reload → restore: still connected after a full page reload.
     await page.reload();
     await assertConnected(page);
-    await expect(page.locator('header').first().getByRole('button', { name: /party:/i })).toHaveText(identity!);
+    await expect(page.locator('header').first().getByRole('button', { name: /^(Wrong network: )?Account party/i })).toHaveText(identity!);
 
     // A second tab shares the mock wallet authorization and opt-in sync channel.
     const tabB = await context.newPage();
@@ -29,14 +29,14 @@ test.describe('Provider-owned session restoration', () => {
     // a connected account after explicit logout, without reconnecting.
     await disconnectWallet(page);
     await expect(tabB.locator('header').first().getByRole('button', { name: /connect wallet/i })).toBeVisible({ timeout: 10_000 });
-    await expect(tabB.locator('header').first().getByRole('button', { name: /party:/i })).toHaveCount(0);
+    await expect(tabB.locator('header').first().getByRole('button', { name: /^(Wrong network: )?Account party/i })).toHaveCount(0);
 
     await expect(page.locator('[title="session: reconnecting"]')).toHaveCount(0);
     await expect(tabB.locator('[title="session: connected"]')).toHaveCount(0);
     await tabB.reload();
     await tabB.waitForLoadState('networkidle');
     await expect(tabB.locator('header').first().getByRole('button', { name: /connect wallet/i })).toBeVisible();
-    await expect(tabB.locator('header').first().getByRole('button', { name: /party:/i })).toHaveCount(0);
+    await expect(tabB.locator('header').first().getByRole('button', { name: /^(Wrong network: )?Account party/i })).toHaveCount(0);
     await tabB.close();
   });
 
@@ -53,7 +53,7 @@ test.describe('Provider-owned session restoration', () => {
     await page.waitForLoadState('networkidle');
     const nav = page.locator('header').first();
     await expect(nav.getByRole('button', { name: /connect wallet/i })).toBeVisible({ timeout: 10_000 });
-    await expect(nav.getByRole('button', { name: /party:/i })).toHaveCount(0);
+    await expect(nav.getByRole('button', { name: /^(Wrong network: )?Account party/i })).toHaveCount(0);
     await expect(page.locator('[title="session: connected"]')).toHaveCount(0);
   });
 });

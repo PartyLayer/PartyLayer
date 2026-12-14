@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
 import { PartyLayerLocaleProvider, useLocale } from './localization';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 import { WalletModal } from './modal';
 import { CostPreview } from './cost-preview';
 import { TransactionToast } from './transaction-toast';
@@ -123,10 +126,12 @@ describe('localized connection UI', () => {
     expect(screen.getByRole('dialog', { name: 'Cüzdan Bağla' }).lang).toBe('tr');
     expect(screen.getByRole('button', { name: 'Kapat' })).not.toBeNull();
     expect(screen.getByText('Tarayıcı eklentisi')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Canton cüzdanlarında yeni misiniz?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cüzdanınız yok mu?' }));
     act(() => vi.advanceTimersByTime(130));
-    expect(screen.getByText(/Onay ve anahtar yönetimi cüzdanınızda gerçekleşir/)).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Cüzdanları görüntüle' })).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Canton cüzdanı nedir?' })).not.toBeNull();
+    expect(screen.getByText('Parti kimliğiniz')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Cüzdan Edinin' })).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Daha Fazla Bilgi' }).getAttribute('href')).toBe('https://partylayer.xyz/docs/wallets');
   });
 
   it('translates loading and connection rejection while preserving the wallet name', async () => {
@@ -150,9 +155,9 @@ describe('localized connection UI', () => {
       walletId: toWalletId('console'),
     } as Session;
     render(translated(<ConnectButton accountStatus="avatar" />, 'tr', 'rtl'));
-    fireEvent.click(screen.getByRole('button', { name: 'Hesap party::original' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hesap party, ID sonu i n a l' }));
     expect(screen.getByRole('menu', { name: 'Cüzdan hesabı' })).not.toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Adresi kopyala' })).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: "Party ID'yi kopyala" })).not.toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Bağlantıyı kes' })).not.toBeNull();
     expect(screen.getByRole('menu').closest('[dir="rtl"]')).not.toBeNull();
     expect(screen.getByTitle('party::original').textContent).toBe('party::original');
