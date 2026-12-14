@@ -1930,6 +1930,7 @@ export default function Home() {
       channel="beta"
       walletIcons={DEMO_WALLET_ICONS}
       appName="PartyLayer"
+      appIcon="/favicon-new.svg"
       walletOrder={CANONICAL_WALLET_ORDER}
       additionalAdapters={DEMO_ADDITIONAL_ADAPTERS} walletConnect={DEMO_WALLET_CONNECT}
       registryUrl="/registry"

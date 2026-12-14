@@ -644,7 +644,9 @@ export function ConnectButton({
   const avatar = (size: number) => (
     <span className="pl-av" data-activity={activity}>
       {styled ? <PartyIdenticon id={connectedPartyId} size={size} /> : <PartyAvatar id={connectedPartyId} size={size} />}
-      <span className="pl-av-dot" style={mismatch ? { background: 'var(--pl-error)' } : undefined} />
+      <span className="pl-av-badge" data-wrong={mismatch ? 'true' : undefined}>
+        <ConnectedWalletIcon name={walletName} iconUrl={walletIconUrl} size={size >= 28 ? 14 : 12} />
+      </span>
     </span>
   );
 
@@ -663,7 +665,7 @@ export function ConnectButton({
     pillContent = (
       <>
         {accountStatus === 'address'
-          ? <span className="pl-av-dot" style={{ position: 'static', boxShadow: 'none' }} />
+          ? <ConnectedWalletIcon name={walletName} iconUrl={walletIconUrl} size={16} />
           : avatar(styled ? 28 : 24)}
         {accountStatus !== 'avatar' && <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>}
         {accountStatus === 'full' && balance != null && <span className="pl-cb-balance">{balance}</span>}
@@ -707,7 +709,17 @@ export function ConnectButton({
         }}
       >
         {chipShown && (
-          <span className="pl-chip pl-chip-lg" data-net={net} aria-hidden="true"><bdi dir="auto">{netName}</bdi></span>
+          <span className="pl-chip pl-chip-lg" data-net={net} aria-hidden="true">
+            <span className="pl-net-glyph">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+                <path d="M6 2.6 2.6 8.6h6.8Z" strokeLinejoin="round" />
+                <circle cx="6" cy="2.6" r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="2.6" cy="8.6" r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="9.4" cy="8.6" r="1.5" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <bdi dir="auto">{netName}</bdi>
+          </span>
         )}
         <button
           type="button"

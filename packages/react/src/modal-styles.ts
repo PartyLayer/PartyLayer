@@ -42,6 +42,7 @@ const layoutCss = (): string => `@N{--pl-m-fast:150ms;--pl-m-base:220ms;--pl-m-s
 @N .pl-brand{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 24px 18px;text-align:center}
 @N .pl-brand-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;border-radius:30%;background:linear-gradient(145deg,color-mix(in srgb,var(--pl-primary) 22%,var(--pl-bg)),color-mix(in srgb,var(--pl-primary) 8%,var(--pl-bg)));color:color-mix(in srgb,var(--pl-primary) 70%,var(--pl-text));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pl-primary) 22%,transparent)}
 @N .pl-brand-icon img{display:block;width:100%;height:100%;object-fit:cover}
+@N .pl-brand-icon:has(img){background:none;box-shadow:0 1px 2px rgba(15,23,42,.08),0 6px 16px -8px rgba(15,23,42,.25)}
 @N .pl-brand .pl-brand-icon{margin-bottom:8px}
 @N .pl-brand-app{font:600 12px/16px var(--pl-font);letter-spacing:.06em;text-transform:uppercase;color:var(--pl-text-secondary)}
 @N .pl-search{padding:0 20px 14px}

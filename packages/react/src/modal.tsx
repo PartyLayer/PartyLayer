@@ -1232,11 +1232,13 @@ export function WalletModal({
     </div>
   );
 
-  const brandIcon = (size: number) => (
+  // The app's own logo, when it provides one. Without it the header shows the
+  // app name alone rather than a stock glyph.
+  const brandIcon = (size: number) => appIcon ? (
     <span className="pl-brand-icon" aria-hidden="true" style={{ width: size, height: size }}>
-      {appIcon ? <img src={appIcon} alt="" width={size} height={size} /> : <Icon name="wallet" size={Math.round(size * 0.46)} />}
+      <img src={appIcon} alt="" width={size} height={size} />
     </span>
-  );
+  ) : null;
 
   /** Development builds only: WalletConnect is off because its project id is missing or unusable. */
   const renderSetupRow = () => walletConnectSetup && !query && (
