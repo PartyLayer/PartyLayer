@@ -380,6 +380,8 @@ describe('Console mobile through the hosted profile and the generic discovery pa
     // connected to this site answers, and the vendor resolves without a QR.
     const { WALLET_TARGET } = await vendorModule() as { WALLET_TARGET: string };
     const extension = (event: MessageEvent) => {
+      // Only this page's own window.postMessage (jsdom delivers it with an empty origin).
+      if (event.origin !== '' && event.origin !== window.location.origin) return;
       const data = event.data as { type?: string; target?: string; id?: string } | null;
       if (data?.target !== WALLET_TARGET || data.type !== 'GET_IS_CONNECTED') return;
       const answer = { type: 'GET_IS_CONNECTED_RESPONSE', target: WALLET_TARGET, id: data.id, data: { isConnected: true } };
