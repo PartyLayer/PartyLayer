@@ -183,6 +183,53 @@ describe('native announced-wallet cache migration', () => {
     off(); client.destroy();
   });
 
+  async function savedThenReload(after: RespHandlers) {
+    const storage = memStorage();
+    const responses: RespHandlers = { connect: { isConnected: true }, status: STATUS_OK, getPrimaryAccount: ACCOUNT };
+    const off = installResponder(responses);
+    const first = makeClientB(storage);
+    announce(SEND_ANNOUNCE_ID);
+    await first.listWallets({ includeExperimental: true });
+    await first.connect({ walletId: toWalletId('send') });
+    first.destroy();
+    Object.assign(responses, after);
+    const client = makeClientB(storage);
+    const expired = vi.fn(); client.on('session:expired', expired);
+    return { storage, responses, off, client, expired };
+  }
+
+  it('a reachable wallet that has no account and answers status isConnected:false ends the saved session once', async () => {
+    const { storage, off, client, expired } = await savedThenReload({
+      getPrimaryAccount: { __error: { code: -32603, message: 'No authorized account' } },
+      status: { isConnected: false, isNetworkConnected: false },
+    });
+    announce(SEND_ANNOUNCE_ID);
+    await client.listWallets({ includeExperimental: true });
+    await vi.waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(await client.getActiveSession()).toBeNull();
+    expect(await storage.get('active_session')).toBeNull();
+    // Ended, not deferred: later triggers neither re-probe nor expire again.
+    await client.listWallets({ includeExperimental: true });
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(expired).toHaveBeenCalledTimes(1);
+    off(); client.destroy();
+  });
+
+  it('a wallet that has no account and cannot answer status either keeps the saved session', async () => {
+    const { storage, off, client, expired } = await savedThenReload({
+      getPrimaryAccount: { __error: { code: -32603, message: 'No authorized account' } },
+      status: { __error: { code: -32603, message: 'Internal error' } },
+    });
+    announce(SEND_ANNOUNCE_ID);
+    await client.listWallets({ includeExperimental: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await client.getActiveSession()).toBeNull();
+    expect(expired).not.toHaveBeenCalled();
+    expect(await storage.get('active_session')).not.toBeNull();
+    off(); client.destroy();
+  });
+
   it('(c) fresh-connect session (flag false) is NOT re-probed by a later listWallets', async () => {
     const storage = memStorage(); // empty — no as-is restore
     const off = installResponder({ connect: STATUS_OK, status: STATUS_OK, getPrimaryAccount: ACCOUNT });

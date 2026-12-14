@@ -156,10 +156,27 @@ async function readIdentity(
   registration: Registration,
   signal: AbortSignal
 ): Promise<NativeIdentity> {
-  const account = await abortable(
-    provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
-    signal
-  );
+  let account: CIP0103Account;
+  try {
+    account = await abortable(
+      provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
+      signal
+    );
+  } catch (error) {
+    if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
+    // The wallet answered but gave no account (a reloaded extension answers
+    // "No authorized account"). Only its own "not connected" ends the session:
+    // a wallet that answers status with isConnected:false is reachable and
+    // says the session is over. One that cannot answer keeps it for a retry.
+    let status: unknown;
+    try {
+      status = await abortable(provider.request({ method: 'status' }), signal);
+    } catch {
+      throw error;
+    }
+    if (explicitlyDisconnected(status)) throw ended(disconnected());
+    throw error;
+  }
   try {
     assertPrimaryParty(account);
   } catch (error) {
