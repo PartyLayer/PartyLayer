@@ -223,12 +223,12 @@ describe('QR Copy link', () => {
     render(<WalletModal isOpen onClose={() => {}} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /WalletConnect/ })); });
     await act(async () => { vi.advanceTimersByTime(300); });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy link' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy Link' })); });
     expect(writeText).toHaveBeenCalledWith('wc:pair@2?relay-protocol=irn&symKey=1');
-    expect(screen.getByRole('button', { name: 'Link copied' })).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('Link copied');
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Copied');
     act(() => { vi.advanceTimersByTime(1600); });
-    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy Link' })).toBeTruthy();
   });
 
   it('says "Couldn\'t copy" without throwing when the clipboard refuses', async () => {
@@ -241,7 +241,7 @@ describe('QR Copy link', () => {
     render(<WalletModal isOpen onClose={() => {}} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /WalletConnect/ })); });
     await act(async () => { vi.advanceTimersByTime(300); });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy link' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy Link' })); });
     expect(screen.getByRole('button', { name: "Couldn't copy" })).toBeTruthy();
   });
 
@@ -254,7 +254,7 @@ describe('QR Copy link', () => {
     render(<WalletModal isOpen onClose={() => {}} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /WalletConnect/ })); });
     await act(async () => { vi.advanceTimersByTime(300); });
-    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy Link' })).toBeNull();
   });
 });
 
@@ -320,21 +320,22 @@ describe('connecting view timing', () => {
     fireEvent.click(screen.getByRole('button', { name: /Alpha Wallet/ }));
     for (let t = 0; t < 10; t++) {
       await act(async () => { vi.advanceTimersByTime(20); });
-      expect(screen.queryByText('Opening Alpha Wallet...')).toBeNull();
+      expect(screen.queryByText('Opening Alpha Wallet…')).toBeNull();
     }
     await act(async () => { vi.advanceTimersByTime(300); });
     expect(screen.getByText('Connected')).toBeTruthy();
-    expect(screen.queryByText('Opening Alpha Wallet...')).toBeNull();
+    expect(screen.queryByText('Opening Alpha Wallet…')).toBeNull();
   });
 
   it('shows the connecting view after 150 ms, focuses its heading, and adds the stall hint at 8 s, announced once', async () => {
     state.connect.mockImplementation(() => new Promise(() => {}));
     render(<WalletModal isOpen onClose={() => {}} />);
     const dialog = screen.getByRole('dialog');
-    expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
+    // The dialog keeps the name "Connect Wallet"; its visible title reads "Connect a Wallet".
+    expect(dialog.getAttribute('aria-label')).toBe('Connect Wallet');
     fireEvent.click(screen.getByRole('button', { name: /Alpha Wallet/ }));
     await act(async () => { vi.advanceTimersByTime(400); });
-    const heading = screen.getByRole('heading', { name: 'Opening Alpha Wallet...' });
+    const heading = screen.getByRole('heading', { name: 'Opening Alpha Wallet…' });
     expect(document.activeElement).toBe(heading);
     // The dialog keeps its name across views; on the list it is the visible title.
     expect(screen.getByRole('dialog', { name: 'Connect Wallet' })).toBe(dialog);
@@ -391,8 +392,8 @@ describe('activity on the account and the guarded disconnect', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
     expect(state.disconnect).not.toHaveBeenCalled();
     expect(screen.getByRole('alertdialog', { name: 'Disconnect with a transaction in progress?' })).toBeTruthy();
-    expect(document.activeElement?.textContent).toBe('Stay connected');
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect anyway' }));
+    expect(document.activeElement?.textContent).toBe('Stay Connected');
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect Anyway' }));
     expect(state.disconnect).toHaveBeenCalledOnce();
   });
 

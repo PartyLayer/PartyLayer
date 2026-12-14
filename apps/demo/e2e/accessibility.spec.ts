@@ -86,8 +86,8 @@ for (const mode of ['Light', 'Dark'] as const) {
     await scan(page, testInfo, '[role="dialog"]');
     await dialog.getByRole('textbox', { name: 'Search wallets' }).fill('');
     await expect(searchStatus).toBeEmpty();
-    await dialog.getByRole('button', { name: 'New to Canton wallets?' }).click();
-    await expect(dialog.getByRole('button', { name: 'Browse wallets', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: "Don't have a wallet?" }).click();
+    await expect(dialog.getByRole('button', { name: 'Get a Wallet', exact: true })).toBeVisible();
     await scan(page, testInfo, '[role="dialog"]');
   });
 }

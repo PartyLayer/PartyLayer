@@ -30,10 +30,8 @@ import { modalCss, MODAL_STYLE_ID } from './modal-styles';
 import { readLastWallet, writeLastWallet, pickLastWallet, type LastWallet } from './last-wallet';
 import { copyableDeepLink, deepLinkTarget, openSameTab } from './deep-link';
 import { dotQrSvg } from './qr-dots';
-import {
-  DEFAULT_CONNECT_LAYOUT, WALLETCONNECT_SETUP_DOCS_URL, isDevelopmentBuild, layoutClass,
-  type ConnectLayout, type WalletConnectSetupStatus,
-} from './connect-layout';
+import { WALLETCONNECT_SETUP_DOCS_URL } from '@partylayer/core';
+import { DEFAULT_CONNECT_LAYOUT, isDevelopmentBuild, layoutClass, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -60,7 +58,7 @@ export interface WalletModalProps {
   walletOrder?: readonly string[];
   /**
    * Show the muted "Powered by PartyLayer" attribution line in the footer.
-   * Default: true. Set false to hide it. The CIP-0103 compliance note is
+   * Default: false. Set true to show it. The CIP-0103 compliance note is
    * independent of this and always shown.
    */
   showAttribution?: boolean;
@@ -101,7 +99,7 @@ export interface WalletModalProps {
   walletConnectSetup?: WalletConnectSetupStatus | null;
 }
 
-type ModalView = 'list' | 'connecting' | 'success' | 'error' | 'not-installed' | 'unavailable' | 'network-mismatch' | 'wallet-guide';
+type ModalView = 'list' | 'connecting' | 'success' | 'error' | 'not-installed' | 'unavailable' | 'network-mismatch' | 'wallet-guide' | 'get-wallet';
 
 /**
  * Sub-view for the connecting state when a wallet supports dual transport
@@ -144,6 +142,19 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
  */
 function isNativeWallet(wallet: WalletInfo): boolean {
   return isCip0103Native(wallet);
+}
+
+/**
+ * Search: a substring, or the query's letters in order ("lmn" finds "Lumen"),
+ * case- and space-insensitive.
+ */
+function fuzzyMatch(query: string, text: string): boolean {
+  const q = query.toLowerCase().replace(/\s+/g, '');
+  const t = text.toLowerCase().replace(/\s+/g, '');
+  if (!q || t.includes(q)) return true;
+  let i = 0;
+  for (const ch of t) if (ch === q[i] && ++i === q.length) return true;
+  return false;
 }
 
 /** Normalize a wallet id for order matching (case-insensitive, strip cip0103: prefix). */
@@ -511,45 +522,23 @@ function WalletGlyph({ wallet, size, iconUrl }: { wallet: WalletInfo; size: numb
   return <div className="pl-wicon pl-wicon-fb" role="img" aria-label={wallet.name} style={style} />;
 }
 
+/** Where "Learn More" in the wallet explainer leads. */
+const LEARN_MORE_URL = 'https://partylayer.xyz/docs/wallets';
+
 /**
- * The explainer's illustration, drawn from PartyLayer's own shapes: a wallet
- * holding the ring-and-dot mark at the centre, and parties on an orbit around
- * it, linked by synchronising dashes.
+ * The explainer's icons: drawn on a 24px grid with a 1.75px round stroke, in
+ * the theme's accent (see `.pl-point-icon`).
  */
-function HeroArt({ uid }: { uid: string }) {
-  const nodes: Array<[number, number, string, string]> = [
-    [44, 46, '#8B5CF6', '#4F46E5'],
-    [198, 52, '#14B8A6', '#0E7490'],
-    [176, 128, '#F59E0B', '#EA580C'],
-  ];
+const EDU_ICONS = {
+  party: <><rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="8.5" cy="10.75" r="2" /><path d="M5.6 15.6c.7-1.3 1.7-1.9 2.9-1.9s2.2.6 2.9 1.9M14 10h4M14 13.5h2.75" /></>,
+  approve: <><path d="M12 3.25 19 6v5.1c0 4.3-2.9 7.75-7 9.65-4.1-1.9-7-5.35-7-9.65V6z" /><path d="m8.9 12.1 2.2 2.2 4.1-4.4" /></>,
+  privacy: <><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.25v2.75" /></>,
+};
+
+function EduIcon({ name }: { name: keyof typeof EDU_ICONS }) {
   return (
-    <svg className="pl-art" viewBox="0 0 240 160" aria-hidden="true">
-      <defs>
-        <radialGradient id={`${uid}-glow`}><stop offset="0" stopColor="var(--pl-primary)" stopOpacity=".28" /><stop offset="1" stopColor="var(--pl-primary)" stopOpacity="0" /></radialGradient>
-        {nodes.map(([, , a, b], i) => (
-          <linearGradient key={i} id={`${uid}-n${i}`} x1="0" y1="0" x2="1" y2="1"><stop stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
-        ))}
-      </defs>
-      <ellipse cx="120" cy="84" rx="112" ry="74" fill={`url(#${uid}-glow)`} />
-      <ellipse className="pl-art-orbit" cx="120" cy="84" rx="92" ry="50" fill="none" />
-      {nodes.map(([x, y], i) => <path key={i} className="pl-art-link" d={`M120 84L${x} ${y}`} style={{ animationDelay: `${i * -0.6}s` }} />)}
-      <g className="pl-art-wallet">
-        <rect x="88" y="52" width="64" height="64" rx="20" className="pl-art-card" />
-        <circle cx="120" cy="84" r="15" fill="none" stroke="var(--pl-primary)" strokeWidth="4" />
-        <circle cx="120" cy="84" r="5.5" fill="var(--pl-primary)" />
-      </g>
-      {nodes.map(([x, y], i) => (
-        <g key={i} className="pl-art-node" style={{ animationDelay: `${i * 0.7}s` }}>
-          <circle cx={x} cy={y} r="15" fill={`url(#${uid}-n${i})`} />
-          <circle cx={x} cy={y} r="8" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="2" />
-          <circle cx={x + 5.6} cy={y - 5.6} r="2.6" fill="#fff" />
-        </g>
-      ))}
-      <g className="pl-art-check">
-        <circle cx="150" cy="56" r="11" fill="var(--pl-success)" />
-        <path d="M145.5 56.2l3 3 6-6.4" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-    </svg>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{EDU_ICONS[name]}</svg>
   );
 }
 
@@ -614,7 +603,7 @@ export function WalletModal({
 
   let contextAttribution: ReturnType<typeof useAttribution> | null;
   try { contextAttribution = useAttribution(); } catch { /* no Kit context */ }
-  const showAttribution = propShowAttribution ?? contextAttribution?.showAttribution ?? true;
+  const showAttribution = propShowAttribution ?? contextAttribution?.showAttribution ?? false;
   const disclaimer = propDisclaimer ?? contextAttribution?.disclaimer;
   const remember = propRemember ?? contextAttribution?.rememberLastWallet ?? true;
   const layout = propLayout ?? contextAttribution?.layout ?? DEFAULT_CONNECT_LAYOUT;
@@ -643,6 +632,7 @@ export function WalletModal({
   const [linkCopy, setLinkCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [installReturn, setInstallReturn] = useState(false);
   const [announce, setAnnounce] = useState('');
+  const [offline, setOffline] = useState(false);
 
   // Dual-transport connect state
   const [connectPhase, setConnectPhase] = useState<ConnectPhase>('default');
@@ -713,6 +703,23 @@ export function WalletModal({
   }, [isOpen, invalidateAttempt, resetConnect, remember]);
 
   useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current); }, []);
+
+  // Offline: say so instead of a generic failure, and reload the list by itself
+  // once the browser is back online (a connection is never retried by itself:
+  // the wallet's window must open inside the user's click).
+  const listErrorRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const update = () => setOffline(navigator.onLine === false);
+    const back = () => {
+      update();
+      if (listErrorRef.current) void refetchWallets?.();
+    };
+    update();
+    window.addEventListener('online', back);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', back); window.removeEventListener('offline', update); };
+  }, [isOpen, refetchWallets]);
 
   // Opening the picker warms connect plans so the first click on a popup wallet
   // reaches window.open synchronously, inside the user gesture.
@@ -1064,6 +1071,7 @@ export function WalletModal({
     '--pl-glow-peak': theme.mode === 'dark' ? '0.12' : '0.20',
   }) as React.CSSProperties, [theme]);
 
+  listErrorRef.current = wallets.length === 0 && !!listError;
   if (!isOpen && !closing) return null;
 
   // Split into sections, then order within each section; the last-used wallet
@@ -1072,8 +1080,10 @@ export function WalletModal({
   const lastUsed = remember && !query ? pickLastWallet(wallets, lastWallet, network) : null;
   const nativeWallets = orderSection(wallets.filter(isNativeWallet), walletOrder);
   const registryWallets = orderSection(wallets.filter((w) => !isNativeWallet(w)), walletOrder);
-  const showSearch = wallets.length > 5;
-  const matchesQuery = (w: WalletInfo) => w !== lastUsed && (!query || w.name.toLowerCase().includes(query));
+  const showSearch = wallets.length > 6;
+  const matchesQuery = (w: WalletInfo) => w !== lastUsed && (!query || fuzzyMatch(query, w.name) || fuzzyMatch(query, String(w.walletId)));
+  // Exactly one wallet found in this browser: it gets the primary emphasis.
+  const detectedCount = wallets.filter((w) => w.metadata?.announced === 'true').length;
   const nativeShown = nativeWallets.filter(matchesQuery);
   const registryShown = registryWallets.filter(matchesQuery);
   const noMatches = query.length > 0 && nativeShown.length === 0 && registryShown.length === 0;
@@ -1124,18 +1134,11 @@ export function WalletModal({
   type Tone = 'active' | 'success' | 'error' | 'warning' | 'neutral';
   const spot = (wallet: WalletInfo, options: { ring?: boolean; dim?: boolean; shake?: boolean; mark?: React.ReactNode; tone?: Tone } = {}) => styled ? (
     <div className="pl-stage" data-tone={options.ring ? 'active' : options.tone ?? 'neutral'}>
-      {options.ring && <div className="pl-halo" aria-hidden="true" />}
-      <svg className="pl-orbit" viewBox="0 0 128 128" aria-hidden="true">
-        <circle className="pl-orbit-track" cx="64" cy="64" r="60" />
-        {options.ring && (
-          <g className="pl-orbit-spin">
-            <circle className="pl-orbit-arc" cx="64" cy="64" r="60" pathLength="100" />
-            <circle className="pl-orbit-dot" cx="64" cy="4" r="4.5" />
-          </g>
-        )}
-      </svg>
+      {/* A ring that follows the logo's rounded square; while waiting, a light
+          sweeps around it (a rotating conic gradient under a ring mask). */}
+      <span className="pl-trace" aria-hidden="true"><i /></span>
       <span className={`pl-stage-icon${options.dim ? ' pl-dim' : ''}${options.shake ? ' pl-shake' : ''}`}>
-        <WalletGlyph wallet={wallet} size={76} iconUrl={iconFor(wallet)} />
+        <WalletGlyph wallet={wallet} size={80} iconUrl={iconFor(wallet)} />
       </span>
       {options.mark}
     </div>
@@ -1186,6 +1189,7 @@ export function WalletModal({
         className="pl-row"
         data-native={native ? '' : undefined}
         data-current={current ? '' : undefined}
+        data-emphasis={styled && detected && detectedCount === 1 ? '' : undefined}
         aria-current={current || undefined}
         onClick={() => handleWalletClick(wallet)}
         disabled={connectingNow}
@@ -1209,10 +1213,10 @@ export function WalletModal({
           </span>
           <span className="pl-row-sub" style={{ display: 'block' }}><bdi dir="auto">{getWalletTransportLabel(wallet, t)}</bdi></span>
         </span>
-        {/* The wide layout names both in its section headers instead. */}
-        {styled && !wide && (isLast || detected) && (
+        {/* The wide layout names the last-used wallet in its section header. */}
+        {styled && ((isLast && !wide) || detected) && (
           <span className="pl-row-chips">
-            {isLast && <span className="pl-status-chip pl-badge-last" data-kind="last"><bdi dir="auto">{t('lastUsed')}</bdi></span>}
+            {isLast && !wide && <span className="pl-status-chip pl-badge-last" data-kind="last"><bdi dir="auto">{t('lastUsed')}</bdi></span>}
             {detected && <span className="pl-status-chip" data-kind="detected" title={t('detectedExplainer')}><bdi dir="auto">{t('detected')}</bdi></span>}
           </span>
         )}
@@ -1258,13 +1262,20 @@ export function WalletModal({
     </div>
   );
 
+  // Arrow keys move between wallets (Enter connects, as on any button).
+  const onListKey = (event: React.KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = Array.from(modalRef.current?.querySelectorAll<HTMLElement>('.pl-row:not(:disabled)') ?? []);
+    const index = rows.indexOf(document.activeElement as HTMLElement);
+    if (index === -1) return;
+    event.preventDefault();
+    rows[(index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+  };
+
   const renderListView = () => {
     let index = 0;
-    // The wide layout groups wallets that announced themselves in this browser.
-    const detectedShown = wide ? [...nativeShown, ...registryShown].filter((w) => w.metadata?.announced === 'true') : [];
-    const notDetected = (w: WalletInfo) => !detectedShown.includes(w);
-    const nativeRows = nativeShown.filter(notDetected);
-    const registryRows = registryShown.filter(notDetected);
+    const nativeRows = nativeShown;
+    const registryRows = registryShown;
     return (
       <>
         {styled && !wide ? (
@@ -1273,7 +1284,7 @@ export function WalletModal({
             <div className="pl-brand">
               {brandIcon(52)}
               {appName && <span className="pl-brand-app"><bdi dir="auto">{appName}</bdi></span>}
-              {heading(t('connectWallet'), 'pl-title')}
+              {heading(t('connectAWallet'), 'pl-title')}
             </div>
           </>
         ) : (
@@ -1281,7 +1292,7 @@ export function WalletModal({
             {wide ? (
               <div className="pl-brand-row">
                 {brandIcon(28)}
-                {heading(t('connectWallet'), 'pl-title', displayedView === 'list')}
+                {heading(t('connectAWallet'), 'pl-title', displayedView === 'list')}
               </div>
             ) : heading(t('connectWallet'), 'pl-title')}
             {closeButton}
@@ -1295,6 +1306,11 @@ export function WalletModal({
               type="text"
               value={walletQuery}
               onChange={(e) => setWalletQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown') return;
+                e.preventDefault();
+                modalRef.current?.querySelector<HTMLElement>('.pl-row:not(:disabled)')?.focus();
+              }}
               placeholder={t('searchWallets')}
               aria-label={t('searchWallets')}
               autoComplete="off"
@@ -1303,7 +1319,7 @@ export function WalletModal({
           </div>
         )}
 
-        <div className="pl-body" aria-busy={isLoading || undefined}>
+        <div className="pl-body" aria-busy={isLoading || undefined} onKeyDown={onListKey}>
           {isLoading ? (
             <div className="pl-list" aria-hidden="true">
               {[0, 1, 2].map((i) => <div key={i} className="pl-skel"><i /><b /></div>)}
@@ -1311,7 +1327,7 @@ export function WalletModal({
           ) : wallets.length === 0 && listError ? (
             <div role="alert" className="pl-empty">
               <h3><bdi dir="auto">{t('walletListFailed')}</bdi></h3>
-              <p className="pl-text"><bdi dir="auto">{errorCode(listError).startsWith('REGISTRY_') ? t('errRegistry') : t('walletListFailedBody')}</bdi></p>
+              <p className="pl-text"><bdi dir="auto">{offline ? t('offline') : errorCode(listError).startsWith('REGISTRY_') ? t('errRegistry') : t('walletListFailedBody')}</bdi></p>
               <div className="pl-actions">
                 <button type="button" className="pl-btn pl-btn-ghost" onClick={() => { void refetchWallets?.(); }}>
                   <Icon name="refresh" size={14} /><bdi dir="auto">{t('tryAgain')}</bdi>
@@ -1345,12 +1361,6 @@ export function WalletModal({
             <div className="pl-list">
               {lastUsed && wide && sectionHeader(t('lastUsed'), 1)}
               {lastUsed && renderRow(lastUsed, index++, true)}
-              {detectedShown.length > 0 && (
-                <>
-                  {sectionHeader(t('detected'), detectedShown.length)}
-                  {detectedShown.map((w) => renderRow(w, index++))}
-                </>
-              )}
               {nativeRows.length > 0 && (
                 <>
                   {sectionHeader(t('native'), nativeRows.length)}
@@ -1392,44 +1402,86 @@ export function WalletModal({
 
   // ─── Wallet guide ──────────────────────────────────────────────────
 
-  const artId = `${titleId.replace(/[^a-zA-Z0-9-]/g, '')}-art`;
-  const legend = (
-    <ul className="pl-legend">
-      <li><span className="pl-badge pl-badge-native">CIP-0103</span><bdi dir="auto">{t('cip0103Explainer')}</bdi></li>
-      <li><span className="pl-badge pl-badge-beta"><bdi dir="auto">{t('beta')}</bdi></span><bdi dir="auto">{t('betaExplainer')}</bdi></li>
-      <li><span className="pl-badge pl-badge-detected"><bdi dir="auto">{t('detected')}</bdi></span><bdi dir="auto">{t('detectedExplainer')}</bdi></li>
-    </ul>
-  );
-
-  /** The wide layout's side pane while the list is shown: what a Canton wallet is. */
-  const renderHero = () => (
+  /**
+   * What a Canton wallet is: three headed points, then "Get a Wallet" and
+   * "Learn More". The wide layout shows it beside the list; compact opens it
+   * from "Don't have a wallet?".
+   */
+  const points = [
+    ['party', 'eduPartyTitle', 'eduPartyBody'],
+    ['approve', 'eduApproveTitle', 'eduApproveBody'],
+    ['privacy', 'eduPrivacyTitle', 'eduPrivacyBody'],
+  ] as const;
+  const renderLearn = (pane: boolean) => (
     <>
-      <div className="pl-hdr pl-hdr-end">{closeButton}</div>
-      <div className="pl-center pl-hero">
-        <HeroArt uid={artId} />
-        <h2 className="pl-title"><bdi dir="auto">{t('whatIsWallet')}</bdi></h2>
-        <p className="pl-text pl-lead"><bdi dir="auto">{t('guideText')}</bdi></p>
-        {legend}
-      </div>
-    </>
-  );
-
-  const renderWalletGuideView = () => styled ? (
-    <>
-      {subHeader(handleBackToList)}
-      <div className="pl-center pl-hero">
-        <HeroArt uid={artId} />
-        {heading(t('guideTitle'), 'pl-title')}
-        <p className="pl-text pl-lead"><bdi dir="auto">{t('guideText')}</bdi></p>
-        {legend}
-        <div className="pl-actions">
-          <button type="button" className="pl-btn pl-btn-primary pl-btn-wide" onClick={handleBackToList}>
-            <bdi dir="auto">{t('browseWallets')}</bdi>
+      {pane ? <div className="pl-hdr pl-hdr-end">{closeButton}</div> : subHeader(handleBackToList)}
+      <div className="pl-center pl-learn">
+        {pane ? <h2 className="pl-title"><bdi dir="auto">{t('whatIsWallet')}</bdi></h2> : heading(t('whatIsWallet'), 'pl-title')}
+        <ul className="pl-points">
+          {points.map(([icon, title, body]) => (
+            <li key={icon}>
+              <span className="pl-point-icon"><EduIcon name={icon} /></span>
+              <span className="pl-point-text"><b><bdi dir="auto">{t(title)}</bdi></b><bdi dir="auto">{t(body)}</bdi></span>
+            </li>
+          ))}
+        </ul>
+        <div className="pl-learn-actions">
+          <button type="button" className="pl-btn pl-btn-primary pl-btn-wide" onClick={() => setView('get-wallet')}>
+            <bdi dir="auto">{t('getWallet')}</bdi>
           </button>
+          <a className="pl-link pl-learn-more" href={LEARN_MORE_URL} target="_blank" rel="noopener noreferrer">
+            <bdi dir="auto">{t('learnMore')}</bdi>
+          </a>
         </div>
       </div>
     </>
-  ) : (
+  );
+  const renderHero = () => renderLearn(true);
+
+  /** Where to get each listed wallet: its install page or website (https only). */
+  const renderGetWalletView = () => {
+    const sources = wallets
+      .map((w) => [w, getWalletInstallUrl(w)] as const)
+      .filter((entry): entry is readonly [WalletInfo, string] => typeof entry[1] === 'string' && /^https:\/\//i.test(entry[1]));
+    // What this device can use first: mobile wallets on a phone, extensions on a
+    // desktop (whose install link is the Chrome Web Store page when the registry
+    // lists an extension id). Registry data only; no link is made up.
+    const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const fits = (w: WalletInfo) => {
+      const transport = w.metadata?.transport ?? '';
+      return coarse
+        ? w.capabilities.includes('deeplink') || w.capabilities.includes('remoteSigner') || transport === 'mobile' || transport === 'extensionMobile'
+        : w.capabilities.includes('injected') || transport.startsWith('extension');
+    };
+    sources.sort((a, b) => Number(fits(b[0])) - Number(fits(a[0])));
+    return (
+      <>
+        {subHeader(() => setView(wide ? 'list' : 'wallet-guide'))}
+        <div className="pl-center pl-get">
+          {heading(t('getWallet'), 'pl-title')}
+          {sources.length ? (
+            <ul className="pl-get-list">
+              {sources.map(([w, url]) => (
+                <li key={String(w.walletId)} className="pl-get-row">
+                  <WalletGlyph wallet={w} size={40} iconUrl={iconFor(w)} />
+                  <span className="pl-row-main">
+                    <span className="pl-get-name"><bdi dir="auto">{w.name}</bdi></span>
+                    <span className="pl-row-sub"><bdi dir="auto">{getWalletTransportLabel(w, t)}</bdi></span>
+                  </span>
+                  <a className="pl-get-btn" href={url} target="_blank" rel="noopener noreferrer"
+                    aria-label={`${t('getWalletAction')}: ${w.name}`}>
+                    <bdi dir="auto">{t('getWalletAction')}</bdi>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="pl-text"><bdi dir="auto">{t('installCompatible')}</bdi></p>}
+        </div>
+      </>
+    );
+  };
+
+  const renderWalletGuideView = () => styled ? renderLearn(false) : (
     <>
       {subHeader(handleBackToList)}
       <div className="pl-center">
@@ -1553,8 +1605,10 @@ export function WalletModal({
             <div className="pl-actions" style={{ marginTop: 16 }}>
               {canCopy && (
                 <button type="button" className="pl-btn pl-btn-ghost" onClick={() => { void handleCopyLink(); }} data-state={linkCopy}>
-                  <Icon name={linkCopy === 'copied' ? 'check' : 'copy'} size={14} />
-                  <bdi dir="auto">{linkCopy === 'copied' ? t('linkCopied') : linkCopy === 'failed' ? t('copyFailed') : t('copyLink')}</bdi>
+                  <span key={linkCopy} className="pl-swap">
+                    <Icon name={linkCopy === 'copied' ? 'check' : 'copy'} size={14} />
+                    <bdi dir="auto">{linkCopy === 'copied' ? t('linkCopied') : linkCopy === 'failed' ? t('copyFailed') : t('copyLink')}</bdi>
+                  </span>
                 </button>
               )}
               {deepLinkUrl && (
@@ -1628,7 +1682,8 @@ export function WalletModal({
     // A cancellation is the user's decision, not a failure: neutral title and badge.
     const isCancelled = errorCode(surfacedError) === 'USER_REJECTED';
     const walletName = selectedWallet.name;
-    const friendly = surfacedError && !isPopupBlocked && !isAuthTimeout ? getErrorMessage(surfacedError, t) : null;
+    const friendly = surfacedError && !isPopupBlocked && !isAuthTimeout
+      ? (offline && !isCancelled ? t('offline') : getErrorMessage(surfacedError, t)) : null;
     const rawDetail = surfacedError?.message && surfacedError.message !== friendly ? surfacedError.message : null;
     const helpUrl = (() => {
       if (!isAuthTimeout || !surfacedError) return 'https://cantonwallet.com';
@@ -1647,7 +1702,7 @@ export function WalletModal({
       <>
         {subHeader(handleBackToList)}
         <div className="pl-center">
-          {spot(selectedWallet, { dim: true, shake: !isCancelled, tone: isAuthTimeout || isPopupBlocked ? 'warning' : isCancelled ? 'neutral' : 'error', mark: <Mark icon={isPopupBlocked || isAuthTimeout ? 'warning' : 'close'} color={badgeColor} /> })}
+          {spot(selectedWallet, { dim: true, shake: !isCancelled && !styled, tone: isAuthTimeout || isPopupBlocked ? 'warning' : isCancelled ? 'neutral' : 'error', mark: <Mark icon={isPopupBlocked || isAuthTimeout ? 'warning' : 'close'} color={badgeColor} /> })}
           <div role="alert">
             {heading(isPopupBlocked ? t('popupBlocked', { wallet: walletName })
               : isAuthTimeout ? t('authTimedOut') : isCancelled ? t('requestCancelled') : t('connectionFailed'))}
@@ -1838,7 +1893,7 @@ export function WalletModal({
       // The name stays "Connect Wallet" in every view (stable for assistive
       // technology and for apps' automation); on the list it is the visible title.
       aria-label={t('connectWallet')}
-      aria-labelledby={displayedView === 'list' ? titleId : undefined}
+      aria-labelledby={displayedView === 'list' && !styled ? titleId : undefined}
     >
       <div ref={modalRef} tabIndex={-1} className="pl-panel" data-view={displayedView} onClick={(e) => e.stopPropagation()}>
         <div className="pl-handle" aria-hidden="true" />
@@ -1853,6 +1908,7 @@ export function WalletModal({
           <div key={displayedView} className={viewExiting ? 'pl-view pl-view-exit' : 'pl-view'}>
             {displayedView === 'list' && (wide ? renderHero() : renderListView())}
             {displayedView === 'wallet-guide' && renderWalletGuideView()}
+            {displayedView === 'get-wallet' && renderGetWalletView()}
             {displayedView === 'connecting' && renderConnectingView()}
             {displayedView === 'success' && renderSuccessView()}
             {displayedView === 'error' && renderErrorView()}

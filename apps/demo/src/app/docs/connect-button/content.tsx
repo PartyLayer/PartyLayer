@@ -38,7 +38,8 @@ function Navbar() {
         { prop: 'holdings', type: 'AccountHoldings', description: 'Authorized holdings bound to the exact party and CAIP-2 network; shows available and locked balances in the account panel.' },
         { prop: 'showNetwork', type: '"auto" | "always" | "never"', default: '"auto"', description: 'Network chip beside the account. "auto" shows Devnet and Testnet and hides Mainnet; "always" also shows Mainnet; "never" hides it. The menu always names the network.' },
         { prop: 'layout', type: '"compact" | "wide"', default: '"compact"', description: 'Layout of the wallet modal and the account panel (see the WalletModal docs). Also a PartyLayerKit prop.' },
-        { prop: 'explorerUrl', type: '(partyId: string, network: string) => string | undefined', description: 'A link to the party on a block explorer, shown in the account panel as "View on explorer". Only https links are shown; return undefined to hide it.' },
+        { prop: 'explorerUrl', type: '(partyId: string, network: string) => string | undefined', description: 'A link to the party on a block explorer, shown in the account panel as "View on Explorer". Only https links are shown; return undefined to hide it.' },
+        { prop: 'balance', type: 'ReactNode', description: 'Optional balance shown after the party ID in the connected button, for example a formatted amount from your own ledger read.' },
       ]} />
 
       <H2 id="states">Button States</H2>

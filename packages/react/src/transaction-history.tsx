@@ -132,6 +132,22 @@ export function useRecentTransactions(): readonly TransactionFlowRecord[] {
 /** Shorten a long ledger id (an update id is 68 characters) to its first 8 and last 6; short command ids stay whole. */
 const shortId = (id: string) => id.length <= 24 ? id : `${id.slice(0, 8)}\u2026${id.slice(-6)}`;
 
+/** "now", "5 min ago", "2 hr ago", "3 days ago" in the UI language; '' when unknown. */
+function relativeTime(at: number | undefined, locale: string): string {
+  if (typeof at !== 'number' || !Number.isFinite(at)) return '';
+  const seconds = (at - Date.now()) / 1000;
+  const abs = Math.abs(seconds);
+  try {
+    const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+    if (abs < 45) return format.format(0, 'second');
+    if (abs < 3600) return format.format(Math.round(seconds / 60), 'minute');
+    if (abs < 86400) return format.format(Math.round(seconds / 3600), 'hour');
+    return format.format(Math.round(seconds / 86400), 'day');
+  } catch {
+    return '';
+  }
+}
+
 /** Presentational recent activity; pass only ledger-verified records as confirmed. */
 export function RecentTransactions({ transactions, limit = 5 }: {
   transactions: readonly TransactionFlowRecord[];
@@ -154,17 +170,21 @@ export function RecentTransactions({ transactions, limit = 5 }: {
         // A status dot: green confirmed, red rejected/failed, amber unknown, a
         // small spinner while the wallet or the ledger has not answered yet.
         const open = record.status === 'awaitingApproval' || record.status === 'submitted';
+        const at = (record as { updatedAt?: number; createdAt?: number }).updatedAt ?? (record as { createdAt?: number }).createdAt;
+        const when = relativeTime(at, locale);
         const dot = record.status === 'confirmed' ? c.success : record.status === 'unknown' ? c.warning
           : record.status === 'rejected' || record.status === 'failed' ? c.error : c.textSecondary;
         return <li key={record.id} data-status={record.status} style={{ display: 'flex', gap: '8px', padding: '6px 0', overflowWrap: 'anywhere' }}>
           {open
             ? <span className="pl-spin" aria-hidden="true" style={{ width: '8px', height: '8px', borderWidth: '1.5px', marginTop: '4px', color: dot }} />
             : <span aria-hidden="true" style={{ width: '8px', height: '8px', borderRadius: '50%', marginTop: '4px', flexShrink: 0, background: dot }} />}
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div><bdi dir="auto">{text}</bdi></div>
             {identifier && <div dir="ltr" title={String(identifier)} style={{ marginTop: '3px', color: c.textSecondary,
               fontFamily: theme.fontFamilyMono ?? 'ui-monospace, monospace', fontSize: '11px' }}>{shortId(String(identifier))}</div>}
           </div>
+          {when && <time className="pl-tx-time" dateTime={new Date(at as number).toISOString()}
+            style={{ flexShrink: 0, color: c.textSecondary, fontSize: '11px', whiteSpace: 'nowrap', marginTop: '1px' }}>{when}</time>}
         </li>;
       })}
     </ol>

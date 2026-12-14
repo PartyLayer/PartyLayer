@@ -40,7 +40,7 @@ function ModalHarness({ hide = false }: { hide?: boolean }) {
     <>
       <button onClick={() => setOpen(true)}>Open wallets</button>
       <input aria-label="Vendor approval" />
-      <WalletModal isOpen={open && !hide} onClose={() => setOpen(false)} />
+      <WalletModal isOpen={open && !hide} onClose={() => setOpen(false)} showAttribution />
     </>
   );
 }

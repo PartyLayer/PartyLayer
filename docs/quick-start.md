@@ -104,7 +104,41 @@ export default function Home() {
 }
 ```
 
-Users can open the picker, choose an available wallet and approve its connection. The connected button opens the account menu. The modal shows **Powered by PartyLayer** by default. Hosted-wallet login and extension installation are handled by the wallet.
+Users can open the picker, choose an available wallet and approve its connection. The connected button opens the account panel. Hosted-wallet login and extension installation are handled by the wallet. Pass `showAttribution` to show **Powered by PartyLayer** in the modal footer; it is off by default.
+
+### Choose a layout
+
+`layout` on `PartyLayerKit` (or on `ConnectButton` and `WalletModal`) picks one of two connect layouts. Both become a bottom sheet on phones, follow `prefers-reduced-motion`, and support every theme, locale and right-to-left text.
+
+**Compact** (the default) is one column: your app's icon and name, then large wallet cards with status chips such as **Detected** and **Last used**. The height follows each view.
+
+```tsx
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="Acme Markets" appIcon="/acme-icon.png" layout="compact">
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+**Wide** shows two panes on desktop: the wallet list, grouped into Last used, CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is. Picking a wallet puts its QR code, connecting state or error in that pane while the list stays in view.
+
+```tsx
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="Acme Markets" layout="wide">
+      <ConnectButton explorerUrl={(party) => `https://explorer.example/party/${encodeURIComponent(party)}`} />
+    </PartyLayerKit>
+  );
+}
+```
+
+`explorerUrl` adds **View on Explorer** to the account panel (https links only). `balance` puts a balance you read from the ledger beside the party ID in the connected button.
 
 ## Read the connected account
 

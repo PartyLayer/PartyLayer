@@ -386,7 +386,9 @@ A pre-built modal for wallet selection.
 | `onConnect` | `(sessionId: string) => void` | No | Optional; called with the new session id after a successful connection |
 | `walletIcons` | `Record<string, string>` | No | Override wallet logos by wallet id |
 | `walletOrder` | `readonly string[]` | No | Wallet ids in display order; unlisted wallets fall to the end |
-| `showAttribution` | `boolean` | No | Show the muted "Powered by PartyLayer" footer line (default `true`) |
+| `showAttribution` | `boolean` | No | Show the muted "Powered by PartyLayer" footer line (default `false`) |
+| `layout` | `'compact' \| 'wide'` | No | Connect modal and account panel layout (default `'compact'`) |
+| `appIcon` | `string` | No | App icon URL for the connect modal header |
 | `disclaimer` | `ReactNode` | No | Optional legal line (e.g. Terms / Privacy) shown above the footer |
 | `showWalletGuide` | `boolean` | No | Show the "New to Canton wallets?" explainer row (default `true`) |
 

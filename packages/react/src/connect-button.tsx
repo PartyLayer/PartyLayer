@@ -69,6 +69,11 @@ export interface ConnectButtonProps {
    * "View on explorer". Return `undefined` to hide it (for example on Devnet).
    */
   explorerUrl?: (partyId: string, network: string) => string | undefined;
+  /**
+   * Optional balance shown in the connected button after the party id (for
+   * example a formatted Canton Coin amount from your own ledger read).
+   */
+  balance?: React.ReactNode;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -132,6 +137,15 @@ function preloadAccountStyles(): void {
     (module) => { injectStyles(module.ACCOUNT_STYLE_ID, module.ACCOUNT_CSS); },
     () => { accountStylesPromise = null; },
   );
+}
+
+/** `client.prewarm()` when the SDK has it; best effort, never throws. */
+function warmClient(client: unknown): void {
+  const target = client as { prewarm?: () => unknown } | null;
+  try {
+    const result = typeof target?.prewarm === 'function' ? target.prewarm() : undefined;
+    if (result && typeof (result as Promise<unknown>).then === 'function') (result as Promise<unknown>).then(undefined, () => {});
+  } catch { /* warming is best effort */ }
 }
 
 // ─── Deterministic avatar ──────────────────────────────────────────────────────
@@ -282,6 +296,7 @@ export function ConnectButton({
   showNetwork = 'auto',
   layout: propLayout,
   explorerUrl,
+  balance,
 }: ConnectButtonProps) {
   useStyles(BASE_STYLE_ID, BASE_CSS);
   const attribution = useAttribution();
@@ -374,7 +389,24 @@ export function ConnectButton({
     const timer = setTimeout(prefetch, 2000);
     return () => clearTimeout(timer);
   }, [Modal, session]);
-  const prefetch = () => { if (!Modal) void preloadWalletModal().catch(() => {}); };
+  // Warm up on intent (hover or focus): the picker's code, the wallets' icons
+  // and the client's connect plans, so the picker opens at once and a popup
+  // wallet opens inside the click.
+  let client: unknown = null;
+  try { client = usePartyLayerContext().client; } catch { /* no provider */ }
+  const warmedRef = useRef(false);
+  const prefetch = () => {
+    if (!Modal) void preloadWalletModal().catch(() => {});
+    if (warmedRef.current) return;
+    warmedRef.current = true;
+    warmClient(client);
+    if (typeof Image !== 'undefined') {
+      for (const w of wallets ?? []) {
+        const url = resolveWalletIcon(w.walletId, walletIcons, w.icons?.sm);
+        if (url) new Image().src = url;
+      }
+    }
+  };
 
   // A connection can replace another connection without passing through null.
   // Close transient picker/account UI for every new session, including one
@@ -489,6 +521,8 @@ export function ConnectButton({
     try {
       await navigator.clipboard.writeText(partyId);
       setCopied(true);
+      // A short tap on phones that support it.
+      if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(10);
       setLiveText((previous) => { const text = t('partyIdCopied'); return previous === text ? `${text}\u00A0` : text; });
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
@@ -571,7 +605,8 @@ export function ConnectButton({
             ...style,
           }}
         >
-          {busy ? <span className="pl-spin" aria-hidden="true" /> : <Icon name="wallet" />}
+          {styled && isConnecting ? <span className="pl-skel-av" aria-hidden="true" />
+            : busy ? <span className="pl-spin" aria-hidden="true" /> : <Icon name="wallet" />}
           <bdi dir="auto">{isConnecting ? t('connecting') : label ?? t('connectWallet')}</bdi>
         </button>
         {authenticationError}
@@ -631,6 +666,7 @@ export function ConnectButton({
           ? <span className="pl-av-dot" style={{ position: 'static', boxShadow: 'none' }} />
           : avatar(styled ? 28 : 24)}
         {accountStatus !== 'avatar' && <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>}
+        {accountStatus === 'full' && balance != null && <span className="pl-cb-balance">{balance}</span>}
       </>
     );
   }
@@ -743,7 +779,10 @@ export function ConnectButton({
                     </div>
                   </div>
                   <div className="pl-acct-meta">
-                    <span className="pl-acct-wallet"><bdi dir="auto">{walletName}</bdi></span>
+                    <span className="pl-acct-wallet">
+                      <ConnectedWalletIcon name={walletName} iconUrl={walletIconUrl} size={16} />
+                      <bdi dir="auto">{walletName}</bdi>
+                    </span>
                     {net && (
                       <span className="pl-chip" data-net={net}>
                         <span className="pl-sr">{t('accountNetwork', { network: netName })}</span>
@@ -831,8 +870,8 @@ export function ConnectButton({
                   onKeyDown={handleMenuKeyDown} className="pl-mlist">
                   <button type="button" role="menuitem" tabIndex={-1} className="pl-mi" data-tone={copied ? 'success' : undefined}
                     onClick={() => { void handleCopy(connectedPartyId); }}>
-                    <Icon name={copied ? 'check' : 'copy'} size={15} />
-                    <bdi dir="auto">{copyLabel}</bdi>
+                    <Icon key={copied ? 'done' : 'copy'} name={copied ? 'check' : 'copy'} size={15} />
+                    <bdi key={copied ? 'done-label' : 'label'} dir="auto" className="pl-swap">{copyLabel}</bdi>
                   </button>
                   {explorerLink && (
                     <a role="menuitem" tabIndex={-1} className="pl-mi" href={explorerLink} target="_blank" rel="noopener noreferrer"
@@ -840,6 +879,13 @@ export function ConnectButton({
                       <Icon name="external" size={15} />
                       <bdi dir="auto">{t('viewOnExplorer')}</bdi>
                     </a>
+                  )}
+                  {styled && (
+                    <button type="button" role="menuitem" tabIndex={-1} className="pl-mi"
+                      onClick={() => { setDropdownOpen(false); setModalOpen(true); }}>
+                      <Icon name="wallet" size={15} />
+                      <bdi dir="auto">{t('switchWallet')}</bdi>
+                    </button>
                   )}
                   {authentication?.status === 'authenticated' && (
                     <button type="button" role="menuitem" tabIndex={-1} className="pl-mi"

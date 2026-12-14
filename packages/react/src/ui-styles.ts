@@ -154,7 +154,7 @@ const reduced = (rules: string) =>
  * Base tokens, focus ring, buttons, chips, the connect button and the account
  * menu. Part of the initial bundle (the connect button paints on first load).
  */
-export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-dur-slow:240ms;--pl-dur-sheet:360ms;--pl-ease-standard:cubic-bezier(.2,0,0,1);--pl-ease-enter:cubic-bezier(.2,.8,.2,1);--pl-ease-exit:cubic-bezier(.4,0,1,1);--pl-ease-pop:cubic-bezier(.34,1.18,.64,1);--pl-ease-sheet:cubic-bezier(.32,.72,0,1);-webkit-tap-highlight-color:transparent}
+export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-dur-slow:240ms;--pl-dur-sheet:360ms;--pl-ease-standard:cubic-bezier(.2,0,0,1);--pl-ease-enter:cubic-bezier(.2,.8,.2,1);--pl-ease-exit:cubic-bezier(.4,0,1,1);--pl-ease-pop:cubic-bezier(.34,1.18,.64,1);--pl-ease-sheet:cubic-bezier(.32,.72,0,1);--pl-ease-out:cubic-bezier(.22,1,.36,1);-webkit-tap-highlight-color:transparent}
 .pl-root *,.pl-root *::before,.pl-root *::after{box-sizing:border-box}
 .pl-root :focus{outline:none}
 .pl-root :focus-visible,.pl-root.pl-cb:focus-visible{outline:2px solid var(--pl-focus-ring);outline-offset:2px}
@@ -234,14 +234,21 @@ export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-d
 [dir=rtl] .pl-menu[data-flip]{transform-origin:top right}
 .pl-cb-new{--pl-cb-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(15,23,42,.14),0 8px 20px -8px color-mix(in srgb,var(--pl-primary) 70%,transparent);border-radius:calc(var(--pl-radius-md)*1.4)!important;background-image:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0))}
 .pl-cb-new:not(:disabled):hover{--pl-cb-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 4px rgba(15,23,42,.12),0 12px 28px -8px color-mix(in srgb,var(--pl-primary) 75%,transparent)}
-.pl-cb-account.pl-cb-new{--pl-cb-bg:var(--pl-bg);--pl-cb-shadow:0 1px 2px rgba(15,23,42,.06),0 4px 14px -6px rgba(15,23,42,.18);background-image:none;font-weight:600!important}
+.pl-cb-account.pl-cb-new{animation:pl-pill-in 260ms var(--pl-ease-out);--pl-cb-bg:var(--pl-bg);--pl-cb-shadow:0 1px 2px rgba(15,23,42,.06),0 4px 14px -6px rgba(15,23,42,.18);background-image:none;font-weight:600!important}
 .pl-cb-account.pl-cb-new:not(:disabled):hover{--pl-cb-shadow:0 2px 4px rgba(15,23,42,.08),0 10px 24px -10px rgba(15,23,42,.3)}
 .pl-cb-account.pl-cb-new .pl-av{box-shadow:0 0 0 2px var(--pl-bg),0 0 0 3px color-mix(in srgb,var(--pl-text) 10%,transparent)}
 :is(.pl-l-compact,.pl-l-wide) .pl-chip-lg{gap:7px;padding:0 13px;border-radius:calc(var(--pl-radius-md)*1.4);font-size:13px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 22%,transparent)}
-:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg::before{width:7px;height:7px;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}
+:is(.pl-l-compact,.pl-l-wide) .pl-chip::before{display:none}
+:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg{animation:pl-pill-in 260ms var(--pl-ease-out)}
+@keyframes pl-pill-in{from{opacity:0;transform:scale(.96)}}
+.pl-cb-balance{padding-inline-start:10px;margin-inline-start:2px;border-inline-start:1px solid var(--pl-border);color:var(--pl-text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pl-cb-new.pl-cb-restoring{position:relative;overflow:hidden;animation:none;opacity:1!important;--pl-cb-bg:var(--pl-surface);--pl-cb-shadow:none;background-image:none;color:var(--pl-text-secondary)!important}
+.pl-cb-new.pl-cb-restoring::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--pl-bg) 70%,transparent),transparent);transform:translateX(-100%);animation:pl-sweep 1.4s var(--pl-ease-standard) infinite}
+@keyframes pl-sweep{to{transform:translateX(100%)}}
+.pl-skel-av{width:24px;height:24px;margin-inline-start:-8px;border-radius:50%;background:color-mix(in srgb,var(--pl-text) 12%,transparent);flex-shrink:0}
 .pl-handle{display:none;width:36px;height:4px;margin:8px auto 8px;border-radius:2px;background:var(--pl-border-strong)}
 @media (max-width:560px),(pointer:coarse) and (max-width:768px){.pl-menu{position:fixed;inset:auto 0 0 0;top:auto;width:100%;max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);border-radius:var(--pl-radius-xl) var(--pl-radius-xl) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:pl-sheet-in var(--pl-dur-sheet) var(--pl-ease-sheet)}.pl-menu-scrim{display:block;position:fixed;inset:0;z-index:var(--pl-z-menu);background:var(--pl-overlay);animation:pl-fade-in var(--pl-dur-base)}.pl-menu .pl-handle{display:block}}
-${reduced('% .pl-cb,% .pl-chev,% .pl-btn,% .pl-mi{transition:none!important;transform:none!important}% .pl-cb-restoring{animation:none}% .pl-menu,% .pl-menu-scrim{animation:pl-fade-in 120ms!important}% .pl-av::after,% .pl-spin{animation-duration:2.4s!important}')}
+${reduced('% .pl-cb-account.pl-cb-new,% .pl-chip-lg,% .pl-cb-restoring::after{animation:none!important}% .pl-cb,% .pl-chev,% .pl-btn,% .pl-mi{transition:none!important;transform:none!important}% .pl-cb-restoring{animation:none}% .pl-menu,% .pl-menu-scrim{animation:pl-fade-in 120ms!important}% .pl-av::after,% .pl-spin{animation-duration:2.4s!important}')}
 .pl-nomotion *,.pl-nomotion{transition:none!important;animation-duration:0s!important}`;
 
 export const BASE_STYLE_ID = 'partylayer-ui-base';

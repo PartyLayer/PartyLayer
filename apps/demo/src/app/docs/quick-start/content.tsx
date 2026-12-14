@@ -111,8 +111,50 @@ export default function Home() {
 }`}</CodeBlock>
       <P>
         Users choose a wallet and approve its connection. The connected button opens the account
-        menu. The modal shows <Strong>Powered by PartyLayer</Strong> by default. Hosted login and
-        extension installation remain wallet prerequisites.
+        panel. Hosted login and extension installation remain wallet prerequisites. Pass{' '}
+        <Code>showAttribution</Code> to show <Strong>Powered by PartyLayer</Strong> in the modal
+        footer; it is off by default.
+      </P>
+
+      <H3 id="choose-a-layout">Choose a layout</H3>
+      <P>
+        <Code>layout</Code> on <Code>PartyLayerKit</Code> (or on <Code>ConnectButton</Code> and{' '}
+        <Code>WalletModal</Code>) picks one of two connect layouts. Both become a bottom sheet on
+        phones, follow <Code>prefers-reduced-motion</Code>, and support every theme, locale and
+        right-to-left text.
+      </P>
+      <P>
+        <Strong>Compact</Strong> (the default) is one column: your app&apos;s icon and name, then large
+        wallet cards with status chips such as <Strong>Detected</Strong> and <Strong>Last used</Strong>.
+        The height follows each view.
+      </P>
+      <CodeBlock language="tsx">{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="Acme Markets" appIcon="/acme-icon.png" layout="compact">
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}`}</CodeBlock>
+      <P>
+        <Strong>Wide</Strong> shows two panes on desktop: the wallet list, grouped into Last used,
+        CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is. Picking a
+        wallet puts its QR code, connecting state or error in that pane while the list stays in view.
+      </P>
+      <CodeBlock language="tsx">{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="Acme Markets" layout="wide">
+      <ConnectButton explorerUrl={(party) => \`https://explorer.example/party/\${encodeURIComponent(party)}\`} />
+    </PartyLayerKit>
+  );
+}`}</CodeBlock>
+      <P>
+        <Code>explorerUrl</Code> adds <Strong>View on Explorer</Strong> to the account panel (https
+        links only). <Code>balance</Code> puts a balance you read from the ledger beside the party ID
+        in the connected button.
       </P>
 
       <H2 id="using-hooks">Read the connected account</H2>

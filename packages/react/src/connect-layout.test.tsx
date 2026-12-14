@@ -10,7 +10,8 @@ import type { WalletInfo } from '@partylayer/sdk';
 import { WalletModal } from './modal';
 import { dotQrSvg } from './qr-dots';
 import { ConnectButton, preloadWalletModal } from './connect-button';
-import { checkWalletConnectSetup, layoutClass, WALLETCONNECT_SETUP_URL, type WalletConnectSetupStatus } from './connect-layout';
+import { getWalletConnectSetup as checkWalletConnectSetup, WALLETCONNECT_SETUP_URL } from '@partylayer/core';
+import { layoutClass, type WalletConnectSetupStatus } from './connect-layout';
 
 const wallet = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
   walletId: id, name, capabilities: ['connect'], icons: {}, website: '', docs: [],
@@ -23,10 +24,12 @@ const state = vi.hoisted(() => ({
   connect: vi.fn(),
   attribution: undefined as Record<string, unknown> | undefined,
   reset: vi.fn(),
+  listError: null as Error | null,
+  refetch: vi.fn(),
 }));
 vi.mock('./hooks', () => ({
   useClientSession: () => state.session,
-  useWallets: () => ({ wallets: state.wallets, isLoading: false }),
+  useWallets: () => ({ wallets: state.wallets, isLoading: false, error: state.listError, refetch: state.refetch }),
   useConnect: () => ({ connect: state.connect, error: null, reset: state.reset, isConnecting: false }),
   useDisconnect: () => ({ disconnect: vi.fn() }),
 }));
@@ -70,7 +73,9 @@ describe('layout', () => {
     render(<WalletModal isOpen onClose={() => {}} layout="wide" />);
     expect(screen.getByText('What is a Canton wallet?')).toBeTruthy();
     const sections = Array.from(document.querySelectorAll('.pl-sec > span:first-child')).map((el) => el.textContent);
-    expect(sections).toEqual(['Detected', 'Wallets']);
+    expect(sections).toEqual(['Wallets']);
+    // The same Detected chip as compact, on the detected wallet's row.
+    expect(document.querySelector('.pl-pane-l .pl-status-chip[data-kind="detected"]')?.closest('.pl-row')?.textContent).toContain('Beta Wallet');
     fireEvent.click(screen.getByText('Alpha Wallet'));
     act(() => { vi.advanceTimersByTime(400); });
     expect(document.querySelector('.pl-pane-l .pl-row[aria-current="true"]')?.textContent).toContain('Alpha Wallet');
@@ -88,7 +93,79 @@ describe('layout', () => {
   });
 });
 
+describe('keyboard, search, emphasis, offline', () => {
+  it('arrow keys move between wallets; search shows above six wallets and matches letters in order or the id', () => {
+    state.wallets = [...Array.from({ length: 6 }, (_, i) => wallet(`w${i}`, `Wallet ${i}`)), wallet('lumen', 'Lumen Wallet')];
+    render(<WalletModal isOpen onClose={() => {}} />);
+    const rows = () => Array.from(document.querySelectorAll<HTMLElement>('.pl-row'));
+    rows()[0].focus();
+    fireEvent.keyDown(rows()[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(rows()[1]);
+    fireEvent.keyDown(rows()[1], { key: 'ArrowUp' });
+    fireEvent.keyDown(rows()[0], { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(rows()[rows().length - 1]);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'lmn' } });
+    expect(rows().map((r) => r.querySelector('.pl-row-name > span')?.textContent)).toEqual(['Lumen Wallet']);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'w3' } });
+    expect(rows().map((r) => r.querySelector('.pl-row-name > span')?.textContent)).toEqual(['Wallet 3']);
+  });
+
+  it('gives the only detected wallet the primary emphasis, and none when two are detected', () => {
+    const { rerender } = render(<WalletModal isOpen onClose={() => {}} />);
+    expect(document.querySelector('.pl-row[data-emphasis]')?.textContent).toContain('Beta Wallet');
+    state.wallets = [...state.wallets, wallet('gamma', 'Gamma Wallet', { metadata: { transport: 'popup', announced: 'true' } })];
+    rerender(<WalletModal isOpen onClose={() => {}} />);
+    expect(document.querySelector('.pl-row[data-emphasis]')).toBeNull();
+    // A wallet that announces after opening joins the list without remounting the others.
+    expect(screen.getByText('Gamma Wallet')).toBeTruthy();
+  });
+
+  it('says it is offline instead of a generic list failure', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    state.wallets = [];
+    state.listError = new Error('fetch failed');
+    render(<WalletModal isOpen onClose={() => {}} />);
+    expect(screen.getByRole('alert').textContent).toContain("You're offline. Reconnect to continue.");
+    expect(state.refetch).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(state.refetch).toHaveBeenCalledTimes(1);
+    online.mockRestore();
+    state.listError = null;
+  });
+});
+
+describe('wallet explainer', () => {
+  it('three headed points, then Get a Wallet lists https install links and Learn More opens the docs', () => {
+    vi.useFakeTimers();
+    state.wallets = [wallet('alpha', 'Alpha Wallet', { website: 'https://alpha.example' }), wallet('beta', 'Beta Wallet', { website: 'http://insecure.example' })];
+    render(<WalletModal isOpen onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: "Don't have a wallet?" }));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(screen.getByRole('heading', { name: 'What is a Canton wallet?' })).toBeTruthy();
+    expect(Array.from(document.querySelectorAll('.pl-points b')).map((b) => b.textContent))
+      .toEqual(['Your party ID', 'You approve every transaction', 'Private by design']);
+    expect(screen.getByRole('link', { name: 'Learn More' }).getAttribute('target')).toBe('_blank');
+    fireEvent.click(screen.getByRole('button', { name: 'Get a Wallet' }));
+    act(() => { vi.advanceTimersByTime(400); });
+    const get = screen.getByRole('link', { name: 'Get: Alpha Wallet' }) as HTMLAnchorElement;
+    expect(get.href).toBe('https://alpha.example/');
+    expect(screen.queryByRole('link', { name: 'Get: Beta Wallet' })).toBeNull();
+    expect(state.connect).not.toHaveBeenCalled();
+  });
+});
+
 describe('account panel', () => {
+  it('shows the balance slot and offers Switch Wallet, which opens the picker', async () => {
+    state.session = { partyId: toPartyId(`alice::1220${'ab'.repeat(32)}`), walletId: toWalletId('alpha'), network: 'devnet' } as Session;
+    render(<ConnectButton balance="12.5 CC" />);
+    expect(document.querySelector('.pl-cb-balance')?.textContent).toBe('12.5 CC');
+    fireEvent.click(screen.getByRole('button', { name: /Account alice/ }));
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Switch Wallet' })); });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Connect Wallet' })).toBeTruthy();
+  });
+
   const session = { partyId: toPartyId(`alice::1220${'ab'.repeat(32)}`), walletId: toWalletId('alpha'), network: 'devnet' } as Session;
 
   it('shows the identicon panel with an https explorer link, and never a non-https one', () => {
@@ -96,13 +173,13 @@ describe('account panel', () => {
     const { unmount } = render(<ConnectButton explorerUrl={(party) => `https://explorer.example/p/${party}`} />);
     fireEvent.click(screen.getByRole('button', { name: /Account alice/ }));
     expect(document.querySelector('.pl-acct .pl-acct-hero svg')).not.toBeNull();
-    const link = screen.getByRole('menuitem', { name: 'View on explorer' }) as HTMLAnchorElement;
+    const link = screen.getByRole('menuitem', { name: 'View on Explorer' }) as HTMLAnchorElement;
     expect(link.href).toBe(`https://explorer.example/p/${session.partyId}`);
     expect(link.target).toBe('_blank');
     unmount();
     render(<ConnectButton explorerUrl={() => 'javascript:alert(1)'} />);
     fireEvent.click(screen.getByRole('button', { name: /Account alice/ }));
-    expect(screen.queryByRole('menuitem', { name: 'View on explorer' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'View on Explorer' })).toBeNull();
   });
 
   it('opens toward the other side when it would cross the viewport edge', () => {
@@ -156,11 +233,11 @@ describe('WalletConnect setup row (development builds only)', () => {
 
   it('is not a wallet: clicking it never connects, and it is not counted or searchable', () => {
     vi.stubEnv('NODE_ENV', 'development');
-    state.wallets = Array.from({ length: 6 }, (_, i) => wallet(`w${i}`, `Wallet ${i}`));
+    state.wallets = Array.from({ length: 7 }, (_, i) => wallet(`w${i}`, `Wallet ${i}`));
     render(<WalletModal isOpen onClose={() => {}} walletConnectSetup={needs('not-configured')} />);
     fireEvent.click(setupRow()!);
     expect(state.connect).not.toHaveBeenCalled();
-    expect(document.querySelector('.pl-sec span + span')?.textContent).toBe('6');
+    expect(document.querySelector('.pl-sec span + span')?.textContent).toBe('7');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'wallet' } });
     expect(setupRow()).toBeNull();
   });

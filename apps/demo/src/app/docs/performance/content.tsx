@@ -79,9 +79,9 @@ export default function PerformancePage() {
         <Code>{'{ PartyLayerProvider, ConnectButton }'}</Code>:
       </P>
       <UL>
-        <LI>Initial, dynamic imports excluded (picker, account-panel styles, QR encoder, the 12 lazy catalogs): 24.75 kB, limit 24.9 kB.</LI>
-        <LI>After the first open, initial plus the picker chunk (<Code>{'WalletModal'}</Code>): 42.39 kB, limit 42.6 kB.</LI>
-        <LI>Ceiling, every lazy chunk inlined so total bytes cannot drift unseen: 53.44 kB, limit 53.6 kB.</LI>
+        <LI>Initial, dynamic imports excluded (picker, account-panel styles, QR encoder, the 12 lazy catalogs): 25.91 kB, limit 26.05 kB.</LI>
+        <LI>After the first open, initial plus the picker chunk (<Code>{'WalletModal'}</Code>): 44.19 kB, limit 44.35 kB.</LI>
+        <LI>Ceiling, every lazy chunk inlined so total bytes cannot drift unseen: 55.51 kB, limit 55.65 kB.</LI>
       </UL>
       <P>
         The compact and wide layouts (2026-12-14) added 1.59 kB to the initial entry (the party identicon, the

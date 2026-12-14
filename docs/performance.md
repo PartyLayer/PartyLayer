@@ -73,9 +73,9 @@ the page pays for the button only. The size gate measures three numbers for
 
 | Entry | What it counts | Measured | Limit |
 |---|---|---|---|
-| Initial | Dynamic imports excluded (picker, account-panel styles, QR encoder, the 12 lazy catalogs) | 24.75 kB | 24.9 kB |
-| After the first open | Initial plus the picker chunk (`WalletModal`) | 42.39 kB | 42.6 kB |
-| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 53.44 kB | 53.6 kB |
+| Initial | Dynamic imports excluded (picker, account-panel styles, QR encoder, the 12 lazy catalogs) | 25.91 kB | 26.05 kB |
+| After the first open | Initial plus the picker chunk (`WalletModal`) | 44.19 kB | 44.35 kB |
+| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 55.51 kB | 55.65 kB |
 
 The compact and wide layouts (2026-12-14) added 1.59 kB to the initial entry (the party
 identicon, the button and network-pill styles, the account panel's markup and nine strings in

@@ -32,12 +32,15 @@ const MENU = { w: 760, h: 720, scale: 0.55 };
 
 function Frame({ id, look, size, label }: { id: string; look: Look; size: { w: number; h: number; scale: number }; label: string }) {
   const query = lookToQuery(look);
+  // Remounting the iframe replays the state from its first frame.
+  const [run, setRun] = useState(0);
   const src = `/ui-states/frame?s=${id}${query ? `&${query}` : ''}`;
   return (
     <figure style={{ margin: 0 }}>
       <div style={{ width: size.w * size.scale, height: size.h * size.scale, overflow: 'hidden', borderRadius: 10,
         border: '1px solid rgba(127,127,127,0.25)', background: look.mode === 'dark' ? '#07090E' : '#F4F5F7' }}>
         <iframe
+          key={run}
           title={`${label} (${look.mode}${look.rtl ? ', RTL' : ''})`}
           src={src}
           width={size.w}
@@ -49,6 +52,10 @@ function Frame({ id, look, size, label }: { id: string; look: Look; size: { w: n
       </div>
       <figcaption style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 6, fontSize: 12, color: '#64748B' }}>
         <span>{label}</span>
+        <button type="button" onClick={() => setRun((n) => n + 1)}
+          style={{ marginInlineStart: 'auto', padding: 0, border: 0, background: 'none', color: 'inherit', font: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}>
+          replay
+        </button>
         <a href={src} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>open ↗</a>
       </figcaption>
     </figure>
@@ -101,6 +108,7 @@ const BUTTON_TILES: ButtonTile[] = [
   { id: 'b11', title: 'B11 With Sign in', phase: 'P0', scenario: session('mainnet'), auth: true },
   { id: 'b8p', title: 'B8 Pending transaction', phase: 'P1', scenario: session('mainnet'), journal: ['submitted'] },
   { id: 'b8u', title: 'B8 Unknown outcome', phase: 'P1', scenario: session('mainnet'), journal: ['unknown'] },
+  { id: 'b12', title: 'B12 With balance slot', phase: 'P1', scenario: session('testnet'), props: { balance: '1,250.50 CC' } },
 ];
 
 function ButtonCell({ tile, look }: { tile: ButtonTile; look: Look }) {
@@ -173,6 +181,7 @@ export default function UiStatesPage() {
   const [radius, setRadius] = useState<Look['radius']>('');
   const [viewport, setViewport] = useState<ViewportChoice>('both');
   const [liveKey, setLiveKey] = useState(0);
+  const [replay, setReplay] = useState(0);
   const [direction, setDirection] = useState<Direction>(() => {
     if (typeof window === 'undefined') return 'compact';
     const saved = new URLSearchParams(window.location.search).get('dir');
@@ -193,7 +202,7 @@ export default function UiStatesPage() {
   const c = pageColors(primary);
 
   // Remount the live demo when the look changes, so it starts disconnected.
-  useEffect(() => { setLiveKey((k) => k + 1); }, [family, accent, mode, rtl, reduced, radius, direction]);
+  useEffect(() => { setLiveKey((k) => k + 1); }, [family, accent, mode, rtl, reduced, radius, direction, replay]);
 
   if (!mounted) return null;
 
@@ -219,6 +228,11 @@ export default function UiStatesPage() {
         <label style={{ fontSize: 13, display: 'inline-flex', gap: 6 }}>
           <input type="checkbox" checked={reduced} onChange={(e) => setReduced(e.target.checked)} /> Reduced motion
         </label>
+        <button type="button" onClick={() => setReplay((n) => n + 1)}
+          style={{ font: '600 13px/18px inherit', fontFamily: 'inherit', padding: '6px 12px', borderRadius: 9, cursor: 'pointer',
+            border: '1px solid rgba(127,127,127,0.35)', background: 'transparent', color: 'inherit' }}>
+          Replay animations
+        </button>
         <nav style={{ display: 'flex', gap: 12, fontSize: 13, marginInlineStart: 'auto' }}>
           {[['live', 'Live'], ['buttons', 'Button'], ['menu', 'Menu'], ['modal', 'Modal']].map(([href, text]) => (
             <a key={href} href={`#${href}`} style={{ color: c.muted }}>{text}</a>
@@ -226,7 +240,7 @@ export default function UiStatesPage() {
         </nav>
       </div>
 
-      <main style={{ padding: '8px 24px 80px', maxWidth: 1680, margin: '0 auto' }}>
+      <main key={replay} style={{ padding: '8px 24px 80px', maxWidth: 1680, margin: '0 auto' }}>
         <Section id="live" title={`Live: ${DIRECTIONS.find(([id]) => id === direction)?.[1].replace(/\s+/g, ' ')}`} note="Click Connect Wallet and try each fictional wallet: every one takes a different path. Change the direction or any control above to start again.">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 520px', minWidth: 320 }}>

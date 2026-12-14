@@ -51,7 +51,7 @@ function wallet(id: string, name: string, extra: Partial<WalletInfo> & { native?
   return {
     walletId: id,
     name,
-    website: '',
+    website: `https://${id}.wallet.example`,
     docs: [],
     networks: ['devnet', 'testnet', 'mainnet'],
     capabilities: ['connect', ...(extra.caps ?? [])],

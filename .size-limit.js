@@ -81,7 +81,10 @@ module.exports = [
     // the new button and network-pill styles, the account panel's markup, the
     // explorer link and edge flip, and nine new strings in the two eager catalogs
     // (en, tr). The account panel's stylesheet is its own lazy chunk.
-    limit: '24.9 kB',
+    // 2026-12-14 polish, after merging main and the two release branches: 25.91 kB.
+    // Adds the explainer and copy strings (13 new keys, 15 rewritten) to the two eager
+    // catalogs, warm-up on intent, the balance slot, Switch Wallet and the restore skeleton.
+    limit: '26.05 kB',
   },
   {
     // The initial surface plus the picker's chunk: what the page holds after the
@@ -99,7 +102,8 @@ module.exports = [
     // layouts' stylesheet, the two-pane structure, the explainer illustration,
     // the orbit stage, the dotted QR with the logo inset and the dev-only
     // WalletConnect setup row.
-    limit: '42.6 kB',
+    // 2026-12-14 polish: 44.19 kB (explainer, Get a Wallet, trace ring, keyboard list, offline).
+    limit: '44.35 kB',
   },
   {
     // Ceiling over everything, every lazy chunk inlined (all 12 lazy catalogs, the
@@ -143,7 +147,8 @@ module.exports = [
     // visitor), the picker's stylesheet, sheet layout and new views. Measured
     // 46.32 kB; the initial bundle above fell by ~6.8 kB on the same change.
     // The SDK's WalletConnect setup exports add ~10 B of re-export surface (main).
-    limit: '53.6 kB',
+    // 2026-12-14 polish: 55.51 kB.
+    limit: '55.65 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -755,6 +760,7 @@ module.exports = [
     // (-9.87 kB). 65.25 kB leaves ~0.3 kB of headroom. No other budget moved:
     // react-native and react never reached either adapter.
     // COMBINED with the WalletConnect setup check: 65.61 kB measured.
-    limit: '65.9 kB',
+    // COMBINED with the fresh-developer fixes (typed errors, multi-tab follow): 66.28 kB.
+    limit: '66.45 kB',
   },
 ];

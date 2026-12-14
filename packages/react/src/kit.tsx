@@ -19,7 +19,8 @@ import type { TransactionJournal } from './transaction-journal';
 import { ThemeProvider } from './theme';
 import { adapterListKey, optionsKey, withLatestCallbacks } from './stable-options';
 import { PartyLayerLocaleProvider, type PartyLayerDirection } from './localization';
-import { checkWalletConnectSetup, isDevelopmentBuild, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
+import { getWalletConnectSetup } from '@partylayer/core';
+import { isDevelopmentBuild, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
 import { PartyLayerAuthenticationProvider, type PartyLayerAuthenticationAdapter } from './authentication';
 import type { ThemeInput } from './theme';
 
@@ -159,7 +160,7 @@ export interface PartyLayerKitProps {
   sessionOptions?: Partial<SessionStoreOptions>;
   /**
    * Show the muted "Powered by PartyLayer" line in the connect modal footer.
-   * Default: true. Set false to hide the attribution.
+   * Default: false. Set true to show the attribution.
    */
   showAttribution?: boolean;
   /**
@@ -267,7 +268,7 @@ export function PartyLayerKit({
   // the app chose its wallets): tell the developer WalletConnect is off and why.
   const walletConnectSetup = useMemo(() => {
     if (!isDevelopmentBuild() || adapters) return null;
-    const setup = checkWalletConnectSetup(latest.current.walletConnect);
+    const setup = getWalletConnectSetup(latest.current.walletConnect);
     return setup.status === 'needs-setup' ? setup : null;
   }, [adaptersKey, walletConnectKey]); // keyed on content, like the client
   const attribution = useMemo<AttributionConfig>(

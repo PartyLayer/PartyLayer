@@ -119,10 +119,12 @@ describe('localized connection UI', () => {
     expect(screen.getByRole('dialog', { name: 'Cüzdan Bağla' }).lang).toBe('tr');
     expect(screen.getByRole('button', { name: 'Kapat' })).not.toBeNull();
     expect(screen.getByText('Tarayıcı eklentisi')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Canton cüzdanlarında yeni misiniz?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cüzdanınız yok mu?' }));
     act(() => vi.advanceTimersByTime(130));
-    expect(screen.getByText(/Onay ve anahtar yönetimi cüzdanınızda gerçekleşir/)).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Cüzdanları görüntüle' })).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Canton cüzdanı nedir?' })).not.toBeNull();
+    expect(screen.getByText('Parti kimliğiniz')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Cüzdan Edinin' })).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Daha Fazla Bilgi' }).getAttribute('href')).toBe('https://partylayer.xyz/docs/wallets');
   });
 
   it('translates loading and connection rejection while preserving the wallet name', async () => {
