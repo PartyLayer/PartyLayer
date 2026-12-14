@@ -9,6 +9,13 @@ import { test } from 'node:test';
 const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const ID = '0123456789abcdef0123456789abcdef';
 
+/** True when the text links to the Reown dashboard: parsed origins, not substring matching. */
+function linksToReownDashboard(text) {
+  return (text.match(/https?:\/\/[^\s)\]"'<>`\u001b]+/g) ?? []).some((link) => {
+    try { return new URL(link.replace(/[.,;:!?]+$/, '')).origin === 'https://dashboard.reown.com'; } catch { return false; }
+  });
+}
+
 // Each template reads the id from its framework's public variable, in the file
 // that framework loads in development.
 const TEMPLATES = {
@@ -42,13 +49,13 @@ for (const [template, { variable, file, wired }] of Object.entries(TEMPLATES)) {
     assert.equal(run.result.status, 0, run.output);
     assert.match(run.read(file), new RegExp(`^${variable}=${ID}$`, 'm'));
     assert.match(run.read('.env.example'), new RegExp(`^${variable}=$`, 'm'));
-    assert.match(run.read('.env.example'), /https:\/\/dashboard\.reown\.com/);
+    assert.ok(linksToReownDashboard(run.read('.env.example')));
     const source = run.read(wired);
     assert.ok(source.includes(variable === 'NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID' ? 'walletconnectProjectId' : variable),
       `${wired} must read the project id`);
     const readme = run.read('README.md');
     assert.match(readme, /## Enable WalletConnect \(1 minute\)/);
-    assert.ok(readme.includes(variable) && readme.includes('https://dashboard.reown.com'));
+    assert.ok(readme.includes(variable) && linksToReownDashboard(readme));
     assert.match(run.output, /WalletConnect enabled/);
   });
 
@@ -60,7 +67,7 @@ for (const [template, { variable, file, wired }] of Object.entries(TEMPLATES)) {
     assert.ok(existsSync(join(run.project, '.env.example')));
     assert.match(run.output, /Enable WalletConnect/);
     assert.ok(run.output.includes(variable));
-    assert.ok(run.output.includes('https://dashboard.reown.com'));
+    assert.ok(linksToReownDashboard(run.output));
     assert.doesNotMatch(run.output, /WalletConnect project id\?/);
   });
 }
@@ -78,7 +85,7 @@ for (const value of ['YOUR_PROJECT_ID', 'your-walletconnect-project-id', '<proje
     t.after(run.cleanup);
     assert.equal(run.result.status, 1);
     assert.match(run.output, /--walletconnect-project-id:/);
-    assert.match(run.output, /dashboard\.reown\.com/);
+    assert.ok(linksToReownDashboard(run.output));
     assert.equal(existsSync(run.project), false);
   });
 }
@@ -110,7 +117,7 @@ test('the initial git commit includes .env.example but never the env file holdin
 test('--help documents the flag and where to get an id', () => {
   const result = spawnSync(process.execPath, [cli, '--help'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
   assert.match(result.stdout, /--walletconnect-project-id <id>/);
-  assert.match(result.stdout, /dashboard\.reown\.com/);
+  assert.ok(linksToReownDashboard(result.stdout));
 });
 
 test('the prompt validator skips on empty and explains every refusal', async () => {
@@ -121,6 +128,6 @@ test('the prompt validator skips on empty and explains every refusal', async () 
   for (const value of ['YOUR_PROJECT_ID', 'changeme', 'a"b']) {
     const checked = checkProjectIdInput(value);
     assert.equal(checked.ok, false);
-    assert.match(checked.error, /dashboard\.reown\.com/);
+    assert.ok(linksToReownDashboard(checked.error));
   }
 });
