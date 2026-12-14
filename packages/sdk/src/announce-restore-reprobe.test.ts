@@ -251,7 +251,7 @@ describe('native announced-wallet cache migration', () => {
 });
 
 describe('an announced extension that stopped answering', () => {
-  it('fails the click quickly as WALLET_NOT_INSTALLED instead of waiting for the connect deadline', async () => {
+  it('fails the click quickly as a retryable TIMEOUT, never WALLET_NOT_INSTALLED, instead of waiting for the connect deadline', async () => {
     const storage = memStorage();
     const client = makeClientB(storage);
     announce(SEND_ANNOUNCE_ID);
@@ -259,7 +259,7 @@ describe('an announced extension that stopped answering', () => {
     // No responder: the extension was disabled after it announced.
     const started = Date.now();
     await expect(client.connect({ walletId: toWalletId('send'), timeoutMs: 60_000 }))
-      .rejects.toMatchObject({ code: 'WALLET_NOT_INSTALLED' });
+      .rejects.toMatchObject({ code: 'TIMEOUT', details: expect.objectContaining({ reason: 'extension_not_responding' }) });
     expect(Date.now() - started).toBeLessThan(10_000);
     client.destroy();
   }, 15_000);

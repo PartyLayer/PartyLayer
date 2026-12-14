@@ -48,7 +48,7 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError, WalletNotInstalledError } from '@partylayer/core';
+import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError, TimeoutError } from '@partylayer/core';
 import { canonicalLedgerApiParams } from './ledger-response';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
@@ -387,11 +387,11 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         native = owner ? await owner.connect(String(this.walletId), options?.signal) : undefined;
         if (!owner) assertConnectionAccepted(await this.provider.request({ method: 'connect' }));
       } catch (error) {
-        // The extension announced earlier but no longer answers at all
-        // (disabled, removed, or updated under an open page).
-        if (unresponsiveExtension(error)) {
-          throw new WalletNotInstalledError(String(this.walletId), 'extension not responding');
-        }
+        // The extension announced on this page but did not answer in time:
+        // disabled or updated under an open page, or only slow (a service
+        // worker starting cold, a busy machine). It is installed, so this is
+        // a timeout the user can retry, never "not installed".
+        if (unresponsiveExtension(error)) throw extensionNotResponding(String(this.walletId));
         throw error;
       }
       const account = native?.account ?? await this.provider.request<CIP0103Account>({
@@ -601,6 +601,14 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       throw mapped ?? err;
     }
   }
+}
+
+/** An announced extension that did not answer the liveness read: TIMEOUT, retryable. */
+function extensionNotResponding(walletId: string): TimeoutError {
+  const error = new TimeoutError('connect');
+  error.message = 'The wallet extension did not respond. Open the extension and try again.';
+  (error as { details?: Record<string, unknown> }).details = { ...error.details, walletId, reason: 'extension_not_responding' };
+  return error;
 }
 
 /** The extension channel's "no answer to the liveness read" refusal (see extension-channel). */

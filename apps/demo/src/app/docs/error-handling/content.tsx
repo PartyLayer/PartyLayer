@@ -50,7 +50,7 @@ export default function ErrorHandlingPage() {
             {[
               { code: 'WALLET_NOT_FOUND', cls: 'WalletNotFoundError', desc: 'No wallet with the requested id is known (not in the registry and no adapter registered for it).' },
               { code: 'ADAPTER_NOT_REGISTERED', cls: 'AdapterNotRegisteredError', desc: 'A popup or remote (discovery-adapter) wallet was selected, but the app did not register a matching provider adapter.' },
-              { code: 'WALLET_NOT_INSTALLED', cls: 'WalletNotInstalledError', desc: 'Wallet was found in registry but not detected on the device, or an extension that announced no longer answers (disabled, removed or updated).' },
+              { code: 'WALLET_NOT_INSTALLED', cls: 'WalletNotInstalledError', desc: 'Wallet was found in registry but not detected on the device. An extension that announced on the page but does not answer is not reported this way: it is TIMEOUT.' },
               { code: 'USER_REJECTED', cls: 'UserRejectedError', desc: "User declined the connection or signing request in the wallet UI. Also a connect that a newer connect or a disconnect() replaced (details.reason: 'superseded'; no error event)." },
               { code: 'ORIGIN_NOT_ALLOWED', cls: 'OriginNotAllowedError', desc: 'Wallet rejected the dApp origin (domain not whitelisted).' },
               { code: 'SESSION_EXPIRED', cls: 'SessionExpiredError', desc: "The active session has expired, or no wallet is connected (details.reason: 'no_active_session'). A wallet refusing a sign, submit or transfer call with 4100 also ends the session (session:expired). A ledgerApi 4100 is a scope refusal: the error keeps details.walletRpcCode: 4100 and the session stays. User must reconnect." },
@@ -62,7 +62,7 @@ export default function ErrorHandlingPage() {
               { code: 'REGISTRY_SCHEMA_INVALID', cls: 'RegistrySchemaInvalidError', desc: 'Registry data did not match the expected schema.' },
               { code: 'INTERNAL_ERROR', cls: 'InternalError', desc: 'Unexpected internal SDK error. This is a bug. Please report it.' },
               { code: 'NETWORK_MISMATCH', cls: 'NetworkMismatchError', desc: 'The wallet is on a different network than the dApp requires. Switch the wallet network, then reconnect.' },
-              { code: 'TIMEOUT', cls: 'TimeoutError', desc: 'Operation timed out (e.g., wallet took too long to respond). A timeout after a transaction request was sent is SUBMISSION_OUTCOME_UNKNOWN instead.' },
+              { code: 'TIMEOUT', cls: 'TimeoutError', desc: "Operation timed out (e.g., wallet took too long to respond). A timeout after a transaction request was sent is SUBMISSION_OUTCOME_UNKNOWN instead. A connect to an extension that announced but did not answer within 5 seconds is TIMEOUT with details.reason: 'extension_not_responding': ask the user to open the extension and try again." },
             ].map(e => (
               <tr key={e.code} style={{ borderBottom: '1px solid rgba(15,23,42,0.10)' }}>
                 <td style={{ padding: '10px 14px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12.5, color: '#E6B800', fontWeight: 500 }}>{e.code}</td>
