@@ -289,6 +289,12 @@ was connected (`store.connect()`, the client or a modal), re-arms both the
 broadcast and reconnects after a transient drop. A party or network message that this tab already applied, or that
 reaches a disconnected tab, is ignored.
 
+A `store.connect()` that succeeds is announced too. A receiving tab that is not
+already showing that party (and is not connecting itself) reads its provider's
+live session, exactly as `restore()` does; it never asks the wallet to connect,
+so no prompt opens in the other tab. The other tab shows the new session when
+its provider reports it.
+
 On explicit logout, each receiving tab also calls its provider's standard
 `disconnect` once so the provider/SDK owner and UI agree. Reconnect is cancelled;
 provider failures are recorded in `lastError`. This does not authenticate from a
@@ -332,6 +338,7 @@ to `true`; set `false` to persist only the reconnect marker.
 | 1 to 3 | persist/restore, reconcile, corrupt/wrong-key/unknown-version/expired |
 | 4 to 7 | expiry re-auth, reconnect backoff, give-up/cancel, enqueue queue |
 | SCENARIO-8 | disconnect in tab A → tab B disconnected, **no rebroadcast** |
+| connect in tab A | a disconnected tab B reads its provider and shows the session, with no wallet prompt |
 | SCENARIO-9 | party switch → `party:changed` + snapshot rewrite; reorder → no event |
 | SCENARIO-10 | network change → `network:changed` + `onInvalidate` + snapshot update |
 | SCENARIO-11 | no BroadcastChannel → single-tab still works (graceful no-op) |

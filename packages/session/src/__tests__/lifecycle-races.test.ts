@@ -261,9 +261,11 @@ describe('multi-tab party and network messages', () => {
     const pB = mockProvider();
     const tabA = make(pA, { broadcast: { channelFactory } });
     const tabB = make(pB, { broadcast: { channelFactory } });
+    // Tab B's own provider has no session: tab A's connect announcement makes
+    // it read that provider, which keeps it disconnected.
+    pB.setConnected(false);
     await establish(tabA, pA);
     tabB.init();
-    pB.setConnected(false);
     await tabB.restore();
     const seenB: SessionEvent[] = [];
     tabB.on('party:changed', (e) => seenB.push(e));
