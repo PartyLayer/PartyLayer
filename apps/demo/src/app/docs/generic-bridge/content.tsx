@@ -252,6 +252,13 @@ export default function GenericBridgeContent() {
           <Code>{'adapter.config.restore: false'}</Code> or <Code>{'adapter.config.ledgerApi: false'}</Code>{' '}
           switch that capability off. Leaving a flag out keeps it on.
         </LI>
+        <LI>
+          <Code>{'adapter.config.announceChannel: true'}</Code> makes the SDK talk to the wallet only over the
+          target channel it announced, even when the wallet also owns <Code>{'window.canton'}</Code>. Use it for a
+          wallet whose injected object throws errors without JSON-RPC codes: over the channel, a failure after the
+          wallet had a command is reported as an unknown outcome, and a submit the wallet never answers ends at the
+          channel&apos;s 10-minute approval limit. Leaving it out keeps the provider discovery found.
+        </LI>
       </UL>
 
       <H2 id="path-b-discovery-adapter-remote-and-popup-wallets">Path B: discovery adapter (remote and popup wallets)</H2>

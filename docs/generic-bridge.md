@@ -162,6 +162,12 @@ wallet does not honor, declaratively, still with no code.
 - `capabilities.events: false`, `capabilities.signMessage: false`,
   `adapter.config.restore: false` or `adapter.config.ledgerApi: false` switch that
   capability off. Leaving a flag out keeps it on.
+- `adapter.config.announceChannel: true` makes the SDK talk to the wallet only over the
+  target channel it announced, even when the wallet also owns `window.canton`. Use it for a
+  wallet whose injected object throws errors without JSON-RPC codes: over the channel, a
+  failure after the wallet had a command is reported as an unknown outcome, and a submit
+  the wallet never answers ends at the channel's 10-minute approval limit. Leaving it out
+  keeps the provider discovery found.
 
 ---
 

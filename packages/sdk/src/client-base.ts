@@ -1165,13 +1165,17 @@ export class PartyLayerClientBase {
               if (revision !== this.registryRevision || this.destroyed) return base;
               if (this.adapters.has(known.walletId)) continue;
               if (entry?.adapter?.transport === 'announce') {
+                const config = announceConfigFromRegistry(entry);
                 const configured = new GenericAnnounceAdapter({
                   announceId: d.id,
                   walletId: known.walletId,
                   name: d.name ?? known.name,
                   icon: d.icon,
-                  provider: d.provider,
-                  config: announceConfigFromRegistry(entry),
+                  // An entry may ask for the wallet's own announce channel over the
+                  // injected global discovery preferred (see `announceChannel`).
+                  provider: (config.announceChannel && this.announceRegistry.get(d.announcementId ?? d.id)?.provider) ||
+                    d.provider,
+                  config,
                 });
                 this.installAdapter(configured);
                 this.registryManagedIds.add(configured.walletId);
