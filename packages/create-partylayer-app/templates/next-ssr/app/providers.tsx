@@ -5,6 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PartyLayerKit } from '@partylayer/react';
 import { createCookieStorage } from '@partylayer/session';
 
+// WalletConnect needs your own project id (see .env.example). Next.js inlines
+// NEXT_PUBLIC_* values at build time. Without one the WalletConnect row stays
+// hidden and development builds log how to enable it.
+const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
+const walletConnect = walletConnectProjectId ? { projectId: walletConnectProjectId } : undefined;
+
 /**
  * Client provider boundary. cookieStorage on the client uses document.cookie
  * (synchronous, flash-free), the SAME cookie the server reads in lib/session.ts,
@@ -21,7 +27,12 @@ export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
-      <PartyLayerKit network="devnet" appName="{{PROJECT_NAME}}" sessionOptions={{ storage }}>
+      <PartyLayerKit
+        network="devnet"
+        appName="{{PROJECT_NAME}}"
+        sessionOptions={{ storage }}
+        walletConnect={walletConnect}
+      >
         {children}
       </PartyLayerKit>
     </QueryClientProvider>

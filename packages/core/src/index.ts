@@ -15,6 +15,7 @@ export * from './cip0103-types';
 export * from './network';
 export * from './cost';
 export * from './transfer';
+export * from './walletconnect-setup';
 export type { AuthenticationIdentity, AuthenticationChallenge } from './authentication';
 export type { TokenLock, TokenHolding, TokenHoldingRef } from './token-holdings';
 export { parseTokenAccount, parseTokenHoldingV1, parseTokenHoldingV2, tokenHoldingOwner } from './token-accounts';

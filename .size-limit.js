@@ -77,7 +77,9 @@ module.exports = [
     // The session store's switch, logout-broadcast and late-answer guards
     // (end-to-end session audit) add ~0.16 kB: measured 37.60 kB, ~0.1 kB headroom.
     // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
-    limit: '39.5 kB',
+    // The SDK's WalletConnect setup exports add ~10 B of re-export surface here
+    // (39.51 kB measured); the check itself is tree-shaken out. ~40 B headroom.
+    limit: '39.55 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -686,6 +688,15 @@ module.exports = [
     // second decrypt, a single promise queue instead of a coalescing flag, a
     // shorter no-installed-wallet message and a leaner plain-object mapping.
     // ~60 B headroom.
-    limit: '75.55 kB',
+    //
+    // Then +0.65 kB (75.41 kB measured) for WalletConnect setup guidance: the
+    // client checks the app's project id (empty, whitespace and placeholder ids
+    // such as YOUR_PROJECT_ID never reach the relay) and a development build
+    // prints one warning naming the Reown dashboard. The messages are also
+    // the public getWalletConnectSetup() result. A RegExp literal instead of a
+    // constructed one keeps it out of bundles that never check an id. ~90 B headroom.
+    // COMBINED with WalletConnect setup: 76.11 kB measured; drops ~10 kB when
+    // Loop and Nightly leave the eager default list (#411).
+    limit: '76.4 kB',
   },
 ];
