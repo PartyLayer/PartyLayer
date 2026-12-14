@@ -618,6 +618,13 @@ module.exports = [
     //   - an aborted native connect frees the owner inside the click;
     //   - the extension channel checks liveness before connect.
     // Shortening the new messages recovered ~90 B. ~60 B headroom remains.
-    limit: '71.2 kB',
+    //
+    // Then +0.14 kB (71.14 -> 71.28 kB measured) for three transaction-side
+    // safety fixes on the same path: a remote wallet's approval window closes
+    // however the outcome wait ends (no approving after "unknown"), a session
+    // records that its network was assumed (strict refuses it on mainnet), and
+    // a Ledger API refusal keeps the wallet's JSON-RPC code on the bridge.
+    // ~70 B headroom.
+    limit: '71.35 kB',
   },
 ];
