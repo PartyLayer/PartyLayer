@@ -71,7 +71,8 @@ describe('(e) client persistent announce accumulator → listWallets', () => {
       announce(id);
       const listed = await mainnet.listWallets();
       expect(listed.map(wallet => wallet.walletId)).toEqual(['grofty']);
-      expect(listed[0].capabilities).toEqual(['connect', 'signMessage', 'submitTransaction', 'restore', 'ledgerApi', 'events']);
+      // The registry entry sets ledgerApi: false (Grofty serves only a narrow read subset).
+      expect(listed[0].capabilities).toEqual(['connect', 'signMessage', 'submitTransaction', 'restore', 'events']);
       expect(mainnet.getAdapter('grofty')).toBeDefined();
       // The mainnet-only catalog entry must not hide the installed extension
       // on devnet: it gets the row it would get if the catalog did not know it.
