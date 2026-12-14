@@ -13,6 +13,7 @@
 // ── Mock CIP-0103 wallet provider ────────────────────────────────────────────
 export {
   createMockWallet,
+  mockUpdateId,
   createMockWalletClient,
   type MockWalletConfig,
   type MockMethod,
@@ -56,9 +57,12 @@ export {
 
 // ── Browser / e2e primitives (framework-agnostic script strings) ─────────────
 export {
+  announceMockWallet,
   mockWalletInjectionScript,
   idbEntryCountScript,
   sessionKeyDbName,
   sessionDataDbName,
   type MockWalletInjectionOptions,
+  type AnnounceMockWalletOptions,
+  type AnnouncedMockWallet,
 } from './browser';

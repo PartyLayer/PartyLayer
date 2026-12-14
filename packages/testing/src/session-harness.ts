@@ -52,7 +52,7 @@ export interface SessionHarnessConfig {
    * e.g. `vi.advanceTimersByTimeAsync`. Required for `expire()` and for
    * deterministic reconnect timing. Omit only if you don't call `expire()`.
    */
-  advanceTimers?: (ms: number) => void | Promise<void>;
+  advanceTimers?: (ms: number) => unknown;
   /** @internal shared multi-tab hub (set by `openTab`). */
   _hub?: ChannelHub;
 }

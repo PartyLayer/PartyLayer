@@ -16,7 +16,9 @@ import { MOCK_SCENARIO_NAMES, type MockScenarioName } from '../scenarios';
 /** Expected code for each built-in scenario — all are pre-existing codes. */
 const EXPECTED_CODE: Record<MockScenarioName, number> = {
   userRejected: RPC_ERRORS.USER_REJECTED, // 4001
-  insufficientTraffic: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, // -32002
+  ledgerRejected: JSON_RPC_ERRORS.TRANSACTION_REJECTED, // -32003: definite
+  insufficientTraffic: JSON_RPC_ERRORS.TRANSACTION_REJECTED, // -32003 naming traffic: definite
+  outcomeUnknown: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, // -32002: may still commit
   synchronizerError: RPC_ERRORS.CHAIN_DISCONNECTED, // 4901
   transactionTimeout: JSON_RPC_ERRORS.INTERNAL_ERROR, // -32603: outcome unknown
   genericError: JSON_RPC_ERRORS.INTERNAL_ERROR, // -32603
