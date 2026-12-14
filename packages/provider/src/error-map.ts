@@ -155,8 +155,13 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
   const bare = original === undefined && mayHaveDispatched;
   // A TIMEOUT answering a submission is retryable by its code, but the command
   // may still commit: it comes back unknown, as the forward path intends.
+  // A bare internal error (-32603) or disconnect (4900) answering a named
+  // submission also proves nothing about the ledger, as the SDK's own submit
+  // paths read it.
+  const submitted = original === undefined && options.method !== undefined && SUBMIT_METHODS.has(options.method);
   if (original === 'SUBMISSION_OUTCOME_UNKNOWN' || (mayHaveDispatched && original === 'TIMEOUT') || (bare &&
-      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT))) {
+      (err.code === JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE || err.code === JSON_RPC_ERRORS.INVALID_INPUT)) ||
+      (submitted && (err.code === JSON_RPC_ERRORS.INTERNAL_ERROR || err.code === RPC_ERRORS.DISCONNECTED))) {
     return new SubmissionOutcomeUnknownError(err.message, details, err);
   }
   // -32003 from a submission is CIP-0103's "the signing provider or the ledger
