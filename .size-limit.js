@@ -62,7 +62,13 @@ module.exports = [
     // Measured 37.02 kB gzip; retain ~0.23 kB of headroom.
     // Optional journal wiring and registry trust configuration add ~0.14 kB.
     // The persistence implementation itself stays in the opt-in /journal entry.
-    limit: '37.5 kB',
+    // The fund-safety fixes of the e2e transaction audit add ~0.23 kB here
+    // (37.44 -> 37.67 kB measured): the recent-activity store never evicts an
+    // open outcome for finished ones, merges another tab's journal records
+    // (storage event) and keeps open records on clear. That store is mounted
+    // by PartyLayerProvider itself, so it cannot move to a lazy entry. 37.9 kB
+    // keeps ~0.23 kB of headroom.
+    limit: '37.9 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -600,6 +606,16 @@ module.exports = [
     // after a pushed `signed` stays unknown, the stored-session marker for
     // ConsoleAdapter, giving the page back on a failed load): measured
     // 69.97 kB, ~0.13 kB headroom.
-    limit: '70.1 kB',
+    //
+    // The e2e transaction audit fixes add ~2.4 kB (69.97 -> 72.37 kB measured),
+    // all on paths that decide whether a payment may have committed and so
+    // cannot be lazy: the submit path's unknown-after-dispatch, pushed signed
+    // and pushed commit rules (dispatched-commands), the identical-request
+    // in-flight guard and monotonic tx:status, the session ending on a 4100,
+    // the hosted window rules (close on a failed transaction, the window's own
+    // verdict, the after-close outcome bound), and the ledger reader's paging to
+    // the ledger end, error-body detection and NDJSON completions. Error texts
+    // were kept short. 72.75 kB keeps ~0.38 kB of headroom.
+    limit: '72.75 kB',
   },
 ];
