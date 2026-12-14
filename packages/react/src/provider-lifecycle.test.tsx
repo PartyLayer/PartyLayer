@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import * as React from 'react';
 import { createMockWallet } from '@partylayer/testing';
 import type { CIP0103Provider } from '@partylayer/core';
 import type { PartyLayerClient, WalletInfo } from '@partylayer/sdk';
-import { PartyLayerProvider } from './context';
+import { PartyLayerProvider, usePartyLayerContext } from './context';
 import { useLedgerApi, useWallets } from './hooks';
 import { useAccountEffect } from './session-hooks';
 
@@ -81,16 +81,38 @@ describe('PartyLayerProvider wallet list', () => {
     expect(result.current.error?.message).toBe('registry down');
   });
 
-  it('does not keep a dismissal as a provider error, and clears errors on connect', async () => {
+  it('keeps operation errors out of the wallet-list error', async () => {
     const client = fakeClient();
     const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Closed'), { code: 'USER_REJECTED' }) }));
     expect(result.current.error).toBeNull();
-    act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Down'), { code: 'TRANSPORT_ERROR' }) }));
-    expect(result.current.error?.message).toBe('Down');
-    act(() => client.emit('session:connected', { type: 'session:connected', session: { sessionId: 's', walletId: 'w', partyId: 'p', network: 'devnet' } }));
+    // A failed signMessage or transaction is not a wallet-list failure.
+    act(() => client.emit('error', { type: 'error', error: Object.assign(new Error('Wallet refused signMessage: busy'), { code: 'WALLET_REFUSED' }) }));
     expect(result.current.error).toBeNull();
+  });
+
+  it('clears the list error once a list loads, and refetch loads it again', async () => {
+    const client = fakeClient();
+    client.listWallets.mockRejectedValueOnce(new Error('registry down')).mockResolvedValueOnce([wallet('console')]);
+    const { result } = renderHook(() => useWallets(), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(result.current.error?.message).toBe('registry down'));
+    await act(async () => { await result.current.refetch(); });
+    expect(result.current.wallets.map(w => w.walletId)).toEqual(['console']);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('applies the wallet list while the saved session is still restoring', async () => {
+    const client = fakeClient();
+    const restore = deferred<unknown>();
+    client.getActiveSession.mockReturnValueOnce(restore.promise);
+    client.listWallets.mockResolvedValueOnce([wallet('console')]);
+    const { result } = renderHook(() => ({ wallets: useWallets(), ctx: usePartyLayerContext() }), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(result.current.wallets.isLoading).toBe(false));
+    expect(result.current.wallets.wallets.map(w => w.walletId)).toEqual(['console']);
+    expect(result.current.ctx.isRestoring).toBe(true);
+    await act(async () => { restore.resolve(null); });
+    expect(result.current.ctx.isRestoring).toBe(false);
   });
 });
 
@@ -145,5 +167,49 @@ describe('useLedgerApi', () => {
     let value: unknown;
     await act(async () => { value = await result.current.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }); });
     expect(value).toEqual({ response: '{"offset":2}' });
+  });
+});
+
+describe('PartyLayerProvider inline sessionOptions', () => {
+  function StoreProbe({ seen }: { seen: unknown[] }) {
+    seen.push(usePartyLayerContext().store);
+    return null;
+  }
+  it('keeps one store across parent renders and rebuilds only when the content changes', async () => {
+    const client = fakeClient();
+    const seen: unknown[] = [];
+    const tree = (attempts: number) => (
+      <PartyLayerProvider client={client as unknown as PartyLayerClient}
+        sessionOptions={{ storageKey: `k${attempts}`, onInvalidate: () => {} }}>
+        <StoreProbe seen={seen} />
+      </PartyLayerProvider>
+    );
+    const view = render(tree(1));
+    view.rerender(tree(1));
+    view.rerender(tree(1));
+    expect(new Set(seen).size).toBe(1);
+    const first = seen[0] as { destroy: () => void };
+    view.rerender(tree(2));
+    expect(new Set(seen).size).toBe(2);
+    expect(seen[seen.length - 1]).not.toBe(first);
+  });
+
+  it('does not fire onConnect again when the parent re-renders with inline options', async () => {
+    const provider = createMockWallet();
+    const client = fakeClient(provider);
+    const onConnect = vi.fn();
+    function Effect() { useAccountEffect({ onConnect }); return null; }
+    const tree = () => (
+      <PartyLayerProvider client={client as unknown as PartyLayerClient} sessionOptions={{ storageKey: "inline", onInvalidate: () => {} }}>
+        <Effect />
+      </PartyLayerProvider>
+    );
+    const view = render(tree());
+    await act(async () => { await provider.request({ method: 'connect' }); });
+    await waitFor(() => expect(onConnect).toHaveBeenCalledTimes(1));
+    view.rerender(tree());
+    view.rerender(tree());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(onConnect).toHaveBeenCalledTimes(1);
   });
 });

@@ -262,3 +262,41 @@ describe('WalletList', () => {
     expect(overlay.length).toBeGreaterThan(0);
   });
 });
+
+describe('round-4 RN UI fixes', () => {
+  it('an empty wallet list explains itself and offers Try again (not a blank sheet)', () => {
+    const refetch = vi.fn();
+    mockUseWallets.mockReturnValue({ wallets: [], walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch });
+    const r = render(<WalletList client={{} as never} theme={theme} visible onClose={vi.fn()} />);
+    expect(has(r, 'state-empty')).toBe(true);
+    act(() => (r.root.find((n) => n.props.testID === 'reload').props.onPress as () => void)());
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed disconnect from the button is not an unhandled rejection', async () => {
+    const disconnect = vi.fn().mockRejectedValue(new Error('relay unreachable'));
+    mockUseConnect.mockReturnValue({ session: { walletId: 'console', partyId: 'party::abcdefghijklmnop' }, status: 'connected', connect: vi.fn(), disconnect, isConnecting: false, isConnected: true, error: null });
+    mockUseWallets.mockReturnValue({ wallets: [], walletIcons: [], isLoading: false, isSuccess: true, isError: false, error: null, refetch: vi.fn() });
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const r = render(<ConnectButton client={{} as never} theme={theme} />);
+      await act(async () => { (r.root.find((n) => n.props.testID === 'connect-button').props.onPress as () => void)(); });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('a failed logo does not stick to the next wallet\'s icon', () => {
+    const r = render(<WalletIcon url="https://x/a.png" format="png" size={20} theme={theme} testID="ic" />);
+    act(() => (r.root.findByType('Image' as never).props.onError as () => void)());
+    expect(has(r, 'ic-fallback')).toBe(true);
+    act(() => r.update(<WalletIcon url="https://x/b.png" format="png" size={20} theme={theme} testID="ic" />));
+    expect(has(r, 'ic-fallback')).toBe(false);
+    expect(r.root.findAllByType('Image' as never).length).toBe(1);
+  });
+});
+

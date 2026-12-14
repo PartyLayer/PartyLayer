@@ -63,24 +63,28 @@ export function useWallets(
   const [isLoading, setIsLoading] = useState(true);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const mounted = useRef(true);
+  // Every load is numbered; only the newest load for the current client may
+  // change state, so a late list from a previous client (devnet after a swap to
+  // mainnet) or an older failed refetch never overwrites a newer result.
+  const loadRef = useRef(0);
 
   // Serialize the filter so an inline object does not retrigger the load each render.
   const filterKey = JSON.stringify(filter ?? null);
 
   const load = useCallback(() => {
+    const id = ++loadRef.current;
     setIsLoading(true);
     setError(null);
     client
       .listWallets(filter)
       .then((list) => {
-        if (!mounted.current) return;
+        if (id !== loadRef.current) return;
         setWallets(list);
         setIsSuccess(true);
         setIsLoading(false);
       })
       .catch((err: unknown) => {
-        if (!mounted.current) return;
+        if (id !== loadRef.current) return;
         setError(err instanceof Error ? err : new Error(String(err)));
         setIsSuccess(false);
         setIsLoading(false);
@@ -90,14 +94,14 @@ export function useWallets(
   }, [client, filterKey]);
 
   useEffect(() => {
-    mounted.current = true;
     // A client swap (or a filter change) starts from a clean slate rather than showing
     // the previous client's wallets while the new list loads.
     setWallets(undefined);
     setIsSuccess(false);
     load();
     return () => {
-      mounted.current = false;
+      // Unmount, client swap or filter change: retire every load in flight.
+      loadRef.current++;
     };
   }, [load]);
 

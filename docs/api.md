@@ -272,6 +272,12 @@ import { PartyLayerKit } from '@partylayer/react';
 | `walletIcons` | `Record<string, string>` | `{}` | Custom wallet icon URLs by walletId |
 | `authentication` | `PartyLayerAuthenticationAdapter` | Omitted | Application backend challenge/verify/session/logout integration |
 
+Configuration props written inline (`walletConnect={{ projectId }}`, `sessionOptions={{ storage }}`)
+are compared by content, not by object identity, so a parent re-render never rebuilds the client or
+the session store. The client is rebuilt when `network`, `appName`, `registryUrl`, `channel`, the
+content of `walletConnect`, `bron` or `registryPublicKeys`, or the wallet ids in `adapters` or
+`additionalAdapters` change. Callbacks such as `walletConnect.onUri` always reach the latest render.
+
 With `authentication` configured, `ConnectButton` adds explicit sign-in and app
 sign-out. `useAuthentication()` exposes `status`, `identity`, `isPending`, `canSignIn`, `error`,
 `signIn()`, `signOut()` and `refresh()`. For advanced compositions, nest
@@ -435,8 +441,14 @@ function useWallets(): {
   wallets: WalletInfo[];
   isLoading: boolean;
   error: Error | null;
+  refetch: () => Promise<void>;
 }
 ```
+
+`error` is the last wallet-list failure, cleared once a list loads; a failed
+connect, signature or transaction never appears here. `refetch()` loads the list
+again. The list loads independently of the saved session, so a slow restore never
+holds the picker on "Loading wallets...".
 
 ### useConnect
 

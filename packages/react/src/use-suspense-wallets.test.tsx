@@ -7,8 +7,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // Mock the client accessor so the hook gets a controllable mock client
 // (the QueryClient is still real, via QueryClientProvider).
 const mockListWallets = vi.fn();
+const handlers = new Map<string, Set<() => void>>();
+const stableClient = {
+  listWallets: (...args: unknown[]) => mockListWallets(...args),
+  on: (name: string, handler: () => void) => {
+    if (!handlers.has(name)) handlers.set(name, new Set());
+    handlers.get(name)!.add(handler);
+    return () => { handlers.get(name)!.delete(handler); };
+  },
+};
+const mockClient = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('./hooks', () => ({
-  usePartyLayer: () => ({ listWallets: mockListWallets }),
+  usePartyLayer: () => mockClient.current,
 }));
 
 import { useSuspenseWallets } from './use-suspense-wallets';
@@ -36,6 +46,7 @@ function renderInSuspense(ui: React.ReactNode, queryClient: QueryClient) {
 describe('useSuspenseWallets (v2, TanStack suspense query)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClient.current = stableClient;
   });
 
   it('suspends while loading (fallback shown), then renders wallets (never undefined)', async () => {

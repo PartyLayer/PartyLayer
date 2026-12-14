@@ -19,6 +19,12 @@ The package renders on the server without touching the browser:
 - **`renderToString` works.** Rendering a component that uses the composables to a
   string in a server (no-window) environment does not throw and shows the
   disconnected state.
+- **No per-request listeners.** A store that `provideSessionStore` or
+  `createPartyLayerSession` builds from a provider subscribes to it only in `init()`,
+  on the client. Rendering many requests over one shared provider adds no listeners.
+- **Swapping the client.** The store is resolved once, in setup. To switch networks
+  or clients, key the providing component on the client (`<Root :key="network" />`)
+  so it sets up again with the new provider.
 
 ## The wallet connection is client-only (by design)
 

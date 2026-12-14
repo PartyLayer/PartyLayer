@@ -175,8 +175,9 @@ function isPureRemoteWallet(wallet: WalletInfo): boolean {
  *  - `install`               a browser extension that is simply not installed
  *                            (nightly, send). Telling the user to install it is correct.
  *  - `extensionThenFallback` a wallet that is EITHER an extension OR mobile/remote
- *                            (console). The extension being absent falls back to its
- *                            other transport (the existing QR-fallback phase).
+ *                            (console). The extension being absent starts a live
+ *                            attempt on its other transport (preferInstalled: false);
+ *                            if that is absent too, the install view with Try Again.
  *  - `deeplink`              never an extension; reached by a mobile deep link
  *                            (cantor8). Its absence needs the link, not an install.
  *  - `pairing`              never an extension; reached remotely by a pairing URI
@@ -234,6 +235,21 @@ function prewarmClient(client: unknown): void {
   }
 }
 
+/** A readable network name: Devnet / Testnet / Mainnet, else the id as given. */
+function networkName(network: string, t: Translate): string {
+  const id = network.replace(/^canton:(da-)?/, '');
+  if (id === 'devnet') return t('networkDevnet');
+  if (id === 'testnet') return t('networkTestnet');
+  if (id === 'mainnet') return t('networkMainnet');
+  return network;
+}
+
+/**
+ * The user-facing copy for a connect error, translated per code. The SDK's own
+ * message is English and sometimes meant for the developer (for example how to
+ * register an adapter), so it is never the main copy; the error view keeps it
+ * under "Details".
+ */
 function getErrorMessage(error: Error, t: Translate): string {
   const code = errorCode(error);
   switch (code) {
@@ -248,12 +264,30 @@ function getErrorMessage(error: Error, t: Translate): string {
     case 'NETWORK_MISMATCH': {
       const e = error as { expected?: string; actual?: string };
       if (e.actual && e.expected) {
-        return t('networkMismatch', { actual: e.actual, expected: e.expected });
+        return t('networkMismatch', { actual: networkName(e.actual, t), expected: networkName(e.expected, t) });
       }
-      return error.message;
+      return t('networkDifferent');
     }
+    case 'WALLET_REFUSED':
+      return t('errWalletRefused');
+    case 'SESSION_EXPIRED':
+      return t('errSessionExpired');
+    case 'TRANSPORT_ERROR': {
+      const details = (error as { details?: { busy?: unknown } }).details;
+      return details?.busy === true ? t('errBusy') : t('errUnreachable');
+    }
+    case 'WALLET_NOT_FOUND':
+      return t('errWalletUnavailable');
+    case 'ADAPTER_NOT_REGISTERED':
+    case 'CAPABILITY_NOT_SUPPORTED':
+      return t('errAppMisconfigured');
+    case 'REGISTRY_VERIFICATION_FAILED':
+    case 'REGISTRY_FETCH_FAILED':
+    case 'REGISTRY_SCHEMA_INVALID':
+    case 'REGISTRY_SIGNATURE_MISSING':
+      return t('errRegistry');
     default:
-      return error.message;
+      return t('errGeneric');
   }
 }
 
@@ -612,7 +646,7 @@ export function WalletModal({
   disclaimer: propDisclaimer,
   showWalletGuide = true,
 }: WalletModalProps) {
-  const { wallets, isLoading } = useWallets();
+  const { wallets, isLoading, error: listError, refetch: refetchWallets } = useWallets();
   const { connect, error, reset: resetConnect } = useConnect();
   // The modal also renders in isolated tests and custom hosts without a
   // provider; warming is skipped there.
@@ -662,6 +696,11 @@ export function WalletModal({
   const observerRef = useRef<MutationObserver | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef(0);
+  // True while the running attempt is a dual wallet's non-extension fallback
+  // (preferInstalled: false), so a second "not installed" ends on the install
+  // view instead of falling back again.
+  const mobileAttemptRef = useRef(false);
+  const switchToMobileRef = useRef<() => void>(() => {});
   const successTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -756,11 +795,15 @@ export function WalletModal({
         // Registry-driven: only a wallet that actually HAS a browser extension may
         // ever be told to install one. Everything else gets the path it supports.
         const action = getWalletAbsentAction(selectedWallet!);
-        if (action === 'extensionThenFallback') {
-          // Extension absent for a dual wallet → fall back to its QR phase.
-          setConnectPhase('qr');
-          setConnectError(null);
-        } else if (action === 'install') {
+        if (action === 'extensionThenFallback' && !mobileAttemptRef.current) {
+          // Extension absent for a dual wallet: fall back to its other transport
+          // with a LIVE attempt (preferInstalled: false). The QR phase is only
+          // ever shown while a connect is running that can fill it.
+          switchToMobileRef.current();
+          return;
+        } else if (action === 'install' || action === 'extensionThenFallback') {
+          // A browser extension that is not installed, or a dual wallet whose
+          // other transport is not available here either: install + Try Again.
           setView('not-installed'); // a real browser extension, just not installed
         } else {
           // deeplink / pairing / unavailable: never an extension, so an install
@@ -768,6 +811,14 @@ export function WalletModal({
           // renders the deep link, the pairing surface, or a configuration message.
           setView('unavailable');
         }
+      } else if (code === 'NETWORK_MISMATCH'
+        && typeof (error as { expected?: unknown }).expected === 'string'
+        && typeof (error as { actual?: unknown }).actual === 'string') {
+        // A strict network policy refused the wallet's network: the same view
+        // as a connected wrong-network session, which says what to switch.
+        const mismatch = error as unknown as { expected: string; actual: string };
+        setMismatchInfo({ expected: mismatch.expected, actual: mismatch.actual });
+        setView('network-mismatch');
       } else {
         setView('error');
       }
@@ -866,6 +917,7 @@ export function WalletModal({
 
   const handleWalletClick = useCallback(async (wallet: WalletInfo) => {
     invalidateAttempt();
+    mobileAttemptRef.current = false;
     const attempt = attemptRef.current;
     setSelectedWallet(wallet);
     setConnectError(null);
@@ -931,14 +983,15 @@ export function WalletModal({
   }, [selectedWallet, handleWalletClick, resetConnect]);
 
   const handleSwitchToMobile = useCallback(() => {
+    if (!selectedWallet) return;
     // Cancel current connect and restart with QR flow
     invalidateAttempt();
     const attempt = attemptRef.current;
+    mobileAttemptRef.current = true;
     resetConnect();
+    setView('connecting');
     setConnectPhase('qr');
     setConnectError(null);
-
-    if (!selectedWallet) return;
 
     // Start observer before connecting (SDK will inject QR)
     startQrObserver();
@@ -949,6 +1002,7 @@ export function WalletModal({
       const session = await connect({
         walletId: selectedWallet.walletId,
         preferInstalled: false,
+        onDisplayUri: uri => { void handleDisplayUri(uri, attempt); },
       });
 
       if (attempt !== attemptRef.current) return;
@@ -957,7 +1011,8 @@ export function WalletModal({
 
       if (session) finishConnected(session, attempt);
     })();
-  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt]);
+  }, [selectedWallet, connect, resetConnect, finishConnected, startQrObserver, cleanupConnectResources, invalidateAttempt, handleDisplayUri]);
+  switchToMobileRef.current = handleSwitchToMobile;
 
   const handleBackToList = useCallback(() => {
     invalidateAttempt();
@@ -1218,8 +1273,8 @@ export function WalletModal({
               <span
                 title={
                   wallet.cip0103?.evidence
-                    ? `CIP-0103 native, evidence: ${wallet.cip0103.evidence}`
-                    : 'CIP-0103 native'
+                    ? t('cip0103Evidence', { evidence: wallet.cip0103.evidence })
+                    : t('cip0103Native')
                 }
                 style={{
                   fontSize: '10px',
@@ -1252,7 +1307,7 @@ export function WalletModal({
                 flexShrink: 0,
                 whiteSpace: 'nowrap',
               }}>
-                Beta
+                <bdi dir="auto">{t('beta')}</bdi>
               </span>
             )}
           </div>
@@ -1426,9 +1481,25 @@ export function WalletModal({
               animation: 'partylayer-spin 0.8s linear infinite',
               margin: '0 auto 16px',
             }} />
-            <div style={{ fontSize: '14px', color: theme.colors.textSecondary }}>
+            <div role="status" style={{ fontSize: '14px', color: theme.colors.textSecondary }}>
               <bdi dir="auto">{t('loadingWallets')}</bdi>
             </div>
+          </div>
+        ) : wallets.length === 0 && listError ? (
+          <div role="alert" style={{ padding: '40px 20px', textAlign: 'center' }}>
+            <div style={{ fontSize: '15px', fontWeight: 600, color: theme.colors.text, marginBottom: '8px' }}>
+              <bdi dir="auto">{t('walletListFailed')}</bdi>
+            </div>
+            <div style={{ fontSize: '13px', color: theme.colors.textSecondary, lineHeight: 1.5, marginBottom: '16px' }}>
+              <bdi dir="auto">{errorCode(listError).startsWith('REGISTRY_') ? t('errRegistry') : t('walletListFailedBody')}</bdi>
+            </div>
+            <button
+              type="button"
+              onClick={() => { void refetchWallets?.(); }}
+              style={{ ...ghostBtnStyle, fontSize: '13px' }}
+            >
+              <bdi dir="auto">{t('tryAgain')}</bdi>
+            </button>
           </div>
         ) : wallets.length === 0 ? (
           <div style={{ padding: '40px 20px', textAlign: 'center' }}>
@@ -1704,7 +1775,7 @@ export function WalletModal({
             </div>
           </div>
 
-          <div style={{
+          <div role="status" style={{
             fontSize: '17px',
             fontWeight: 600,
             color: theme.colors.text,
@@ -1793,7 +1864,7 @@ export function WalletModal({
             </div>
           </div>
 
-          <div style={{
+          <div role="status" style={{
             fontSize: '17px',
             fontWeight: 600,
             color: theme.colors.text,
@@ -2150,7 +2221,11 @@ export function WalletModal({
     // A blocked approval window is not a cancellation: nothing reached the
     // wallet. Offer a button that opens it again inside a fresh click.
     const isPopupBlocked = errorCode(surfacedError) === 'POPUP_BLOCKED';
+    // A cancellation is the user's decision, not a failure: neutral title and badge.
+    const isCancelled = errorCode(surfacedError) === 'USER_REJECTED';
     const walletName = selectedWallet.name;
+    const friendly = surfacedError && !isPopupBlocked && !isAuthTimeout ? getErrorMessage(surfacedError, t) : null;
+    const rawDetail = surfacedError?.message && surfacedError.message !== friendly ? surfacedError.message : null;
     const helpUrl = (() => {
       if (!isAuthTimeout || !surfacedError) return 'https://cantonwallet.com';
       const details = (surfacedError as unknown as { details?: { helpUrl?: unknown } }).details;
@@ -2163,7 +2238,8 @@ export function WalletModal({
     // Amber-toned palette for the auth-timeout case, reads as "external
     // hiccup, please retry" rather than the red "fatal failure" tone we
     // use for unrecognised connection errors.
-    const badgeColor = isAuthTimeout || isPopupBlocked ? '#F59E0B' : theme.colors.error;
+    const badgeColor = isAuthTimeout || isPopupBlocked ? '#F59E0B'
+      : isCancelled ? theme.colors.textSecondary : theme.colors.error;
 
     return (
       <>
@@ -2197,6 +2273,8 @@ export function WalletModal({
             </div>
           </div>
 
+          {/* Announced to screen readers when the view appears. */}
+          <div role="alert">
           <div style={{
             fontSize: '17px',
             fontWeight: 600,
@@ -2204,7 +2282,7 @@ export function WalletModal({
             marginBottom: '8px',
           }}>
             <bdi dir="auto">{isPopupBlocked ? t('popupBlocked', { wallet: walletName })
-              : isAuthTimeout ? t('authTimedOut') : t('connectionFailed')}</bdi>
+              : isAuthTimeout ? t('authTimedOut') : isCancelled ? t('requestCancelled') : t('connectionFailed')}</bdi>
           </div>
 
           {surfacedError && (
@@ -2219,8 +2297,16 @@ export function WalletModal({
                 ? t('popupBlockedHint', { wallet: walletName })
                 : isAuthTimeout
                 ? t('sendAuthExplanation')
-                : getErrorMessage(surfacedError, t)}</bdi>
+                : friendly}</bdi>
             </div>
+          )}
+          </div>
+
+          {friendly && rawDetail && !isCancelled && (
+            <details style={{ margin: '0 auto 16px', maxWidth: '320px', fontSize: '12px', color: theme.colors.textSecondary, textAlign: 'start' }}>
+              <summary style={{ cursor: 'pointer' }}><bdi dir="auto">{t('errorDetails')}</bdi></summary>
+              <div dir="auto" style={{ marginTop: '6px', overflowWrap: 'anywhere' }}>{rawDetail}</div>
+            </details>
           )}
 
           {isAuthTimeout && (
@@ -2301,13 +2387,15 @@ export function WalletModal({
               <ModalWalletIcon wallet={selectedWallet} size={64} iconUrl={iconUrl} />
             </div>
           )}
+          <div role="alert">
           <div style={{ fontSize: '17px', fontWeight: 600, color: theme.colors.text, marginBottom: '8px' }}>
             <bdi dir="auto">{t('wrongNetwork')}</bdi>
           </div>
           <div style={{ fontSize: '13px', color: theme.colors.textSecondary, lineHeight: 1.5, maxWidth: '320px', margin: '0 auto 20px' }}>
             <bdi dir="auto">{mismatchInfo
-              ? t('networkMismatch', { actual: mismatchInfo.actual, expected: mismatchInfo.expected })
+              ? t('networkMismatch', { actual: networkName(mismatchInfo.actual, t), expected: networkName(mismatchInfo.expected, t) })
               : t('networkDifferent')}</bdi>
+          </div>
           </div>
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
@@ -2382,6 +2470,7 @@ export function WalletModal({
           >
             <ModalWalletIcon wallet={selectedWallet} size={80} iconUrl={iconUrl} />
           </div>
+          <div role="alert">
           <div style={{ fontSize: '17px', fontWeight: 600, color: theme.colors.text, marginBottom: '8px' }}>
             <bdi dir="auto">{title}</bdi>
           </div>
@@ -2395,6 +2484,7 @@ export function WalletModal({
             }}
           >
             <bdi dir="auto">{body}</bdi>
+          </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
             {site && (
@@ -2482,6 +2572,7 @@ export function WalletModal({
             </div>
           </div>
 
+          <div role="alert">
           <div style={{
             fontSize: '17px',
             fontWeight: 600,
@@ -2499,6 +2590,7 @@ export function WalletModal({
             margin: '0 auto 28px',
           }}>
             <bdi dir="auto">{t('extensionMissing', { wallet: selectedWallet.name })}</bdi>
+          </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>

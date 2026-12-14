@@ -134,12 +134,13 @@ describe('picker classification: non-extension wallets NEVER show an install pro
   );
 });
 
-describe('picker classification: dual-transport wallet falls back, not "install"', () => {
-  it('Console (extension + mobile) → does NOT show the install prompt (QR fallback)', async () => {
+describe('picker classification: dual-transport wallet falls back with a live attempt', () => {
+  it('Console (extension + mobile) → tries its other transport; when that is absent too, install view (never an endless QR)', async () => {
     openAndClick('Console Wallet');
-    // Give the WALLET_NOT_INSTALLED effect a tick to route.
-    await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByText(INSTALL_PROMPT)).toBeNull();
+    // The extension attempt fails, the live mobile fallback fails too: the wallet
+    // does have a browser extension, so the install prompt is the honest answer.
+    expect(await screen.findByText(INSTALL_PROMPT)).toBeTruthy();
+    expect(screen.queryByText(/Generating QR code/i)).toBeNull();
     expect(screen.queryByText(/is not available here/i)).toBeNull();
   });
 });

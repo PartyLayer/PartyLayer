@@ -17,6 +17,7 @@ import type { SessionStoreOptions } from '@partylayer/session';
 import { PartyLayerProvider } from './context';
 import type { TransactionJournal } from './transaction-journal';
 import { ThemeProvider } from './theme';
+import { adapterListKey, optionsKey, withLatestCallbacks } from './stable-options';
 import { PartyLayerLocaleProvider, type PartyLayerDirection } from './localization';
 import { PartyLayerAuthenticationProvider, type PartyLayerAuthenticationAdapter } from './authentication';
 import type { ThemeInput } from './theme';
@@ -104,7 +105,11 @@ export interface PartyLayerKitProps {
   transactionJournal?: TransactionJournal;
   /** Registry channel (default: 'stable') */
   channel?: 'stable' | 'beta';
-  /** Replace the default wallet catalog. Omit to enable all supported wallets. */
+  /**
+   * Replace the default wallet catalog. Omit to enable all supported wallets.
+   * The client is rebuilt when the list's wallet ids change; a new instance of
+   * an adapter whose wallet id is already listed is not picked up.
+   */
   adapters?: (
     | WalletAdapter
     | AdapterClass
@@ -176,12 +181,22 @@ export function PartyLayerKit({
   showAttribution,
   disclaimer,
 }: PartyLayerKitProps) {
-  // Stable reference for adapters array to avoid re-creating client on every render
-  const adaptersRef = useRef(adapters);
-  adaptersRef.current = adapters;
+  // Configuration props are often written inline (`walletConnect={{ projectId }}`),
+  // so they are new objects on every parent render. The client is keyed on what
+  // they contain, never on their identity: rebuilding it would destroy the live
+  // client, abort an open wallet approval and drop the session. Adapter lists are
+  // keyed on their wallet ids, so a list that gains or loses a wallet rebuilds.
+  const latest = useRef({ adapters, additionalAdapters, walletConnect, bron, registryPublicKeys });
+  latest.current = { adapters, additionalAdapters, walletConnect, bron, registryPublicKeys };
   const supanovaProjectId = supanova?.projectId;
+  const adaptersKey = adapterListKey(adapters);
+  const additionalAdaptersKey = adapterListKey(additionalAdapters);
+  const walletConnectKey = optionsKey(walletConnect);
+  const bronKey = optionsKey(bron);
+  const registryPublicKeysKey = optionsKey(registryPublicKeys);
 
   const client = useMemo((): PartyLayerClient => {
+    const current = latest.current;
     return createPartyLayer({
       deferInitialization: true,
       network: network as NetworkId,
@@ -190,14 +205,16 @@ export function PartyLayerKit({
         origin: typeof window !== 'undefined' ? window.location.origin : undefined,
       },
       registryUrl,
-      registryPublicKeys,
+      registryPublicKeys: current.registryPublicKeys,
       channel,
-      adapters: adaptersRef.current,
-      additionalAdapters, walletConnect, bron,
+      adapters: current.adapters,
+      additionalAdapters: current.additionalAdapters,
+      // Callbacks (WalletConnect `onUri`, ...) reach the latest prop's handler.
+      walletConnect: withLatestCallbacks(current.walletConnect, () => latest.current.walletConnect),
+      bron: withLatestCallbacks(current.bron, () => latest.current.bron),
       supanova: supanovaProjectId === undefined ? undefined : { projectId: supanovaProjectId },
     });
-  // Keep configuration objects stable; changing them rebuilds the client.
-  }, [network, appName, registryUrl, registryPublicKeys, channel, additionalAdapters, walletConnect, bron, supanovaProjectId]);
+  }, [network, appName, registryUrl, registryPublicKeysKey, channel, adaptersKey, additionalAdaptersKey, walletConnectKey, bronKey, supanovaProjectId]);
 
   // StrictMode replays effects with the same client in development. Defer
   // disposal by one microtask so that replay does not destroy the live client

@@ -21,7 +21,8 @@ import { PartyLayerProvider, usePartyLayerContext, usePartyLayer } from '../cont
 import { useConnect } from '../use-connect';
 import { useWallets } from '../use-wallets';
 import type { RNAsyncStorage } from '../types';
-import { makeClient, makeAsyncStorage, WALLET } from './doubles';
+import { renderToString } from 'react-dom/server';
+import { makeClient, makeAsyncStorage, makeProvider, WALLET } from './doubles';
 
 vi.mock('react-native', () => ({
   Text: ({ children }: { children?: unknown }) => children as never,
@@ -199,5 +200,42 @@ describe('PartyLayerProvider: lifecycle safety', () => {
     rerender({ client: clientB });
     await waitFor(() => expect(result.current.session).toBeNull());
     expect(result.current.status).toBe('idle');
+  });
+});
+
+describe('PartyLayerProvider: inline sessionOptions', () => {
+  it('keeps one store across parent re-renders and rebuilds only when the content changes', async () => {
+    const provider = makeProvider();
+    const client = makeClient({ asProvider: vi.fn(() => provider) });
+    const seen: unknown[] = [];
+    function Probe() {
+      seen.push(usePartyLayerContext().store);
+      return <Text>probe</Text>;
+    }
+    const tree = (key: string) => (
+      <PartyLayerProvider client={client} sessionOptions={{ storageKey: key, onInvalidate: () => {} }}>
+        <Probe />
+      </PartyLayerProvider>
+    );
+    const view = render(tree('a'));
+    view.rerender(tree('a'));
+    view.rerender(tree('a'));
+    await act(async () => { await Promise.resolve(); });
+    expect(new Set(seen).size).toBe(1);
+    // One store, subscribed once: the status listener is registered a single time.
+    expect(provider.on.mock.calls.filter(([event]) => event === 'statusChanged')).toHaveLength(1);
+    view.rerender(tree('b'));
+    expect(new Set(seen).size).toBe(2);
+  });
+
+  it('a store built during a render that never commits subscribes nothing', () => {
+    const provider = makeProvider();
+    const client = makeClient({ asProvider: vi.fn(() => provider) });
+    renderToString(
+      <PartyLayerProvider client={client} sessionOptions={{ storageKey: 'ssr' }}>
+        <Text>probe</Text>
+      </PartyLayerProvider>,
+    );
+    expect(provider.on).not.toHaveBeenCalled();
   });
 });

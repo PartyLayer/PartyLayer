@@ -35,8 +35,9 @@ it('keeps the picker open on its network-mismatch view when the session is on th
   view.rerender(<ConnectButton />);
   act(() => { vi.advanceTimersByTime(500); });
   const dialog = screen.getByRole('dialog');
-  expect(dialog.textContent).toContain('canton:da-mainnet');
-  expect(dialog.textContent).toContain('canton:da-devnet');
+  expect(dialog.textContent).toContain('Mainnet');
+  expect(dialog.textContent).not.toContain('canton:da-mainnet');
+  expect(dialog.textContent).toContain('Devnet');
 });
 
 it('still closes the picker for a session on the right network', async () => {

@@ -129,6 +129,25 @@ describe('useAccountEffect', () => {
   });
 });
 
+describe('useAccountEffect mounted while connected', () => {
+  it('does not fire onConnect on a later network or status update', async () => {
+    const p = mockProvider();
+    const store = makeStore(p);
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct('party::a')]);
+    expect(store.getSnapshot().status).toBe('connected');
+    const onConnect = vi.fn();
+    // A view that mounts after the session restored (a route change, a lazy view).
+    mountWith(store, () => {
+      useAccountEffect({ onConnect });
+      return () => h('div');
+    });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-mainnet' } });
+    await nextTick();
+    expect(onConnect).not.toHaveBeenCalled();
+  });
+});
+
 describe('SSR / no-store safety', () => {
   it('with no provided store: disconnected refs + no-throw no-op actions', async () => {
     let s!: ReturnType<typeof useSession>;

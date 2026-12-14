@@ -204,10 +204,13 @@ export function useAccountEffect(parameters: UseAccountEffectParameters = {}): v
   const store = injectSessionStore();
   if (!store) return;
 
-  let prev: SessionStatus = store.getSnapshot().status;
+  const initial = store.getSnapshot();
+  let prev: SessionStatus = initial.status;
   // statusChanged(connected) can arrive BEFORE accountsChanged, so fire
-  // onConnect once per session on the tick the account becomes available.
-  let firedConnect = false;
+  // onConnect once per session on the tick the account becomes available. A
+  // composable set up while a session is already connected did not see that
+  // connect: it starts armed off, so a later network or error change is silent.
+  let firedConnect = initial.status === 'connected' && !!initial.account;
 
   const unsubscribe = store.subscribe(() => {
     const next = store.getSnapshot();

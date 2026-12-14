@@ -18,6 +18,7 @@ import { useQuery, type UseQueryOptions, type UseQueryResult } from '@tanstack/r
 import type { WalletFilter, WalletInfo } from '@partylayer/sdk';
 import { usePartyLayer } from './hooks';
 import { partyLayerKeys } from './query-keys';
+import { useWalletListSync } from './wallet-list-sync';
 
 export interface UseWalletsParameters {
   /** Forwarded to `client.listWallets` AND folded into the queryKey. */
@@ -45,6 +46,10 @@ export function useWallets(parameters: UseWalletsParameters = {}): UseWalletsRet
     // Underlying list logic is UNCHANGED, same call the v1 path makes.
     queryFn: () => client.listWallets(filter),
   });
+
+  // Refetch on wallets:changed / registry:updated; reload on a client swap.
+  // After the query, so a swap refetches with the new client's queryFn.
+  useWalletListSync(client);
 
   return {
     ...result,
