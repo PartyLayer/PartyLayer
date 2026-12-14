@@ -231,6 +231,34 @@ describe('a wallet that chooses the command id pushed signed', () => {
     expect(terminal().map(([status]) => status)).toEqual(['rejected', 'rejected']);
   });
 
+  it.each([
+    ['a ledger rejection (-32003)', -32003],
+    ['a refusal (4001)', 4001],
+  ])('keeps %s after a pushed commit of a wallet-chosen id unknown, with that update id', async (_name, code) => {
+    const { client, submit, push, terminal } = await fixture();
+    submit.mockImplementationOnce(async () => {
+      push({ status: 'executed', commandId: 'w9', payload: { updateId: UPDATE, completionOffset: 3 } });
+      throw rpcError(code, 'answered after the commit');
+    });
+    await expect(client.submitTransaction(anonymous)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'w9', updateId: UPDATE, reason: 'wallet_reported_commit' },
+    });
+    expect(terminal()).toEqual([['committed', 'w9']]);
+  });
+
+  it('keeps a typed transfer answered -32003 after a pushed commit unknown', async () => {
+    const { client, transfer, push, terminal } = await fixture();
+    const intent = { receiver: 'party::bob', amount: '1', instrumentId: { admin: 'party::registry', id: 'CC' } };
+    transfer.mockImplementationOnce(async () => {
+      push({ status: 'executed', commandId: 'wx9', payload: { updateId: UPDATE, completionOffset: 4 } });
+      throw rpcError(-32003, 'Transaction rejected');
+    });
+    await expect(client.requestTransfer(intent)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'wx9', updateId: UPDATE },
+    });
+    expect(terminal()).toEqual([['committed', 'wx9']]);
+  });
+
   it('keeps a typed transfer refused after the wallet pushed it signed unknown', async () => {
     const { client, transfer, push, terminal } = await fixture();
     const intent = { receiver: 'party::bob', amount: '1', instrumentId: { admin: 'party::registry', id: 'CC' } };

@@ -3283,7 +3283,7 @@ export class PartyLayerClientBase {
       // a call it is running without one (see UnboundCalls).
       if (update.commandId && (update.updateId || update.status === 'submitted') &&
         !this.dispatchedCommands.knows(update.commandId)) {
-        this.unboundCalls.pushedSigned(String(sessionId), update.commandId);
+        this.unboundCalls.pushedSigned(String(sessionId), update.commandId, update.updateId);
       }
       if (!live()) {
         // A status the bridge held for a submit call arrives when that call

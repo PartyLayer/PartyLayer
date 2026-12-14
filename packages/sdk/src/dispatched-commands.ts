@@ -305,17 +305,26 @@ export interface UnboundCall {
  * unknown outcome never invites a resubmit, a wrong definite answer would.
  */
 export class UnboundCalls {
-  private readonly calls = new Set<{ session: string; ids: Set<string> | null }>();
+  private readonly calls = new Set<{ session: string; ids: Set<string> | null; commit?: [string, string] }>();
 
   begin(session: string): UnboundCall {
-    const call = { session, ids: null as Set<string> | null };
+    const call: { session: string; ids: Set<string> | null; commit?: [string, string] } = { session, ids: null };
     this.calls.add(call);
     return {
       end: () => { this.calls.delete(call); },
       failed: (error, raw, walletId) => {
         this.calls.delete(call);
-        if (!call.ids || error.code === 'SUBMISSION_OUTCOME_UNKNOWN' ||
-          error.details?.transactionStatus === 'failed') return error;
+        if (!call.ids || error.code === 'SUBMISSION_OUTCOME_UNKNOWN') return error;
+        // A pushed commit is sticky: no later answer, the wallet's own -32003
+        // included, proves the command did not commit.
+        if (call.commit) {
+          return new SubmissionOutcomeUnknownError(
+            'The wallet reported this command committed before it answered with an error; confirm on the ledger and never resubmit.',
+            { ...(walletId ? { walletId } : {}), commandId: call.commit[0], updateId: call.commit[1], reason: 'wallet_reported_commit' },
+            raw instanceof Error ? raw : error,
+          );
+        }
+        if (error.details?.transactionStatus === 'failed') return error;
         const [commandId] = call.ids.size === 1 ? [...call.ids] : [];
         return new SubmissionOutcomeUnknownError(
           'The wallet signed this request before it ended; it may commit. Confirm on the ledger and never resubmit.',
@@ -326,12 +335,16 @@ export class UnboundCalls {
     };
   }
 
-  /** The wallet reported `commandId`, which this client never dispatched, signed or committed on `session`. */
-  pushedSigned(session: string, commandId: string): void {
+  /**
+   * The wallet reported `commandId`, which this client never dispatched,
+   * signed, or committed with the Canton `updateId`, on `session`.
+   */
+  pushedSigned(session: string, commandId: string, updateId?: string): void {
     for (const call of this.calls) {
       if (call.session !== session) continue;
       call.ids ??= new Set();
       if (call.ids.size < 8) call.ids.add(commandId);
+      if (updateId) call.commit ??= [commandId, updateId];
     }
   }
 }
