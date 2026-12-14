@@ -168,6 +168,12 @@ wallet does not honor, declaratively, still with no code.
   failure after the wallet had a command is reported as an unknown outcome, and a submit
   the wallet never answers ends at the channel's 10-minute approval limit. Leaving it out
   keeps the provider discovery found.
+- `adapter.config.pushedFailureNotFinal: true` says the wallet's pushed `failed` or
+  `rejected` (`txChanged`) is not proof that a command did not commit. Use it for a wallet
+  that pushes `failed` from a catch-all on any error, including after the user signed. The
+  SDK then never reports such a push as the command's terminal `tx:status`: the call's own
+  answer decides, and anything short of a refusal, a -32003 or a committed receipt is an
+  unknown outcome to confirm on the ledger.
 
 ---
 

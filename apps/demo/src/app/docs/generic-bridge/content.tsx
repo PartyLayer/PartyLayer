@@ -259,6 +259,14 @@ export default function GenericBridgeContent() {
           wallet had a command is reported as an unknown outcome, and a submit the wallet never answers ends at the
           channel&apos;s 10-minute approval limit. Leaving it out keeps the provider discovery found.
         </LI>
+        <LI>
+          <Code>{'adapter.config.pushedFailureNotFinal: true'}</Code> says the wallet&apos;s pushed <Code>{'failed'}</Code> or{' '}
+          <Code>{'rejected'}</Code> (<Code>{'txChanged'}</Code>) is not proof that a command did not commit. Use it for a
+          wallet that pushes <Code>{'failed'}</Code> from a catch-all on any error, including after the user signed. The
+          SDK then never reports such a push as the command&apos;s terminal <Code>{'tx:status'}</Code>: the call&apos;s own
+          answer decides, and anything short of a refusal, a -32003 or a committed receipt is an unknown outcome to
+          confirm on the ledger.
+        </LI>
       </UL>
 
       <H2 id="path-b-discovery-adapter-remote-and-popup-wallets">Path B: discovery adapter (remote and popup wallets)</H2>

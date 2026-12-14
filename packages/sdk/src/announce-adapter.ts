@@ -91,6 +91,7 @@ export function announceConfigFromRegistry(entry: {
     signMessageBase64: cfg.signMessageBase64 === true,
     // Only present when set, so the derived config of every other entry is unchanged.
     ...(cfg.announceChannel === true && { announceChannel: true }),
+    ...(cfg.pushedFailureNotFinal === true && { pushedFailureNotFinal: true }),
   };
   // staticMetadata: declarative string to string only. Non-string values are dropped.
   const sm = cfg.staticMetadata;
@@ -178,6 +179,20 @@ export interface AnnounceAdapterConfig {
    * cannot receive its requests.
    */
   announceChannel?: boolean;
+  /**
+   * This wallet's pushed `failed` / `rejected` (`txChanged`) is not proof that
+   * a command did not commit, so it is never reported as a terminal status.
+   *
+   * For a wallet that pushes `failed` from a catch-all on any error, including
+   * one after the user signed (a gateway timeout on execute, which the ledger
+   * may still have, or a closed signing window). Reported, that push would end
+   * the command as a definite failure and invite a resubmit under a new command
+   * id. With the flag the call's own answer decides: a refusal, a -32003 or a
+   * committed receipt stays definite, and anything else is an unknown outcome
+   * to confirm on the ledger. Pushed `pending`, `signed` and `executed` are
+   * forwarded as usual. Opt-in; registry data, never a wallet id check.
+   */
+  pushedFailureNotFinal?: boolean;
   /**
    * Optional error-translation hook. Given first crack at a thrown error: return
    * an `Error` to surface it, or `undefined` to fall through to the SDK's
@@ -275,6 +290,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
   private readonly staticMetadata?: Record<string, string>;
   private readonly mapError?: (err: unknown) => Error | undefined;
   private readonly signMessageBase64: boolean;
+  /** See {@link AnnounceAdapterConfig.pushedFailureNotFinal}. */
+  private readonly pushedFailureNotFinal: boolean;
 
   /**
    * Which execute verb this wallet turned out to support. Resolved on the first
@@ -312,6 +329,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     this.staticMetadata = config?.staticMetadata;
     this.mapError = config?.mapError;
     this.signMessageBase64 = config?.signMessageBase64 === true;
+    this.pushedFailureNotFinal = config?.pushedFailureNotFinal === true;
     // The CIP-0103 baseline defaults ON and is omitted only on an explicit false.
     if (config?.events !== false) this.on = this.makeOn();
     if (config?.restore !== false) this.restore = this.makeRestore();
@@ -482,6 +500,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         if (!tx || typeof tx.commandId !== 'string' || !tx.commandId) return;
         const status = mapTxStatus(tx.status);
         if (!status) return;
+        // A wallet whose pushed failure is not proof (see
+        // pushedFailureNotFinal): the call's own answer decides the command.
+        if (this.pushedFailureNotFinal && (status === 'failed' || status === 'rejected')) return;
         const deliver = () => handler({ status, commandId: tx.commandId, raw: tx });
         // A failure pushed for a command this bridge is still submitting waits
         // for the call's own answer (see InflightCommands).
