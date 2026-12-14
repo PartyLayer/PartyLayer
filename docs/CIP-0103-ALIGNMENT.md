@@ -67,7 +67,7 @@ method is `prepareExecute`, `prepareExecuteAndWait` or not given, since CIP-0103
 wallets use that code for an unconfirmed submission; only other methods get the
 definite `WALLET_NOT_INSTALLED`. For the same methods, a bare `-32000` maps to
 `SUBMISSION_OUTCOME_UNKNOWN` rather than the retryable `TIMEOUT`, and a bare
-`-32003` maps to a definite `TRANSPORT_ERROR` with
+`-32003` maps to a definite `TRANSACTION_REJECTED` with
 `details.transactionStatus: 'failed'` rather than `USER_REJECTED`. An error that
 carries `data.originalCode` comes back with that PartyLayer code, except that a
 `TIMEOUT` answering one of those methods comes back as

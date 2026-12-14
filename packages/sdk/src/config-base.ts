@@ -194,12 +194,15 @@ export interface PartyLayerBaseConfig {
  * Connect options
  */
 export interface ConnectOptions {
-  /** Specific wallet ID to connect to */
-  walletId?: WalletId;
+  /**
+   * Specific wallet ID to connect to. A plain string such as `'console'` is
+   * accepted; `toWalletId` is not needed.
+   */
+  walletId?: WalletId | string;
   /** Prefer installed wallets */
   preferInstalled?: boolean;
-  /** Allow only specific wallets */
-  allowWallets?: WalletId[];
+  /** Allow only specific wallets (plain strings are accepted). */
+  allowWallets?: (WalletId | string)[];
   /** Required capabilities */
   requiredCapabilities?: string[];
   /** Timeout in milliseconds */
@@ -212,6 +215,16 @@ export interface ConnectOptions {
    * to render a QR / deep-link. Adapters without such a URI never call it.
    */
   onDisplayUri?: (uri: string) => void;
+}
+
+/**
+ * {@link ConnectOptions} with wallet ids as `WalletId`, as the client uses
+ * them internally. A `WalletId` is a branded string, so this is the same value.
+ * @internal
+ */
+export interface ResolvedConnectOptions extends Omit<ConnectOptions, 'walletId' | 'allowWallets'> {
+  walletId?: WalletId;
+  allowWallets?: WalletId[];
 }
 
 /**

@@ -139,7 +139,7 @@ describe('TransactionToast', () => {
     ['submitted', 'Transaction submitted'],
     ['confirmed', 'Transaction confirmed on the ledger'],
     ['rejected', 'Transaction rejected'],
-    ['unknown', 'Transaction outcome unknown.'],
+    ['unknown', 'Transaction outcome unknown:'],
   ] as const)('distinguishes the %s lifecycle state', (status, text) => {
     const { container } = renderToast(<TransactionToast status={status} />);
     expect(container.textContent).toContain(text);
@@ -155,7 +155,9 @@ describe('TransactionToast', () => {
     const root = container.firstElementChild as HTMLElement;
     expect(root.getAttribute('data-status')).toBe('unknown');
     expect(root.getAttribute('role')).toBe('status');
-    expect(root.textContent).toContain('Check the wallet or ledger before submitting again');
+    expect(root.textContent).toContain('Check its status in the wallet or on the ledger');
+    // No action resends an unknown outcome, so the copy must not suggest one.
+    expect(root.textContent).not.toMatch(/again|resubmit|resend/i);
     expect(root.textContent).not.toContain('Transaction failed');
   });
 

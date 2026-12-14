@@ -74,6 +74,7 @@ function mockProvider() {
       if (method === 'status') return { connection: { isConnected: connected }, network: { networkId: 'canton:da-devnet' } };
       if (method === 'listAccounts') return [acct('party::a')];
       if (method === 'disconnect') connected = false;
+      if (method === 'connect') connected = true;
       return {};
     }),
   };
@@ -111,12 +112,13 @@ describe('SCENARIO-8: disconnect in tab A → tab B disconnected, no rebroadcast
     await establish(tabA, pA);
     await establish(tabB, pB);
     expect(tabB.getSnapshot().status).toBe('connected');
+    const connectPosts = hub.posts(); // each tab's own connect is announced once
 
     await tabA.disconnect();
 
     expect(tabA.getSnapshot().status).toBe('disconnected');
     expect(tabB.getSnapshot().status).toBe('disconnected'); // propagated
-    expect(hub.posts()).toBe(1); // exactly ONE broadcast — tab B did NOT rebroadcast
+    expect(hub.posts() - connectPosts).toBe(1); // exactly ONE broadcast — tab B did NOT rebroadcast
     // The receiving tab must invalidate its provider/SDK owner as well as the
     // UI projection, otherwise legacy account UI stays connected and reload can
     // resurrect the old session. No echo and no new connect request are allowed.
@@ -126,7 +128,7 @@ describe('SCENARIO-8: disconnect in tab A → tab B disconnected, no rebroadcast
     const requests = pB.request.mock.calls.length;
     await vi.advanceTimersByTimeAsync(1000);
     expect(pB.request.mock.calls).toHaveLength(requests);
-    expect(hub.posts()).toBe(1);
+    expect(hub.posts() - connectPosts).toBe(1);
     tabA.destroy();
     tabB.destroy();
   });
@@ -139,11 +141,12 @@ describe('SCENARIO-8: disconnect in tab A → tab B disconnected, no rebroadcast
     const tabA = make(pA, { broadcast: { channelFactory: hub.factory } });
     const tabB = make(pB, { broadcast: { channelFactory: hub.factory } });
     await establish(tabA, pA); await establish(tabB, pB);
+    const connectPosts = hub.posts();
     pB.request.mockRejectedValueOnce(error);
     await tabA.disconnect();
     await vi.waitFor(() => expect(tabB.getSnapshot().lastError).toBe(error));
     expect(tabB.getSnapshot().status).toBe('disconnected');
-    expect(hub.posts()).toBe(1);
+    expect(hub.posts() - connectPosts).toBe(1);
     tabA.destroy(); tabB.destroy();
   });
 
@@ -158,6 +161,50 @@ describe('SCENARIO-8: disconnect in tab A → tab B disconnected, no rebroadcast
     await store.disconnect();
     expect(store.getSnapshot().lastError).toBeNull();
     store.destroy();
+  });
+});
+
+describe('a connect in tab A reaches tab B', () => {
+  // Tab B stayed "disconnected" after tab A connected: only disconnect, party
+  // and network changes were broadcast, never a connect.
+  it('a disconnected tab reads its provider and shows the new session, without a wallet prompt', async () => {
+    const hub = makeHub();
+    const pA = mockProvider();
+    const pB = mockProvider();
+    const tabA = make(pA, { broadcast: { channelFactory: hub.factory } });
+    const tabB = make(pB, { broadcast: { channelFactory: hub.factory } });
+    await establish(tabA, pA);
+    await establish(tabB, pB);
+    await tabA.disconnect();
+    expect(tabB.getSnapshot().status).toBe('disconnected');
+
+    // Tab A connects again; the wallet's session is shared, so tab B's
+    // provider reports it too.
+    await pB.request({ method: 'connect' });
+    pB.request.mockClear();
+    await establish(tabA, pA);
+
+    await vi.waitFor(() => expect(tabB.getSnapshot().status).toBe('connected'));
+    expect(tabB.getSnapshot().account?.partyId).toBe('party::a');
+    expect(pB.request.mock.calls.map(([request]) => request.method)).not.toContain('connect');
+    tabA.destroy();
+    tabB.destroy();
+  });
+
+  it('a tab already showing that party is left alone', async () => {
+    const hub = makeHub();
+    const pA = mockProvider();
+    const pB = mockProvider();
+    const tabA = make(pA, { broadcast: { channelFactory: hub.factory } });
+    const tabB = make(pB, { broadcast: { channelFactory: hub.factory } });
+    await establish(tabB, pB);
+    pB.request.mockClear();
+    await establish(tabA, pA);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pB.request.mock.calls.map(([request]) => request.method)).not.toContain('connect');
+    expect(tabB.getSnapshot()).toMatchObject({ status: 'connected', account: { partyId: 'party::a' } });
+    tabA.destroy();
+    tabB.destroy();
   });
 });
 

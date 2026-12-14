@@ -679,7 +679,7 @@ describe('createRemoteWalletAdapter: transactions', () => {
     const pending = client.submitTransaction({ signedTx });
     await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalled());
     gw.fire('txChanged', { status: 'failed', commandId: 'cmd-1' });
-    await expect(pending).rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed', commandId: 'cmd-1' } });
+    await expect(pending).rejects.toMatchObject({ code: 'TRANSACTION_REJECTED', details: { transactionStatus: 'failed', commandId: 'cmd-1' } });
   });
 
   it('is SUBMISSION_OUTCOME_UNKNOWN when the approval window closes after the wallet accepted the command', async () => {

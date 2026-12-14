@@ -58,8 +58,10 @@ export interface SessionDisconnectedEvent {
   sessionId: SessionId;
   /**
    * `disconnect` when the application called `disconnect()`; `switched` when
-   * another wallet's connection replaced this session. Absent when the wallet
-   * ended it.
+   * another wallet's connection replaced this session; `other_tab` when another
+   * tab of this origin connected a different session or logged out (this tab
+   * follows it; the wallet is not disconnected). Absent when the wallet ended
+   * it.
    */
   reason?: string;
 }
@@ -171,3 +173,15 @@ export type PartyLayerEvent =
 export type EventHandler<T extends PartyLayerEvent = PartyLayerEvent> = (
   event: T
 ) => void | Promise<void>;
+
+/** Every event name `client.on` accepts. */
+export type PartyLayerEventType = PartyLayerEvent['type'];
+
+/** The event object delivered for one event name, e.g. `PartyLayerEventOf<'session:connected'>`. */
+export type PartyLayerEventOf<K extends PartyLayerEventType> = Extract<PartyLayerEvent, { type: K }>;
+
+/**
+ * Handler for one event name, inferred from the name. Its return value is
+ * ignored, so `(e) => list.push(e)` is accepted.
+ */
+export type PartyLayerEventListener<K extends PartyLayerEventType> = (event: PartyLayerEventOf<K>) => unknown;

@@ -33,7 +33,7 @@
  */
 
 import type { PartyId } from './types';
-import { TransportError } from './errors';
+import { InvalidRequestError } from './errors';
 
 /**
  * A CIP-0056 instrument identifier: the instrument and the party that issues it.
@@ -146,7 +146,7 @@ export const TRANSFER_INTENT_FIELDS = Object.freeze([
  * check, which keeps the client bundle small enough to matter (see .size-limit.js).
  */
 function bad(detail: string): never {
-  throw new TransportError(`transfer intent: ${detail}`);
+  throw new InvalidRequestError(`transfer intent: ${detail}`);
 }
 
 /** Require a non-empty string, naming the field when it is not. */
@@ -172,7 +172,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * transfer without that field, which is the safe outcome, and rejecting would
  * turn a harmless typo into an outage.
  *
- * Throws {@link TransportError} on a malformed intent, matching the precedent set
+ * Throws {@link InvalidRequestError} (`INVALID_REQUEST`, nothing sent) on a malformed intent, matching the precedent set
  * by `ledgerApiBodyToObject` for a bad parameter at the SDK boundary.
  */
 export function toTransferIntent(input: unknown): TransferIntent {

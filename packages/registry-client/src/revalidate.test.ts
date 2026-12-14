@@ -45,3 +45,27 @@ describe('revalidate: false reads', () => {
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
   });
 });
+
+describe('revalidation reads every response body', () => {
+  // A browser reports a response whose body is never read as a failed request
+  // (net::ERR_ABORTED) once it is discarded: every 304 revalidation looked like
+  // a registry outage in devtools.
+  it('reads the empty body of a 304', async () => {
+    const read = vi.fn(async () => '');
+    let calls = 0;
+    const fetchFn = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { ok: true, status: 200, headers: new Headers({ ETag: '"v1"' }), text: async () => JSON.stringify(registry) } as unknown as Response;
+      }
+      return { ok: false, status: 304, headers: new Headers(), text: read } as unknown as Response;
+    });
+    const client = new RegistryClient({
+      registryUrl: 'https://registry.test', channel: 'stable', registryPublicKeys: [], fetch: fetchFn, cacheTtl: 60_000,
+    });
+    await client.getRegistry();
+    await client.getRegistry();
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  });
+});

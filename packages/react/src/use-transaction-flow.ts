@@ -453,7 +453,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
           // the lock, and only let a late answer refine this same record.
           const timedOut = write({ ...record, status: 'unknown', updatedAt: Date.now(),
             error: new SubmissionOutcomeUnknownError(
-              'The wallet did not answer before the submission deadline. The transaction may still commit; check its status before sending again.',
+              'The wallet did not answer before the submission deadline. The transaction may still commit; check its status in the wallet or on the ledger.',
               { walletId: record.walletId, ...(record.commandId ? { commandId: record.commandId } : {}) },
             ) });
           releaseLock();

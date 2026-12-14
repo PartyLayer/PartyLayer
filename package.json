@@ -70,7 +70,7 @@
     "gate:packed-wallets": "pnpm verify:packed-wallets",
     "growth:snapshot": "node scripts/growth/snapshot.mjs",
     "growth:test": "node --test scripts/growth/snapshot.test.mjs",
-    "gate:docs-snippets": "node scripts/gate/docs-snippets.mjs",
+    "gate:docs-snippets": "node --test scripts/gate/docs-snippet-fragments.test.mjs && node scripts/gate/docs-snippets.mjs",
     "gen:ai-docs": "node scripts/gen-ai-docs.mjs --write",
     "gate:ai-docs": "node scripts/gen-ai-docs.mjs"
   },

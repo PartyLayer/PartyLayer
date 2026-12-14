@@ -37,7 +37,7 @@ export interface BroadcastOptions {
 /** Versioned cross-tab message. `kind` selects how a receiver applies it. */
 export interface BroadcastEnvelope {
   readonly v: 1;
-  readonly kind: 'disconnect' | 'party' | 'network';
+  readonly kind: 'disconnect' | 'connect' | 'party' | 'network';
   readonly partyId?: string | null;
   readonly networkId?: string | null;
 }
