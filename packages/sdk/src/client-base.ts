@@ -186,6 +186,28 @@ function submittedCommandIdOf(params: unknown): string | undefined {
   return text(payload?.commandId);
 }
 
+/**
+ * A stable key for a request's content (object keys sorted), or undefined when
+ * it cannot be serialized. Two identical requests get the same key.
+ */
+function contentKey(scope: string, value: unknown): string | undefined {
+  const seen = new WeakSet<object>();
+  const stable = (item: unknown): unknown => {
+    if (!item || typeof item !== 'object') return item;
+    if (seen.has(item)) throw new Error('circular');
+    seen.add(item);
+    const result = Array.isArray(item) ? item.map(stable)
+      : Object.fromEntries(Object.keys(item).sort().map((key) => [key, stable((item as Record<string, unknown>)[key])]));
+    seen.delete(item);
+    return result;
+  };
+  try {
+    return `${scope}:${JSON.stringify(stable(value)) ?? ''}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A Canton update id (`1220` multihash), never a command id, UUID or other value. */
 function ledgerUpdateId(value: unknown, commandId?: string): string | undefined {
   const id = text(value);
@@ -2257,12 +2279,42 @@ export class PartyLayerClientBase {
     const dispatchId = submittedCommandId ?? requestCommandId;
     // A command id whose earlier submission is still waiting is refused before
     // anything changes: its earlier call may still commit.
+    const anonymous = dispatchId ? undefined : contentKey('submit', record(params) && Object.prototype.hasOwnProperty.call(params, 'signedTx') ? params.signedTx : params);
     try {
       this.dispatchedCommands.assertNotInFlight(dispatchId, this.activeSession ? String(this.activeSession.walletId) : undefined);
+      this.assertNotAnonymousInFlight(anonymous);
     } catch (error) {
       this.emit('error', { type: 'error', error: error as PartyLayerError });
       throw error;
     }
+    if (anonymous) this.anonymousInflight.add(anonymous);
+    try {
+      return await this.submitTransactionOnce(params, options, submittedCommandId, requestCommandId, dispatchId);
+    } finally {
+      if (anonymous) this.anonymousInflight.delete(anonymous);
+    }
+  }
+
+  /**
+   * Refuse a submission identical to one without a command id that is still
+   * waiting for the wallet: the first may commit, and nothing could tell the
+   * two apart afterwards.
+   */
+  private assertNotAnonymousInFlight(key: string | undefined): void {
+    if (!key || !this.anonymousInflight.has(key)) return;
+    throw new SubmissionOutcomeUnknownError(
+      'An identical request is still waiting for the wallet and may commit; wait for its result instead of sending it again.',
+      { ...(this.activeSession ? { walletId: String(this.activeSession.walletId) } : {}), reason: 'identical_request_in_flight' },
+    );
+  }
+
+  private async submitTransactionOnce(
+    params: SubmitTransactionParams,
+    options: SessionCallOptions | undefined,
+    submittedCommandId: string | undefined,
+    requestCommandId: string | undefined,
+    dispatchId: string | undefined,
+  ): Promise<TxReceipt> {
     this.forgetTx(submittedCommandId, requestCommandId);
     const session = await this.getActiveSession();
     if (!session) {
@@ -2367,9 +2419,13 @@ export class PartyLayerClientBase {
     const sessionId = session.sessionId;
     const walletId = String(session.walletId);
     const submittedCommandId = text(record(params)?.commandId);
-    // Refuses a command id still in flight before anything is sent (thrown to
-    // the caller as SUBMISSION_OUTCOME_UNKNOWN, -32002).
+    // Refuses a command id still in flight, or an identical submission without
+    // one, before anything is sent (thrown as SUBMISSION_OUTCOME_UNKNOWN, -32002).
+    const anonymous = submittedCommandId ? undefined : contentKey('submit', params);
+    this.assertNotAnonymousInFlight(anonymous);
     const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId, String(sessionId));
+    if (anonymous) this.anonymousInflight.add(anonymous);
+    const releaseAnonymous = () => { if (anonymous) this.anonymousInflight.delete(anonymous); };
     this.forgetTx(submittedCommandId);
     // The bridge holds a failure the wallet pushes for this command until the
     // call answers, exactly as for its own submit calls (see InflightCommands).
@@ -2378,6 +2434,7 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     const ids = { submittedCommandId };
     const failed = (err: unknown): unknown => {
+      releaseAnonymous();
       const code = record(err)?.code;
       let error = err instanceof PartyLayerError ? err
         : isTransactionRejected(err)
@@ -2402,6 +2459,7 @@ export class PartyLayerClientBase {
     };
     return {
       settled: (result) => {
+        releaseAnonymous();
         let receipt: TxReceipt;
         try {
           // The wallet's raw result, read by the receipt contract: an explicit
@@ -2549,6 +2607,18 @@ export class PartyLayerClientBase {
    * listener never moves from a terminal status back to `submitted`.
    */
   private readonly terminalTxReports = new Set<string>();
+  /**
+   * The furthest non-terminal status reported per command id (pending, then
+   * submitted), so `tx:status` only moves forward: a later `pending` or a
+   * repeated `submitted` is not reported again.
+   */
+  private readonly txProgress = new Map<string, 'pending' | 'submitted'>();
+  /**
+   * Submissions without a command id, and typed transfers, still waiting for
+   * the wallet, by content: an identical second request (a double click) is
+   * refused before it is sent. Their outcome cannot be reconciled by id.
+   */
+  private readonly anonymousInflight = new Set<string>();
   /** Command ids this client handed to a wallet (see DispatchedCommands). */
   private readonly dispatchedCommands = new DispatchedCommands();
   /** Typed transfers awaiting their answer, and the statuses held for them. */
@@ -2559,7 +2629,9 @@ export class PartyLayerClientBase {
    * command id (for example after a rejection) reports its own outcome.
    */
   private forgetTx(...commandIds: (string | undefined)[]): void {
-    for (const commandId of commandIds) if (commandId) this.terminalTxReports.delete(commandId);
+    for (const commandId of commandIds) {
+      if (commandId) { this.terminalTxReports.delete(commandId); this.txProgress.delete(commandId); }
+    }
   }
   /**
    * Report a status the wallet pushed. A failure pushed for a command id
@@ -2615,6 +2687,15 @@ export class PartyLayerClientBase {
   private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
     if (!commandId) return true;
     if (this.terminalTxReports.has(commandId)) return false;
+    if (status === 'pending' || status === 'submitted') {
+      const reached = this.txProgress.get(commandId);
+      if (reached === 'submitted' || reached === status) return false;
+      this.txProgress.delete(commandId);
+      this.txProgress.set(commandId, status);
+      if (this.txProgress.size > 256) this.txProgress.delete(this.txProgress.keys().next().value as string);
+      return true;
+    }
+    this.txProgress.delete(commandId);
     if (status === 'committed' || status === 'failed' || status === 'rejected') {
       this.terminalTxReports.add(commandId);
       if (this.terminalTxReports.size > 256) {
@@ -2654,7 +2735,28 @@ export class PartyLayerClientBase {
     // Narrow BEFORE the adapter sees it. Unknown keys are dropped here, which is
     // what makes "the approval cannot be suppressed by the caller" structural.
     const safeIntent = toTransferIntent(intent);
+    // A second identical transfer while the first waits (a double click) is
+    // refused before it reaches the wallet: the first may commit.
+    const anonymous = contentKey(`transfer:${String(session.sessionId)}`, safeIntent);
+    try {
+      this.assertNotAnonymousInFlight(anonymous);
+    } catch (error) {
+      this.emit('error', { type: 'error', error: error as PartyLayerError });
+      throw error;
+    }
+    if (anonymous) this.anonymousInflight.add(anonymous);
+    try {
+      return await this.requestTransferOnce(session, adapter as WalletAdapter & Required<Pick<WalletAdapter, 'requestTransfer'>>, safeIntent);
+    } finally {
+      if (anonymous) this.anonymousInflight.delete(anonymous);
+    }
+  }
 
+  private async requestTransferOnce(
+    session: Session,
+    adapter: WalletAdapter & Required<Pick<WalletAdapter, 'requestTransfer'>>,
+    safeIntent: TransferIntent,
+  ): Promise<TransferResult> {
     const correlationId = newCorrelationId();
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
     let requested = false;

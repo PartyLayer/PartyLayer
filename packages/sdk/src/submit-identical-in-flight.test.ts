@@ -1,0 +1,106 @@
+/**
+ * A double click is never two payments, and `tx:status` only moves forward.
+ *
+ * - A submission without a command id cannot be guarded or reconciled by id:
+ *   an identical one while the first still waits is refused before it is sent.
+ * - A second identical typed transfer while the first waits is refused too.
+ * - A wallet that reports `pending` / `submitted` again after the client
+ *   reported a later status does not move a listener backwards.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { toPartyId, toWalletId, WalletNotFoundError, type TransferResult, type TxReceipt, type WalletAdapter } from '@partylayer/core';
+import { createPartyLayer } from './native';
+import type { TxStatusEvent } from './events';
+
+const UPDATE = '1220' + 'cd'.repeat(32);
+const clients: ReturnType<typeof createPartyLayer>[] = [];
+afterEach(() => { clients.splice(0).forEach((client) => client.destroy()); vi.unstubAllGlobals(); });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function fixture(adapterPart: Partial<WalletAdapter>) {
+  vi.stubGlobal('crypto', webcrypto);
+  const handlers = new Set<(payload: unknown) => void>();
+  const fire = (payload: unknown) => handlers.forEach((handler) => handler(payload));
+  const adapter: WalletAdapter = {
+    walletId: toWalletId('double-fixture'), name: 'Double fixture',
+    getCapabilities: () => ['connect', 'submitTransaction', 'transfer'],
+    detectInstalled: async () => ({ installed: true }),
+    connect: async () => ({ partyId: toPartyId('party::fixture'), session: { network: 'devnet' }, capabilities: ['connect', 'submitTransaction', 'transfer'] }),
+    disconnect: async () => {},
+    on: (event, handler) => {
+      if (event !== 'txStatus') return () => {};
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+    ...adapterPart,
+  };
+  const data = new Map<string, string>();
+  const client = createPartyLayer({ network: 'devnet', app: { name: 'Double fixture', origin: 'https://app.example' },
+    adapters: [adapter], deferInitialization: true,
+    storage: { get: async (key) => data.get(key) ?? null, set: async (key, value) => { data.set(key, value); }, remove: async (key) => { data.delete(key); }, clear: async () => { data.clear(); } },
+  });
+  clients.push(client);
+  vi.spyOn(client.registryClient, 'getWallets').mockResolvedValue([]);
+  vi.spyOn(client.registryClient, 'getWalletEntry').mockRejectedValue(new WalletNotFoundError('fixture'));
+  vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue({ metadata: { registryVersion: '1', schemaVersion: '1', publishedAt: '2026-12-10T00:00:00Z', sequence: 1, channel: 'stable' }, wallets: [] });
+  await client.connect({ walletId: adapter.walletId });
+  const events: TxStatusEvent[] = [];
+  client.on('tx:status', (event) => { events.push(event as TxStatusEvent); });
+  return { client, events, fire };
+}
+
+describe('identical requests in flight', () => {
+  it('refuses an identical submission without a command id while the first waits', async () => {
+    const answer = deferred<TxReceipt>();
+    const submit = vi.fn(() => answer.promise);
+    const { client } = await fixture({ submitTransaction: submit });
+    const payload = { signedTx: { commands: [{ CreateCommand: { templateId: '#p:M:T', createArguments: { a: 1, b: 2 } } }] } };
+    const first = client.submitTransaction(payload);
+    // The same content with keys in another order is the same request.
+    const reordered = { signedTx: { commands: [{ CreateCommand: { createArguments: { b: 2, a: 1 }, templateId: '#p:M:T' } }] } };
+    await expect(client.submitTransaction(reordered)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { reason: 'identical_request_in_flight' },
+    });
+    expect(submit).toHaveBeenCalledTimes(1);
+    answer.resolve({ submittedAt: 1, updateId: UPDATE });
+    await first;
+    // Once it answered, a new submission is sent.
+    submit.mockResolvedValueOnce({ submittedAt: 2 });
+    await client.submitTransaction(payload);
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses an identical typed transfer while the first waits', async () => {
+    const answer = deferred<TransferResult>();
+    const transfer = vi.fn(() => answer.promise);
+    const { client } = await fixture({ requestTransfer: transfer });
+    const intent = { receiver: 'party::bob', amount: '5', instrumentId: { admin: 'party::admin', id: 'Amulet' } };
+    const first = client.requestTransfer(intent as never);
+    await expect(client.requestTransfer(intent as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(transfer).toHaveBeenCalledTimes(1);
+    answer.resolve({ updateId: UPDATE, commandId: 't1', partyId: toPartyId('party::fixture') } as TransferResult);
+    await first;
+  });
+});
+
+describe('tx:status only moves forward', () => {
+  it('does not report pending or submitted again after a later status', async () => {
+    const answer = deferred<TxReceipt>();
+    const { client, events, fire } = await fixture({ submitTransaction: () => answer.promise });
+    const submitting = client.submitTransaction({ signedTx: { commandId: 'm1', commands: [] } });
+    fire({ status: 'pending', commandId: 'm1' });
+    fire({ status: 'signed', commandId: 'm1' });
+    fire({ status: 'pending', commandId: 'm1' });
+    fire({ status: 'signed', commandId: 'm1' });
+    answer.resolve({ submittedAt: 1, commandId: 'm1' });
+    await submitting;
+    fire({ status: 'committed', commandId: 'm1', updateId: UPDATE });
+    expect(events.map((event) => event.status)).toEqual(['pending', 'submitted', 'committed']);
+  });
+});
