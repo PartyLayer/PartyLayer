@@ -79,7 +79,9 @@ module.exports = [
     // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
     // The SDK's WalletConnect setup exports add ~10 B of re-export surface here
     // (39.51 kB measured); the check itself is tree-shaken out. ~40 B headroom.
-    limit: '39.55 kB',
+    // Combined with the fresh-developer fixes (typed errors, multi-tab follow):
+    // 39.59 kB measured.
+    limit: '39.75 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
