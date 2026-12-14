@@ -67,7 +67,7 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings, restoreFailureEndsSession } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
-import { DispatchedCommands, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
+import { DispatchedCommands, UnboundCalls, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
@@ -2494,6 +2494,8 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'submitTransaction:start', 'submitTransaction', {}, correlationId);
     let dispatch: CommandDispatch | undefined;
+    /** Set when the wallet chooses the command id (see UnboundCalls). */
+    let unbound: ReturnType<UnboundCalls['begin']> | undefined;
     /** The adapter was asked: from here an error without a verdict is an unknown outcome. */
     let handedOver = false;
     try {
@@ -2501,6 +2503,7 @@ export class PartyLayerClientBase {
       const ctx = this.createAdapterContext();
       // Recorded just before the wallet is asked; refuses an id still in flight.
       dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId), String(session.sessionId));
+      if (!submittedCommandId) unbound = this.unboundCalls.begin(String(session.sessionId));
       handedOver = true;
       // The receipt is checked against the command id this call submitted, so
       // a receipt for another command is never reported as this one's.
@@ -2524,11 +2527,14 @@ export class PartyLayerClientBase {
       // A definite refusal of a command id this client already submitted, or
       // one after the wallet reported the command signed or committed, says
       // nothing about the ledger: unknown, never a failure.
+      if (unbound) error = unbound.failed(error, err, String(session.walletId));
       if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       if (handedOver) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
+    } finally {
+      unbound?.end();
     }
   }
 
@@ -2586,7 +2592,8 @@ export class PartyLayerClientBase {
     this.assertNotAnonymousInFlight(anonymous);
     const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId, String(sessionId));
     if (anonymous) this.anonymousInflight.add(anonymous);
-    const releaseAnonymous = () => { if (anonymous) this.anonymousInflight.delete(anonymous); };
+    const unbound = submittedCommandId ? undefined : this.unboundCalls.begin(String(sessionId));
+    const releaseAnonymous = () => { if (anonymous) this.anonymousInflight.delete(anonymous); unbound?.end(); };
     this.forgetTx(submittedCommandId);
     // The bridge holds a failure the wallet pushes for this command until the
     // call answers, exactly as for its own submit calls (see InflightCommands).
@@ -2612,6 +2619,7 @@ export class PartyLayerClientBase {
       // refusal of a command id this client already submitted, or one after
       // the wallet reported the command signed or committed, is unknown too.
       let surfaced = unknownAfterDispatch(error, err, walletId, submittedCommandId);
+      if (unbound) surfaced = unbound.failed(surfaced, err, walletId);
       if (dispatch) surfaced = dispatch.failed(surfaced, err);
       const converted = surfaced !== error;
       error = surfaced;
@@ -2789,6 +2797,8 @@ export class PartyLayerClientBase {
   private readonly anonymousInflight = new Set<string>();
   /** Command ids this client handed to a wallet (see DispatchedCommands). */
   private readonly dispatchedCommands = new DispatchedCommands();
+  /** Calls whose command id the wallet chooses (see UnboundCalls). */
+  private readonly unboundCalls = new UnboundCalls();
   /** Typed transfers awaiting their answer, and the statuses held for them. */
   private runningTransfers = 0;
   private readonly transferHeld = new HeldStatuses();
@@ -2950,6 +2960,8 @@ export class PartyLayerClientBase {
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
     let requested = false;
     let settled = false;
+    /** The wallet chooses the transfer's command id (see UnboundCalls). */
+    let unbound: ReturnType<UnboundCalls['begin']> | undefined;
     const settle = (commandId: string | undefined, verdict: boolean, mayHaveCommitted: boolean) => {
       if (!requested || settled) return commandId;
       settled = true;
@@ -2959,6 +2971,7 @@ export class PartyLayerClientBase {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
       requested = true;
+      unbound = this.unboundCalls.begin(String(session.sessionId));
       this.runningTransfers += 1;
       const result = await adapter.requestTransfer(ctx, session, safeIntent);
 
@@ -3005,6 +3018,8 @@ export class PartyLayerClientBase {
           { walletId: String(session.walletId), ...(commandId ? { commandId } : {}) }, err,
         );
       }
+      // A refusal or lost session after the wallet reported the transfer signed is unknown.
+      if (unbound) error = unbound.failed(error, err, String(session.walletId));
       // Exactly one terminal tx:status for a definite failure; none for an
       // unknown outcome.
       const verdict = errorIsVerdict(error);
@@ -3013,6 +3028,8 @@ export class PartyLayerClientBase {
       this.emit('error', { type: 'error', error }, correlationId);
       if (requested) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
+    } finally {
+      unbound?.end();
     }
   }
 
@@ -3185,6 +3202,12 @@ export class PartyLayerClientBase {
       } else if (update.commandId && update.status === 'submitted') {
         // Signed or executed (without an update id): the wallet has the command.
         this.dispatchedCommands.pushedSigned(update.commandId);
+      }
+      // An id this client never dispatched may be the one the wallet chose for
+      // a call it is running without one (see UnboundCalls).
+      if (update.commandId && (update.updateId || update.status === 'submitted') &&
+        !this.dispatchedCommands.knows(update.commandId)) {
+        this.unboundCalls.pushedSigned(String(sessionId), update.commandId);
       }
       if (!live()) {
         // A status the bridge held for a submit call arrives when that call
