@@ -390,6 +390,45 @@ describe('a wallet switch ends the previous session with reason switched', () =>
     expect(disconnected).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sessionA.sessionId, reason: 'switched' }));
   });
 
+  it('lets a click on another native wallet open it in the same tick once the pending one was aborted', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    a.request.mockImplementation(async ({ method }: { method: string }) =>
+      method === 'connect' ? new Promise(() => {}) : null);
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    const errors: unknown[] = [];
+    client.on('error', (event) => errors.push(event));
+    const pick = new AbortController();
+    const first = client.connect({ walletId: toWalletId('alpha'), signal: pick.signal }).catch((error: unknown) => error);
+    expect(connectCalls(a.request)).toBe(1);
+    // The picker ends A and starts B inside the same click.
+    pick.abort();
+    const second = client.connect({ walletId: toWalletId('beta') });
+    expect(connectCalls(b.request)).toBe(1); // reached B's wallet with no await
+    expect((await second).partyId).toBe('party::beta');
+    expect(await first).toMatchObject({ code: 'USER_REJECTED' });
+    // Only A's own cancellation: no busy refusal, no blocked window.
+    expect(errors.map((event) => (event as { error: { code: string } }).error.code)).toEqual(['USER_REJECTED']);
+    expect((await client.getActiveSession())?.walletId).toBe('beta');
+  });
+
+  it('refuses a second native connect while one is still open, with no error event', async () => {
+    const a = popupWallet('alpha');
+    const b = popupWallet('beta');
+    a.request.mockImplementation(async ({ method }: { method: string }) =>
+      method === 'connect' ? new Promise(() => {}) : null);
+    const client = makeClient([a.official, b.official]);
+    await client.prewarm();
+    const errors: unknown[] = [];
+    client.on('error', (event) => errors.push(event));
+    void client.connect({ walletId: toWalletId('alpha') }).catch(() => {});
+    await expect(client.connect({ walletId: toWalletId('beta') }))
+      .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', details: { busy: true } });
+    expect(connectCalls(b.request)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   it('reports a strictly refused native switch as a plain end of the previous session, never as a switch', async () => {
     const a = popupWallet('alpha');
     const b = popupWallet('beta');

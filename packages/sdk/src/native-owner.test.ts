@@ -691,3 +691,21 @@ describe('loading the official discovery client', () => {
     }
   });
 });
+
+describe('an aborted connect followed at once by another', () => {
+  it('frees the owner synchronously, and the aborted attempt never tears down the retry of the same wallet', async () => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    request.mockReturnValueOnce(new Promise(() => {}));
+    const pick = new AbortController();
+    const first = owner.connect('native-fixture', pick.signal).catch((error: unknown) => error);
+    pick.abort();
+    expect(owner.busy).toBe(false);
+    const teardowns = vi.mocked(source.teardown!).mock.calls.length;
+    const second = owner.connect('native-fixture');
+    expect(await first).toBeInstanceOf(Error);
+    expect(vi.mocked(source.teardown!).mock.calls.length).toBe(teardowns);
+    expect(await second).toMatchObject({ account: { partyId: 'party::alice' } });
+    expect(owner.getSession()?.id).toBe('native-fixture');
+  });
+});

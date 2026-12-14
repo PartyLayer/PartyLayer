@@ -490,7 +490,13 @@ export class NativeConnectionOwner {
       teardown(previous.adapter);
       if (previousId) this.changed(previousId, null);
     }
-    const abort = () => operation.abort.abort();
+    const abort = () => {
+      operation.abort.abort();
+      // The guard refuses this attempt's handshake from now on, so the owner is
+      // free at once: a newer click can reach its own wallet inside its
+      // gesture instead of waiting for this attempt to unwind.
+      if (this.operation === operation) this.operation = null;
+    };
     if (signal?.aborted) abort();
     signal?.addEventListener('abort', abort, { once: true });
     const task = (async () => {
@@ -509,6 +515,14 @@ export class NativeConnectionOwner {
         this.attach(id);
         return operation.identity;
       } catch (error) {
+        // An attempt aborted while a newer one already started: the newer one
+        // owns the official client and the previous session now. Only this
+        // attempt's own transport is released, unless the newer attempt reuses it.
+        const newer = this.operation !== null && this.operation !== operation ? this.operation : null;
+        if (newer) {
+          if (newer.id !== id) teardown(this.registrations.get(id)?.source);
+          throw error;
+        }
         const committed = this.client?.getActiveSession() as ActiveNative | null | undefined;
         const kept = !replaceNow && previous !== null && !this.disposed && this.active() === previous;
         if (!kept) {

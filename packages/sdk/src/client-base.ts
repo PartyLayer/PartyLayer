@@ -1367,10 +1367,11 @@ export class PartyLayerClientBase {
     // Refused before anything else changes: a second click must not
     // supersede the connect that is already opening the wallet.
     if (this.nativeOwner?.busy && [...this.connectingAdapters.keys()].some((adapter) => nativeOwnerBindings.has(adapter))) {
-      const error = new TransportError('Another wallet connection is still in progress. Finish or close it, then try again.',
+      // A refusal of this click only, not a failure: the pending connect goes
+      // on, so no `error` event is emitted (apps show those as failures).
+      // Callers tell it apart by `details.busy`.
+      throw new TransportError('Another wallet connection is still in progress. Finish or close it, then try again.',
         undefined, { phase: 'connect', busy: true, ...(options?.walletId ? { walletId: String(options.walletId) } : {}) });
-      this.emit('error', { type: 'error', error });
-      throw error;
     }
     this.restorationBlocked = true;
     const attempt = ++this.connectionAttempt;
