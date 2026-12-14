@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "直接支持 Canton 钱包标准（CIP-0103）。",
   "betaExplainer": "早期集成，部分功能可能暂时无法使用。",
   "detectedExplainer": "此钱包已从你的浏览器中自我声明。",
-  "showAllWallets": "显示所有钱包"
+  "showAllWallets": "显示所有钱包",
+  "unknownOutcomeBody": "该交易仍可能完成。再次提交前，请先检查你的钱包或账本。"
 };
 
 export default messages;

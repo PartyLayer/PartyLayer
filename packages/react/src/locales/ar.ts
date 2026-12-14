@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "تدعم معيار محافظ Canton ‏(CIP-0103) مباشرةً.",
   "betaExplainer": "تكامل مبكر. قد لا تعمل بعض الميزات بعد.",
   "detectedExplainer": "أعلنت هذه المحفظة عن نفسها من متصفحك.",
-  "showAllWallets": "عرض جميع المحافظ"
+  "showAllWallets": "عرض جميع المحافظ",
+  "unknownOutcomeBody": "قد تكتمل رغم ذلك. تحقق من محفظتك أو السجل قبل إرسالها مرة أخرى."
 };
 
 export default messages;

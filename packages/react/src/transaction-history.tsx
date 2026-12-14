@@ -129,8 +129,8 @@ export function useRecentTransactions(): readonly TransactionFlowRecord[] {
   [records, session]);
 }
 
-/** Shorten a long ledger id for display: the first 8 and last 6 characters. */
-const shortId = (id: string) => id.length <= 15 ? id : `${id.slice(0, 8)}\u2026${id.slice(-6)}`;
+/** Shorten a long ledger id (an update id is 68 characters) to its first 8 and last 6; short command ids stay whole. */
+const shortId = (id: string) => id.length <= 24 ? id : `${id.slice(0, 8)}\u2026${id.slice(-6)}`;
 
 /** Presentational recent activity; pass only ledger-verified records as confirmed. */
 export function RecentTransactions({ transactions, limit = 5 }: {

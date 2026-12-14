@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Напрямую поддерживает стандарт кошельков Canton (CIP-0103).",
   "betaExplainer": "Ранняя интеграция. Некоторые функции могут пока не работать.",
   "detectedExplainer": "Этот кошелёк сообщил о себе из вашего браузера.",
-  "showAllWallets": "Показать все кошельки"
+  "showAllWallets": "Показать все кошельки",
+  "unknownOutcomeBody": "Она ещё может завершиться. Проверьте кошелёк или реестр, прежде чем отправлять её снова."
 };
 
 export default messages;

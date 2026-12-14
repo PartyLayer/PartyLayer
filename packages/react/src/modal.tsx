@@ -774,11 +774,21 @@ export function WalletModal({
 
   // Initial focus: the search on a fine pointer (a touch keyboard would cover
   // the list), else the first wallet, else the first control.
+  // While the list is still loading, hold focus on the panel and move it to the
+  // list once it arrives (below), instead of parking it on Close.
+  const loadingRef = useRef(isLoading);
+  loadingRef.current = isLoading;
   const initialFocus = useCallback((panel: HTMLElement) => {
     const fine = typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
-    return (fine ? panel.querySelector<HTMLElement>('.pl-search input') : null) ?? panel.querySelector<HTMLElement>('.pl-row');
+    return (fine ? panel.querySelector<HTMLElement>('.pl-search input') : null) ?? panel.querySelector<HTMLElement>('.pl-row')
+      ?? (loadingRef.current ? panel : null);
   }, []);
   useDialogFocus(modalRef, isOpen || closing, displayedView, handleClose, initialFocus);
+  useEffect(() => {
+    const panel = modalRef.current;
+    if (!isOpen || isLoading || !panel || document.activeElement !== panel) return;
+    initialFocus(panel)?.focus();
+  }, [isOpen, isLoading, wallets.length, initialFocus]);
 
   /**
    * Watch for the Console SDK's QR DOM injection; when it appears, take its SVG
@@ -1033,7 +1043,7 @@ export function WalletModal({
       {isNativeWallet(wallet) && (
         <p className="pl-explain">
           <span className="pl-badge pl-badge-native">CIP-0103</span>
-          <bdi dir="auto">{wallet.cip0103?.evidence ? t('cip0103Evidence', { evidence: wallet.cip0103.evidence }) : t('cip0103Explainer')}</bdi>
+          <bdi dir="auto">{t('cip0103Explainer')}</bdi>
         </p>
       )}
       {wallet.metadata?.beta === 'true' && (

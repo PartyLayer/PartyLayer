@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Canton のウォレット標準（CIP-0103）に直接対応しています。",
   "betaExplainer": "初期段階の統合です。一部の機能はまだ動作しない場合があります。",
   "detectedExplainer": "このウォレットはブラウザから自身を通知しました。",
-  "showAllWallets": "すべてのウォレットを表示"
+  "showAllWallets": "すべてのウォレットを表示",
+  "unknownOutcomeBody": "まだ完了する可能性があります。再送信する前に、ウォレットまたは台帳を確認してください。"
 };
 
 export default messages;

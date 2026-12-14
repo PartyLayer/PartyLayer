@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Canton 지갑 표준(CIP-0103)을 직접 지원합니다.",
   "betaExplainer": "초기 통합입니다. 일부 기능이 아직 작동하지 않을 수 있습니다.",
   "detectedExplainer": "이 지갑이 브라우저에서 스스로를 알렸습니다.",
-  "showAllWallets": "모든 지갑 보기"
+  "showAllWallets": "모든 지갑 보기",
+  "unknownOutcomeBody": "아직 완료될 수 있습니다. 다시 제출하기 전에 지갑이나 원장을 확인하세요."
 };
 
 export default messages;

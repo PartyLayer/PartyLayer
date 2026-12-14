@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Canton वॉलेट मानक (CIP-0103) को सीधे सपोर्ट करता है।",
   "betaExplainer": "शुरुआती इंटीग्रेशन। कुछ सुविधाएँ अभी काम नहीं कर सकतीं।",
   "detectedExplainer": "इस वॉलेट ने आपके ब्राउज़र से खुद की घोषणा की।",
-  "showAllWallets": "सभी वॉलेट दिखाएँ"
+  "showAllWallets": "सभी वॉलेट दिखाएँ",
+  "unknownOutcomeBody": "यह अभी भी पूरा हो सकता है। दोबारा सबमिट करने से पहले अपना वॉलेट या लेजर जाँचें।"
 };
 
 export default messages;

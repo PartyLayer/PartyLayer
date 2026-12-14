@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Spricht den Canton-Wallet-Standard (CIP-0103) direkt.",
   "betaExplainer": "Frühe Integration. Einige Funktionen funktionieren möglicherweise noch nicht.",
   "detectedExplainer": "Diese Wallet hat sich in Ihrem Browser angemeldet.",
-  "showAllWallets": "Alle Wallets anzeigen"
+  "showAllWallets": "Alle Wallets anzeigen",
+  "unknownOutcomeBody": "Sie kann noch abgeschlossen werden. Prüfen Sie Ihre Wallet oder das Ledger, bevor Sie sie erneut senden."
 };
 
 export default messages;

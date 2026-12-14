@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Mendukung standar dompet Canton (CIP-0103) secara langsung.",
   "betaExplainer": "Integrasi awal. Beberapa fitur mungkin belum berfungsi.",
   "detectedExplainer": "Dompet ini mengumumkan dirinya dari browser Anda.",
-  "showAllWallets": "Tampilkan semua dompet"
+  "showAllWallets": "Tampilkan semua dompet",
+  "unknownOutcomeBody": "Transaksi ini mungkin masih selesai. Periksa dompet atau ledger Anda sebelum mengirimnya lagi."
 };
 
 export default messages;

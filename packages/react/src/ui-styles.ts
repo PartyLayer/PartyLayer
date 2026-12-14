@@ -184,6 +184,7 @@ export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-d
 .pl-chip[data-net=testnet]{background:var(--pl-network-testnet-bg);color:var(--pl-network-testnet-fg)}
 .pl-chip[data-net=mainnet]{background:var(--pl-network-mainnet-bg);color:var(--pl-network-mainnet-fg)}
 .pl-chip-lg{height:40px;padding:0 10px}
+@media (max-width:560px){.pl-chip-lg{padding:0 8px}}
 .pl-mono{font-family:var(--pl-font-mono)}
 .pl-cb{transition:background-color var(--pl-dur-fast) var(--pl-ease-standard),border-color var(--pl-dur-fast),transform var(--pl-dur-fast) var(--pl-ease-standard),box-shadow var(--pl-dur-fast)}
 .pl-cb:not(:disabled):hover{--pl-cb-bg:var(--pl-primary-hover);--pl-cb-shadow:var(--pl-shadow-button-hover);transform:translateY(-1px)}
@@ -200,7 +201,7 @@ export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-d
 .pl-av[data-activity=pending]::after,.pl-av[data-activity=unknown]::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--pl-warning)}
 .pl-av[data-activity=pending]::after{border-color:var(--pl-primary);border-right-color:transparent;border-bottom-color:transparent;animation:partylayer-spin 1.2s linear infinite}
 .pl-av[data-activity=unknown] .pl-av-dot{background:var(--pl-warning)}
-.pl-menu-wrap{position:relative;display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pl-menu-wrap{position:relative;display:inline-flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;max-width:100%}
 .pl-menu{position:absolute;top:calc(100% + 8px);inset-inline-end:0;width:320px;min-width:280px;max-width:calc(100vw - 32px);max-height:min(75vh,600px);overflow-y:auto;z-index:var(--pl-z-menu);background:var(--pl-bg);color:var(--pl-text);border:1px solid var(--pl-border);border-radius:var(--pl-radius-lg);box-shadow:var(--pl-shadow-menu);font-family:var(--pl-font);text-align:start;animation:pl-drop-in 160ms var(--pl-ease-enter);transform-origin:top right}
 [dir=rtl] .pl-menu{transform-origin:top left}
 .pl-menu-scrim{display:none}
@@ -220,6 +221,7 @@ export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-d
 .pl-mlist{padding:6px;border-top:1px solid var(--pl-border)}
 .pl-mi{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 12px;border:0;border-radius:var(--pl-radius-sm);background:transparent;color:var(--pl-text);font:500 14px/20px var(--pl-font);text-align:start;cursor:pointer;transition:background-color var(--pl-dur-fast)}
 .pl-mi:hover,.pl-mi:focus-visible{background:var(--pl-surface)}
+.pl-root .pl-mi:focus-visible{outline-offset:-2px}
 .pl-mi[data-tone=success]{color:var(--pl-success)}
 .pl-mi[data-tone=danger]{color:var(--pl-error)}
 .pl-mi[data-tone=danger]:hover,.pl-mi[data-tone=danger]:focus-visible{background:var(--pl-error-bg)}

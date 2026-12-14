@@ -23,6 +23,7 @@ export const modalCss = (): string => `.pl-overlay{position:fixed;inset:0;z-inde
 @keyframes pl-backdrop-in{from{opacity:0;backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0)}}
 @keyframes pl-backdrop-out{to{opacity:0;backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0)}}
 @keyframes pl-fade-out{to{opacity:0}}
+.pl-panel:focus-visible{outline:none}
 .pl-panel{position:relative;display:flex;flex-direction:column;width:var(--pl-modal-width);max-width:100%;max-height:min(680px,calc(100vh - 48px));max-height:min(680px,calc(100dvh - 48px));overflow:hidden;background:var(--pl-bg);border:1px solid var(--pl-border);border-radius:var(--pl-radius-xl);box-shadow:var(--pl-shadow-panel);animation:pl-panel-in var(--pl-dur-slow) var(--pl-ease-pop) both}
 .pl-closing .pl-panel{animation:pl-panel-out 150ms cubic-bezier(.4,0,.2,1) forwards}
 @keyframes pl-panel-in{from{opacity:0;transform:scale(.96) translateY(8px)}}
@@ -112,7 +113,7 @@ export const modalCss = (): string => `.pl-overlay{position:fixed;inset:0;z-inde
 @keyframes pl-check{to{stroke-dashoffset:0}}
 .pl-shake{animation:pl-shake 240ms var(--pl-ease-standard)}
 @keyframes pl-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.pl-explain{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:12px auto 0;max-width:320px;font-size:12px;line-height:16px;color:var(--pl-text-secondary)}
+.pl-explain{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:12px auto 0;max-width:380px;font-size:12px;line-height:16px;color:var(--pl-text-secondary)}
 .pl-hint{margin:12px auto 0;max-width:300px;font:400 12px/16px var(--pl-font);color:var(--pl-text-secondary);animation:pl-fade-in 400ms both}
 .pl-link{display:inline-flex;align-items:center;gap:4px;padding:4px 6px;border:0;border-radius:var(--pl-radius-sm);background:none;color:var(--pl-text-secondary);font:500 12px/16px var(--pl-font);text-decoration:none;cursor:pointer}
 .pl-link:hover{color:var(--pl-text);text-decoration:underline}
@@ -129,7 +130,7 @@ export const modalCss = (): string => `.pl-overlay{position:fixed;inset:0;z-inde
 .pl-details summary{cursor:pointer;border-radius:var(--pl-radius-sm)}
 .pl-details div{margin-top:6px;overflow-wrap:anywhere}
 .pl-glyph{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin:4px auto 16px;border-radius:var(--pl-radius-lg);background:var(--pl-surface);border:1px solid var(--pl-border);color:var(--pl-primary)}
-.pl-legend{display:flex;flex-direction:column;gap:10px;margin:20px auto 0;padding:0;max-width:340px;list-style:none;text-align:start}
+.pl-legend{display:flex;flex-direction:column;gap:10px;margin:20px 0 0;padding:0;list-style:none;text-align:start}
 .pl-legend li{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:18px;color:var(--pl-text-secondary)}
 .pl-legend .pl-badge{margin-top:1px;min-width:64px;justify-content:center}
 #console-wallet-connect-placeholder{opacity:0!important;pointer-events:none!important;position:fixed!important;top:-9999px!important;left:-9999px!important}

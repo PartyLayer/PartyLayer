@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Habla directamente el estándar de billeteras de Canton (CIP-0103).",
   "betaExplainer": "Integración temprana. Es posible que algunas funciones aún no funcionen.",
   "detectedExplainer": "Esta billetera se anunció desde tu navegador.",
-  "showAllWallets": "Mostrar todas las billeteras"
+  "showAllWallets": "Mostrar todas las billeteras",
+  "unknownOutcomeBody": "Aún podría completarse. Revisa tu billetera o el libro mayor antes de enviarla de nuevo."
 };
 
 export default messages;

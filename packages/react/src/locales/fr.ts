@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Parle directement le standard de portefeuille Canton (CIP-0103).",
   "betaExplainer": "Intégration précoce. Certaines fonctionnalités peuvent ne pas encore fonctionner.",
   "detectedExplainer": "Ce portefeuille s'est annoncé depuis votre navigateur.",
-  "showAllWallets": "Afficher tous les portefeuilles"
+  "showAllWallets": "Afficher tous les portefeuilles",
+  "unknownOutcomeBody": "Elle peut encore aboutir. Vérifiez votre portefeuille ou le registre avant de la soumettre à nouveau."
 };
 
 export default messages;

@@ -636,10 +636,10 @@ export function ConnectButton({
                 </span>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <span className="pl-sr">{t(mismatch ? 'wrongNetwork' : 'connected')}</span>
-                  <div title={connectedPartyId} dir="ltr" style={{ textAlign: direction === 'rtl' ? 'right' : 'left' }}>
-                    <div className="pl-mhint">{party.hint ? party.hintShort : party.short}</div>
+                  <div title={connectedPartyId}>
+                    <div className="pl-mhint"><bdi dir="ltr">{party.hint ? party.hintShort : party.short}</bdi></div>
                     <div className="pl-mfp">
-                      {party.hint && <span className="pl-mono">::{party.fingerprintShort}</span>}
+                      {party.hint && <bdi dir="ltr" className="pl-mono">::{party.fingerprintShort}</bdi>}
                       <button type="button" className="pl-mcopy" tabIndex={-1} aria-hidden="true"
                         onClick={() => { void handleCopy(connectedPartyId); }}>
                         <Icon name={copied ? 'check' : 'copy'} size={13} />
@@ -666,7 +666,7 @@ export function ConnectButton({
               ) : unknownCount ? (
                 <div className="pl-callout pl-callout-warning">
                   <b><bdi dir="auto">{t('unknownOutcomeTitle')}</bdi></b>
-                  <bdi dir="auto">{t('txUnknown')}</bdi>{' '}
+                  <bdi dir="auto">{t('unknownOutcomeBody')}</bdi>{' '}
                   <button type="button" className="pl-linkbtn" tabIndex={-1}
                     onClick={() => document.getElementById(activityId)?.scrollIntoView({ block: 'nearest' })}>
                     <bdi dir="auto">{t('showActivity')}</bdi>

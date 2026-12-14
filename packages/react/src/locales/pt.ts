@@ -157,7 +157,8 @@ const messages: LocaleMessages = {
   "cip0103Explainer": "Fala diretamente o padrão de carteiras do Canton (CIP-0103).",
   "betaExplainer": "Integração inicial. Alguns recursos podem ainda não funcionar.",
   "detectedExplainer": "Esta carteira se anunciou a partir do seu navegador.",
-  "showAllWallets": "Mostrar todas as carteiras"
+  "showAllWallets": "Mostrar todas as carteiras",
+  "unknownOutcomeBody": "Ela ainda pode ser concluída. Verifique sua carteira ou o ledger antes de enviá-la novamente."
 };
 
 export default messages;
