@@ -38,6 +38,7 @@ import {
   TransportError,
   SubmissionOutcomeUnknownError,
   PartyLayerError,
+  jsonRpcError,
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
   detectNetworkMismatch,
@@ -2628,6 +2629,12 @@ export class PartyLayerClientBase {
         phase: 'ledgerApi',
         walletId: String(session.walletId),
       });
+      // The wallet's own JSON-RPC code keeps its meaning on the provider bridge
+      // (a 4100 scope refusal is not "disconnected", a -32602 not "internal").
+      const walletRpcCode = err instanceof PartyLayerError ? undefined : jsonRpcError(err)?.code;
+      if (walletRpcCode !== undefined) {
+        (error as { details?: Record<string, unknown> }).details = { ...error.details, walletRpcCode };
+      }
       this.emit('error', { type: 'error', error });
       throw error;
     }
