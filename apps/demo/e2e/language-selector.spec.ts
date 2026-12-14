@@ -44,8 +44,10 @@ for (const [locale, labels] of Object.entries(languages)) {
     const dialog = page.getByRole('dialog', { name: labels.connect, exact: true });
     await expect(dialog).toHaveAttribute('lang', locale);
     await expect(dialog).toHaveCSS('direction', locale === 'ar' ? 'rtl' : 'ltr');
-    // Wait for keyboard initialization before sending the next keyboard action.
-    await expect(dialog.getByRole('button', { name: labels.close, exact: true })).toBeFocused();
+    // Wait for keyboard initialization before sending the next keyboard action:
+    // focus lands inside the dialog (the wallet search when the list is long).
+    await expect(dialog.getByRole('button', { name: labels.close, exact: true })).toBeVisible();
+    await expect(dialog.locator(':focus')).toHaveCount(1);
     await page.keyboard.press('Escape'); await expect(dialog).toBeHidden();
   });
 }
