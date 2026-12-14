@@ -30,6 +30,7 @@ Emitted when a wallet connection is established (new or restored).
 interface SessionConnectedEvent {
   type: 'session:connected';
   session: Session;
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
 }
 
 interface Session {
@@ -46,8 +47,13 @@ interface Session {
 ```
 
 **Triggered by:**
-- `client.connect()` success
-- Session restore on SDK initialization
+- `client.connect()` success (`reason: 'connect'`)
+- Session restore on SDK initialization (`reason: 'restore'`)
+- The wallet moving the session to another party or network (`reason: 'accountChanged'` or `'networkChanged'`), or re-confirming the same identity (`reason: 'refreshed'`)
+
+Use `reason` to skip welcome messages and connect analytics on a reload or an account change.
+
+A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, an adapter the app registers after an `await`) is kept, not expired. It is restored, with `reason: 'restore'`, once the wallet can be reached: when its adapter is registered, the extension announces, `listWallets()` runs again, or the page comes back online or becomes visible.
 
 **Metrics mapping:**
 - `wallet_connect_success` +1
@@ -64,11 +70,14 @@ Emitted when a wallet is disconnected.
 interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  reason?: string; // 'disconnect' | 'switched'; absent when the wallet ended it
 }
 ```
 
 **Triggered by:**
-- `client.disconnect()` call
+- `client.disconnect()` call (`reason: 'disconnect'`). The session always ends locally, even when the wallet cannot revoke it.
+- A connection to another wallet replacing the session (`reason: 'switched'`)
+- The wallet ending the session (no `reason`)
 
 **Metrics mapping:**
 - No direct metric (tracked as session lifecycle)
@@ -87,8 +96,8 @@ interface SessionExpiredEvent {
 ```
 
 **Triggered by:**
-- Session expiration check in `getActiveSession()`
-- Failed session restore
+- Session expiration check in `getActiveSession()`: emitted once, and with no `session:disconnected`
+- A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that could not be reached does not expire the saved session.
 
 **Metrics mapping:**
 - No direct metric (tracked as session lifecycle)
@@ -200,6 +209,7 @@ interface SessionNetworkMismatchEvent {
 
 **Triggered by:**
 - A network mismatch detected at connect or restore time
+- The user switching a generic CIP-0103 wallet to another network while connected (once per change)
 
 **Metrics mapping:**
 - No direct metric

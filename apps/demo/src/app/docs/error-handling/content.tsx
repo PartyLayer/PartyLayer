@@ -50,8 +50,8 @@ export default function ErrorHandlingPage() {
             {[
               { code: 'WALLET_NOT_FOUND', cls: 'WalletNotFoundError', desc: 'No wallet with the requested id is known (not in the registry and no adapter registered for it).' },
               { code: 'ADAPTER_NOT_REGISTERED', cls: 'AdapterNotRegisteredError', desc: 'A popup or remote (discovery-adapter) wallet was selected, but the app did not register a matching provider adapter.' },
-              { code: 'WALLET_NOT_INSTALLED', cls: 'WalletNotInstalledError', desc: 'Wallet was found in registry but not detected on the device.' },
-              { code: 'USER_REJECTED', cls: 'UserRejectedError', desc: 'User declined the connection or signing request in the wallet UI.' },
+              { code: 'WALLET_NOT_INSTALLED', cls: 'WalletNotInstalledError', desc: 'Wallet was found in registry but not detected on the device, or an extension that announced no longer answers (disabled, removed or updated).' },
+              { code: 'USER_REJECTED', cls: 'UserRejectedError', desc: "User declined the connection or signing request in the wallet UI. Also a connect that a newer connect or a disconnect() replaced (details.reason: 'superseded'; no error event)." },
               { code: 'ORIGIN_NOT_ALLOWED', cls: 'OriginNotAllowedError', desc: 'Wallet rejected the dApp origin (domain not whitelisted).' },
               { code: 'SESSION_EXPIRED', cls: 'SessionExpiredError', desc: 'The active session has expired. User must reconnect.' },
               { code: 'CAPABILITY_NOT_SUPPORTED', cls: 'CapabilityNotSupportedError', desc: 'The wallet does not support the requested capability (e.g., signTransaction).' },

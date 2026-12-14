@@ -64,6 +64,11 @@ disconnected ──connect()──▶ connecting ──ok / statusChanged(true)�
                                   └────── none ──▶ disconnected
 ```
 
+`reconnecting` is shown only when a saved session marker exists; a first visit
+stays `disconnected` while the provider is asked. A restore or a reconnect
+attempt that answers after the user started `connect()` or `disconnect()` is
+dropped, so it never overwrites that state.
+
 `getSnapshot()` returns a **stable reference** between notifications (swapped
 only on real change), so it is safe for `useSyncExternalStore`.
 
@@ -276,6 +281,12 @@ rebroadcasting** (loop-safe, verified: BroadcastChannel never echoes to the
 sender). When BroadcastChannel is **unavailable** (SSR / Node) it is a **graceful
 no-op**, single-tab behavior is unchanged.
 
+A logout made through the client (`client.disconnect()`, for example from the
+React Native connect button) reaches the store as `statusChanged` with
+`reason: 'disconnect'`; it is broadcast like `store.disconnect()` and never
+reconnects. A party or network message that this tab already applied, or that
+reaches a disconnected tab, is ignored.
+
 On explicit logout, each receiving tab also calls its provider's standard
 `disconnect` once so the provider/SDK owner and UI agree. Reconnect is cancelled;
 provider failures are recorded in `lastError`. This does not authenticate from a
@@ -288,6 +299,11 @@ On `accountsChanged`, the store compares the **primary** `partyId`. A change fro
 a prior non-null primary emits `party:changed {previous, current}`, calls
 `onInvalidate`, and (with `persistSnapshot`) rewrites the persisted snapshot. A
 **list reorder that keeps the same primary is NOT a switch** (no event).
+
+A wallet switch made through the client (`statusChanged` with
+`reason: 'switched'`, then the new wallet's status and accounts) keeps the
+current identity until the new accounts arrive. It is reported as one
+`party:changed`, with no `disconnected` status in between and no reconnect.
 
 ### Network / synchronizer change
 

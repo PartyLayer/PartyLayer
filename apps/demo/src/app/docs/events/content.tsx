@@ -29,6 +29,7 @@ unsubscribe();`}</CodeBlock>
       <CodeBlock language="ts">{`interface SessionConnectedEvent {
   type: 'session:connected';
   session: Session;
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
 }
 
 interface Session {
@@ -44,9 +45,12 @@ interface Session {
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI><Code>{'client.connect()'}</Code> success</LI>
-        <LI>Session restore on SDK initialization</LI>
+        <LI><Code>{'client.connect()'}</Code> success (<Code>{"reason: 'connect'"}</Code>)</LI>
+        <LI>Session restore on SDK initialization (<Code>{"reason: 'restore'"}</Code>)</LI>
+        <LI>The wallet moving the session to another party or network (<Code>{"reason: 'accountChanged'"}</Code> or <Code>{"'networkChanged'"}</Code>), or re-confirming the same identity (<Code>{"reason: 'refreshed'"}</Code>)</LI>
       </UL>
+      <P>Use <Code>{'reason'}</Code> to skip welcome messages and connect analytics on a reload or an account change.</P>
+      <P>A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, an adapter the app registers after an <Code>{'await'}</Code>) is kept, not expired. It is restored, with <Code>{"reason: 'restore'"}</Code>, once the wallet can be reached: when its adapter is registered, the extension announces, <Code>{'listWallets()'}</Code> runs again, or the page comes back online or becomes visible.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI><Code>{'wallet_connect_success'}</Code> +1</LI>
@@ -61,10 +65,13 @@ interface Session {
       <CodeBlock language="ts">{`interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  reason?: string; // 'disconnect' | 'switched'; absent when the wallet ended it
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI><Code>{'client.disconnect()'}</Code> call</LI>
+        <LI><Code>{'client.disconnect()'}</Code> call (<Code>{"reason: 'disconnect'"}</Code>). The session always ends locally, even when the wallet cannot revoke it.</LI>
+        <LI>A connection to another wallet replacing the session (<Code>{"reason: 'switched'"}</Code>)</LI>
+        <LI>The wallet ending the session (no <Code>{'reason'}</Code>)</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
@@ -81,8 +88,8 @@ interface Session {
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI>Session expiration check in <Code>{'getActiveSession()'}</Code></LI>
-        <LI>Failed session restore</LI>
+        <LI>Session expiration check in <Code>{'getActiveSession()'}</Code>: emitted once, and with no <Code>{'session:disconnected'}</Code></LI>
+        <LI>A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that could not be reached does not expire the saved session.</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
@@ -189,6 +196,7 @@ interface PartyLayerError extends Error {
       <P><Strong>Triggered by:</Strong></P>
       <UL>
         <LI>A network mismatch detected at connect or restore time</LI>
+        <LI>The user switching a generic CIP-0103 wallet to another network while connected (once per change)</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
