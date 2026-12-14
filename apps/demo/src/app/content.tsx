@@ -5,13 +5,15 @@ import { useState, useRef, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 // Note: useClientSession = the legacy SDK-layer getter (partyId/walletId here);
 // useAccount = the new reactive session-store hook (the live session indicator).
-import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, usePartyLayer } from '@partylayer/react';
+import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, usePartyLayer, PartyAvatar, formatPartyId } from '@partylayer/react';
+import { flushSync } from 'react-dom';
+import styles from './landing.module.css';
 import { DEFAULT_RETRY_POLICY, type SessionStoreOptions } from '@partylayer/session';
 import { buildDemoAdapters } from '../lib/canton-demo-adapter';
 import { WC_METADATA, wcProjectId } from '../lib/walletconnect-demo';
 
-import { sortByCanonicalOrder, CANONICAL_WALLET_ORDER } from '../lib/wallet-order';
-import { DEMO_WALLET_ICONS } from '../lib/demo-registry';
+import { CANONICAL_WALLET_ORDER } from '../lib/wallet-order';
+import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS } from '../lib/demo-registry';
 import { registryIconUrl } from '../lib/registry-icon';
 import { useBreakpoint, responsive } from './hooks/useBreakpoint';
 import { DemoNetworkSelector, useDemoNetwork, type DemoNetworkControl } from './components/DemoNetworkSelector';
@@ -30,31 +32,33 @@ const DEMO_WALLET_CONNECT = { projectId: wcProjectId(), metadata: WC_METADATA };
 
 /* ─── Design Tokens (ported from the former marketing app) ────────────────── */
 
+// Values are CSS custom properties defined in landing.module.css (.root), so
+// every inline style below follows the light and dark schemes without JS.
 const t = {
-  bg: '#FFFFFF',
-  fg: '#0B0F1A',
-  muted: '#F5F6F8',
-  muted2: '#EEF0F4',
-  border: 'rgba(15, 23, 42, 0.10)',
-  brand50: '#FFFBEB',
-  brand100: '#FFF5CC',
-  brand500: '#FFCC00',
-  brand600: '#E6B800',
-  slate300: '#CBD5E1',
-  slate400: '#94A3B8',
-  slate500: '#64748B',
-  slate600: '#475569',
-  slate700: '#334155',
-  slate900: '#0F172A',
-  font: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif',
-  mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  bg: 'var(--lp-surface)',
+  fg: 'var(--lp-fg)',
+  muted: 'var(--lp-muted)',
+  muted2: 'var(--lp-muted-2)',
+  border: 'var(--lp-line)',
+  brand50: 'var(--lp-brand-50)',
+  brand100: 'var(--lp-brand-100)',
+  brand500: 'var(--lp-brand)',
+  brand600: 'var(--lp-brand-600)',
+  slate300: 'var(--lp-slate-300)',
+  slate400: 'var(--lp-slate-400)',
+  slate500: 'var(--lp-slate-500)',
+  slate600: 'var(--lp-slate-600)',
+  slate700: 'var(--lp-slate-700)',
+  slate900: 'var(--lp-slate-900)',
+  font: 'var(--lp-font)',
+  mono: 'var(--lp-mono)',
   radius: { sm: 10, md: 14, lg: 18, xl: 24 },
   shadow: {
-    card: '0 1px 3px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.03)',
-    cardHover: '0 2px 8px rgba(15,23,42,0.06), 0 8px 24px rgba(15,23,42,0.06)',
-    button: '0 1px 2px rgba(15,23,42,0.05)',
-    buttonHover: '0 2px 4px rgba(15,23,42,0.08)',
-    modal: '0 4px 16px rgba(15,23,42,0.08), 0 16px 48px rgba(15,23,42,0.12)',
+    card: 'var(--lp-shadow-card)',
+    cardHover: 'var(--lp-shadow-card-hover)',
+    button: 'var(--lp-shadow-btn)',
+    buttonHover: 'var(--lp-shadow-card)',
+    modal: 'var(--lp-shadow-modal)',
   },
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
 };
@@ -62,29 +66,10 @@ const t = {
 const GITHUB_URL = 'https://github.com/PartyLayer/PartyLayer';
 const NPM_URL = 'https://www.npmjs.com/package/@partylayer/react';
 
-/* ─── Wallet Data ──────────────────────────────────────────────────────── */
-
-// Editorial hero-preview list: id + name + copy only. Logos are NOT listed here;
-// the hero reads each mark from the registry (by id) so there is no second
-// hand-maintained logo map to drift from the registry. Sorted by the single
-// canonical order (no per-list hardcoded order).
-const wallets = sortByCanonicalOrder(
-  [
-    { id: 'console', name: 'Console Wallet', desc: 'Official Console Wallet for Canton Network', transport: 'Extension + Mobile' },
-    { id: 'send', name: 'Send', desc: 'Passkey-based Canton browser wallet', transport: 'CIP-0103 announce' },
-    { id: 'loop', name: '5N Loop', desc: '5N Loop Wallet for Canton Network', transport: 'QR Code / Popup' },
-    { id: 'walley', name: 'Walley', desc: 'Popup/remote CIP-0103 wallet for Canton Network', transport: 'Popup / Remote' },
-    { id: 'cantor8', name: 'Cantor8 (C8)', desc: 'Cantor8 Wallet for Canton Network', transport: 'Hosted Popup' },
-    { id: 'nightly', name: 'Nightly', desc: 'Multichain wallet with native Canton support', transport: 'Injected' },
-    { id: 'bron', name: 'Bron', desc: 'Enterprise wallet for Canton Network', transport: 'OAuth2 / API' },
-  ],
-  (w) => w.id
-);
-
 /* ─── Dynamic supported-wallets source ─────────────────────────────────────
- * The "supported wallets" cards + the hero's compact strip derive from the
- * canonical registry (NOT the static `wallets` above, which is only the hero
- * PREVIEW), so every new registry wallet (e.g. walley) appears automatically.
+ * The "supported wallets" cards + the architecture strip derive from the
+ * canonical registry, so every new registry wallet appears automatically.
+ * (The hero's registry band reads the same manifest bundled at build time.)
  * We use the UNFILTERED registryClient.getRegistry(), not useWallets(), which
  * filters the picker by network and the app’s configuration. The
  * call is SWR-cached in the client, so the cards + strip share one fetch and
@@ -185,7 +170,12 @@ function GlobalStyles() {
         from { opacity: 0; transform: translateY(-4px); }
         to { opacity: 1; transform: translateY(0); }
       }
-      html { scroll-behavior: smooth; }
+      html { scroll-behavior: smooth; color-scheme: light dark; background: #fafaf9; }
+      /* overflow-x: hidden (globals.css) turns body into a scroll container, which
+         silently disables position: sticky on the nav; clip keeps the guard without that. */
+      html, body { overflow-x: clip; }
+      @media (prefers-color-scheme: dark) { html { background: #0b0c0e; } }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
       /* Architecture Showcase animations */
       @keyframes flowDash {
@@ -218,66 +208,28 @@ function GlobalStyles() {
   );
 }
 
-/* ─── Background (ported from the former marketing app) ───────────────────── */
+/* ─── Background ───────────────────────────────────────────────────────── */
 
 function Background({ children }: { children: ReactNode }) {
   return (
-    <div style={{ position: 'relative', minHeight: '100vh' }}>
-      {/* Premium radial gradient glow */}
-      <div
-        style={{
-          position: 'fixed', inset: 0, pointerEvents: 'none',
-          background: `
-            radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 204, 0, 0.08) 0%, transparent 60%),
-            radial-gradient(ellipse 60% 40% at 80% 0%, rgba(255, 204, 0, 0.04) 0%, transparent 50%),
-            radial-gradient(ellipse 60% 40% at 20% 0%, rgba(255, 204, 0, 0.04) 0%, transparent 50%)
-          `,
-        }}
-      />
-
-      {/* Subtle noise texture */}
-      <div
-        style={{
-          position: 'fixed', inset: 0, pointerEvents: 'none', opacity: 0.015,
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
-        }}
-      />
-
-      {/* Grid pattern */}
-      <div
-        style={{
-          position: 'fixed', inset: 0, pointerEvents: 'none', opacity: 0.02,
-          backgroundImage: `
-            linear-gradient(to right, #0B0F1A 1px, transparent 1px),
-            linear-gradient(to bottom, #0B0F1A 1px, transparent 1px)
-          `,
-          backgroundSize: '64px 64px',
-        }}
-      />
-
-      {/* Content */}
-      <div style={{ position: 'relative', zIndex: 10 }}>{children}</div>
+    <div className={styles.root}>
+      <div className={styles.glow} aria-hidden="true" />
+      <div className={styles.content}>{children}</div>
     </div>
   );
 }
 
-/* ─── Logo (ported from the former marketing app) ─────────────────────────── */
+/* ─── Logo ─────────────────────────────────────────────────────────────── */
 
-function Logo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
-  const sizeMap = {
-    sm: { height: 80, my: -29, ml: -7 },
-    md: { height: 132, my: -48, ml: -13 },
-    lg: { height: 180, my: -66, ml: -18 },
-  };
-  const s = sizeMap[size];
+// The brand mark and wordmark, cropped to their bounds (no negative margins),
+// with a light wordmark for dark schemes chosen by the browser, not by JS.
+function Logo() {
   return (
-    <a href="/" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
-      <img
-        src="/partylayer.xyz.svg"
-        alt="PartyLayer"
-        draggable={false}
-        style={{ height: s.height, marginTop: s.my, marginBottom: s.my, marginLeft: s.ml }}
-      />
+    <a href="/" className={styles.logo}>
+      <picture>
+        <source srcSet="/partylayer-wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
+        <img src="/partylayer-wordmark.svg" alt="PartyLayer" width={144} height={30} draggable={false} />
+      </picture>
     </a>
   );
 }
@@ -350,39 +302,22 @@ function CopyInstallButton() {
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 10,
-        padding: '12px 16px', borderRadius: t.radius.sm,
-        fontSize: 14, fontWeight: 500, color: t.slate500, textDecoration: 'none',
-        border: `1px solid ${t.border}`, background: t.bg, cursor: 'pointer',
-        fontFamily: t.mono, transition: `all 150ms ${t.ease}`,
-      }}
-      onMouseOver={e => { e.currentTarget.style.background = t.muted; e.currentTarget.style.borderColor = t.slate300; }}
-      onMouseOut={e => { e.currentTarget.style.background = t.bg; e.currentTarget.style.borderColor = t.border; }}
-    >
-      <span style={{ color: t.slate400 }}>$</span>
-      <span style={{ color: t.fg }}>{INSTALL_CMD}</span>
-      <span style={{
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        width: 28, height: 28, borderRadius: 6,
-        background: copied ? '#DCFCE7' : t.muted,
-        color: copied ? '#166534' : t.slate500,
-        transition: `all 150ms ${t.ease}`, flexShrink: 0,
-      }}>
+    <button type="button" onClick={handleCopy} className={styles.install} title="Copy the install command">
+      <span className={styles.prompt} aria-hidden="true">$</span>
+      <span className={styles.cmd}>{INSTALL_CMD}</span>
+      <span className={styles.copy} data-copied={copied ? 'true' : 'false'} aria-hidden="true">
         {copied ? (
-          <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
           </svg>
         ) : (
-          <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
             <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
           </svg>
         )}
       </span>
+      <span className={styles.srOnly} role="status">{copied ? 'Copied' : ''}</span>
     </button>
   );
 }
@@ -504,7 +439,7 @@ const badge = {
  * the single source of truth for marks; the real SDK modal falls back to that
  * same registry icon when no `walletIcons` prop is given. */
 
-/* ─── Nav (ported from the former marketing app) ──────────────────────────── */
+/* ─── Nav ──────────────────────────────────────────────────────────────── */
 
 const navLinks: { label: string; href: string; badge?: string; external?: boolean }[] = [
   { label: 'Docs', href: '/docs' },
@@ -548,307 +483,355 @@ function SessionIndicator() {
   );
 }
 
+function WalletIcon() {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3" />
+    </svg>
+  );
+}
+
+function ArrowRight() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 8h10M9 4l4 4-4 4" />
+    </svg>
+  );
+}
+
 function Nav({ onConnect }: { onConnect: () => void }) {
   const bp = useBreakpoint();
   const session = useClientSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
+  const [scrolled, setScrolled] = useState(false);
   const isConnected = !!session;
 
-  return (
-    <header style={{
-      position: 'sticky', top: 0, zIndex: 40,
-      background: 'rgba(255,255,255,0.80)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)',
-      borderBottom: `1px solid ${t.border}`,
-    }}>
-      <nav style={{
-        maxWidth: 1152, margin: '0 auto',
-        // Tighter side padding on mobile so the Connect button never clips the edge.
-        padding: bp === 'mobile' ? '0 16px' : '0 24px',
-        height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        fontFamily: t.font,
-      }}>
-        <Logo size={bp === 'desktop' ? 'md' : 'sm'} />
+  // Transparent over the hero, a blurred surface with a hairline once the page moves.
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 4);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
 
-        {/* Desktop/Tablet nav links */}
-        {bp !== 'mobile' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: bp === 'tablet' ? 12 : 24 }}>
+  return (
+    <header className={styles.header} data-scrolled={scrolled ? 'true' : 'false'} data-menu={mobileMenuOpen ? 'open' : 'closed'}>
+      <div className={styles.container}>
+        <nav className={styles.nav} aria-label="Main">
+          <Logo />
+
+          <div className={styles.links}>
             {navLinks.map(link => (
-              <a key={link.href} href={link.href}
+              <a key={link.href} href={link.href} className={styles.link}
                 {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                style={{ ...(link.badge ? { display: 'inline-flex', alignItems: 'center' } : {}), fontSize: bp === 'tablet' ? 13 : 14, fontWeight: 500, color: t.slate600, textDecoration: 'none', transition: `color 150ms ${t.ease}` }}
-                onMouseOver={e => { (e.currentTarget as HTMLElement).style.color = t.fg; }}
-                onMouseOut={e => { (e.currentTarget as HTMLElement).style.color = t.slate600; }}
               >
                 {link.label}
-                {link.badge && (
-                  <span style={{ marginLeft: 6, padding: '1px 6px', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3, color: t.brand600, background: t.brand50, border: `1px solid ${t.brand100}`, borderRadius: 9999 }}>
-                    {link.badge}
-                  </span>
-                )}
+                {link.badge && <span className={styles.newTag}>{link.badge}</span>}
+              </a>
+            ))}
+          </div>
+
+          <div className={styles.navEnd}>
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label="PartyLayer on GitHub" className={`${styles.iconLink} ${styles.github}`}>
+              <GitHubIcon size={18} />
+            </a>
+            {isConnected ? (
+              /* Connected: the shipped ConnectButton (identicon with the wallet
+                 badge, Copy address, Disconnect). It manages its own menu. */
+              <ConnectButton accountStatus={bp === 'mobile' ? 'avatar' : 'full'} />
+            ) : (
+              <button type="button" onClick={onConnect} className={styles.navCta}>
+                <WalletIcon />
+                <span className={styles.ctaLong}>Connect Wallet</span>
+                <span className={styles.ctaShort}>Connect</span>
+              </button>
+            )}
+            <button type="button" className={styles.menuButton} aria-label="Toggle navigation" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(o => !o)}>
+              <svg width={20} height={20} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+                {mobileMenuOpen
+                  ? <><path d="M6 6l12 12" /><path d="M6 18L18 6" /></>
+                  : <><path d="M4 8h16" /><path d="M4 16h16" /></>
+                }
+              </svg>
+            </button>
+          </div>
+        </nav>
+
+        {mobileMenuOpen && (
+          <div className={styles.mobileMenu}>
+            {navLinks.map(link => (
+              <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)} className={styles.mobileLink}
+                {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+              >
+                {link.label}
+                {link.badge && <span className={styles.newTag}>{link.badge}</span>}
               </a>
             ))}
           </div>
         )}
-
-        {isConnected ? (
-          /* ── Connected: the shipped ConnectButton (real upgraded component:
-                PartyAvatar + wallet-badge identity header, Copy address, Disconnect).
-                It self-manages its dropdown, so the demo no longer hand-rolls one. ── */
-          <ConnectButton accountStatus={bp === 'mobile' ? 'avatar' : 'full'} />
-        ) : (
-          /* ── Disconnected: connect button ── */
-          <button onClick={onConnect}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8,
-              padding: responsive(bp, '8px 16px', '8px 20px', '10px 28px'), borderRadius: t.radius.sm,
-              fontSize: bp === 'mobile' ? 13 : 15, fontWeight: 600, color: t.fg, border: 'none', cursor: 'pointer',
-              background: t.brand500, boxShadow: t.shadow.button,
-              fontFamily: t.font, transition: `all 150ms ${t.ease}`,
-            }}
-            onMouseOver={e => { e.currentTarget.style.background = t.brand600; e.currentTarget.style.boxShadow = t.shadow.buttonHover; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-            onMouseOut={e => { e.currentTarget.style.background = t.brand500; e.currentTarget.style.boxShadow = t.shadow.button; e.currentTarget.style.transform = 'none'; }}
-          >
-            <svg width={bp === 'mobile' ? 16 : 18} height={bp === 'mobile' ? 16 : 18} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3" />
-            </svg>
-            {bp !== 'mobile' && 'Connect Wallet'}
-            {bp === 'mobile' && 'Connect'}
-          </button>
-        )}
-
-        {/* Mobile hamburger */}
-        {bp === 'mobile' && (
-          <button aria-label="Toggle navigation" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(o => !o)} style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 36, height: 36, borderRadius: t.radius.sm,
-            border: `1px solid ${t.border}`, background: 'transparent', cursor: 'pointer',
-            order: -1, flexShrink: 0,
-          }}>
-            <svg width={18} height={18} fill="none" viewBox="0 0 24 24" stroke={t.slate600} strokeWidth={2} strokeLinecap="round">
-              {mobileMenuOpen
-                ? <><path d="M6 6l12 12" /><path d="M6 18L18 6" /></>
-                : <><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" /></>
-              }
-            </svg>
-          </button>
-        )}
-      </nav>
-
-      {/* Mobile menu dropdown */}
-      {bp === 'mobile' && mobileMenuOpen && (
-        <div style={{
-          position: 'absolute', top: 64, left: 0, right: 0, zIndex: 39,
-          background: 'rgba(255,255,255,0.97)', backdropFilter: 'blur(16px)',
-          borderBottom: `1px solid ${t.border}`, boxShadow: t.shadow.modal,
-          padding: '8px 24px 16px', fontFamily: t.font,
-          maxHeight: 'calc(100dvh - 64px)', overflowY: 'auto', overscrollBehavior: 'contain',
-        }}>
-          {navLinks.map(link => (
-            <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)}
-              {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-              style={{
-                display: 'flex', alignItems: 'center', padding: '14px 0', fontSize: 15, fontWeight: 500,
-                color: t.slate600, textDecoration: 'none',
-                borderBottom: `1px solid ${t.border}`,
-              }}>
-              {link.label}
-              {link.badge && (
-                <span style={{ marginLeft: 8, padding: '1px 6px', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3, color: t.brand600, background: t.brand50, border: `1px solid ${t.brand100}`, borderRadius: 9999 }}>
-                  {link.badge}
-                </span>
-              )}
-            </a>
-          ))}
-        </div>
-      )}
+      </div>
     </header>
   );
 }
 
-/* ─── Hero (ported from the former marketing app) ─────────────────────────── */
+/* ─── Hero ─────────────────────────────────────────────────────────────── */
 
-function Hero({ onConnect }: { onConnect: () => void }) {
-  const bp = useBreakpoint();
-  // Icons come from the registry (single source), keyed by wallet id, with no
-  // hero logo map. Empty until the (local, fast) registry loads, so a row renders
-  // its name immediately and the mark fills in a tick later.
-  const registryWallets = useRegistryWallets();
-  const iconById = new Map(registryWallets.map((w) => [w.id, registryIconUrl(w.icon ?? '')]));
+function Hero({ stageSuppressed, network, networkLabel }: { stageSuppressed: boolean; network: string; networkLabel: string }) {
   return (
-    <section style={{ position: 'relative', padding: responsive(bp, '48px 0 56px', '64px 0 72px', '80px 0 96px'), fontFamily: t.font }}>
-      <div style={{ maxWidth: 1152, margin: '0 auto', padding: '0 24px' }}>
-        <div style={{
-          display: bp === 'mobile' ? 'flex' : 'grid',
-          flexDirection: bp === 'mobile' ? 'column' : undefined,
-          gridTemplateColumns: bp !== 'mobile' ? '1fr 1fr' : undefined,
-          gap: responsive(bp, 32, 32, 64),
-          alignItems: 'center',
-        }}>
-          {/* Text Content */}
-          <div>
-            {/* Badge */}
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8,
-              padding: '6px 12px', marginBottom: 24, borderRadius: 9999,
-              background: t.brand50, border: `1px solid ${t.brand100}`,
-            }}>
-              <span className="landing-pulse" style={{ width: 8, height: 8, borderRadius: '50%', background: t.brand500, display: 'inline-block' }} />
-              <span style={{ fontSize: 14, fontWeight: 500, color: t.fg }}>Now Open Source</span>
-            </div>
+    <section className={styles.hero}>
+      <div className={styles.container}>
+        <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={styles.announce}>
+          <GitHubIcon size={15} />
+          <span>Now Open Source</span>
+          <span className={styles.announceSep} aria-hidden="true" />
+          <span className={styles.announceMore}>View on GitHub <ArrowRight /></span>
+        </a>
 
-            {/* Headline */}
-            <h1 style={{
-              fontSize: responsive(bp, '1.75rem', '2.5rem', '3.25rem'), lineHeight: 1.1, letterSpacing: '-0.02em',
-              fontWeight: 700, color: t.fg, marginBottom: 24,
-              textWrap: 'balance',
-            }}>
-              One SDK for every supported{' '}
-              <span style={{ position: 'relative', display: 'inline-block' }}>
-                <span style={{ position: 'relative', zIndex: 1 }}>Canton wallet</span>
-                <span style={{
-                  position: 'absolute', bottom: 4, left: 0, width: '100%', height: 12,
-                  background: t.brand100, zIndex: 0, transform: 'skewX(-3deg)',
-                }} />
-              </span>
-              .
-            </h1>
+        <h1 className={styles.h1}>
+          One SDK for every supported{' '}
+          <span className={styles.mark}>Canton wallet</span>.
+        </h1>
 
-            {/* Subtitle */}
-            <p style={{ fontSize: 16, lineHeight: 1.6, color: t.slate600, maxWidth: 480, marginBottom: 32 }}>
-              CIP-0103 compliant wallet integration for Canton. One installation includes supported
-              wallet runtimes and a branded Connect Wallet experience.
-            </p>
+        <p className={styles.lede}>
+          CIP-0103 compliant wallet integration for Canton. One installation includes supported
+          wallet runtimes and a branded Connect Wallet experience.
+        </p>
 
-            {/* CTAs */}
-            <div style={{ display: 'flex', flexDirection: bp === 'mobile' ? 'column' : 'row', gap: 12, alignItems: bp === 'mobile' ? 'stretch' : 'center' }}>
-              <Link href="/docs"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 8,
-                  padding: '12px 24px', borderRadius: t.radius.sm,
-                  fontSize: 15, fontWeight: 600, color: t.fg, textDecoration: 'none',
-                  background: t.brand500, boxShadow: t.shadow.button,
-                  transition: `all 150ms ${t.ease}`,
-                }}
-                onMouseOver={e => { e.currentTarget.style.background = t.brand600; e.currentTarget.style.boxShadow = t.shadow.buttonHover; }}
-                onMouseOut={e => { e.currentTarget.style.background = t.brand500; e.currentTarget.style.boxShadow = t.shadow.button; }}
-              >
-                <BookIcon size={20} /> View Documentation
-              </Link>
-              <CopyInstallButton />
-            </div>
+        <div className={styles.actions}>
+          <Link href="/docs" className={styles.primary}>
+            <BookIcon size={18} /> View Documentation
+          </Link>
+          <CopyInstallButton />
+        </div>
 
+        <HeroStage suppressed={stageSuppressed} network={network} networkLabel={networkLabel} />
+      </div>
+
+      <RegistryBand />
+    </section>
+  );
+}
+
+/* ─── Product stage ────────────────────────────────────────────────────────
+ * The hero's picture is the shipped product, running: a dApp window with the
+ * live ConnectButton in its app bar and the real WalletModal opening inside
+ * it. The window's viewport uses CSS containment, which makes it the
+ * containing block of the modal's fixed overlay, so the picker opens within
+ * the frame and connects for real.
+ *
+ * The picker opens by itself once the window is on screen and the main thread
+ * is idle. Until the visitor reaches for it (pointer over the window, a tap,
+ * or the keyboard button), the picker is inert: it takes no focus on page
+ * load and is not announced as an open dialog. */
+
+function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean; network: string; networkLabel: string }) {
+  const { status, isConnected, party, networkId } = useAccount();
+  const session = useClientSession();
+  const [phase, setPhase] = useState<'idle' | 'open' | 'closed'>('idle');
+  const [live, setLive] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const tapRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (phase !== 'idle') return;
+    const el = wrapRef.current;
+    if (!el) return;
+    let timer = 0;
+    let idle = 0;
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      const open = () => setPhase(p => (p === 'idle' ? 'open' : p));
+      if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(open, { timeout: 1200 });
+      else timer = window.setTimeout(open, 300);
+    }, { threshold: 0.2 });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (idle && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [phase]);
+
+  // A restored session, or the nav's own picker, retires the scene's picker.
+  useEffect(() => {
+    if (phase === 'open' && !live && status !== 'disconnected') setPhase('closed');
+  }, [phase, live, status]);
+  useEffect(() => {
+    if (suppressed) setPhase(p => (p === 'open' ? 'closed' : p));
+  }, [suppressed]);
+
+  const modalShown = phase === 'open' && !suppressed;
+
+  const goLive = () => {
+    if (!live) flushSync(() => setLive(true));
+  };
+
+  // A tap on the still-inert picker lands on the viewport: wake the picker,
+  // then hand the click to the control under the finger.
+  const onViewportClick = (e: React.MouseEvent) => {
+    const tap = tapRef.current;
+    tapRef.current = null;
+    if (!tap || e.target !== e.currentTarget) return;
+    const hit = document.elementFromPoint(tap.x, tap.y);
+    const control = hit?.closest<HTMLElement>('.pl-panel button, .pl-panel a, .pl-panel input');
+    if (control && viewportRef.current?.contains(control)) {
+      if (control.tagName === 'INPUT') control.focus();
+      else control.click();
+    }
+  };
+
+  const enterWithKeyboard = () => {
+    goLive();
+    requestAnimationFrame(() => {
+      const panel = viewportRef.current?.querySelector<HTMLElement>('.pl-panel');
+      (panel?.querySelector<HTMLElement>('.pl-search input') ?? panel?.querySelector<HTMLElement>('.pl-row') ?? panel)?.focus();
+    });
+  };
+
+  const reopen = () => {
+    setLive(true);
+    setPhase('open');
+  };
+
+  const formatted = party ? formatPartyId(party) : null;
+
+  return (
+    <div ref={wrapRef} className={styles.stageWrap}
+      onPointerEnter={(e) => { if (modalShown && e.pointerType === 'mouse') goLive(); }}
+    >
+      {modalShown && !live && (
+        <button type="button" className={styles.activate} onClick={enterWithKeyboard}>
+          Try the live wallet picker
+        </button>
+      )}
+      <div className={styles.tray}>
+        <div className={styles.window}>
+          <div className={styles.chrome} aria-hidden="true">
+            <span className={styles.url}>
+              <svg viewBox="0 0 12 12" fill="currentColor"><path d="M3.5 5V3.75a2.5 2.5 0 015 0V5h.25c.69 0 1.25.56 1.25 1.25v3.5c0 .69-.56 1.25-1.25 1.25h-5.5C2.56 11 2 10.44 2 9.75v-3.5C2 5.56 2.56 5 3.25 5h.25zm1.25 0h2.5V3.75a1.25 1.25 0 00-2.5 0V5z" /></svg>
+              yourapp.canton
+            </span>
+            <span className={styles.liveDot}>Live · {networkLabel}</span>
           </div>
 
-          {/* Device Preview */}
-          <div style={{ position: 'relative', display: bp === 'mobile' ? 'none' : 'block' }}>
-            <div style={{ position: 'relative', maxWidth: 448, marginLeft: 'auto' }}>
-              {/* Device Frame */}
-              <div style={{
-                position: 'relative', background: t.bg, borderRadius: t.radius.xl,
-                border: `1px solid ${t.border}`, boxShadow: t.shadow.cardHover,
-                overflow: 'hidden', transform: 'rotate(1deg)',
-                transition: `transform 300ms ${t.ease}`,
-              }}
-                onMouseOver={e => { e.currentTarget.style.transform = 'rotate(0deg)'; }}
-                onMouseOut={e => { e.currentTarget.style.transform = 'rotate(1deg)'; }}
-              >
-                {/* Browser Chrome */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px',
-                  background: t.muted, borderBottom: `1px solid ${t.border}`,
-                }}>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#F87171' }} />
-                    <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#FBBF24' }} />
-                    <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#34D399' }} />
-                  </div>
-                  <div style={{ flex: 1, margin: '0 16px' }}>
-                    <div style={{
-                      height: 24, background: t.bg, borderRadius: 6,
-                      border: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', padding: '0 12px',
-                    }}>
-                      <span style={{ fontSize: 12, color: t.slate400 }}>yourapp.canton</span>
-                    </div>
-                  </div>
-                </div>
+          <div ref={viewportRef} className={styles.viewport}
+            onPointerDown={(e) => { if (modalShown && !live) { tapRef.current = { x: e.clientX, y: e.clientY }; goLive(); } }}
+            onClick={onViewportClick}
+          >
+            <div className={styles.app} inert={modalShown}>
+              <div className={styles.appBar}>
+                <span className={styles.appBrand}><span className={styles.appGlyph} aria-hidden="true" />Your dApp</span>
+                <span className={styles.appNav} aria-hidden="true"><span /><span /><span /></span>
+                <span className={styles.appEnd}>
+                  <ConnectButton showNetwork="always" accountStatus="full" />
+                </span>
+              </div>
 
-                {/* Modal Preview */}
-                <div style={{ padding: 24, background: 'rgba(245,246,248,0.3)' }}>
-                  <div style={{
-                    background: t.bg, borderRadius: t.radius.lg,
-                    border: `1px solid ${t.border}`, boxShadow: t.shadow.modal,
-                    padding: 20, maxWidth: 360, margin: '0 auto',
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                      <h3 style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.4, color: t.fg, margin: 0 }}>Connect Wallet</h3>
-                      <div style={{
-                        width: 24, height: 24, borderRadius: t.radius.sm,
-                        background: t.muted, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      }}>
-                        <svg width={16} height={16} fill="none" stroke={t.slate400} strokeWidth={2}><path d="M6 6l8 8M14 6l-8 8" /></svg>
+              <div className={styles.appBody}>
+                <div className={styles.panel}>
+                  {isConnected && formatted ? (
+                    <>
+                      <div className={styles.account}>
+                        <PartyAvatar id={party!} size={44} />
+                        <div style={{ minWidth: 0 }}>
+                          <div className={styles.accountLabel}>Connected party</div>
+                          <div className={styles.accountParty} title={formatted.full}>{formatted.short}</div>
+                        </div>
                       </div>
+                      <dl className={styles.facts}>
+                        <dt>Wallet</dt><dd>{session?.walletId ?? '–'}</dd>
+                        <dt>Network</dt><dd>{networkId ?? networkLabel}</dd>
+                        <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{status}</dd>
+                      </dl>
+                      <StageChart />
+                    </>
+                  ) : (
+                    <div aria-hidden="true">
+                      <span className={`${styles.skel} ${styles.skelTitle}`} />
+                      <span className={`${styles.skel} ${styles.skelBig}`} />
+                      <StageChart />
                     </div>
-                    <p style={{ fontSize: 14, lineHeight: 1.5, color: t.slate500, marginBottom: 16, marginTop: 0 }}>
-                      UI preview. Open the live picker to see wallets for your selected network.
-                    </p>
-
-                    {/* Wallet List Preview, capped to 4 (the real PartyLayerKit
-                        modal filters available wallets by network and configuration).
-                        Selected by id: walley is not in CANONICAL_WALLET_ORDER,
-                        so it sorts after the ranked ids and lands 4th here. */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {wallets.filter((w) => ['console', 'send', 'loop', 'walley'].includes(w.id)).map((wallet, i) => (
-                        <button key={wallet.id} onClick={onConnect} aria-label={`Open wallet picker (preview: ${wallet.name})`}
-                          style={{
-                            display: 'flex', alignItems: 'center', gap: 12, padding: 12,
-                            borderRadius: t.radius.md, border: `1px solid ${t.border}`,
-                            background: i === 0 ? t.brand50 : t.bg,
-                            cursor: 'pointer', textAlign: 'left', fontFamily: t.font, width: '100%',
-                            transition: `all 150ms ${t.ease}`,
-                          }}
-                          onMouseOver={e => { e.currentTarget.style.background = t.muted; e.currentTarget.style.borderColor = t.slate300; }}
-                          onMouseOut={e => { e.currentTarget.style.background = i === 0 ? t.brand50 : t.bg; e.currentTarget.style.borderColor = t.border; }}
-                        >
-                          <div style={{ width: 40, height: 40, borderRadius: t.radius.sm, overflow: 'hidden', flexShrink: 0 }}>
-                            {/* Mark from the registry (by id). Walley's brand mark
-                                has heavy dark padding; a small zoom-crop enlarges the
-                                W so it reads as vividly as the other logos at this
-                                size. Others render 1:1 (cover on a square asset is a
-                                no-op). Rendered only once the registry icon resolves,
-                                so there is no broken-image flash on first paint. */}
-                            {iconById.get(wallet.id) && (
-                              <img src={iconById.get(wallet.id)} alt={`${wallet.name} logo`} width={40} height={40}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover', transform: wallet.id === 'walley' ? 'scale(1.16)' : undefined }} />
-                            )}
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span style={{ fontWeight: 500, color: t.fg }}>{wallet.name}</span>
-                            </div>
-                          </div>
-
-                        </button>
-                      ))}
-                    </div>
+                  )}
+                </div>
+                <div className={styles.panel} aria-hidden="true">
+                  <span className={`${styles.skel} ${styles.skelTitle}`} />
+                  <div className={styles.rows}>
+                    {[64, 48, 72, 56, 40].map((w, i) => (
+                      <div key={i} className={styles.row}>
+                        <i />
+                        <span className={styles.skel} style={{ width: `${w}%` }} />
+                        <span className={styles.skel} style={{ background: 'var(--lp-skel-2)' }} />
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
 
-              {/* Floating blur elements */}
-              <div style={{
-                position: 'absolute', top: -16, right: -16, width: 96, height: 96,
-                background: t.brand100, borderRadius: '50%', filter: 'blur(48px)', opacity: 0.6, pointerEvents: 'none',
-              }} />
-              <div style={{
-                position: 'absolute', bottom: -16, left: -16, width: 128, height: 128,
-                background: t.brand50, borderRadius: '50%', filter: 'blur(48px)', opacity: 0.8, pointerEvents: 'none',
-              }} />
+              {phase === 'closed' && !isConnected && status === 'disconnected' && (
+                <div className={styles.empty}>
+                  <p className={styles.emptyText}>Connect a wallet to continue.</p>
+                  <button type="button" className={styles.ghost} onClick={reopen}>Open the wallet picker</button>
+                </div>
+              )}
             </div>
+
+            {modalShown && (
+              <div inert={!live}>
+                <WalletModal
+                  key={network}
+                  isOpen
+                  layout="wide"
+                  onClose={() => setPhase('closed')}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  );
+}
+
+function StageChart() {
+  return (
+    <svg className={styles.chart} viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 96 C40 90 60 70 100 74 S160 98 200 70 S270 30 310 44 S370 20 400 12 L400 120 L0 120Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/* ─── Registry band ────────────────────────────────────────────────────────
+ * The proof for a wallet kit is the wallet list. Every mark comes from the
+ * registry manifest bundled at build time, so the band paints on the server
+ * with its final size: no fetch, no layout shift. */
+
+function RegistryBand() {
+  return (
+    <div className={styles.band}>
+      <div className={styles.container}>
+        <div className={styles.bandHead}>
+          <p className={styles.bandTitle}>
+            <strong>{DEMO_REGISTRY_WALLETS.length}</strong> Canton wallets in the PartyLayer registry
+          </p>
+          <a href="#wallets" className={styles.bandLink}>All wallets <ArrowRight /></a>
+        </div>
+        <div className={styles.gridFrame}>
+          <ul className={styles.grid}>
+            {DEMO_REGISTRY_WALLETS.map(w => (
+              <li key={w.id}>
+                <Link href={`/wallets/${w.id}`} className={styles.cell}>
+                  <img src={w.icon} alt="" width={24} height={24} loading="lazy" decoding="async" />
+                  <span className={styles.cellName}>{w.name}</span>
+                  {w.beta && <span className={styles.beta}>Beta</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1095,7 +1078,7 @@ function ArchitectureShowcase() {
                         position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)',
                         padding: '2px 10px', borderRadius: 9999,
                         background: t.brand500, fontSize: 10, fontWeight: 700,
-                        color: t.fg, letterSpacing: '0.05em', whiteSpace: 'nowrap',
+                        color: '#0B0F1A', letterSpacing: '0.05em', whiteSpace: 'nowrap',
                       }}>
                         CIP-0103
                       </div>
@@ -1131,7 +1114,7 @@ function ArchitectureShowcase() {
                       transform: isActive ? 'rotate(180deg)' : 'none',
                     }}>
                       <svg width={10} height={10} fill="none" viewBox="0 0 24 24"
-                        stroke={isActive ? t.fg : t.slate400} strokeWidth={2.5}>
+                        style={{ stroke: isActive ? t.fg : t.slate400 }} strokeWidth={2.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                       </svg>
                     </div>
@@ -1459,7 +1442,7 @@ function DeveloperQuickstart() {
   };
 
   return (
-    <section id="quickstart" style={{ padding: responsive(bp, '56px 0', '64px 0', '80px 0'), background: 'rgba(245,246,248,0.3)', borderTop: `1px solid ${t.border}`, fontFamily: t.font }}>
+    <section id="quickstart" style={{ padding: responsive(bp, '56px 0', '64px 0', '80px 0'), background: 'var(--lp-wash)', borderTop: `1px solid ${t.border}`, fontFamily: t.font }}>
       <div style={{ maxWidth: 768, margin: '0 auto', padding: '0 24px' }}>
         {/* Section Header */}
         <div style={{ textAlign: 'center', marginBottom: bp === 'mobile' ? 24 : 40 }}>
@@ -1521,7 +1504,7 @@ function DeveloperQuickstart() {
               )}
             </button>
 
-            <div style={{ background: t.slate900, borderRadius: 0, overflow: 'hidden', borderTop: `1px solid #1E293B` }}>
+            <div style={{ background: '#0F172A', borderRadius: 0, overflow: 'hidden', borderTop: `1px solid #1E293B` }}>
               <HighlightedCode code={tab.code} showLineNumbers />
             </div>
           </div>
@@ -1533,7 +1516,7 @@ function DeveloperQuickstart() {
             style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
               padding: responsive(bp, '10px 16px', '10px 20px', '10px 20px'), borderRadius: t.radius.sm,
-              background: t.brand500, color: t.fg, fontWeight: 600, fontSize: 14, textDecoration: 'none',
+              background: t.brand500, color: '#0B0F1A', fontWeight: 600, fontSize: 14, textDecoration: 'none',
               transition: `background 150ms ${t.ease}`,
             }}
             onMouseOver={e => { e.currentTarget.style.background = t.brand600; }}
@@ -1590,14 +1573,14 @@ function DemoCTA({ onConnect, networkControl }: {
           <div style={{ padding: responsive(bp, 16, 24, 32) }}>
             <div style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              padding: responsive(bp, 20, 28, 32), borderRadius: t.radius.lg, background: 'rgba(245,246,248,0.5)', border: `1px solid ${t.border}`,
+              padding: responsive(bp, 20, 28, 32), borderRadius: t.radius.lg, background: 'var(--lp-wash-2)', border: `1px solid ${t.border}`,
             }}>
               {/* Icon */}
               <div style={{
                 width: 64, height: 64, margin: '0 auto 16px', borderRadius: t.radius.xl,
                 background: t.brand100, display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
-                <svg width={32} height={32} fill="none" viewBox="0 0 24 24" stroke={t.brand600} strokeWidth={1.5}>
+                <svg width={32} height={32} fill="none" viewBox="0 0 24 24" style={{ stroke: t.brand600 }} strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3" />
                 </svg>
               </div>
@@ -1611,7 +1594,7 @@ function DemoCTA({ onConnect, networkControl }: {
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 8,
                   padding: '14px 36px', borderRadius: t.radius.sm,
-                  fontSize: 16, fontWeight: 600, color: t.fg, border: 'none', cursor: 'pointer',
+                  fontSize: 16, fontWeight: 600, color: '#0B0F1A', border: 'none', cursor: 'pointer',
                   background: t.brand500, boxShadow: t.shadow.button, fontFamily: t.font,
                   transition: `all 150ms ${t.ease}`,
                 }}
@@ -1699,7 +1682,7 @@ function FAQ() {
             return (
               <div key={i} style={{
                 borderRadius: t.radius.lg, border: `1px solid ${isOpen ? 'rgba(255,204,0,0.3)' : t.border}`,
-                background: isOpen ? 'rgba(255,251,235,0.3)' : t.bg, overflow: 'hidden',
+                background: isOpen ? 'var(--lp-brand-50)' : t.bg, overflow: 'hidden',
                 transition: `all 150ms ${t.ease}`,
               }}>
                 <button
@@ -1733,7 +1716,7 @@ function FAQ() {
                   <div style={{ padding: '0 20px 20px' }}>
                     <p style={{ fontSize: 16, lineHeight: 1.6, color: t.slate600, margin: 0 }}>
                       {item.answer}
-                      {item.link && <> <a href={item.link.href} style={{ color: '#806000' }}>{item.link.label}</a>.</>}
+                      {item.link && <> <a href={item.link.href} style={{ color: 'var(--lp-link)' }}>{item.link.label}</a>.</>}
                     </p>
                   </div>
                 </div>
@@ -1778,12 +1761,12 @@ function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer style={{ borderTop: `1px solid ${t.border}`, background: 'rgba(245,246,248,0.3)', fontFamily: t.font }}>
+    <footer style={{ borderTop: `1px solid ${t.border}`, background: 'var(--lp-wash)', fontFamily: t.font }}>
       <div style={{ maxWidth: 1152, margin: '0 auto', padding: responsive(bp, '32px 24px', '40px 24px', '48px 24px') }}>
         <div style={{ display: 'grid', gridTemplateColumns: bp === 'mobile' ? '1fr' : '1fr 1fr', gap: bp === 'mobile' ? 24 : 32, alignItems: bp === 'mobile' ? 'flex-start' : 'center' }}>
           {/* Branding */}
           <div style={{ textAlign: bp === 'mobile' ? 'center' : 'left' }}>
-            <Logo size="lg" />
+            <Logo />
             <p style={{ marginTop: 16, fontSize: bp === 'mobile' ? 14 : 16, lineHeight: 1.6, color: t.slate500, maxWidth: 360, margin: bp === 'mobile' ? '16px auto 0' : undefined }}>
               One integration for supported Canton wallets. Open source, registry-backed, and built for developers.
             </p>
@@ -1864,8 +1847,11 @@ const faqJsonLd = {
 
 function LandingContent({ networkControl }: { networkControl: DemoNetworkControl }) {
   const [modalOpen, setModalOpen] = useState(false);
+  // Once the nav's picker has opened, the hero scene's own picker steps aside,
+  // so the page never holds two open connect dialogs.
+  const [navPickerUsed, setNavPickerUsed] = useState(false);
 
-  const openModal = () => setModalOpen(true);
+  const openModal = () => { setNavPickerUsed(true); setModalOpen(true); };
 
   return (
     <>
@@ -1877,14 +1863,14 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
       <Background>
         <Nav onConnect={openModal} />
         <main>
-          <Hero onConnect={openModal} />
+          <Hero stageSuppressed={navPickerUsed} network={networkControl.network} networkLabel={networkControl.networkLabel} />
           <ArchitectureShowcase />
           <ProofBar />
           <WalletGrid />
           <DeveloperQuickstart />
           <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 24px 32px', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
-            <a href="/docs/quick-start" style={{ color: '#806000' }}>React and Next.js quickstart →</a>
-            <a href="/docs/integration-support" style={{ color: '#806000' }}>Get integration help →</a>
+            <a href="/docs/quick-start" style={{ color: 'var(--lp-link)' }}>React and Next.js quickstart →</a>
+            <a href="/docs/integration-support" style={{ color: 'var(--lp-link)' }}>Get integration help →</a>
           </div>
           <DemoCTA onConnect={openModal} networkControl={networkControl} />
           <FAQ />
@@ -1932,6 +1918,7 @@ export default function Home() {
       appName="PartyLayer"
       appIcon="/favicon-new.svg"
       walletOrder={CANONICAL_WALLET_ORDER}
+      theme="auto"
       additionalAdapters={DEMO_ADDITIONAL_ADAPTERS} walletConnect={DEMO_WALLET_CONNECT}
       registryUrl="/registry"
       sessionOptions={APEX_SESSION_OPTIONS}

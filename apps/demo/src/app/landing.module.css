@@ -1,0 +1,1175 @@
+/*
+ * Landing page: tokens, nav, hero, product stage and the registry band.
+ *
+ * Layout decisions live in CSS media queries rather than the JS breakpoint
+ * hook, so the server paints the final layout at every width and nothing moves
+ * after hydration. The values come from a measured survey of developer-product
+ * sites: H1 54-64px at -0.025 to -0.06em, 1px hairlines at 6-10% ink, 150ms
+ * cubic-bezier(.4,0,.2,1) for state changes, one accent per viewport.
+ */
+
+/* ─── Tokens ──────────────────────────────────────────────────────────────── */
+
+.root {
+  --lp-canvas: #fafaf9;
+  --lp-surface: #ffffff;
+  --lp-fg: #0b0f1a;
+  --lp-fg-2: #3d4452;
+  --lp-fg-3: #6b7280;
+  --lp-muted: #f3f4f6;
+  --lp-muted-2: #eceef2;
+  --lp-line: rgba(15, 23, 42, 0.09);
+  --lp-line-strong: rgba(15, 23, 42, 0.16);
+  --lp-brand: #ffcc00;
+  --lp-brand-hover: #f2c200;
+  --lp-brand-ink: #0b0f1a;
+  --lp-brand-50: #fffbeb;
+  --lp-brand-100: #fff5cc;
+  --lp-brand-600: #b88a00;
+  --lp-slate-300: #cbd5e1;
+  --lp-slate-400: #94a3b8;
+  --lp-slate-500: #64748b;
+  --lp-slate-600: #475569;
+  --lp-slate-700: #334155;
+  --lp-slate-900: #0f172a;
+  --lp-ink-btn: #0b0f1a;
+  --lp-ink-btn-fg: #ffffff;
+  --lp-ink-btn-hover: #262b36;
+  --lp-skel: rgba(15, 23, 42, 0.06);
+  --lp-skel-2: rgba(15, 23, 42, 0.035);
+  --lp-focus: #0b0f1a;
+  --lp-glow: rgba(255, 204, 0, 0.10);
+  --lp-wash: rgba(245, 246, 248, 0.3);
+  --lp-wash-2: rgba(245, 246, 248, 0.5);
+  --lp-link: #806000;
+  --lp-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --lp-shadow-card-hover: 0 2px 8px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --lp-shadow-btn: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --lp-shadow-modal: 0 4px 16px rgba(15, 23, 42, 0.08), 0 16px 48px rgba(15, 23, 42, 0.12);
+  --lp-shadow-frame:
+    0 0 0 1px rgba(15, 23, 42, 0.06),
+    0 1px 1px -0.5px rgba(15, 23, 42, 0.05),
+    0 2px 4px -1px rgba(15, 23, 42, 0.06),
+    0 12px 24px -4px rgba(15, 23, 42, 0.07),
+    0 32px 64px -12px rgba(15, 23, 42, 0.10);
+  --lp-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --lp-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lp-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  position: relative;
+  min-height: 100vh;
+  background: var(--lp-canvas);
+  color: var(--lp-fg);
+  font-family: var(--lp-font);
+}
+
+@media (prefers-color-scheme: dark) {
+  .root {
+    --lp-canvas: #0b0c0e;
+    --lp-surface: #131519;
+    --lp-fg: #f4f5f7;
+    --lp-fg-2: #b4bac5;
+    --lp-fg-3: #8a919e;
+    --lp-muted: #181a1f;
+    --lp-muted-2: #1f2228;
+    --lp-line: rgba(255, 255, 255, 0.08);
+    --lp-line-strong: rgba(255, 255, 255, 0.15);
+    --lp-brand-hover: #ffd633;
+    --lp-brand-50: rgba(255, 204, 0, 0.07);
+    --lp-brand-100: rgba(255, 204, 0, 0.14);
+    --lp-brand-600: #ffd43b;
+    --lp-slate-300: #3a3f48;
+    --lp-slate-400: #6b7280;
+    --lp-slate-500: #8a919e;
+    --lp-slate-600: #a7aebb;
+    --lp-slate-700: #c5cad3;
+    --lp-slate-900: #f1f3f5;
+    --lp-ink-btn: #f4f5f7;
+    --lp-ink-btn-fg: #0b0c0e;
+    --lp-ink-btn-hover: #ffffff;
+    --lp-skel: rgba(255, 255, 255, 0.07);
+    --lp-skel-2: rgba(255, 255, 255, 0.04);
+    --lp-focus: #f4f5f7;
+    --lp-glow: rgba(255, 204, 0, 0.06);
+    --lp-wash: rgba(255, 255, 255, 0.015);
+    --lp-wash-2: rgba(255, 255, 255, 0.03);
+    --lp-link: #ffd43b;
+    --lp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --lp-shadow-card-hover: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+    --lp-shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --lp-shadow-modal: 0 4px 16px rgba(0, 0, 0, 0.4), 0 16px 48px rgba(0, 0, 0, 0.5);
+    --lp-shadow-frame:
+      0 0 0 1px rgba(255, 255, 255, 0.07),
+      0 2px 4px -1px rgba(0, 0, 0, 0.5),
+      0 12px 24px -4px rgba(0, 0, 0, 0.45),
+      0 40px 80px -16px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* One quiet glow behind the hero; no grid, no noise. */
+.glow {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 720px;
+  pointer-events: none;
+  background: radial-gradient(60% 55% at 50% 0%, var(--lp-glow), transparent 70%);
+}
+
+.content {
+  position: relative;
+}
+
+.container {
+  width: 100%;
+  max-width: 1248px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 20px;
+  }
+}
+
+/* Visible keyboard focus everywhere on the landing chrome. */
+.root :where(a, button):focus-visible {
+  outline: 2px solid var(--lp-focus);
+  outline-offset: 2px;
+}
+
+/* ─── Nav ─────────────────────────────────────────────────────────────────── */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid transparent;
+  transition: background-color 200ms var(--lp-ease), border-color 200ms var(--lp-ease);
+}
+
+.header[data-scrolled="true"],
+.header[data-menu="open"] {
+  background: color-mix(in srgb, var(--lp-canvas) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  backdrop-filter: saturate(1.6) blur(20px);
+  border-bottom-color: var(--lp-line);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 64px;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: -2px;
+  border-radius: 8px;
+}
+
+.logo img {
+  display: block;
+  width: 144px;
+  height: 30px;
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 12px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  color: var(--lp-fg-2);
+  text-decoration: none;
+  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.link:hover {
+  color: var(--lp-fg);
+  background: var(--lp-muted);
+}
+
+.newTag {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--lp-fg-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+
+.navEnd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.iconLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--lp-fg-2);
+  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.iconLink:hover {
+  color: var(--lp-fg);
+  background: var(--lp-muted);
+}
+
+.navCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  font: 500 14px/1 var(--lp-font);
+  letter-spacing: -0.006em;
+  cursor: pointer;
+  box-shadow: var(--lp-shadow-btn);
+  transition: background-color 150ms var(--lp-ease);
+}
+
+.navCta:hover {
+  background: var(--lp-ink-btn-hover);
+}
+
+.navCta svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ctaShort {
+  display: none;
+}
+
+.menuButton {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lp-fg);
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--lp-muted);
+}
+
+.mobileMenu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 4px 20px 16px;
+  background: var(--lp-canvas);
+  border-top: 1px solid var(--lp-line);
+  border-bottom: 1px solid var(--lp-line);
+  box-shadow: 0 24px 48px -16px rgba(15, 23, 42, 0.18);
+  max-height: calc(100dvh - 57px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mobileLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--lp-fg);
+  text-decoration: none;
+  border-bottom: 1px solid var(--lp-line);
+}
+
+.mobileLink:last-child {
+  border-bottom: 0;
+}
+
+/* Tablet: every link stays in the bar, set tighter. */
+@media (max-width: 1023px) {
+  .nav {
+    gap: 12px;
+  }
+  .logo img {
+    width: 120px;
+    height: 25px;
+  }
+  .links {
+    gap: 0;
+    margin-left: 0;
+  }
+  .link {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  .links .newTag,
+  .github {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .links {
+    display: none;
+  }
+  .menuButton {
+    display: inline-flex;
+  }
+  .ctaLong {
+    display: none;
+  }
+  .ctaShort {
+    display: inline;
+  }
+}
+
+@media (max-width: 640px) {
+  .nav {
+    height: 56px;
+  }
+  .logo img {
+    width: 125px;
+    height: 26px;
+  }
+  .navCta {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+}
+
+/* ─── Hero ────────────────────────────────────────────────────────────────── */
+
+.hero {
+  padding: 76px 0 0;
+}
+
+.announce {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 0 0 28px -2px;
+  padding: 0 2px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.003em;
+  color: var(--lp-fg);
+  text-decoration: none;
+}
+
+.announce svg {
+  width: 15px;
+  height: 15px;
+}
+
+.announceSep {
+  width: 1px;
+  height: 12px;
+  background: var(--lp-line-strong);
+}
+
+.announceMore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--lp-fg-3);
+  transition: color 150ms var(--lp-ease);
+}
+
+.announceMore svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 150ms var(--lp-ease);
+}
+
+.announce:hover .announceMore {
+  color: var(--lp-fg);
+}
+
+.announce:hover .announceMore svg {
+  transform: translateX(2px);
+}
+
+.h1 {
+  max-width: 13.6em;
+  margin: 0;
+  font-size: clamp(2.375rem, 1.15rem + 3.65vw, 4rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.036em;
+  color: var(--lp-fg);
+  text-wrap: balance;
+}
+
+.mark {
+  text-decoration-line: underline;
+  text-decoration-color: var(--lp-brand);
+  text-decoration-thickness: 0.085em;
+  text-underline-offset: 0.12em;
+  text-decoration-skip-ink: none;
+}
+
+.lede {
+  max-width: 34em;
+  margin: 24px 0 0;
+  font-size: 18px;
+  line-height: 1.55;
+  letter-spacing: -0.011em;
+  color: var(--lp-fg-2);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 36px;
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px 0 16px;
+  border-radius: 10px;
+  background: var(--lp-brand);
+  color: var(--lp-brand-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.011em;
+  text-decoration: none;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 1px 2px rgba(120, 90, 0, 0.18);
+  transition: background-color 150ms var(--lp-ease);
+}
+
+.primary:hover {
+  background: var(--lp-brand-hover);
+}
+
+.primary svg {
+  width: 18px;
+  height: 18px;
+}
+
+.install {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 0 0 16px;
+  border: 1px solid var(--lp-line-strong);
+  border-radius: 10px;
+  background: var(--lp-surface);
+  color: var(--lp-fg);
+  font: 400 14px/1 var(--lp-mono);
+  letter-spacing: 0;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.install:hover {
+  border-color: var(--lp-slate-400);
+}
+
+.prompt {
+  flex-shrink: 0;
+  margin-right: 10px;
+  color: var(--lp-fg-3);
+  user-select: none;
+}
+
+.cmd {
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  /* A long command scrolls inside the pill; the fade says there is more. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+  padding-right: 14px;
+}
+
+.cmd::-webkit-scrollbar {
+  display: none;
+}
+
+.copy {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  border-left: 1px solid var(--lp-line);
+  color: var(--lp-fg-3);
+  transition: color 150ms var(--lp-ease);
+}
+
+.install:hover .copy {
+  color: var(--lp-fg);
+}
+
+.copy[data-copied="true"] {
+  color: #15803d;
+}
+
+@media (prefers-color-scheme: dark) {
+  .copy[data-copied="true"] {
+    color: #4ade80;
+  }
+}
+
+.copy svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding-top: 48px;
+  }
+  .announce {
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .h1 {
+    letter-spacing: -0.032em;
+    line-height: 1.05;
+  }
+  .lede {
+    margin-top: 18px;
+    font-size: 16.5px;
+    line-height: 1.55;
+  }
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 28px;
+  }
+  .primary {
+    justify-content: center;
+    height: 48px;
+  }
+  .install {
+    height: 48px;
+    font-size: 13px;
+  }
+}
+
+/* ─── Product stage ───────────────────────────────────────────────────────── */
+
+.stageWrap {
+  position: relative;
+  margin-top: 72px;
+}
+
+.tray {
+  padding: 6px;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--lp-fg) 3.5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+
+.window {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--lp-surface);
+  box-shadow: var(--lp-shadow-frame);
+}
+
+.chrome {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-bottom: 1px solid var(--lp-line);
+  background: var(--lp-muted);
+}
+
+.url {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  min-width: 260px;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-size: 12.5px;
+  color: var(--lp-fg-3);
+}
+
+.url svg {
+  width: 11px;
+  height: 11px;
+}
+
+.liveDot {
+  position: absolute;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--lp-fg-3);
+}
+
+.liveDot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+}
+
+/* The modal's overlay is position:fixed; containment makes this box its
+   containing block, so the real picker opens inside the window. */
+.viewport {
+  position: relative;
+  height: 600px;
+  contain: layout paint;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.appBar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 64px;
+  padding: 0 20px 0 24px;
+  border-bottom: 1px solid var(--lp-line);
+}
+
+.appBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--lp-fg);
+}
+
+.appGlyph {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--lp-fg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 4px, #000 4.5px);
+  mask: radial-gradient(circle at 50% 50%, transparent 4px, #000 4.5px);
+}
+
+.appNav {
+  display: flex;
+  gap: 20px;
+}
+
+.appNav span {
+  width: 52px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--lp-skel);
+}
+
+.appNav span:nth-child(2) {
+  width: 40px;
+}
+
+.appNav span:nth-child(3) {
+  width: 60px;
+}
+
+.appEnd {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+
+.appBody {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 20px;
+  padding: 28px 24px 24px;
+  min-height: 0;
+}
+
+.panel {
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  padding: 22px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.skel {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--lp-skel);
+}
+
+.skelTitle {
+  width: 34%;
+  height: 12px;
+}
+
+.skelBig {
+  width: 52%;
+  height: 30px;
+  margin-top: 16px;
+  border-radius: 8px;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: 180px;
+  margin-top: 28px;
+  color: var(--lp-skel);
+}
+
+.rows {
+  display: grid;
+  gap: 18px;
+  margin-top: 22px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 28px 1fr 56px;
+  align-items: center;
+  gap: 12px;
+}
+
+.row i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--lp-skel);
+}
+
+.row span:last-child {
+  justify-self: end;
+  width: 100%;
+}
+
+.empty {
+  position: absolute;
+  inset: 64px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  background: color-mix(in srgb, var(--lp-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--lp-fg-2);
+}
+
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--lp-line-strong);
+  border-radius: 9px;
+  background: var(--lp-surface);
+  color: var(--lp-fg);
+  font: 500 14px/1 var(--lp-font);
+  cursor: pointer;
+  transition: border-color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.ghost:hover {
+  border-color: var(--lp-slate-400);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.accountLabel {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--lp-fg-3);
+}
+
+.accountParty {
+  margin-top: 4px;
+  font: 500 15px/1.3 var(--lp-mono);
+  color: var(--lp-fg);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 24px;
+  margin: 28px 0 0;
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--lp-fg-3);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--lp-fg);
+  font-weight: 500;
+}
+
+/* Scoped fit for the kit's picker inside the window. */
+.viewport :global(.pl-panel) {
+  max-height: calc(100% - 48px) !important;
+}
+
+.activate {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  font: 500 14px/1 var(--lp-font);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.activate:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 1023px) {
+  .appBody {
+    grid-template-columns: 1fr;
+  }
+  .appBody > .panel:last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .stageWrap {
+    margin-top: 48px;
+    margin-inline: -8px;
+  }
+  .tray {
+    padding: 4px;
+    border-radius: 22px;
+  }
+  .window {
+    border-radius: 18px;
+  }
+  .chrome {
+    height: 40px;
+  }
+  .url {
+    min-width: 0;
+    width: 62%;
+  }
+  .liveDot {
+    display: none;
+  }
+  .viewport {
+    height: 620px;
+  }
+  .appBar {
+    gap: 12px;
+    height: 60px;
+    padding: 0 12px 0 16px;
+  }
+  .appNav {
+    display: none;
+  }
+  .appBody {
+    padding: 20px 16px 16px;
+  }
+  .empty {
+    inset: 60px 0 0;
+  }
+  /* Leave the dApp's bar visible above the sheet, as on a phone. */
+  .viewport :global(.pl-panel) {
+    max-height: calc(100% - 128px) !important;
+  }
+}
+
+/* ─── Registry band ───────────────────────────────────────────────────────── */
+
+.band {
+  padding: 72px 0 96px;
+}
+
+.bandHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.bandTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  color: var(--lp-fg-2);
+}
+
+.bandTitle strong {
+  font-weight: 600;
+  color: var(--lp-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.bandLink {
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--lp-fg-2);
+  text-decoration: none;
+  border-radius: 6px;
+  transition: color 150ms var(--lp-ease);
+}
+
+.bandLink svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 150ms var(--lp-ease);
+}
+
+.bandLink:hover {
+  color: var(--lp-fg);
+}
+
+.bandLink:hover svg {
+  transform: translateX(2px);
+}
+
+.gridFrame {
+  border: 1px solid var(--lp-line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* Each cell draws its right and bottom hairline; the frame clips the outer
+   ones, so the grid reads as one ruled table at any column count. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0 -1px -1px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 104px;
+  padding: 0 12px;
+  border-right: 1px solid var(--lp-line);
+  border-bottom: 1px solid var(--lp-line);
+  color: var(--lp-fg-2);
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 150ms var(--lp-ease), color 150ms var(--lp-ease);
+}
+
+.cell:hover {
+  background: var(--lp-surface);
+  color: var(--lp-fg);
+}
+
+.cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.cell img {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  /* Transparent marks get a light tile, as in the picker. */
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--lp-line);
+  transition: transform 150ms var(--lp-ease);
+}
+
+.cell:hover img {
+  transform: translateY(-1px);
+}
+
+.cellName {
+  max-width: 100%;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.beta {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--lp-fg-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+
+@media (max-width: 1180px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .band {
+    padding: 48px 0 64px;
+  }
+  .bandHead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cell {
+    height: 92px;
+    padding: 0 8px;
+    gap: 8px;
+  }
+  .cell img {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+  .cellName {
+    font-size: 12.5px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .beta {
+    top: 6px;
+    right: 6px;
+    font-size: 9px;
+    line-height: 14px;
+    padding: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root *,
+  .root *::before,
+  .root *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
