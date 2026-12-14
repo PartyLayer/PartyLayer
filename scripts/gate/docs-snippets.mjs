@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fences, harness, exportedNames } from './docs-snippet-fragments.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = file => readFileSync(join(root,file),'utf8');
@@ -33,7 +34,6 @@ const app = quickStart.find(code => /export default function/.test(code) && code
 assert.ok(provider && app,'Quick-start provider and application examples must remain independently compilable');
 const groups = [
   ['docs/quick-start.md',quickStart],
-  ['README.md',markdown('README.md')],
   ...['docs/migration.md', 'docs/ai-integration.md'].map(file => [file,markdown(file)]),
   ...['docs/wallet-ledger-reader.md', 'docs/transaction-lifecycle.md'].map(file => [file,completeMarkdown(file)]),
   ...['migration', 'ai-integration'].map(slug => { const file = `apps/demo/src/app/docs/${slug}/content.tsx`; return [file,website(file)]; }),
@@ -46,6 +46,95 @@ const groups = [
   ['apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',website('apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx')],
   ...compatibilityReadmes.map(file => [file,completeMarkdown(file)]),
 ];
+// Package guides: every ts/tsx fence compiles under strict TypeScript as a
+// reader would paste it. Fragments run in a harness (see
+// docs-snippet-fragments.mjs) that imports the guide's packages and declares
+// only the placeholders listed here; a fence that needs anything else fails.
+const SDK = '@partylayer/sdk';
+const sdkClient = { client: `declare const client: import('${SDK}').PartyLayerClient;` };
+const guides = [
+  { file: 'README.md', imports: ['@partylayer/react', SDK] },
+  { file: 'packages/sdk/README.md', imports: [SDK], context: {
+    myNativeCompatibleAdapter: `declare const myNativeCompatibleAdapter: import('${SDK}').WalletAdapter;`,
+    ...sdkClient,
+    createPartyLayer: `import { createPartyLayer } from '${SDK}';`,
+  } },
+  { file: 'packages/react/README.md', imports: ['@partylayer/react', '@partylayer/react/query', SDK, 'react'], context: {
+    ...sdkClient,
+    children: "declare const children: import('react').ReactNode;",
+    isOpen: 'declare const isOpen: boolean;',
+    setIsOpen: 'declare function setIsOpen(open: boolean): void;',
+    partyId: 'declare const partyId: string;',
+    send: 'declare function send(): void;',
+    confirm: "declare const confirm: NonNullable<import('@partylayer/react').UseTransactionFlowParameters['confirm']>;",
+    MyContract: 'type MyContract = { contractId: string };',
+    MyResult: 'type MyResult = { updateId: string };',
+    MyVars: 'type MyVars = { amount: string };',
+    fetchContract: 'declare function fetchContract(): Promise<MyContract | null>;',
+    exercise: 'declare function exercise(variables: MyVars): Promise<MyResult>;',
+    fetchEstimate: "declare const fetchEstimate: Parameters<typeof import('@partylayer/react/query').useTransactionCostEstimate>[0]['estimate'];",
+    fetchPaid: "declare const fetchPaid: Parameters<typeof import('@partylayer/react/query').usePaidTrafficCost>[0]['fetch'];",
+    queryClient: "declare const queryClient: import('@tanstack/react-query').QueryClient;",
+    queryKey: 'declare const queryKey: readonly unknown[];',
+    update: 'declare function update(previous: unknown, variables: unknown): unknown;',
+  } },
+  { file: 'packages/session/README.md', imports: ['@partylayer/session'], context: {
+    provider: "declare const provider: import('@partylayer/core').CIP0103Provider;",
+    snapshot: "declare const snapshot: import('@partylayer/session').PersistedSessionSnapshot;",
+    liveAccount: "declare const liveAccount: import('@partylayer/session').SessionAccount;",
+    networkId: 'declare const networkId: string;',
+    reconnect: 'declare function reconnect(): Promise<void>;',
+    showReauthPrompt: 'declare function showReauthPrompt(): void;',
+    submitTx: 'declare function submitTx(): Promise<unknown>;',
+    queryClient: "declare const queryClient: import('@tanstack/query-core').QueryClient;",
+  } },
+  { file: 'packages/vue/README.md', imports: ['@partylayer/vue'], context: {
+    provider: "declare const provider: import('@partylayer/core').CIP0103Provider;",
+    fetchEstimate: 'declare function fetchEstimate(input: unknown): Promise<any>;',
+    fetchPaid: 'declare function fetchPaid(input: unknown): Promise<any>;',
+    txRef: "declare const txRef: import('vue').Ref<unknown>;",
+    MyContract: 'type MyContract = { contractId: string };',
+    MyResult: 'type MyResult = { updateId: string };',
+    MyVars: 'type MyVars = { amount: string };',
+    fetchContract: 'declare function fetchContract(key: unknown): Promise<MyContract | null>;',
+    tmplRef: "declare const tmplRef: import('vue').Ref<string>;",
+    exercise: 'declare function exercise(variables: MyVars): Promise<MyResult>;',
+  } },
+  { file: 'packages/testing/README.md', imports: ['@partylayer/testing'], context: {
+    onReauthRequired: 'declare function onReauthRequired(): Promise<void>;',
+    wallet: "declare const wallet: import('@partylayer/testing').MockWalletConfig;",
+    session: 'declare const session: {};',
+    query: 'declare const query: {};',
+    page: "declare const page: { addInitScript(script: { content: string }): Promise<void> };",
+  } },
+  { file: 'docs/EVENT_SPEC.md', imports: ['@partylayer/react', SDK, '@partylayer/core', 'react'], context: {
+    ...sdkClient,
+    handler: `declare function handler(event: import('${SDK}').ErrorEvent): void;`,
+    handleConnect: `declare function handleConnect(event: import('${SDK}').SessionConnectedEvent): void;`,
+    handleDisconnect: `declare function handleDisconnect(event: import('${SDK}').SessionDisconnectedEvent): void;`,
+    handleError: `declare function handleError(event: import('${SDK}').ErrorEvent): void;`,
+    logError: 'declare function logError(error: unknown): void;',
+    longRunningOperation: 'declare function longRunningOperation(): Promise<void>;',
+  } },
+  { file: 'docs/errors.md', imports: [SDK], context: sdkClient },
+  { file: 'docs/operation-kit.md', imports: ['@partylayer/react/operations'], installs: true },
+];
+for (const name of ['README.md','packages/sdk/README.md','packages/react/README.md']) guides.find(guide => guide.file === name).installs = true;
+
+// A guide may only import packages it tells the reader to install. npm hoisting
+// hides a missing one; pnpm's strict node_modules does not (TS2307).
+const packageOf = specifier => specifier.startsWith('@') ? specifier.split('/').slice(0,2).join('/') : specifier.split('/')[0];
+for (const guide of guides.filter(guide => guide.installs)) {
+  const text = read(guide.file);
+  const installed = new Set([...text.matchAll(/(?:npm install|pnpm add|yarn add)((?: +[@\w./-]+)+)/g)]
+    .flatMap(match => match[1].trim().split(/ +/)));
+  for (const fence of fences(text,['ts','tsx','typescript'])) {
+    for (const [, specifier] of fence.code.matchAll(/from '((?:@partylayer|@tanstack)\/[^']+)'/g)) {
+      assert.ok(installed.has(packageOf(specifier)),
+        `${guide.file} imports ${specifier} but never says \`npm install ${packageOf(specifier)}\``);
+    }
+  }
+}
 const parent = join(root,'apps/demo/node_modules/.cache');
 mkdirSync(parent,{recursive:true});
 const temporary = mkdtempSync(join(parent,'partylayer-docs-'));
@@ -64,12 +153,42 @@ try {
       if (code.includes("from './providers'")) writeFileSync(join(directory,'providers.tsx'),provider);
     }
   }
-  const program = ts.createProgram(files,{
+  const options = {
     strict:true,noEmit:true,skipLibCheck:true,jsx:ts.JsxEmit.ReactJSX,
     target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler,
     esModuleInterop:true,types:['react','node'],
     typeRoots:[join(root,'apps/demo/node_modules/@types'),join(root,'node_modules/@types')],
-  });
+  };
+  const specifiers = [...new Set(guides.flatMap(guide => guide.imports))];
+  const probe = join(temporary,'exports.ts');
+  writeFileSync(probe,specifiers.map((specifier,index) => `import * as m${index} from '${specifier}';`).join('\n'));
+  const probeProgram = ts.createProgram([probe],options);
+  const exportsOf = new Map(specifiers.map(specifier => [specifier,exportedNames(probeProgram,probe,specifier)]));
+  const shims = join(temporary,'shims.d.ts');
+  writeFileSync(shims,"declare module '*.vue' { const component: import('vue').Component; export default component; }\n");
+  files.push(shims);
+  for (const guide of guides) {
+    const selected = fences(read(guide.file),['ts','tsx','typescript']);
+    assert.ok(selected.length,`No examples selected from ${guide.file}; review the extraction contract`);
+    // A fence whose first line names its file (`// partylayer.ts: ...`) is a
+    // module the guide's other fences may import as `./partylayer`.
+    const siblings = new Map(selected.flatMap(fence => {
+      const named = /^\/\/ ([\w-]+)\.tsx?\b/.exec(fence.code);
+      return named ? [[named[1],fence.code]] : [];
+    }));
+    for (const [index,fence] of selected.entries()) {
+      const directory = join(temporary,`guide-${files.length}`);
+      mkdirSync(directory);
+      const file = join(directory,fence.language === 'tsx' ? 'example.tsx' : 'example.ts');
+      writeFileSync(file,harness(fence.code,{tsx:fence.language === 'tsx',context:guide.context,
+        imports:guide.imports.map(specifier => [specifier,exportsOf.get(specifier)])}));
+      for (const [, name] of fence.code.matchAll(/from '\.\/([\w-]+)'/g)) {
+        if (siblings.has(name)) writeFileSync(join(directory,`${name}.ts`),siblings.get(name));
+      }
+      files.push(file);labels.set(file,`${guide.file} (code block ${index+1}, strict)`);
+    }
+  }
+  const program = ts.createProgram(files,options);
   const diagnostics = ts.getPreEmitDiagnostics(program);
   if (diagnostics.length) {
     for (const diagnostic of diagnostics) {
@@ -77,7 +196,27 @@ try {
       console.error(ts.formatDiagnosticsWithColorAndContext([diagnostic],{getCanonicalFileName:file=>file,getCurrentDirectory:()=>root,getNewLine:()=> '\n'}));
     }
     process.exitCode = 1;
-  } else console.log(`PASS: ${files.length} actual entry-guide, landing, SSR and compatibility-package examples compile against public package declarations.`);
+  } else console.log(`PASS: ${files.length} actual entry-guide, landing, SSR, package-guide and compatibility-package examples compile against public package declarations.`);
+
+  // The published declarations themselves must compile in the strictest common
+  // consumer setup: exactOptionalPropertyTypes on and skipLibCheck off. An
+  // optional member a class re-declares as `X | undefined` fails there even
+  // though every default tsconfig accepts it.
+  const entries = ['@partylayer/core','@partylayer/sdk','@partylayer/react','@partylayer/react/query','@partylayer/session',
+    '@partylayer/provider','@partylayer/testing','@partylayer/vue'];
+  const consumer = join(temporary,'strict-consumer.ts');
+  writeFileSync(consumer,entries.map((entry,index) => `import * as p${index} from '${entry}';`).join('\n') +
+    `\nexport const entries = [${entries.map((_,index) => `p${index}`).join(', ')}];\n`);
+  const strictConsumer = ts.createProgram([consumer],{...options,skipLibCheck:false,exactOptionalPropertyTypes:true,types:[]});
+  // Only PartyLayer's own declarations are judged; a third-party library's
+  // own lib-check failures (e.g. @tanstack/vue-query) are not ours to fix.
+  const ownDeclaration = file => !file || !file.fileName.includes('/node_modules/');
+  const declarationDiagnostics = ts.getPreEmitDiagnostics(strictConsumer).filter(diagnostic => ownDeclaration(diagnostic.file));
+  if (declarationDiagnostics.length) {
+    console.error('Published declarations fail under exactOptionalPropertyTypes with skipLibCheck off:');
+    console.error(ts.formatDiagnosticsWithColorAndContext(declarationDiagnostics,{getCanonicalFileName:file=>file,getCurrentDirectory:()=>root,getNewLine:()=> '\n'}));
+    process.exitCode = 1;
+  } else console.log(`PASS: ${entries.length} public entry points' declarations compile with exactOptionalPropertyTypes and skipLibCheck off.`);
 } finally {
   rmSync(temporary,{recursive:true,force:true});
 }

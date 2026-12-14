@@ -158,6 +158,12 @@ export function Account() {
         <LI>Select a wallet from the button flow; complete login, installation and approval if needed.</LI>
         <LI>Confirm <Code>useAccount()</Code> reports the party and actual wallet network.</LI>
         <LI>Disconnect and confirm the account clears. Test reload/restoration separately; a cached hint alone is not a live connection.</LI>
+        <LI>
+          Open a second tab. Tabs are not kept in step by default: a disconnect or wallet switch in one tab
+          leaves the other showing the old account until it reloads. Pass{' '}
+          <Code>{'sessionOptions={{ broadcast: true }}'}</Code> to carry a disconnect, party change and network
+          change to the other tabs; a connect makes them read their wallet session again (a tab whose own session ended picks up the new one when it reloads).
+        </LI>
       </OL>
       <Callout type="note">
         Connection or message signing does not verify a transfer or swap. Those need valid
