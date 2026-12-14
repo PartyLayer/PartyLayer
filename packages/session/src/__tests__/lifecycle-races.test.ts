@@ -135,6 +135,39 @@ describe('a wallet switch made through the client', () => {
     expect(onInvalidate).toHaveBeenCalledWith({ type: 'party:changed', previous: 'party::a', current: 'party::b' });
     store.destroy();
   });
+
+  it.each([['party::b'], ['party::a']])('reports the switch itself once B is applied, to %s', async (next) => {
+    const p = mockProvider();
+    const store = make(p);
+    await establish(store, p);
+    const events: SessionEvent[] = [];
+    store.on('session:switched', (e) => events.push({ ...e, account: store.getSnapshot().account?.partyId } as SessionEvent));
+    p.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    expect(events).toEqual([]);
+    p.emit('accountsChanged', [acct(next)]);
+    // A later accounts update in the same session is not another switch.
+    p.emit('accountsChanged', [acct(next)]);
+    await tick();
+    // Also with the same party on both wallets, and with B's accounts applied when it fires.
+    expect(events).toEqual([{ type: 'session:switched', previous: 'party::a', current: next, account: next }]);
+    store.destroy();
+  });
+
+  it('is not a switch when the wallet refused it and the session ended instead', async () => {
+    const p = mockProvider();
+    const store = make(p);
+    await establish(store, p);
+    const switched = vi.fn();
+    store.on('session:switched', switched);
+    p.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+    p.emit('statusChanged', { connection: { isConnected: false } });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct('party::b')]);
+    await tick();
+    expect(switched).not.toHaveBeenCalled();
+    store.destroy();
+  });
 });
 
 describe('an application logout made through the client', () => {

@@ -435,6 +435,14 @@ function useSession(): UseSessionReturn
 > deprecated `useClientSession(): Session | null`. Migrate
 > `useSession()` → `useClientSession()` if you need `{ sessionId, walletId, … }`.
 
+### useAccountEffect
+
+Side effects on session transitions, with no re-render: `onConnect` (once per
+session, when the account is available), `onDisconnect` and `onPartyChanged`.
+A wallet switch from A to B keeps the session store `connected`, and still fires
+`onDisconnect` for A and then `onConnect` for B, also when both wallets use the
+same party. The store reports the switch as `session:switched`.
+
 ### useWallets
 
 Get available wallets (registry + discovered native CIP-0103).

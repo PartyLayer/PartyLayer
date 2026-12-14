@@ -248,6 +248,8 @@ useAccountEffect({
 ```
 
 `onConnect` fires once per session, on the tick where the account is actually available.
+A wallet switch from A to B fires `onDisconnect` for A and then `onConnect` for B, even
+though the session status stays `connected`.
 
 ### useConnect
 

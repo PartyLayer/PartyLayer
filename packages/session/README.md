@@ -304,6 +304,11 @@ A wallet switch made through the client (`statusChanged` with
 `reason: 'switched'`, then the new wallet's status and accounts) keeps the
 current identity until the new accounts arrive. It is reported as one
 `party:changed`, with no `disconnected` status in between and no reconnect.
+When the new accounts are applied the store also emits
+`session:switched {previous, current}` once, also when both wallets use the same
+party: it is the only signal that session A ended and B began, and the
+framework `useAccountEffect` hooks use it to fire `onDisconnect` for A and
+`onConnect` for B.
 
 ### Network / synchronizer change
 

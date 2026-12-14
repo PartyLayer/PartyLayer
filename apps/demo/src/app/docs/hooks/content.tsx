@@ -76,6 +76,16 @@ function Profile() {
         <Code>{'useSession()'}</Code> → <Code>{'useClientSession()'}</Code> if you need that shape.
       </Callout>
 
+      <H3 id="use-account-effect">useAccountEffect</H3>
+      <P>
+        Side effects on session transitions, with no re-render: <Code>{'onConnect'}</Code> (once per
+        session, when the account is available), <Code>{'onDisconnect'}</Code> and{' '}
+        <Code>{'onPartyChanged'}</Code>. A wallet switch from A to B keeps the session store{' '}
+        <Code>{'connected'}</Code>, and still fires <Code>{'onDisconnect'}</Code> for A and then{' '}
+        <Code>{'onConnect'}</Code> for B, also when both wallets use the same party. The store reports
+        the switch as <Code>{'session:switched'}</Code>.
+      </P>
+
       <HR />
 
       <H3 id="use-wallets">useWallets</H3>

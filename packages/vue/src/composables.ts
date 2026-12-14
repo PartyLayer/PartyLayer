@@ -238,8 +238,23 @@ export function useAccountEffect(parameters: UseAccountEffectParameters = {}): v
     }
   });
 
+  // A wallet switch keeps the store `connected`, so it has no status edge:
+  // the store's switch signal ends A and starts B (whose accounts it applied).
+  const unsubscribeSwitch = store.on('session:switched', () => {
+    if (firedConnect) {
+      firedConnect = false;
+      parameters.onDisconnect?.();
+    }
+    const next = store.getSnapshot();
+    if (next.status === 'connected' && next.account) {
+      firedConnect = true;
+      parameters.onConnect?.({ account: next.account, accounts: next.accounts, networkId: next.networkId });
+    }
+  });
+
   onScopeDispose(() => {
     unsubscribe();
     unsubscribeParty();
+    unsubscribeSwitch();
   });
 }
