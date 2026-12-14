@@ -1418,8 +1418,9 @@ export class PartyLayerClientBase {
    * Guard a write (submit, transfer, sign a transaction). On a session whose
    * network was assumed because the wallet reported none, ask the wallet
    * again, as the ledger reader does before a read, and refuse a write it now
-   * places on another network. Under 'strict' on mainnet a network that stays
-   * unreported refuses the write, as it refuses the connect.
+   * places on another network. Under 'strict' a write is refused while the
+   * network stays unverified: on mainnet when the wallet still names none,
+   * on any network when there is no native owner to ask it.
    */
   private async assertWriteNetwork(session: Session): Promise<void> {
     this.assertNetworkOk(session);
@@ -1438,7 +1439,9 @@ export class PartyLayerClientBase {
       if (mm) throw new NetworkMismatchError(mm.expected, mm.actual);
       return;
     }
-    if (this.enforcement === 'strict' && !detectNetworkMismatch('mainnet', this.config.network)) {
+    // 'strict' never writes on an assumed network it could not ask about (no
+    // native owner to reach the wallet), nor on mainnet while the wallet names none.
+    if (this.enforcement === 'strict' && (!provider || !detectNetworkMismatch('mainnet', this.config.network))) {
       throw new NetworkMismatchError(toCAIP2Network(this.config.network).networkId, 'unreported');
     }
   }

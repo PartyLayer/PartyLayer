@@ -177,6 +177,25 @@ describe('network enforcement', () => {
     strictMainnet.destroy();
   });
 
+  it('strict refuses a write on an assumed network it cannot ask the wallet about (no native owner)', async () => {
+    const adapter = new MockNetAdapter('devnet');
+    const connect = adapter.connect.bind(adapter);
+    adapter.connect = async () => {
+      const result = await connect();
+      return { ...result, session: { ...result.session, networkReported: false } };
+    };
+    const client = createPartyLayer({
+      network: 'devnet', app: { name: 'net-enforcement-test', origin: 'https://test.example.com' },
+      adapters: [adapter], networkEnforcement: 'strict',
+      storage: noopStorage as never, crypto: idCrypto as never, discovery: { announce: false },
+    });
+    await client.connect({ walletId: toWalletId('mock-net') });
+    await expect(client.submitTransaction({ signedTx: { commandId: 'strict-1', commands: [] } }))
+      .rejects.toMatchObject({ code: 'NETWORK_MISMATCH', details: expect.objectContaining({ actual: 'unreported' }) });
+    expect(adapter.submitTransaction).not.toHaveBeenCalled();
+    client.destroy();
+  });
+
   it("'guard' (default) lets connect proceed (flag set) but blocks transactions", async () => {
     const client = makeClient({ configNetwork: 'devnet', walletNetwork: 'canton:mainnet' }); // default guard
     const session = await client.connect({ walletId: toWalletId('mock-net') });
