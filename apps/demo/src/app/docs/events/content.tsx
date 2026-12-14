@@ -69,7 +69,7 @@ interface Session {
 }`}</CodeBlock>
       <P><Strong>Triggered by:</Strong></P>
       <UL>
-        <LI><Code>{'client.disconnect()'}</Code> call (<Code>{"reason: 'disconnect'"}</Code>). The session always ends locally, even when the wallet cannot revoke it.</LI>
+        <LI><Code>{'client.disconnect()'}</Code> call (<Code>{"reason: 'disconnect'"}</Code>). The session always ends locally, even when the wallet cannot revoke it. A PartyLayer session store (React, Vue, React Native) reports every such logout to its other tabs, also after a connect made through the client or the modal, and does not reconnect until the next connect.</LI>
         <LI>A connection to another wallet replacing the session (<Code>{"reason: 'switched'"}</Code>)</LI>
         <LI>The wallet ending the session (no <Code>{'reason'}</Code>)</LI>
       </UL>

@@ -112,7 +112,9 @@ export function createSessionStore(
   }
 
   // Distinguishes an EXPLICIT user disconnect (never reconnect) from a transient
-  // provider-driven drop (`statusChanged(false)`). Set true only by disconnect().
+  // provider-driven drop (`statusChanged(false)`). Set by disconnect(), by an
+  // application logout made through the client and by another tab's logout;
+  // cleared by the next connected session, however it was connected.
   let explicitDisconnect = false;
   /** Party of the session a wallet switch is replacing, until B's accounts arrive. */
   let switchingFrom: { previous: string | null } | null = null;
@@ -374,6 +376,10 @@ export function createSessionStore(
       // start back to back. The provider is connected again, so a reconnect
       // scheduled for the drop has nothing left to do.
       if (reconnectTimer != null) cancelReconnect();
+      // A new session, whoever connected it (this store, the client, a modal):
+      // an earlier logout no longer applies, so the next application logout is
+      // broadcast again and a transient drop reconnects again.
+      explicitDisconnect = false;
       const previousNetwork = state.networkId;
       const nextNetwork = evt?.network?.networkId ?? state.networkId;
       setState({ status: 'connected', networkId: nextNetwork, lastError: null });

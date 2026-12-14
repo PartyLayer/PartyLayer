@@ -284,7 +284,9 @@ no-op**, single-tab behavior is unchanged.
 A logout made through the client (`client.disconnect()`, for example from the
 React Native connect button) reaches the store as `statusChanged` with
 `reason: 'disconnect'`; it is broadcast like `store.disconnect()` and never
-reconnects. A party or network message that this tab already applied, or that
+reconnects. This holds for every logout: the next connected session, however it
+was connected (`store.connect()`, the client or a modal), re-arms both the
+broadcast and reconnects after a transient drop. A party or network message that this tab already applied, or that
 reaches a disconnected tab, is ignored.
 
 On explicit logout, each receiving tab also calls its provider's standard

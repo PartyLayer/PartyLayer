@@ -194,6 +194,46 @@ describe('an application logout made through the client', () => {
     tabA.destroy();
     tabB.destroy();
   });
+
+  it('is broadcast every time, also after a connect made through the client, which also re-arms reconnects', async () => {
+    const channelFactory = makeHub();
+    const pA = mockProvider();
+    const pB = mockProvider();
+    const reconnect = { baseDelayMs: 1, maxDelayMs: 2, factor: 2, maxAttempts: 2 };
+    const tabA = make(pA, { broadcast: { channelFactory }, reconnect });
+    const tabB = make(pB, { broadcast: { channelFactory }, reconnect });
+    await establish(tabA, pA);
+    await establish(tabB, pB);
+    const logout = () => {
+      pA.setConnected(false);
+      pA.emit('statusChanged', { connection: { isConnected: false }, reason: 'disconnect' });
+    };
+    // A connect made through the client (the modal), not through store.connect().
+    const reconnectThroughClient = (p: Mock) => {
+      p.setConnected(true);
+      p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+      p.emit('accountsChanged', [acct('party::a')]);
+    };
+    logout();
+    await tick();
+    expect([tabA.getSnapshot().status, tabB.getSnapshot().status]).toEqual(['disconnected', 'disconnected']);
+
+    reconnectThroughClient(pA);
+    reconnectThroughClient(pB);
+    expect([tabA.getSnapshot().status, tabB.getSnapshot().status]).toEqual(['connected', 'connected']);
+    logout();
+    await tick();
+    expect([tabA.getSnapshot().status, tabB.getSnapshot().status]).toEqual(['disconnected', 'disconnected']);
+
+    // After a new connect, a transient drop reconnects again.
+    reconnectThroughClient(pB);
+    const scheduled = vi.fn();
+    tabB.on('reconnect:scheduled', scheduled);
+    pB.emit('statusChanged', { connection: { isConnected: false } });
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    tabA.destroy();
+    tabB.destroy();
+  });
 });
 
 describe('multi-tab party and network messages', () => {
