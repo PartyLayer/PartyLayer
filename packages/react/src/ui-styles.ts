@@ -238,12 +238,7 @@ export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-d
 .pl-cb-account.pl-cb-new{animation:pl-pill-in 260ms var(--pl-ease-out);--pl-cb-bg:var(--pl-bg);--pl-cb-shadow:0 1px 2px rgba(15,23,42,.06),0 4px 14px -6px rgba(15,23,42,.18);background-image:none;font-weight:600!important}
 .pl-cb-account.pl-cb-new:not(:disabled):hover{--pl-cb-shadow:0 2px 4px rgba(15,23,42,.08),0 10px 24px -10px rgba(15,23,42,.3)}
 .pl-cb-account.pl-cb-new .pl-av{box-shadow:0 0 0 2px var(--pl-bg),0 0 0 3px color-mix(in srgb,var(--pl-text) 10%,transparent)}
-:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg{gap:8px;padding:0 14px 0 6px;border-radius:calc(var(--pl-radius-md)*1.4);font:600 13px/1 var(--pl-font);background:var(--pl-bg);color:var(--pl-text);box-shadow:0 0 0 1px var(--pl-border),0 1px 2px rgba(15,23,42,.06),0 4px 14px -6px rgba(15,23,42,.18)}
-:is(.pl-l-compact,.pl-l-wide) .pl-net-glyph{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:30%}
-:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg[data-net=devnet] .pl-net-glyph{background:var(--pl-network-devnet-bg);color:var(--pl-network-devnet-fg)}
-:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg[data-net=testnet] .pl-net-glyph{background:var(--pl-network-testnet-bg);color:var(--pl-network-testnet-fg)}
-:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg[data-net=mainnet] .pl-net-glyph{background:var(--pl-network-mainnet-bg);color:var(--pl-network-mainnet-fg)}
-.pl-net-glyph{display:none}
+:is(.pl-l-compact,.pl-l-wide) .pl-chip-lg{padding:0 16px;border-radius:calc(var(--pl-radius-md)*1.4);font:600 15px/1 var(--pl-font);letter-spacing:-.01em;background:var(--pl-bg);color:var(--pl-text);box-shadow:0 0 0 1px var(--pl-border),0 1px 2px rgba(15,23,42,.06),0 4px 14px -6px rgba(15,23,42,.18);transition:box-shadow .15s var(--pl-ease-out),transform .15s var(--pl-ease-out)}
 :is(.pl-l-compact,.pl-l-wide) .pl-chip::before{display:none}
 :is(.pl-l-compact,.pl-l-wide) .pl-chip-lg{animation:pl-pill-in 260ms var(--pl-ease-out)}
 @keyframes pl-pill-in{from{opacity:0;transform:scale(.96)}}

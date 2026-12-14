@@ -709,17 +709,7 @@ export function ConnectButton({
         }}
       >
         {chipShown && (
-          <span className="pl-chip pl-chip-lg" data-net={net} aria-hidden="true">
-            <span className="pl-net-glyph">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-                <path d="M6 2.6 2.6 8.6h6.8Z" strokeLinejoin="round" />
-                <circle cx="6" cy="2.6" r="1.5" fill="currentColor" stroke="none" />
-                <circle cx="2.6" cy="8.6" r="1.5" fill="currentColor" stroke="none" />
-                <circle cx="9.4" cy="8.6" r="1.5" fill="currentColor" stroke="none" />
-              </svg>
-            </span>
-            <bdi dir="auto">{netName}</bdi>
-          </span>
+          <span className="pl-chip pl-chip-lg" data-net={net} aria-hidden="true"><bdi dir="auto">{netName}</bdi></span>
         )}
         <button
           type="button"
