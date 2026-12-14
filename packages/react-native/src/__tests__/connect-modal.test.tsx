@@ -199,7 +199,7 @@ describe('ConnectModal: screen reader', () => {
     await flush();
     const status = r.root.findByProps({ testID: 'connect-modal-status' });
     expect(status.props.accessibilityLiveRegion).toBe('polite');
-    expect(status.props.accessibilityLabel).toBe('Loading wallets');
+    expect(status.props.accessibilityLabel).toBe('Loading wallets...');
   });
 
   it('labels the wallet rows for the reader', async () => {
@@ -230,7 +230,7 @@ describe('ConnectModal: screen reader', () => {
     );
     expect(badges('vala')).toHaveLength(1);
     expect(badges('console')).toHaveLength(0);
-    expect(r.root.findByProps({ testID: 'wallet-row-vala' }).props.accessibilityLabel).toBe('Connect Vala Wallet (beta)');
+    expect(r.root.findByProps({ testID: 'wallet-row-vala' }).props.accessibilityLabel).toBe('Connect Vala Wallet, Beta');
   });
 });
 

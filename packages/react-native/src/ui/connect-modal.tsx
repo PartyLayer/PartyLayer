@@ -20,7 +20,7 @@
  * would be a new peer. An app that already has real insets passes them and is exact on any
  * device; an app that does not gets a conservative platform default.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   FlatList,
@@ -41,6 +41,12 @@ import { useWallets } from '../use-wallets';
 import { walletIconInfo } from '../icons';
 import { WalletIcon } from './wallet-icon';
 import { CloseIcon, ErrorIcon, Spinner } from './chrome-icons';
+import { defaultMessages, errorMessage, format, type ReactNativeMessages } from './messages';
+import type { RNAsyncStorage } from '../types';
+
+/** Same key as the web picker, so one app's two front ends agree on the last wallet. */
+const LAST_WALLET_KEY = 'partylayer:last-wallet:v1';
+const normalizeId = (id: string) => id.replace(/^cip0103:/, '').toLowerCase();
 
 /** Safe area insets. Pass real values from your safe area source when you have them. */
 export interface ConnectModalInsets {
@@ -92,6 +98,13 @@ export interface ConnectModalProps {
   onClose: () => void;
   /** Safe area insets. Only `bottom` affects a bottom sheet. */
   insets?: ConnectModalInsets;
+  /** Translated chrome strings; any key left out stays English. */
+  messages?: Partial<ReactNativeMessages>;
+  /**
+   * Optional storage (pass AsyncStorage) to list the last connected wallet first,
+   * marked "Last used". Only the wallet id is stored.
+   */
+  lastWalletStorage?: Pick<RNAsyncStorage, 'getItem' | 'setItem'>;
   testID?: string;
 }
 
@@ -101,10 +114,24 @@ export function ConnectModal({
   visible,
   onClose,
   insets,
+  messages,
+  lastWalletStorage,
   testID,
 }: ConnectModalProps) {
   const client = useResolvedClient(explicitClient);
   const theme = useResolvedTheme(explicitTheme);
+  const m = useMemo(() => ({ ...defaultMessages, ...messages }), [messages]);
+  const [lastId, setLastId] = useState<string | null>(null);
+  // Read the last wallet when the sheet opens; a storage failure just means no hoist.
+  useEffect(() => {
+    if (!visible || !lastWalletStorage) return;
+    let live = true;
+    lastWalletStorage.getItem(LAST_WALLET_KEY).then((raw) => {
+      const id = raw ? (JSON.parse(raw) as { walletId?: unknown }).walletId : null;
+      if (live) setLastId(typeof id === 'string' ? normalizeId(id) : null);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [visible, lastWalletStorage]);
   const { wallets, isLoading, isError, error, refetch } = useWallets(client);
   const { connect } = useConnect(client);
   const [connecting, setConnecting] = useState<WalletInfo | null>(null);
@@ -143,6 +170,7 @@ export function ConnectModal({
           if (!current()) return;
           attemptRef.current = null;
           setConnecting(null);
+          lastWalletStorage?.setItem(LAST_WALLET_KEY, JSON.stringify({ walletId: String(wallet.walletId) })).catch(() => {});
           onClose(); // Connected: dismiss; the button reflects the session.
         })
         .catch((err: unknown) => {
@@ -153,32 +181,49 @@ export function ConnectModal({
           setConnectError(err instanceof Error ? err : new Error(String(err)));
         });
     },
-    [connect, onClose, cancelAttempt],
+    [connect, onClose, cancelAttempt, lastWalletStorage],
   );
 
+  // A bottom sheet: top corners only, so it reads as attached to the screen edge.
   const panel = {
     backgroundColor: theme.colors.background,
-    borderRadius: theme.borderRadius,
+    borderTopLeftRadius: theme.borderRadius + 10,
+    borderTopRightRadius: theme.borderRadius + 10,
     padding: 20,
+    paddingTop: 8,
     paddingBottom: 20 + (insets?.bottom ?? DEFAULT_BOTTOM_INSET),
     minHeight: 240,
   };
   const textStyle = { color: theme.colors.text, fontFamily: theme.fontFamily };
   const mutedStyle = { color: theme.colors.textSecondary, fontFamily: theme.fontFamily };
 
+  const badge = (kind: string, id: string, label: string, color: string, background: string, border: string) => (
+    <View
+      testID={`${kind}-${id}`}
+      style={{ marginLeft: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: Math.max(2, theme.borderRadius - 4),
+        borderWidth: 1, borderColor: border, backgroundColor: background }}
+    >
+      <Text style={{ color, fontSize: 10, fontWeight: '600', fontFamily: theme.fontFamily }}>{label}</Text>
+    </View>
+  );
+
   let body;
   let liveMessage: string | undefined;
   if (connectError) {
-    liveMessage = `Could not connect. ${connectError.message}`;
+    // Per-code copy: the adapter's own message is English and often meant for a developer.
+    const cancelled = (connectError as { code?: unknown }).code === 'USER_REJECTED';
+    const title = cancelled ? m.requestCancelled : m.connectionFailed;
+    const detail = errorMessage(m, connectError);
+    liveMessage = `${title}. ${detail}`;
     body = (
       <View testID="state-error" style={{ alignItems: 'center', paddingVertical: 24 }}>
-        <ErrorIcon color={theme.colors.error} />
-        <Text style={[textStyle, { marginTop: 12, fontWeight: '600' }]}>Could not connect</Text>
-        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>{connectError.message}</Text>
+        <ErrorIcon color={cancelled ? theme.colors.textSecondary : theme.colors.error} />
+        <Text accessibilityRole="header" style={[textStyle, { marginTop: 12, fontWeight: '600' }]}>{title}</Text>
+        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>{detail}</Text>
         <Pressable
           testID="retry"
           accessibilityRole="button"
-          accessibilityLabel="Retry connecting"
+          accessibilityLabel={m.tryAgain}
           onPress={() => {
             if (connecting) startConnect(connecting);
           }}
@@ -190,54 +235,54 @@ export function ConnectModal({
             backgroundColor: pressed ? theme.colors.pressed : theme.colors.primary,
           })}
         >
-          <Text style={{ color: theme.colors.primaryForeground, fontFamily: theme.fontFamily }}>Retry</Text>
+          <Text style={{ color: theme.colors.primaryForeground, fontFamily: theme.fontFamily }}>{m.tryAgain}</Text>
         </Pressable>
       </View>
     );
   } else if (connecting) {
-    liveMessage = `Connecting to ${connecting.name}`;
+    liveMessage = format(m, 'connectingTo', { wallet: connecting.name });
     body = (
       <View testID="state-connecting" style={{ alignItems: 'center', paddingVertical: 24 }}>
         <Spinner color={theme.colors.primary} size="large" />
-        <Text style={[textStyle, { marginTop: 16 }]}>Connecting to {connecting.name}</Text>
+        <Text style={[textStyle, { marginTop: 16 }]}>{liveMessage}</Text>
         {/* Says what is happening, without claiming an app switch that the adapter may
             never perform. How a wallet is reached is the adapter's business. */}
         <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>
-          Waiting for the wallet to respond...
+          {m.waitingForWallet}
         </Text>
         <Pressable
           testID="cancel"
           accessibilityRole="button"
-          accessibilityLabel="Cancel connecting"
+          accessibilityLabel={m.cancel}
           onPress={() => {
             cancelAttempt();
             setConnecting(null);
           }}
           style={{ marginTop: 20, padding: 10 }}
         >
-          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>Cancel</Text>
+          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>{m.cancel}</Text>
         </Pressable>
       </View>
     );
   } else if (isError) {
-    liveMessage = 'Could not load wallets';
+    liveMessage = m.walletListFailed;
     body = (
       <View testID="state-list-error" style={{ alignItems: 'center', paddingVertical: 24 }}>
-        <Text style={[textStyle, { fontWeight: '600' }]}>Could not load wallets</Text>
-        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>{error?.message ?? ''}</Text>
+        <Text style={[textStyle, { fontWeight: '600' }]}>{m.walletListFailed}</Text>
+        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>{error ? m.walletListFailedBody : ''}</Text>
         <Pressable
           testID="reload"
           accessibilityRole="button"
-          accessibilityLabel="Try loading the wallets again"
+          accessibilityLabel={m.tryAgain}
           onPress={() => refetch()}
           style={{ marginTop: 20, padding: 10 }}
         >
-          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>Try again</Text>
+          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>{m.tryAgain}</Text>
         </Pressable>
       </View>
     );
   } else if (isLoading) {
-    liveMessage = 'Loading wallets';
+    liveMessage = m.loadingWallets;
     body = (
       <View testID="state-loading" style={{ alignItems: 'center', paddingVertical: 32 }}>
         <Spinner color={theme.colors.primary} size="large" />
@@ -246,40 +291,44 @@ export function ConnectModal({
   } else if ((wallets ?? []).length === 0) {
     // Nothing to offer on this network (no wallet supports it, or the app
     // registered no wallet transport). Say so, instead of a blank sheet.
-    liveMessage = 'No wallets available';
+    liveMessage = m.noWallets;
     body = (
       <View testID="state-empty" style={{ alignItems: 'center', paddingVertical: 24 }}>
-        <Text style={[textStyle, { fontWeight: '600' }]}>No wallets available</Text>
-        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>
-          No wallet can connect to this app on this network right now.
-        </Text>
+        <Text style={[textStyle, { fontWeight: '600' }]}>{m.noWallets}</Text>
+        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>{m.noWalletsBody}</Text>
         <Pressable
           testID="reload"
           accessibilityRole="button"
-          accessibilityLabel="Look for wallets again"
+          accessibilityLabel={m.tryAgain}
           onPress={() => refetch()}
           style={{ marginTop: 20, padding: 10 }}
         >
-          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>Try again</Text>
+          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>{m.tryAgain}</Text>
         </Pressable>
       </View>
     );
   } else {
+    const all = wallets ?? [];
+    const last = lastId ? all.find((w) => normalizeId(String(w.walletId)) === lastId) : undefined;
+    const hoisted = last ? [last, ...all.filter((w) => w !== last)] : all;
     body = (
       <FlatList
         testID="wallet-list"
-        data={wallets ?? []}
+        data={hoisted}
         keyExtractor={(item) => String((item as WalletInfo).walletId)}
         renderItem={({ item }) => {
           const wallet = item as WalletInfo;
           const icon = walletIconInfo(wallet);
           // A registry entry marked beta (in either channel) carries metadata.beta = 'true'.
           const beta = wallet.metadata?.beta === 'true';
+          const native = (wallet as { cip0103?: { native?: boolean } }).cip0103?.native === true;
+          const isLast = wallet === last;
+          const badges = [native && 'CIP-0103', beta && m.beta, isLast && m.lastUsed].filter(Boolean) as string[];
           return (
             <Pressable
               testID={`wallet-row-${String(wallet.walletId)}`}
               accessibilityRole="button"
-              accessibilityLabel={`Connect ${wallet.name}${beta ? ' (beta)' : ''}`}
+              accessibilityLabel={[format(m, 'connectTo', { wallet: wallet.name }), ...badges].join(', ')}
               onPress={() => startConnect(wallet)}
               style={({ pressed }: { pressed: boolean }) => ({
                 flexDirection: 'row',
@@ -292,24 +341,9 @@ export function ConnectModal({
             >
               <WalletIcon url={icon.url} format={icon.format} size={36} theme={theme} testID={`icon-${String(wallet.walletId)}`} />
               <Text style={[textStyle, { marginLeft: 12, fontSize: 16, flexShrink: 1 }]} numberOfLines={1}>{wallet.name}</Text>
-              {beta && (
-                <View
-                  testID={`beta-badge-${String(wallet.walletId)}`}
-                  style={{
-                    marginLeft: 8,
-                    paddingHorizontal: 6,
-                    paddingVertical: 2,
-                    borderRadius: 5,
-                    borderWidth: 1,
-                    borderColor: theme.colors.warning,
-                    backgroundColor: theme.colors.warningBg,
-                  }}
-                >
-                  <Text style={{ color: theme.colors.warning, fontSize: 10, fontWeight: '600', fontFamily: theme.fontFamily }}>
-                    Beta
-                  </Text>
-                </View>
-              )}
+              {native && badge('cip-badge', String(wallet.walletId), 'CIP-0103', '#FFFFFF', '#4F46E5', '#4F46E5')}
+              {beta && badge('beta-badge', String(wallet.walletId), m.beta, theme.colors.warning, theme.colors.warningBg, theme.colors.warning)}
+              {isLast && badge('last-badge', String(wallet.walletId), m.lastUsed, theme.colors.textSecondary, theme.colors.surface, theme.colors.border)}
             </Pressable>
           );
         }}
@@ -338,14 +372,20 @@ export function ConnectModal({
             accessibilityViewIsModal
             accessibilityRole="none"
           >
+            {/* Decorative grab handle; not announced. */}
+            <View
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+              style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: 12, backgroundColor: theme.colors.border }}
+            />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <Text
                 accessibilityRole="header"
                 style={[textStyle, { fontSize: 18, fontWeight: '600' }]}
               >
-                Connect a wallet
+                {m.connectWallet}
               </Text>
-              <Pressable testID="close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
+              <Pressable testID="close" onPress={onClose} accessibilityRole="button" accessibilityLabel={m.close}>
                 <CloseIcon color={theme.colors.textSecondary} />
               </Pressable>
             </View>
