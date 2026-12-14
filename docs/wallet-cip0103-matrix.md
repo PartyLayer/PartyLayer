@@ -4,8 +4,8 @@ Reviewed on 2026-12-02 against the registry and installed
 published wallet runtimes. This is an integration inventory, not a certification
 that every deployed wallet can sign or settle every transaction.
 
-The stable registry contains ten entries, including WalletConnect. Beta adds
-Vala on Devnet, Ekiden on Testnet and Mainnet, Grofty on Mainnet and Supanova on Devnet and Mainnet. The runtime
+The stable registry contains fourteen entries, including WalletConnect. Four of them are
+marked beta and badged in the picker: Vala on Devnet, Ekiden on Testnet and Mainnet, Grofty on Mainnet and Supanova on Devnet and Mainnet. The runtime
 catalog filters by network, credentials and actual implemented capabilities.
 Use `client.listWallets()` and the connected session capability snapshot rather
 than interpreting registry metadata as a guarantee that a method is available.

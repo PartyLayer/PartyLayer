@@ -10,16 +10,18 @@ const registry = JSON.parse(readFileSync(new URL('../../../../registry/v1/beta/r
 const vala = registry.wallets.find((w: RegistryWalletEntry) => w.id === 'vala') as RegistryWalletEntry;
 assert.ok(vala);
 
-test('the generated directory includes the beta Vala page without stable promotion', () => {
+test('the generated directory lists Vala from the stable catalog, still marked beta', () => {
   const snapshot = getRegistrySnapshot();
   assert.equal(snapshot.wallets.filter(w => w.id === 'vala').length, 1);
   const wallet = snapshot.wallets.find(w => w.id === 'vala')!;
-  assert.equal(wallet.channel, 'beta');
+  // Vala ships in the stable catalog with the beta flag, so pickers show a Beta badge.
+  assert.equal(wallet.channel, 'stable');
   assert.equal(wallet.beta, true);
   assert.deepEqual(wallet.networks, ['devnet']);
   assert.ok(wallet.note?.construct.includes('valaAdapterFactory'));
   assert.ok(getAllWalletIds().includes('vala'));
-  assert.ok(!getIndexableWalletIds().includes('vala'));
+  // A stable-catalog wallet gets an indexable directory page, Beta badge or not.
+  assert.ok(getIndexableWalletIds().includes('vala'));
   assert.equal(new Set(snapshot.wallets.map(w => w.id)).size, snapshot.wallets.length);
 });
 

@@ -79,7 +79,7 @@ Read the [Canton React wallet connection guide](https://partylayer.xyz/docs/rain
 | Requirement | Configuration |
 | --- | --- |
 | Supported wallets on your network | Set `network="devnet"`, `"testnet"` or `"mainnet"` |
-| Vala beta | `network="devnet" channel="beta"` |
+| Beta wallets | Included; the picker marks them with a Beta badge |
 | Send | Select the same Canton network in your dApp and Send Connect |
 | WalletConnect | Pass a stable `walletConnect={{ projectId }}` with your own id from [dashboard.reown.com](https://dashboard.reown.com) ([setup](docs/quick-start.md#enable-walletconnect)) |
 | Bron | Pass application-owned OAuth/API configuration through `bron` |
@@ -105,9 +105,13 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
+| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
+| Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
 <!-- WALLETS:END -->
 
-**Vala** is a separate **Devnet beta** entry. Enable `channel="beta"` to include it. The [wallet directory](https://partylayer.xyz/wallets) and [release evidence](./docs/releasing.md#default-wallet-release-validation) cover the beta entry and remaining wallet tests. Wallet marks belong to their respective owners; see [notices](./registry/wallets/NOTICE.md).
+**Beta wallets:** Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are in the stable catalog with a **Beta** badge in the picker. They are still in preview. The [wallet directory](https://partylayer.xyz/wallets) and [release evidence](./docs/releasing.md#default-wallet-release-validation) cover the beta entries and remaining wallet tests. Wallet marks belong to their respective owners; see [notices](./registry/wallets/NOTICE.md).
 
 ## Usage examples
 
