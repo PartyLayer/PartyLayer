@@ -33,7 +33,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     networks: ['devnet', 'mainnet', 'testnet'],
     capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
     optIn: false,
-    adapter: "@partylayer/adapter-loop",
+    adapter: "@fivenorth/loop-sdk",
   },
   {
     id: 'cantor8',
@@ -54,10 +54,10 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
   {
     id: 'nightly',
     name: "Nightly",
-    networks: ['devnet', 'testnet', 'mainnet'],
-    capabilities: { signMessage: false, signTransaction: false, submitTransaction: false, ledgerApi: false, restore: false, events: false },
+    networks: ['mainnet'],
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
     optIn: false,
-    adapter: "@partylayer/adapter-nightly",
+    adapter: "nightly-announce",
   },
   {
     id: 'cauri',
