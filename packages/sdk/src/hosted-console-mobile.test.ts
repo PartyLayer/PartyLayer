@@ -145,11 +145,6 @@ vi.mock('axios', async (importOriginal) => {
   actual.default.defaults.adapter = relay.http;
   return actual;
 });
-// The default client's eager adapters are not under test here.
-vi.mock('./default-wallets', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./default-wallets')>()),
-  getEagerDefaultAdapters: () => [],
-}));
 vi.mock('#partylayer-hosted-console-mobile', () => import('./hosted-console-mobile'));
 
 // Connecting waits on the vendor's real relay timings (its extension probe and
