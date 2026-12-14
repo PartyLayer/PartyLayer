@@ -519,8 +519,17 @@ function useSubmitTransaction(): {
   submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>;
   isSubmitting: boolean;
   error: Error | null;
+  outcome: 'rejected' | 'failed' | 'unknown' | null;
+  hasUnresolved: boolean;
+  acknowledgeUnknown: () => void;
 }
 ```
+
+After an `unknown` outcome the transaction may still commit, so `hasUnresolved`
+is true and every later call returns `null` without reaching the wallet (with an
+`UNRESOLVED_TRANSACTION` error) until `acknowledgeUnknown()` is called, once the
+app has checked on the ledger that it did not commit. `useTransactionFlow`
+tracks and reconciles such outcomes for you.
 
 ### useRegistryStatus
 

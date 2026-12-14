@@ -260,7 +260,14 @@ function SubmitTx() {
   return <button onClick={handleSubmit}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>;
 }`}</CodeBlock>
       <P>
-        <Strong>Return type:</Strong> <Code>{'{ submitTransaction: (params) => Promise<TxReceipt | null>, isSubmitting: boolean, error: Error | null }'}</Code>
+        <Strong>Return type:</Strong> <Code>{'{ submitTransaction: (params) => Promise<TxReceipt | null>, isSubmitting: boolean, error: Error | null, outcome, hasUnresolved: boolean, acknowledgeUnknown: () => void }'}</Code>
+      </P>
+      <P>
+        After an <Code>{'unknown'}</Code> outcome the transaction may still commit, so{' '}
+        <Code>{'hasUnresolved'}</Code> is true and every later call returns <Code>{'null'}</Code> without
+        reaching the wallet (with an <Code>{'UNRESOLVED_TRANSACTION'}</Code> error) until{' '}
+        <Code>{'acknowledgeUnknown()'}</Code> is called, once the app has checked on the ledger that it did
+        not commit. <Code>{'useTransactionFlow'}</Code> tracks and reconciles such outcomes for you.
       </P>
 
       <HR />

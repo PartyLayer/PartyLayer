@@ -285,6 +285,12 @@ const { ledgerApi, isLoading } = useLedgerApi();
 
 These reject on failure and record the error, matching `useConnect` in this package.
 
+`useSubmitTransaction` also reports `outcome` (`rejected`, `failed` or `unknown`). After an
+`unknown` outcome the transaction may still commit: `hasUnresolved` is true and every later
+submit rejects with `UNRESOLVED_TRANSACTION` without reaching the wallet, until the app has
+checked the ledger and calls `acknowledgeUnknown()`. `reset()` does not release it. Disable
+your send button with `isSubmitting || hasUnresolved`.
+
 They add no capability checking of their own. The sdk client guards each of these methods
 and throws `CapabilityNotSupportedError` before reaching the adapter, so a wallet that does
 not advertise a capability produces that typed error here, the same one the web path
