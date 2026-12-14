@@ -135,8 +135,9 @@ describe('a wallet answer after it pushed signed', () => {
       code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 's1' },
     });
     expect(terminal()).toEqual([]);
-    // A disconnect also ends the session, so there is no retry to check.
-    if (code === 4900) return;
+    // A disconnect or an unauthorized answer also ends the session, so there is
+    // no retry to check.
+    if (code === 4900 || code === 4100) return;
     // Not recorded as "not committed": a refusal of a retry stays unknown.
     submit.mockRejectedValueOnce(rpcError(4001, 'User rejected'));
     await expect(client.submitTransaction(tx('s1'))).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });

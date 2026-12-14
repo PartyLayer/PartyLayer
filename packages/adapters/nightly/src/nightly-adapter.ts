@@ -235,9 +235,12 @@ export class NightlyAdapter implements WalletAdapter {
    */
   async connect(
     ctx: AdapterContext,
-    _opts?: { timeoutMs?: number; partyId?: PartyId },
+    opts?: { timeoutMs?: number; partyId?: PartyId; signal?: AbortSignal },
   ): Promise<AdapterConnectResult> {
+    const signal = opts?.signal ?? ctx.abortSignal;
     try {
+      // A connect the caller already gave up on opens nothing.
+      if (signal?.aborted) throw new Error('Nightly connection was canceled');
       const provider = window.nightly?.canton;
       if (!provider) {
         throw new WalletNotInstalledError(
@@ -251,8 +254,29 @@ export class NightlyAdapter implements WalletAdapter {
         network: ctx.network,
       });
 
-      // connect() opens the extension popup for approval
-      await provider.connect();
+      // connect() opens the extension popup for approval. When the caller
+      // gives up (its deadline or a newer connect), stop waiting; an approval
+      // that still arrives is disconnected rather than left half-connected.
+      const connecting = Promise.resolve(provider.connect());
+      if (signal) {
+        let onAbort!: () => void;
+        const aborted = new Promise<never>((_resolve, reject) => {
+          onAbort = () => reject(new Error('Nightly connection was canceled'));
+          signal.addEventListener('abort', onAbort, { once: true });
+        });
+        try {
+          await Promise.race([connecting, aborted]);
+        } catch (err) {
+          if (signal.aborted) {
+            connecting.then(() => provider.disconnect?.(), () => {}).catch(() => {});
+          }
+          throw err;
+        } finally {
+          signal.removeEventListener('abort', onAbort);
+        }
+      } else {
+        await connecting;
+      }
 
       // After connect, the provider itself acts as the wallet
       this.wallet = provider;
