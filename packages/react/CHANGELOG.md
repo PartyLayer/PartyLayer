@@ -1,5 +1,18 @@
 # @partylayer/react
 
+## 3.6.1
+
+### Patch Changes
+
+- d97c827: The wallet picker's "Detected" chip and "Last used" row now work as documented. `listWallets()` marks wallets that announced themselves in this browser (`metadata.announced: 'true'`), and an announced CIP-0103 extension outside the catalog is listed as a CIP-0103 native extension instead of a generic "Canton wallet". "Last used" now records every successful connection, including one made through `useConnect()` or the client, not only through the modal.
+- d97c827: - Cookie SSR: a `storage` passed through `sessionOptions` now holds the session snapshot (party, network, timestamps) by default, so a server can render "Last connected as …" with `decodeSessionEnvelope`. Before, the kit stored only a `1` marker and the documented SSR hint never appeared. Pass `persistSnapshot: false` to keep only the marker.
+  - `useAccount()` and `useSession()` return `networkMismatch` (`{ expected, actual }` or `null`) while the wallet is on another network than the app. `isConnected` stays true; gate usable UI on `isConnected && !networkMismatch`.
+  - The connected account button's accessible name now contains the text it shows (WCAG 2.5.3, axe `label-content-name-mismatch`), so voice-control users can say what they see.
+  - README: "Powered by PartyLayer" is off by default (`showAttribution` turns it on), an omitted `locale` means English (`locale="auto"` opts into browser detection), relative links are absolute, and Loop's Testnet support is marked as an additional network.
+- Updated dependencies [fa1a742]
+- Updated dependencies [d97c827]
+  - @partylayer/sdk@0.24.1
+
 ## 3.6.0
 
 ### Minor Changes
