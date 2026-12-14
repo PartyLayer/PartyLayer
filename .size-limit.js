@@ -43,10 +43,61 @@ const LAZY_WALLET_SDKS = [
   '@partylayer/adapter-cantor8',
 ];
 
+/**
+ * Keep every dynamic import() out of the measured bundle. esbuild (as size-limit
+ * runs it, without code splitting) otherwise inlines lazy chunks, which would
+ * count bytes the page never downloads on load.
+ */
+function lazyChunksAsExternal(config) {
+  config.plugins = [...(config.plugins || []), {
+    name: 'lazy-chunks-as-external',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, (args) => (args.kind === 'dynamic-import' ? { path: args.path, external: true } : undefined));
+    },
+  }];
+  return config;
+}
+
 // Numbers are minified plus gzipped, the size a dApp downloads over the wire.
 module.exports = [
   {
-    name: 'react: connect surface (PartyLayerProvider + ConnectButton)',
+    // What a page pays on load. Dynamic imports stay out (see lazyChunksAsExternal):
+    // the wallet picker, the QR encoder and the 12 non-en/tr catalogs are separate
+    // chunks a bundler emits and the browser fetches only when used. The two
+    // entries below count them.
+    name: 'react: connect surface, initial (PartyLayerProvider + ConnectButton)',
+    path: 'packages/react/dist/index.mjs',
+    import: '{ PartyLayerProvider, ConnectButton }',
+    ignore: REACT_PEERS,
+    modifyEsbuildConfig: (config) => lazyChunksAsExternal(assetsAsEmpty(config)),
+    gzip: true,
+    // 2026-12-14 connect UI redesign: the picker moved to its own chunk
+    // (ConnectButton loads it on demand, prefetched on hover, focus and idle).
+    // Measured 23.16 kB; before the split the same initial graph was 29.9 kB.
+    // Added here: the shared stylesheet with focus rings and CSS hover (~1.9 kB),
+    // formatPartyId, the network chip, the activity ring and the guarded
+    // disconnect (~0.6 kB); removed: every JS hover handler and inline style object.
+    limit: '23.4 kB',
+  },
+  {
+    // The initial surface plus the picker's chunk: what the page holds after the
+    // first click on Connect Wallet. The picker's own share is this minus the entry
+    // above.
+    name: 'react: connect surface + wallet picker chunk (after the first open)',
+    path: 'packages/react/dist/index.mjs',
+    import: '{ PartyLayerProvider, ConnectButton, WalletModal }',
+    ignore: REACT_PEERS,
+    modifyEsbuildConfig: (config) => lazyChunksAsExternal(assetsAsEmpty(config)),
+    gzip: true,
+    // 2026-12-14: measured 35.40 kB (picker chunk ~12.2 kB: the modal, its
+    // stylesheet with the sheet layout, last-used, Copy link, skeleton and height morph).
+    limit: '35.6 kB',
+  },
+  {
+    // Ceiling over everything, every lazy chunk inlined (all 12 lazy catalogs, the
+    // QR encoder and the picker), so total bytes cannot drift unseen. No page loads
+    // all of this: a visitor downloads one catalog at most.
+    name: 'react: connect surface, every lazy chunk included (ceiling)',
     path: 'packages/react/dist/index.mjs',
     import: '{ PartyLayerProvider, ConnectButton }',
     ignore: REACT_PEERS,
@@ -77,7 +128,11 @@ module.exports = [
     // The session store's switch, logout-broadcast and late-answer guards
     // (end-to-end session audit) add ~0.16 kB: measured 37.60 kB, ~0.1 kB headroom.
     // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
-    limit: '39.5 kB',
+    // 2026-12-14 connect UI redesign: 25 new strings in each of the 14 catalogs
+    // (the 12 lazy catalogs alone add ~9.5 kB compressed separately, ~0.8 kB per
+    // visitor), the picker's stylesheet, sheet layout and new views. Measured
+    // 46.28 kB; the initial bundle above fell by ~6.8 kB on the same change.
+    limit: '46.5 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -320,7 +375,12 @@ module.exports = [
     // props. Measured 5.07 kB, so this leaves headroom without hiding a regression.
     // The empty-list state with Try again, the icon retry on a new URL and the caught
     // disconnect failure add ~0.15 kB. Measured 5.58 kB.
-    limit: '5.7 kB',
+    // 2026-12-14 connect UI redesign: the account sheet (pressing the connected
+    // button no longer disconnects in one tap; identity, network chip, Copy party
+    // ID, Disconnect) ~0.9 kB, the chrome message table so every string can be
+    // translated ~1.0 kB, per-code error copy ~0.3 kB, the CIP-0103 badge and the
+    // last-used row ~0.3 kB. Measured 8.19 kB.
+    limit: '8.4 kB',
   },
   {
     name: 'sdk: createPartyLayer client',

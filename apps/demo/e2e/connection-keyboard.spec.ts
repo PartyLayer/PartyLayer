@@ -79,10 +79,10 @@ test('network selector previews choices and only changes the network on confirma
 
 test('account actions support keyboard navigation and Tab leaves the menu', async ({ page }) => {
   await connectToMockWallet(page);
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await trigger.focus();
   await trigger.press('ArrowDown');
-  const copy = page.getByRole('menuitem', { name: 'Copy address' });
+  const copy = page.getByRole('menuitem', { name: 'Copy party ID' });
   const disconnect = page.getByRole('menuitem', { name: 'Disconnect' });
   await expect(copy).toBeFocused();
   await page.keyboard.press('End');
@@ -102,7 +102,7 @@ test('account actions support keyboard navigation and Tab leaves the menu', asyn
 
 test('keyboard disconnect restores focus to Connect Wallet', async ({ page }) => {
   await connectToMockWallet(page);
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await trigger.focus();
   await trigger.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: 'Disconnect' })).toBeFocused();
@@ -122,7 +122,7 @@ test('language and RTL changes preserve the connected account and keyboard actio
   const original = await identity.textContent();
   await selectWalletLanguage(page, 'tr');
   await page.getByRole('checkbox', { name: 'RTL', exact: true }).check();
-  const trigger = page.getByRole('button', { name: /party:/i });
+  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
   await trigger.focus();
   await trigger.press('ArrowDown');
   const menu = page.getByRole('menu', { name: 'Cüzdan hesabı' });
@@ -185,6 +185,6 @@ test('new language catalogs preserve the connected party and wallet session', as
   for (const locale of ['es', 'ar', 'ja']) {
     await selectWalletLanguage(page, locale);
     await expect(identity).toHaveText(original!);
-    await expect(page.getByRole('button', { name: /party:/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Wrong network: )?Account party/i })).toBeVisible();
   }
 });

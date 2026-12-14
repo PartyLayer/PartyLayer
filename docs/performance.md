@@ -64,6 +64,23 @@ dynamic module. Actual packed Vite and Next.js builds place it outside their
 initial static chunk graph. Discovery can prewarm this module before a wallet
 is selected. None of the six byte limits was increased.
 
+## The connect surface: initial bundle, picker chunk, ceiling
+
+Since the connect UI redesign (2026-12-14) the wallet picker is its own chunk. `ConnectButton`
+loads it on the first click and prefetches it on hover, focus and when the browser is idle, so
+the page pays for the button only. The size gate measures three numbers for
+`{ PartyLayerProvider, ConnectButton }`:
+
+| Entry | What it counts | Measured | Limit |
+|---|---|---|---|
+| Initial | Dynamic imports excluded (picker, QR encoder, the 12 lazy catalogs) | 23.16 kB | 23.4 kB |
+| After the first open | Initial plus the picker chunk (`WalletModal`) | 35.40 kB | 35.6 kB |
+| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 46.28 kB | 46.5 kB |
+
+No page loads the ceiling: a visitor downloads at most one of the 12 lazy catalogs. The same
+initial graph measured 29.9 kB before the split. The React Native ui entry is 8.19 kB (limit
+8.4 kB) with the account sheet and the translatable message table.
+
 ## What each import scenario costs
 
 Measured with `size-limit` (esbuild bundler, gzip). Peer dependencies (React, React Query,

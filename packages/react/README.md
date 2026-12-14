@@ -391,7 +391,7 @@ The modal also shows a search field once the wallet list is long enough, and a c
 
 ### `ConnectButton`
 
-A drop-in button that opens the wallet modal, then, once connected, shows a deterministic account avatar with the truncated party id and a dropdown with a copy-address action and disconnect.
+A drop-in button that opens the wallet modal (loaded on demand), then, once connected, shows a deterministic account avatar with the party short form (`hint::abcd…wxyz`, from `formatPartyId`), a network chip on Devnet and Testnet, and an account menu with Copy party ID and Disconnect. Disconnect asks first while a transaction is open. On narrow screens the modal and the menu become bottom sheets.
 
 ```tsx
 import { ConnectButton } from '@partylayer/react';
@@ -405,15 +405,16 @@ import { ConnectButton } from '@partylayer/react';
 |------|------|----------|-------------|
 | `label` | `string` | No | Text when disconnected (default `"Connect Wallet"`) |
 | `accountStatus` | `'avatar' \| 'address' \| 'full'` | No | What the connected button shows (default `'full'` = avatar + id) |
-| `connectedLabel` | `'address' \| 'wallet' \| 'custom'` | No | Which identity to display when connected |
+| `connectedLabel` | `'address' \| 'wallet' \| 'custom'` | No | Which identity to display when connected (`'wallet'` shows the registry name) |
 | `formatAddress` | `(partyId: string) => string` | No | Custom formatter (with `connectedLabel="custom"`) |
 | `showDisconnect` | `boolean` | No | Show the dropdown with copy and disconnect (default `true`) |
+| `showNetwork` | `'auto' \| 'always' \| 'never'` | No | Network chip: `'auto'` (default) shows Devnet and Testnet only |
 | `className` / `style` | `string` / `CSSProperties` | No | Styling overrides |
 
 **Keyboard behavior:** The wallet dialog moves focus inside on open, wraps Tab and
 Shift+Tab, and restores the opener after closing. The connected account menu
 supports Enter/Space, Arrow Up/Down, Home/End and Escape; Tab leaves the menu.
-Avatar-only buttons have an accessible account name. Actions use `type="button"`
+Every keyboard stop shows a visible focus ring (theme `focusRing`). The account button's accessible name is the party hint and the spelled-out end of its fingerprint. Actions use `type="button"`
 so embedding the component in a form does not submit the form. Vendor approval
 surfaces keep their own keyboard handling.
 

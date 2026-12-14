@@ -322,6 +322,13 @@ const theme = useTheme();
 `ConnectButton`, `ConnectModal`, `WalletList`, `WalletIcon`, and the chrome icons
 (`Spinner`, `CloseIcon`, `BackIcon`, `ErrorIcon`).
 
+Pressing the connected `ConnectButton` opens an account sheet (party short form, network,
+Copy party ID, Disconnect, Cancel); it never disconnects in one tap. React Native has no
+built-in clipboard, so pass `onCopy` (for example `expo-clipboard`'s `setStringAsync`) to show
+Copy party ID. Every chrome string comes from a message table with the same keys as the web UI:
+pass `messages` to translate (`defaultMessages` holds the English). Pass `lastWalletStorage`
+(for example AsyncStorage) to list the last connected wallet first.
+
 `ConnectModal` is the whole connect flow: the wallet list, a loading state, a failure state
 with a retry, and it dismisses on success. Under the providers it takes no props but its
 visibility:
