@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectToMockWallet } from './helpers';
 
+// The account button's name is "<Account> party, <ID ending …>" in each catalog; the
+// hint (`party`, isolated with U+2069 in Arabic) is followed by that catalog's comma.
+const ACCOUNT_IN_ANY_LANGUAGE = /party\u2069?[,،、，]/i;
+
 // Protocol fixture only: these checks exercise real browser keyboard behavior,
 // not a real wallet or ledger submission.
 test.beforeEach(async ({ page }) => {
@@ -126,12 +130,12 @@ test('language and RTL changes preserve the connected account and keyboard actio
   const original = await identity.textContent();
   await selectWalletLanguage(page, 'tr');
   await page.getByRole('checkbox', { name: 'RTL', exact: true }).check();
-  const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
+  const trigger = page.getByRole('button', { name: ACCOUNT_IN_ANY_LANGUAGE });
   await trigger.focus();
   await trigger.press('ArrowDown');
   const menu = page.getByRole('menu', { name: 'Cüzdan hesabı' });
   await expect(menu).toHaveCSS('direction', 'rtl');
-  await expect(page.getByRole('menuitem', { name: 'Adresi kopyala' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: "Party ID'yi kopyala" })).toBeFocused();
   await expect(identity).toHaveText(original!);
   await page.keyboard.press('Escape');
   await selectWalletLanguage(page, 'en');
@@ -189,6 +193,6 @@ test('new language catalogs preserve the connected party and wallet session', as
   for (const locale of ['es', 'ar', 'ja']) {
     await selectWalletLanguage(page, locale);
     await expect(identity).toHaveText(original!);
-    await expect(page.getByRole('button', { name: /^(Wrong network: )?Account party/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: ACCOUNT_IN_ANY_LANGUAGE })).toBeVisible();
   }
 });
