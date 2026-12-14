@@ -129,7 +129,7 @@ const messages: LocaleMessages = {
   "switchNetworkInWallet": "Beralih ke {network} di dompet lalu hubungkan ulang.",
   "switchAccountInWallet": "Ganti akun atau jaringan di dompet. Hubungkan ulang jika aplikasi tidak diperbarui.",
   "txRejected": "Transaksi ditolak",
-  "txUnknown": "Hasil transaksi belum diketahui. Periksa dompet atau ledger sebelum mengirim ulang.",
+  "txUnknown": "Hasil transaksi belum diketahui: transaksi masih bisa berhasil. Periksa statusnya di dompet atau ledger.",
   "txFailed": "Transaksi gagal: {reason}",
   "unknownError": "kesalahan tidak diketahui",
   "synchronizer": "Sinkronisator",

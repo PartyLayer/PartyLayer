@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { PartyLayerProvider, usePartyLayer, useRegistryStatus } from '@partylayer/react';
 import { createPartyLayer } from '@partylayer/sdk';
+import { describeAdapter } from '../../lib/adapter-path';
 import type { PartyLayerClient, PartyLayerEvent } from '@partylayer/sdk';
 import { ConsoleAdapter } from '@partylayer/adapter-console';
 import { LoopAdapter } from '@partylayer/adapter-loop';
@@ -659,7 +660,7 @@ function NightlyGenericPanel({ enabled }: { enabled: boolean }) {
     const ids = wallets.map((wallet) => String(wallet.walletId)).filter((id) => id.includes('nightly'));
     return ids.map((id) => ({
       walletId: id,
-      adapter: client.getAdapter(id)?.constructor.name ?? null,
+      adapter: describeAdapter(client.getAdapter(id)),
       capabilities: client.getAdapter(id)?.getCapabilities() ?? null,
     }));
   };

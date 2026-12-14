@@ -38,14 +38,14 @@ describe('normalizeWalletReceipt', () => {
   it.each(['FAILED', 'Rejected', 'failed'])('treats an explicit %s status as terminal', (status) => {
     expect(() => normalizeWalletReceipt({ status, updateId: UPDATE }, { commandId: COMMAND, walletId: 'w' }))
       .toThrow(expect.objectContaining({
-        code: 'TRANSPORT_ERROR',
+        code: 'TRANSACTION_REJECTED',
         details: { transactionStatus: status.toLowerCase(), commandId: COMMAND, walletId: 'w', updateId: UPDATE },
       }));
   });
 
   it('treats a top-level error as a failure, not a receipt', () => {
     expect(() => normalizeWalletReceipt({ error: { message: 'insufficient funds' } }, { walletId: 'send' }))
-      .toThrow(expect.objectContaining({ code: 'TRANSPORT_ERROR', details: expect.objectContaining({ transactionStatus: 'failed' }) }));
+      .toThrow(expect.objectContaining({ code: 'TRANSACTION_REJECTED', details: expect.objectContaining({ transactionStatus: 'failed' }) }));
   });
 
   it('invents nothing for an empty acknowledgement', () => {

@@ -106,6 +106,9 @@ export { usePartyLayer as useCantonConnect } from './hooks';
 // Re-export registry status type
 export type { RegistryStatus } from '@partylayer/registry-client';
 
+// SDK types the hooks return or accept, so an app needs no direct SDK import.
+export type { Session, WalletInfo, WalletId, PartyId, ConnectOptions } from '@partylayer/sdk';
+
 // UI localization for PartyLayerKit and advanced provider compositions.
 export { PartyLayerLocaleProvider, useLocale as usePartyLayerLocale } from './localization';
 export type { PartyLayerLocale, PartyLayerDirection, PartyLayerLocaleProviderProps } from './localization';

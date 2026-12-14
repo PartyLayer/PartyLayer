@@ -198,7 +198,7 @@ return (
   <ul>
     {wallets.map((wallet) => (
       <li key={wallet.walletId}>
-        <img src={wallet.icon} alt={wallet.name} />
+        {wallet.icons.sm && <img src={wallet.icons.sm} alt="" />}
         {wallet.name}
       </li>
     ))}
@@ -213,11 +213,12 @@ Hook for connecting to a wallet.
 ```tsx
 const { connect, isConnecting, error } = useConnect();
 
-// Connect to first available wallet
-await connect();
-
-// Connect to specific wallet
+// Connect to a specific wallet (a plain string id is accepted)
 await connect({ walletId: 'console' });
+
+// Without a walletId the client chooses: it never picks a wallet that is
+// not installed. A picker should pass the id the user chose.
+await connect();
 
 // With options
 await connect({
@@ -248,7 +249,8 @@ const { signMessage, isSigning, error } = useSignMessage();
 
 const handleSign = async () => {
   const result = await signMessage({ message: 'Hello, Canton!' });
-  console.log('Signature:', result.signature);
+  // null when signing failed or was cancelled; `error` holds the reason.
+  if (result) console.log('Signature:', result.signature);
 };
 ```
 
@@ -268,10 +270,11 @@ const wallets = await client.listWallets();
 Returns the wallet registry status.
 
 ```tsx
-const status = useRegistryStatus();
+const { status, refresh } = useRegistryStatus();
 
 if (status?.stale) {
   console.log('Registry data may be outdated');
+  void refresh();
 }
 ```
 
@@ -503,18 +506,22 @@ import { PartyAvatar } from '@partylayer/react';
 import { PartyLayerKit, darkTheme, accentPresets } from '@partylayer/react';
 
 // A custom accent, larger radius, and a stronger backdrop blur:
-<PartyLayerKit
-  network="mainnet"
-  appName="My dApp"
-  theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large', overlayBlur: 'large' })}
->
-  {children}
-</PartyLayerKit>
+const custom = (
+  <PartyLayerKit
+    network="mainnet"
+    appName="My dApp"
+    theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large', overlayBlur: 'large' })}
+  >
+    {children}
+  </PartyLayerKit>
+);
 
 // Or a ready-made preset:
-<PartyLayerKit network="mainnet" appName="My dApp" theme={darkTheme({ ...accentPresets.purple })}>
-  {children}
-</PartyLayerKit>
+const preset = (
+  <PartyLayerKit network="mainnet" appName="My dApp" theme={darkTheme({ ...accentPresets.purple })}>
+    {children}
+  </PartyLayerKit>
+);
 ```
 
 **`ThemeOverrides`** (accepted by `lightTheme(...)` / `darkTheme(...)` / `createTheme(base, overrides)`):
@@ -625,14 +632,34 @@ useAccountEffect({
 A wallet switch from A to B fires `onDisconnect` for A and then `onConnect` for
 B, even though the session status stays `connected`.
 
-Adopt the session layer via `PartyLayerKit`:
+Adopt the session layer via `PartyLayerKit`. The storage and retry helpers come
+from `@partylayer/session`; install it next to `@partylayer/react` when you import
+from it directly (`npm install @partylayer/session`), since a strict package
+manager such as pnpm does not let an app import a package it did not declare:
 ```tsx
-<PartyLayerKit … sessionOptions={{
-  storage: createEncryptedIndexedDBStorage(), // @partylayer/session
-  persistSnapshot: true,
-  reconnect: DEFAULT_RETRY_POLICY,
-  broadcast: true,                            // multi-tab sync
-}}>…</PartyLayerKit>
+import type { ReactNode } from 'react';
+import { PartyLayerKit } from '@partylayer/react';
+import { createEncryptedIndexedDBStorage, DEFAULT_RETRY_POLICY } from '@partylayer/session';
+
+export function Providers({ children }: { children: ReactNode }) {
+  return (
+    <PartyLayerKit
+      network="devnet"
+      appName="My dApp"
+      sessionOptions={{
+        storage: createEncryptedIndexedDBStorage(),
+        persistSnapshot: true,
+        reconnect: DEFAULT_RETRY_POLICY,
+        // Store-level multi-tab sync. The client already follows another
+        // tab's connect, switch or logout through its default browser storage;
+        // this also covers a custom client storage that fires no storage events.
+        broadcast: true,
+      }}
+    >
+      {children}
+    </PartyLayerKit>
+  );
+}
 ```
 
 ## Migrating from v1

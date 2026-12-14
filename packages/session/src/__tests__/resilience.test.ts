@@ -297,3 +297,19 @@ describe('wallet switch reported as a disconnect followed by a connect', () => {
     store.destroy();
   });
 });
+
+describe('store.on narrows the event by its name', () => {
+  it('hands reconnect:scheduled its attempt and delay, typed (README example)', async () => {
+    const p = mockProvider();
+    const store = makeStore(p, { reconnect: FAST });
+    const seen: string[] = [];
+    // Before, the handler got the whole SessionEvent union: TS2339 on `attempt`.
+    store.on('reconnect:scheduled', (e) => seen.push(`retry #${e.attempt} in ${e.delayMs}ms`));
+    // @ts-expect-error a reconnect attempt event carries no delay
+    store.on('reconnect:attempt', (e) => e.delayMs);
+    await establishConnected(store, p);
+    p.drop();
+    expect(seen).toEqual(['retry #1 in 1000ms']);
+    store.destroy();
+  });
+});

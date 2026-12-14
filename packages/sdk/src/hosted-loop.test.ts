@@ -695,7 +695,7 @@ describe('Loop through the hosted profile and the generic discovery path', () =>
       provider.handleResponse({ request_id: request.request_id, type: 'transaction_completed', payload: {
         command_id: request.payload.commandId, status: 'failed', error_message: 'insufficient funds',
       } });
-      expect(await outcome).toMatchObject({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } });
+      expect(await outcome).toMatchObject({ code: 'TRANSACTION_REJECTED', details: { transactionStatus: 'failed' } });
       expect(statuses.filter((event) => event.status === 'failed')).toHaveLength(1);
     });
 

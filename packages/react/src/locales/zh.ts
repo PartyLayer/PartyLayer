@@ -129,7 +129,7 @@ const messages: LocaleMessages = {
   "switchNetworkInWallet": "请在钱包中切换到 {network}，然后重新连接。",
   "switchAccountInWallet": "请在钱包中切换账户或网络。如果应用未更新，请重新连接。",
   "txRejected": "交易被拒绝",
-  "txUnknown": "交易结果未知。再次提交前，请检查钱包或账本。",
+  "txUnknown": "交易结果未知：交易仍可能完成。请在钱包或账本中查看其状态。",
   "txFailed": "交易失败：{reason}",
   "unknownError": "未知错误",
   "synchronizer": "同步器",

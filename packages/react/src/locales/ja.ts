@@ -129,7 +129,7 @@ const messages: LocaleMessages = {
   "switchNetworkInWallet": "ウォレットで {network} に切り替え、再接続してください。",
   "switchAccountInWallet": "ウォレットでアカウントやネットワークを変更してください。アプリに反映されない場合は再接続してください。",
   "txRejected": "トランザクションが拒否されました",
-  "txUnknown": "結果が不明です。再送信する前にウォレットまたは台帳を確認してください。",
+  "txUnknown": "結果が不明です。取引はまだ完了する可能性があります。ウォレットまたは台帳で状態を確認してください。",
   "txFailed": "トランザクション失敗：{reason}",
   "unknownError": "不明なエラー",
   "synchronizer": "シンクロナイザー",

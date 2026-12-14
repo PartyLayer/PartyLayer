@@ -183,7 +183,7 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
   private readonly inflight = new InflightCommands();
   /** Registry-declared capabilities; the implemented set is derived per call. */
   private readonly declared?: Partial<Record<CapabilityKey, boolean>>;
-  readonly ledgerApi?: WalletAdapter['ledgerApi'];
+  readonly ledgerApi?: NonNullable<WalletAdapter['ledgerApi']>;
 
   constructor(args: GenericDiscoveryAdapterArgs) {
     const configuration = { ...args, capabilities: args.capabilities && { ...args.capabilities } };

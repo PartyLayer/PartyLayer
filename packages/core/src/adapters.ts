@@ -377,8 +377,12 @@ export interface WalletAdapter {
   readonly walletId: WalletId;
   /** Wallet display name */
   readonly name: string;
-  /** Report network support when the registry requires an explicit adapter match. */
-  supportsNetwork?(network: NetworkId): boolean;
+  /**
+   * Report network support when the registry requires an explicit adapter
+   * match. May be `undefined` (an adapter that decides per instance), which
+   * also satisfies `exactOptionalPropertyTypes`.
+   */
+  supportsNetwork?: ((network: NetworkId) => boolean) | undefined;
   /** Release client-owned resources without revoking a restorable wallet session. */
   dispose?(): void;
 
@@ -512,12 +516,15 @@ export interface WalletAdapter {
    * @param ctx Adapter context
    * @param session Active session — the acting party comes from here, never from the caller
    * @param intent What to transfer
+   *
+   * May be `undefined` (an adapter that decides per instance), which also
+   * satisfies `exactOptionalPropertyTypes`.
    */
-  requestTransfer?(
+  requestTransfer?: ((
     ctx: AdapterContext,
     session: Session,
     intent: TransferIntent
-  ): Promise<TransferResult>;
+  ) => Promise<TransferResult>) | undefined;
 
   /**
    * Subscribe to adapter events (optional)

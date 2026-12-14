@@ -50,6 +50,19 @@ test('public React entry guides share the one-command wallet installation contra
   }
 });
 
+test('Vue guides share one install command, matching what the Vue template installs', () => {
+  // dev-and-staging once said `npm install @partylayer/vue` while the Vue README
+  // required more packages, including a required peer.
+  const command = 'npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query';
+  for (const file of ['packages/vue/README.md', 'docs/dev-and-staging.md', 'apps/demo/src/app/docs/dev-and-staging/content.tsx']) {
+    const source = readFileSync(join(ROOT, file), 'utf8');
+    assert.ok(source.includes(command), file);
+    assert.doesNotMatch(source, /npm install @partylayer\/vue\s*$/m, file);
+  }
+  const template = JSON.parse(readFileSync(join(ROOT, 'packages/create-partylayer-app/templates/vue-nuxt-pinia/_package.json'), 'utf8'));
+  for (const name of command.split(' ').slice(2)) assert.ok(name in template.dependencies, `vue-nuxt-pinia template lacks ${name}`);
+});
+
 test('generated apps retain the branded default connection experience', () => {
   for (const template of ['react-vite', 'next-ssr', 'react-tokenization', 'react-dvp']) {
     const entry = template === 'next-ssr' ? 'components/ConnectButton.tsx' : 'src/App.tsx';

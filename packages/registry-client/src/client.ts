@@ -311,6 +311,10 @@ export class RegistryClient {
       });
 
       if (registryResponse.status === 304) {
+        // Read the empty body: a browser logs an unread response as a failed
+        // request (net::ERR_ABORTED in devtools) once it is discarded, which made
+        // every cache revalidation look like a registry outage.
+        await discardBody(registryResponse);
         // Only reachable when we sent If-None-Match, which we only do when the
         // cached entry is reusable. Assert rather than assume: a proxy that
         // answers 304 to a request without a validator would otherwise hand us
@@ -332,6 +336,7 @@ export class RegistryClient {
       }
 
       if (!registryResponse.ok) {
+        await discardBody(registryResponse);
         throw new RegistryFetchFailedError(
           registryUrl,
           new Error(`${registryResponse.status} ${registryResponse.statusText}`),
@@ -403,9 +408,11 @@ export class RegistryClient {
     }
 
     if (sigResponse.status === 404 || sigResponse.status === 410) {
+      await discardBody(sigResponse);
       return { kind: 'missing', url: sigUrl };
     }
     if (!sigResponse.ok) {
+      await discardBody(sigResponse);
       return unavailable(sigUrl, new Error(`${sigResponse.status} ${sigResponse.statusText}`));
     }
 
@@ -786,5 +793,14 @@ export class RegistryClient {
 
     const now = Date.now();
     return now - this.memoryCache.lastKnownGood.fetchedAt < this.cacheTtl;
+  }
+}
+
+/** Read and drop a response body the client does not use; never throws. */
+async function discardBody(response: Response): Promise<void> {
+  try {
+    await response.text();
+  } catch {
+    // Nothing to read, or the stream already failed: there is nothing to report.
   }
 }

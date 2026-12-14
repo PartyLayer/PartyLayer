@@ -129,7 +129,7 @@ const messages: LocaleMessages = {
   "switchNetworkInWallet": "Wechsle in deiner Wallet zu {network} und verbinde dich erneut.",
   "switchAccountInWallet": "Wechsle Konto oder Netzwerk in deiner Wallet. Verbinde dich erneut, falls die App nicht aktualisiert wird.",
   "txRejected": "Transaktion abgelehnt",
-  "txUnknown": "Transaktionsergebnis unbekannt. Prüfe Wallet oder Ledger, bevor du erneut sendest.",
+  "txUnknown": "Transaktionsergebnis unbekannt: Sie kann noch ausgeführt werden. Prüfe ihren Status in der Wallet oder im Ledger.",
   "txFailed": "Transaktion fehlgeschlagen: {reason}",
   "unknownError": "unbekannter Fehler",
   "synchronizer": "Synchronisierer",

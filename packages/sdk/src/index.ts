@@ -52,6 +52,9 @@ export type {
   PartyLayerEvent,
   PartyLayerEvent as CantonConnectEvent,
   EventHandler,
+  PartyLayerEventType,
+  PartyLayerEventOf,
+  PartyLayerEventListener,
   RegistryUpdatedEvent,
   SessionConnectedEvent,
   SessionDisconnectedEvent,
@@ -95,6 +98,13 @@ export {
   TimeoutError,
   PopupBlockedError,
   SubmissionOutcomeUnknownError,
+  // Every class docs/errors.md lists, so an app needs only @partylayer/sdk.
+  NetworkMismatchError,
+  InsufficientTrafficError,
+  SynchronizerError,
+  WalletRefusedError,
+  TransactionRejectedError,
+  InvalidRequestError,
 } from '@partylayer/core';
 export type { ErrorCode } from '@partylayer/core';
 // WalletConnect needs the app's own project id. Check one before passing it,

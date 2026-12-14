@@ -16,7 +16,7 @@
  *   `SUBMISSION_OUTCOME_UNKNOWN`, with every identifier kept in `details`.
  * - Nothing is invented: absent identifiers stay absent.
  */
-import { SubmissionOutcomeUnknownError, TransportError } from './errors';
+import { SubmissionOutcomeUnknownError, TransactionRejectedError } from './errors';
 import { toTransactionHash, type TxReceipt } from './types';
 
 export interface NormalizedTxReceipt extends TxReceipt {
@@ -96,7 +96,7 @@ export function assertReceiptCorrelation(result: unknown, options: WalletReceipt
 
 /**
  * Turn any wallet transaction result into a {@link TxReceipt}, or throw a
- * terminal failure (`TransportError` with `details.transactionStatus`) or an
+ * terminal failure (`TransactionRejectedError` with `details.transactionStatus`) or an
  * unknown outcome (`SubmissionOutcomeUnknownError`). See the module rules.
  */
 export function normalizeWalletReceipt(result: unknown, options: WalletReceiptOptions = {}): NormalizedTxReceipt {
@@ -127,7 +127,7 @@ export function normalizeWalletReceipt(result: unknown, options: WalletReceiptOp
       ...(walletId ? { walletId } : {}),
       ...(updateId ? { updateId } : explicit ? { reportedUpdateId: explicit } : {}),
     };
-    throw new TransportError(`Wallet reported transaction ${details.transactionStatus}`, undefined, details);
+    throw new TransactionRejectedError(`Wallet reported transaction ${details.transactionStatus}`, undefined, details);
   }
 
   const submittedAt = typeof value.submittedAt === 'number' ? value.submittedAt

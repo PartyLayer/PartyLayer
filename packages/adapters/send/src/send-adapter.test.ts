@@ -612,7 +612,7 @@ describe('SendAdapter: submitTransaction', () => {
       .submitTransaction(ctx, createMockSession(), { signedTx: baseSubmitPayload })
       .catch((e: unknown) => e);
     expect(err).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: { transactionStatus: status.toLowerCase(), commandId: 'cmd-1', walletId: 'send' },
     });
   });
@@ -659,7 +659,7 @@ describe('SendAdapter: submitTransaction', () => {
       .submitTransaction(ctx, createMockSession(), { signedTx: { ...baseSubmitPayload, commandId: 'cmd-1' } })
       .catch((e: unknown) => e);
     expect(err).toMatchObject({
-      code: 'TRANSPORT_ERROR',
+      code: 'TRANSACTION_REJECTED',
       details: expect.objectContaining({ transactionStatus: 'failed', rpcCode: -32003, commandId: 'cmd-1' }),
     });
   });

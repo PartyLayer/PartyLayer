@@ -129,7 +129,7 @@ const messages: LocaleMessages = {
   "switchNetworkInWallet": "지갑에서 {network}(으)로 전환한 후 다시 연결하세요.",
   "switchAccountInWallet": "지갑에서 계정이나 네트워크를 변경하세요. 앱이 업데이트되지 않으면 다시 연결하세요.",
   "txRejected": "트랜잭션이 거부되었습니다",
-  "txUnknown": "트랜잭션 결과를 알 수 없습니다. 다시 전송하기 전에 지갑이나 원장을 확인하세요.",
+  "txUnknown": "트랜잭션 결과를 알 수 없습니다. 아직 처리될 수 있습니다. 지갑이나 원장에서 상태를 확인하세요.",
   "txFailed": "트랜잭션 실패: {reason}",
   "unknownError": "알 수 없는 오류",
   "synchronizer": "동기화 장치",

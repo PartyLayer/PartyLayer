@@ -20,26 +20,40 @@ conformance suite; this does not certify a live wallet or external standard comp
 ```ts
 import { createMockWallet } from '@partylayer/testing';
 
-const provider = createMockWallet();                 // happy path
+const provider = createMockWallet();                 // happy path: commits with a 1220… update id
 await provider.request({ method: 'connect' });        // { isConnected: true }
 
-// connect succeeds but submission fails:
-const flaky = createMockWallet({ scenarios: { submitTransaction: 'synchronizerError' } });
+// connect succeeds, the ledger rejects the submission (TRANSACTION_REJECTED):
+const rejecting = createMockWallet({ scenarios: { submitTransaction: 'ledgerRejected' } });
+// connect succeeds, the user declines the submission (USER_REJECTED):
+const declining = createMockWallet({ scenarios: { submitTransaction: 'userRejected' } });
 ```
+
+By default every submission commits: the receipt carries a well-formed Canton update
+id (`1220` + 64 hex digits, `mockUpdateId(commandId)`), so `client.submitTransaction`
+resolves with `updateId` and `useTransactionFlow` reaches `confirmed`.
 
 ### Failure scenarios (per-method, existing error codes only)
 
 Scenarios are toggled per method. Every named scenario maps to a code that
 **already exists** in `@partylayer/provider`'s error model, no new codes are
 invented. You may also pass a raw `ProviderRpcError` or a `{ code, message }`.
+The last column is what the SDK reports when the scenario is set on
+`submitTransaction` (a submit, `prepareExecute` or a transfer):
 
-| scenario name | code | constructor |
+| scenario name | wallet code | SDK reports for a transaction |
 |---|---|---|
-| `userRejected` | `4001` (USER_REJECTED) | `userRejected()` |
-| `insufficientTraffic` | `-32002` (RESOURCE_UNAVAILABLE) | `resourceUnavailable()` |
-| `synchronizerError` | `4901` (CHAIN_DISCONNECTED) | `chainDisconnected()` |
-| `transactionTimeout` | `-32603` (INTERNAL_ERROR, outcome unknown) | `internalError()` with timeout data |
-| `genericError` | `-32603` (INTERNAL_ERROR) | `internalError()` |
+| `userRejected` | `4001` | `USER_REJECTED`, definite. Raised at the wallet's approval, before it signs: a refusal after signing could not prove the command did not commit |
+| `ledgerRejected` | `-32003` | `TRANSACTION_REJECTED`, definite: it did not commit |
+| `insufficientTraffic` | `-32003`, message names traffic | `INSUFFICIENT_TRAFFIC`, definite |
+| `outcomeUnknown` | `-32002` | `SUBMISSION_OUTCOME_UNKNOWN`: it may still commit |
+| `transactionTimeout` | `-32603` (timeout data) | `SUBMISSION_OUTCOME_UNKNOWN` |
+| `synchronizerError` | `4901` | `SUBMISSION_OUTCOME_UNKNOWN`: a disconnect after sending proves nothing |
+| `genericError` | `-32603` | `SUBMISSION_OUTCOME_UNKNOWN` |
+
+On a method that sends no transaction (`connect`, `signMessage`, `ledgerApi`) the
+same codes surface as `USER_REJECTED`, `TRANSACTION_REJECTED`, `INSUFFICIENT_TRAFFIC`
+or `TRANSPORT_ERROR`.
 
 `createMockWalletClient(config?)` exposes the underlying `BridgeableClient` as
 an extension point for advanced wrapping/inspection.
@@ -133,9 +147,36 @@ t.apply(99); /* assert */ t.rollback(); /* assert restore */
 const h = createQueryHarness({ wallet, session, query }); // offline harness + QueryClient
 ```
 
-## G. Browser / e2e primitives
+## G. Plug the mock into your app: `announceMockWallet()`
+
+`announceMockWallet(config?)` installs the mock as an in-page wallet that announces
+itself over CIP-0103 discovery (`canton:requestProvider` → `canton:announceProvider`)
+and answers over the extension message channel, exactly as a browser-extension
+wallet does. `PartyLayerKit` and `createPartyLayer()` find it with no adapter code:
+the picker lists **Mock Wallet** as `browser:ext:mock` (`id` changes it), with the
+`ledgerApi` capability. It takes every `createMockWallet` option. It needs a
+`window`: a browser, or a jsdom test.
+
+```ts
+import { createPartyLayer } from '@partylayer/sdk';
+import { announceMockWallet } from '@partylayer/testing';
+
+const mock = announceMockWallet({ scenarios: { submitTransaction: 'ledgerRejected' } });
+const client = createPartyLayer({ network: 'devnet', app: { name: 'My dApp' } });
+await client.connect({ walletId: mock.walletId }); // or pick it in the ConnectButton
+mock.dispose();
+```
+
+## H. Browser / e2e primitives
 
 Framework-agnostic script strings (no Playwright dependency) for a real-browser
-smoke (`mockWalletInjectionScript()`, `idbEntryCountScript(db)`, `sessionKeyDbName(origin)`),
-injected via Playwright's `page.addInitScript` / `page.evaluate`. The smoke itself
-lives in `apps/demo/e2e` and runs nightly.
+smoke, injected via Playwright's `page.addInitScript` / `page.evaluate`:
+`mockWalletInjectionScript()` installs the same announcing mock wallet before the
+page loads (it commits with a `1220…` update id and answers `ledgerApi`), and
+`idbEntryCountScript(db)` / `sessionKeyDbName(origin)` check encrypted session
+storage.
+
+```ts
+await page.addInitScript({ content: mockWalletInjectionScript() });
+// the app's picker now lists "Mock Wallet" (browser:ext:mock)
+```

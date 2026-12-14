@@ -129,7 +129,7 @@ const messages: LocaleMessages = {
   "switchNetworkInWallet": "Mude para {network} na carteira e reconecte.",
   "switchAccountInWallet": "Altere a conta ou a rede na carteira. Reconecte se o aplicativo não for atualizado.",
   "txRejected": "Transação rejeitada",
-  "txUnknown": "Resultado desconhecido. Confira a carteira ou o registro antes de enviar novamente.",
+  "txUnknown": "Resultado desconhecido: a transação ainda pode ser concluída. Confira o status na carteira ou no registro.",
   "txFailed": "Falha na transação: {reason}",
   "unknownError": "erro desconhecido",
   "synchronizer": "Sincronizador",
