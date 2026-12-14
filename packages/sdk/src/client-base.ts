@@ -3605,6 +3605,17 @@ export class PartyLayerClientBase {
       }
 
       if (this.nativeOwner && !adapter) {
+        // A catalog entry that does not list this network never yields an
+        // adapter here (a session saved before the entry dropped the network):
+        // end it once instead of retrying it forever.
+        const entry = (await this.registryClient.getRegistry().catch(() => null))
+          ?.wallets.find((wallet) => wallet.id === String(session.walletId));
+        if (!current()) return this.activeSession;
+        if (entry && !this.listsNetwork(entry.supportedNetworks) && !this.listsNetwork(entry.additionalNetworks)) {
+          await this.removeSession(session.sessionId);
+          this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
+          return null;
+        }
         // The wallet is not available yet: an extension that has not announced,
         // an adapter the app registers after an await, a catalog that could not
         // be fetched. Keep the saved session and restore it once it appears.

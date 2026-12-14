@@ -481,7 +481,7 @@ function stubRegistry(client: PartyLayerClientBase, wallets: RegistryWalletEntry
   } as never);
 }
 
-function makeClient(options: { network?: 'mainnet' | 'devnet'; storage?: StorageAdapter; wallets?: RegistryWalletEntry[] } = {}) {
+function makeClient(options: { network?: 'mainnet' | 'devnet' | 'testnet'; storage?: StorageAdapter; wallets?: RegistryWalletEntry[] } = {}) {
   const client = createPartyLayer({
     network: options.network ?? 'mainnet',
     app: { name: 'nightly-generic', origin: ORIGIN },
@@ -530,6 +530,30 @@ describe('Nightly 1.51.54 on the generic announce path (NightlyAdapter not regis
   it('the default client registers no NightlyAdapter', () => {
     const client = createPartyLayer({ network: 'mainnet', app: { name: 'default', origin: ORIGIN }, deferInitialization: true });
     expect(client.getAdapter('nightly')).toBeUndefined();
+    client.destroy();
+  });
+
+  it.each(['devnet', 'testnet'] as const)('a %s session the bundled NightlyAdapter saved ends once: the entry no longer lists that network', async (network) => {
+    const storage = memStorage();
+    const saved = {
+      sessionId: `legacy-${network}`, walletId: 'nightly', partyId: NIGHTLY_PARTY, network,
+      createdAt: Date.now(), origin: ORIGIN, capabilitiesSnapshot: ['connect', 'signMessage'],
+    };
+    await storage.set('active_session', await new DefaultCrypto().encrypt(JSON.stringify(saved), ORIGIN));
+    const client = makeClient({ network: network as never, storage });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await client.listWallets({ includeExperimental: true });
+    await vi.waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(expired.mock.calls[0][0]).toMatchObject({ sessionId: `legacy-${network}` });
+    expect(await storage.get('active_session')).toBeNull();
+    expect(await client.getActiveSession()).toBeNull();
+    // Later wake-ups have nothing left to retry.
+    window.dispatchEvent(new Event('online'));
+    await client.listWallets({ includeExperimental: true });
+    await settle();
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(nightly.methods()).not.toContain('connect');
     client.destroy();
   });
 
