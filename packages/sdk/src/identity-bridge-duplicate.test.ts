@@ -122,13 +122,14 @@ describe('D5: the identity bridge must not mint a twin', () => {
     ] as never);
     vi.spyOn(client.registryClient, 'getRegistry').mockResolvedValue({ wallets: [] } as never);
 
-    const ids = (await client.listWallets({ includeExperimental: true })).map((w) =>
-      String(w.walletId),
-    );
+    const listed = await client.listWallets({ includeExperimental: true });
+    const ids = listed.map((w) => String(w.walletId));
 
     expect(ids).toContain('nightly');
     expect(ids).not.toContain('browser:ext:nightly');
     expect(ids.filter((i) => i.includes('nightly'))).toHaveLength(1);
+    // Found on the page: the picker marks the catalog row "Detected".
+    expect(listed.find((w) => String(w.walletId) === 'nightly')?.metadata?.announced).toBe('true');
 
     window.removeEventListener('canton:requestProvider', announce);
   });

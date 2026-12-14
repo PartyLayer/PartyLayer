@@ -789,6 +789,23 @@ export class NativeConnectionOwner {
   }
 
   /**
+   * End the native connection in this tab only, because another tab of the
+   * origin replaced or ended the session. The wallet is NOT asked to
+   * disconnect (the other tab may be using that wallet connection) and its
+   * stored session is kept; only this tab's listeners and transport go, so a
+   * restore of the other tab's wallet can start fresh. Nothing is reported:
+   * the caller already ended its session.
+   */
+  endLocally(): void {
+    if (this.disposed || !this.projection) return;
+    const active = this.active();
+    this.detach();
+    this.projection = null;
+    teardown(active?.adapter);
+    this.resetClient();
+  }
+
+  /**
    * Disconnect through the connected wallet's own provider. The official
    * client's `disconnect()` is not used: it clears the page-global session hint
    * even when another DiscoveryClient on the page wrote it.
