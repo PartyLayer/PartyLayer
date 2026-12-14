@@ -283,6 +283,12 @@ describe('NightlyAdapter', () => {
       expect(result.message).toBe('hello');
     });
 
+    it.each([{}, { signature: '' }, { signature: '  ' }])('rejects an approval with no signature (%o)', async (data) => {
+      await connectedAdapter({ signResponse: { type: 'sign_request_approved', data } as never });
+      await expect(adapter.signMessage(ctx, createMockSession(), { message: 'hi' }))
+        .rejects.toMatchObject({ code: 'TRANSPORT_ERROR', message: expect.stringMatching(/no signature/) });
+    });
+
     it('rejects (UserRejectedError) on sign_request_rejected', async () => {
       await connectedAdapter({
         signResponse: { type: 'sign_request_rejected', data: { reason: 'user said no' } },

@@ -362,8 +362,13 @@ export class NightlyAdapter implements WalletAdapter {
       const signature = await new Promise<string>((resolve, reject) => {
         wallet.signMessage(params.message, (response) => {
           if (response.type === SignRequestResponseType.SIGN_REQUEST_APPROVED) {
-            const data = response.data as { signature?: string };
-            resolve(data.signature || '');
+            const data = response.data as { signature?: unknown };
+            // An approval without a signature is not a signature.
+            if (typeof data?.signature !== 'string' || !data.signature.trim()) {
+              reject(new TransportError('Nightly approved the request but returned no signature', undefined, { walletId: 'nightly' }));
+              return;
+            }
+            resolve(data.signature);
           } else if (
             response.type === SignRequestResponseType.SIGN_REQUEST_REJECTED
           ) {
