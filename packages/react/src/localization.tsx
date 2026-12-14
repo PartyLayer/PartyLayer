@@ -46,18 +46,22 @@ const LocaleContext = createContext<LocaleContextValue>({
 });
 
 export interface PartyLayerLocaleProviderProps {
-  /** Defaults to a supported browser language after hydration, otherwise English. Explicit tags override detection. */
+  /**
+   * Defaults to English. Pass a language tag (`'tr'`, `'de-DE'`) to choose one,
+   * or `'auto'` to use the first supported browser language after hydration,
+   * falling back to English.
+   */
   locale?: string;
   /** Overrides automatic direction (Arabic defaults to RTL). */
   direction?: PartyLayerDirection;
   children: ReactNode;
 }
 
-/** Browser detection runs after hydration; explicit application language always wins. */
+/** English unless the app chooses a language; `locale="auto"` opts into browser detection after hydration. */
 export function PartyLayerLocaleProvider({ locale, direction, children }: PartyLayerLocaleProviderProps) {
   const [browserLocale, setBrowserLocale] = useState<PartyLayerLocale>('en');
   useEffect(() => {
-    if (locale !== undefined) return;
+    if (locale !== 'auto') return;
     const detect = () => {
       try {
         const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
@@ -73,7 +77,7 @@ export function PartyLayerLocaleProvider({ locale, direction, children }: PartyL
     window.addEventListener('languagechange', detect);
     return () => window.removeEventListener('languagechange', detect);
   }, [locale]);
-  const requested = locale === undefined ? browserLocale : resolvePartyLayerLocale(locale);
+  const requested = locale === 'auto' ? browserLocale : resolvePartyLayerLocale(locale ?? 'en');
   // Keep the server and initial hydration deterministic, even if another request
   // has already downloaded a catalog. English/Turkish remain synchronous.
   const [loaded, setLoaded] = useState<{ locale: PartyLayerLocale; messages: LocaleMessages }>({ locale: 'en', messages: en });

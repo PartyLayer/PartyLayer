@@ -134,7 +134,7 @@ For optional data hooks, wrap the kit in `QueryClientProvider`. In a Next.js cli
 | Bron | `bron={bron}` with your OAuth/API configuration |
 | Add custom integrations | `additionalAdapters={customAdapters}` |
 | Replace the default catalog | `adapters={customAdapters}` |
-| Theme and language | `theme="auto"`; 14 wallet UI languages, browser-language detection in React 3.4+ with English fallback, automatic Arabic RTL and explicit locale/direction overrides |
+| Theme and language | `theme="auto"`; 14 wallet UI languages, English by default with opt-in browser-language detection (`locale="auto"`), automatic Arabic RTL and explicit locale/direction overrides |
 
 ### Enable WalletConnect
 

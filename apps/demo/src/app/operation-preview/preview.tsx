@@ -53,7 +53,7 @@ export function OperationPreview() {
   }), []);
   const confirm = useCallback(async () => ({ status: 'confirmed' as const, updateId: PREVIEW_UPDATE_ID }), []);
   const theme = dark ? darkTheme : lightTheme;
-  return <PartyLayerProvider client={client}><ThemeProvider theme={theme}><PartyLayerLocaleProvider locale={locale}>
+  return <PartyLayerProvider client={client}><ThemeProvider theme={theme}><PartyLayerLocaleProvider locale={locale ?? 'auto'}>
     <main style={{ boxSizing: 'border-box', minHeight: '100vh', background: theme.colors.surface, color: theme.colors.text, fontFamily: theme.fontFamily, lineHeight: 1.5, padding: 'clamp(20px, 4vw, 48px) clamp(12px, 3vw, 32px)', overflowWrap: 'anywhere' }}>
       <div style={{ maxWidth: 1080, minWidth: 0, margin: '0 auto' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', padding: '10px 14px', marginBottom: 28, borderRadius: 10, background: theme.colors.warningBg, border: `1px solid ${theme.colors.border}`, fontSize: 12 }}>

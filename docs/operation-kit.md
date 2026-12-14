@@ -19,9 +19,9 @@ Use `PartyLayerKit` and `ConnectButton` for connection. Import the optional
 operation components from `@partylayer/react/operations`. They share the same
 client, session, locale, theme and transaction history. Their code and fourteen
 operation translations stay outside the Connect Wallet import surface.
-In React 3.4 or later, when no locale is configured, the UI uses a supported browser language after
-hydration and falls back to English. An application's explicit language setting
-or a manual language choice takes priority.
+The UI is English unless the application sets a language. With `locale="auto"` it
+uses a supported browser language after hydration and falls back to English. A
+manual language choice takes priority.
 
 ## Review, then approve
 

@@ -139,7 +139,7 @@ export function Account() {
         <LI><Strong>WalletConnect:</Strong> supply your own project ID through <Code>walletConnect</Code>.</LI>
         <LI><Strong>Bron:</Strong> supply your OAuth/API configuration through <Code>bron</Code>.</LI>
         <LI><Strong>Custom integrations:</Strong> <Code>additionalAdapters</Code> extends the catalog; <Code>adapters</Code> replaces it.</LI>
-        <LI><Strong>Appearance:</Strong> use <Code>theme="auto"</Code>; 14 UI languages, browser-language detection in React 3.4+ with English fallback, automatic Arabic RTL and explicit locale/direction overrides are supported.</LI>
+        <LI><Strong>Appearance:</Strong> use <Code>theme="auto"</Code>; 14 UI languages, English by default with opt-in browser-language detection (<Code>locale="auto"</Code>), automatic Arabic RTL and explicit locale/direction overrides are supported.</LI>
       </UL>
       <H3 id="enable-walletconnect">Enable WalletConnect</H3>
       <P>
