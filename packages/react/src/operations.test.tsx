@@ -154,3 +154,36 @@ it('provides complete operation catalogs for all fourteen languages and keeps Ar
   const section = await screen.findByRole('region', { name: operationMessages.ar.sendTokens });
   expect(section.getAttribute('dir')).toBe('rtl');
 });
+
+async function sendOnce(amount = '1') {
+  fireEvent.change(screen.getByLabelText('Recipient'), { target: { value: 'bob' } });
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: amount } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve in wallet' }));
+  await waitFor(() => expect(state.client.submitTransaction).toHaveBeenCalled());
+}
+
+it('keeps an unknown transfer blocking the form after the same account reconnects', async () => {
+  state.client.submitTransaction.mockRejectedValueOnce(Object.assign(new Error('Session expired'), { code: 'SESSION_EXPIRED' }));
+  const view = render(<TransferForm {...options} instrumentId={instrumentId} />);
+  await sendOnce();
+  await screen.findByRole('button', { name: 'I checked: it did not go through' });
+  // Reconnecting the same wallet and party creates a new session id.
+  state.session = { ...state.session!, sessionId: 's2' } as Session;
+  view.rerender(<TransferForm {...options} instrumentId={instrumentId} />);
+  expect(screen.queryByRole('button', { name: 'Review transfer' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'I checked: it did not go through' })).not.toBeNull();
+  expect(state.client.submitTransaction).toHaveBeenCalledOnce();
+  // Only the user's explicit acknowledgement releases the form.
+  fireEvent.click(screen.getByRole('button', { name: 'I checked: it did not go through' }));
+  await screen.findByRole('button', { name: 'Review transfer' });
+});
+
+it('offers a new transfer after one the form cannot confirm, instead of locking for good', async () => {
+  render(<TransferForm {...options} instrumentId={instrumentId} />);
+  await sendOnce();
+  fireEvent.click(await screen.findByRole('button', { name: 'New transfer' }));
+  await screen.findByRole('button', { name: 'Review transfer' });
+  await sendOnce('2');
+  expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+});

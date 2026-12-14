@@ -232,6 +232,17 @@ describe('reverse mapping of -32002 never makes a possible submission definite',
     expect(toPartyLayerError(timeout, { method: 'ledgerApi' }).code).toBe('TIMEOUT');
   });
 
+  it('brings a bare internal error or disconnect answering a submission back unknown', () => {
+    for (const code of [JSON_RPC_ERRORS.INTERNAL_ERROR, 4900]) {
+      const wire = new ProviderRpcError('wallet answered', code);
+      expect(toPartyLayerError(wire, { method: 'prepareExecute' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+      expect(toPartyLayerError(wire, { method: 'prepareExecuteAndWait' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');
+    }
+    // Not for a method that dispatches no command.
+    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.INTERNAL_ERROR), { method: 'ledgerApi' }).code).toBe('INTERNAL_ERROR');
+    expect(toPartyLayerError(new ProviderRpcError('x', 4900), { method: 'ledgerApi' }).code).toBe('SESSION_EXPIRED');
+  });
+
   it('keeps an unknown outcome unknown for any method', () => {
     const unknown = toProviderRpcError(new SubmissionOutcomeUnknownError('lost', { commandId: 'c1' }));
     expect(toPartyLayerError(unknown, { method: 'connect' }).code).toBe('SUBMISSION_OUTCOME_UNKNOWN');

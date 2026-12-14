@@ -144,7 +144,16 @@ true so you can disable the Send button. Resolve the record with `reconcile(id)`
 or call `acknowledgeUnknown(id)` only after the user verified that it did not
 commit. That marks it `failed` and acknowledged, and a late wallet answer still
 updates it. The option is off by default, because an app without a `confirm`
-reader could only continue by acknowledging.
+reader could only continue by acknowledging. Without it, your own Send button
+must use `disabled={isPending || hasUnresolved}`: `isPending` alone is released
+at the `submitTimeoutMs` deadline while the outcome is still open.
+
+`TransferForm` and `TransferInbox` always block a new send while an outcome for
+the current wallet, party and network is open, including one restored from the
+journal or left by an earlier session of the same account. They show "Check
+status" (with `confirm`) and "I checked: it did not go through"
+(`acknowledgeUnknown`). Without `confirm`, a submitted transfer cannot be
+confirmed by the form, so it offers "New transfer" instead of locking.
 
 A wallet that accepts the request and never answers leaves the record
 `awaitingApproval`, and `reconcile` refuses a record in that state. Set

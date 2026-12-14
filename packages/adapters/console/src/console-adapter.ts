@@ -45,6 +45,7 @@ import {
   ledgerApiBodyToObject,
   isRecognizedNetwork,
   toTransferIntent,
+  jsonRpcError,
 } from '@partylayer/core';
 import {
   toWalletId,
@@ -819,15 +820,37 @@ export class ConsoleAdapter implements WalletAdapter {
       });
 
       const txData = params.signedTx as Parameters<ConsoleWalletApi['submitCommands']>[0];
-      const result = await (await getConsoleWallet()).submitCommands({
-        ...txData,
-        waitForFinalization: 5000,
-      });
+      const wallet = await getConsoleWallet();
+      const rawCommandId = (txData as unknown as { commandId?: unknown } | null)?.commandId;
+      const commandId = typeof rawCommandId === 'string' && rawCommandId ? rawCommandId : undefined;
+      let result: Awaited<ReturnType<ConsoleWalletApi['submitCommands']>>;
+      try {
+        result = await wallet.submitCommands({
+          ...txData,
+          waitForFinalization: 5000,
+        });
+      } catch (err) {
+        // The wallet had the commands. Only its explicit refusal (4001) is
+        // definite; any other error, a text that reads like a refusal
+        // included, says nothing about the ledger.
+        const mapped = mapUnknownErrorToPartyLayerError(err, { walletId: this.walletId, phase: 'submitTransaction', transport });
+        if (jsonRpcError(err)?.code === 4001 || mapped.code === 'SUBMISSION_OUTCOME_UNKNOWN') throw mapped;
+        throw new SubmissionOutcomeUnknownError(
+          'Console Wallet did not report the outcome of the submission. It may still commit; confirm it on the ledger and do not resubmit.',
+          { walletId: this.walletId, ...(commandId ? { commandId } : {}), originalCode: mapped.code, originalMessage: mapped.message },
+          err,
+        );
+      }
 
       // SignSendResponse.status is the acknowledgement; its optional signature
       // is not a ledger transaction/update id. Confirmation arrives separately.
+      // `status: false` does not say whether the user declined or the ledger
+      // refused after signing, so it is an unknown outcome, never a failure.
       if (!result || typeof result !== 'object' || result.status !== true) {
-        throw new TransportError('Console Wallet returned no successful submission acknowledgement');
+        throw new SubmissionOutcomeUnknownError(
+          'Console Wallet returned no successful submission acknowledgement. It may still commit; confirm it on the ledger and do not resubmit.',
+          { walletId: this.walletId, ...(commandId ? { commandId } : {}), reason: 'no_acknowledgement' },
+        );
       }
       return { submittedAt: Date.now() };
     } catch (err) {

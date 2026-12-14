@@ -1,10 +1,13 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { createTransactionJournal } from './transaction-journal';
 import type { TransactionFlowRecord } from './use-transaction-flow';
 
+const LEDGER_UPDATE = `1220${'ab'.repeat(32)}`;
+
 const record = (id = 'local-ui-id'): TransactionFlowRecord => ({
   id, walletId: 'vala', partyId: 'alice', networkId: 'canton:da-devnet', status: 'submitted',
-  createdAt: Date.now(), updatedAt: Date.now(), commandId: 'app-command', receipt: { submittedAt: 1, updateId: 'ledger-update' },
+  createdAt: Date.now(), updatedAt: Date.now(), commandId: 'app-command', receipt: { submittedAt: 1, updateId: LEDGER_UPDATE },
   error: new Error('Do not store backend error details'),
 });
 function storage() {
@@ -18,7 +21,7 @@ describe('opt-in pending transaction journal', () => {
     const raw = [...s.values.values()][0];
     expect(raw).not.toMatch(/Do not store|signature|signedTx|confirmed|submittedAt|error/);
     expect(journal.load()).toEqual([{ id: 'local-ui-id', walletId: 'vala', partyId: 'alice', networkId: 'canton:da-devnet',
-      createdAt: expect.any(Number), updatedAt: expect.any(Number), status: 'unknown', restored: true, commandId: 'app-command', receipt: { submittedAt: expect.any(Number), updateId: 'ledger-update' } }]);
+      createdAt: expect.any(Number), updatedAt: expect.any(Number), status: 'unknown', restored: true, commandId: 'app-command', receipt: { submittedAt: expect.any(Number), updateId: LEDGER_UPDATE } }]);
   });
   it('does not trust persisted terminal status, payloads or error messages', () => {
     const s = storage(); const j = createTransactionJournal({ namespace: 'a', storage: s }); j.save([record()]);
@@ -95,5 +98,48 @@ describe('opt-in pending transaction journal', () => {
     const s = { getItem: () => { throw new Error('Denied'); }, setItem: () => { throw new Error('Quota'); }, removeItem: () => { throw new Error('Denied'); } };
     const j = createTransactionJournal({ namespace: 'a', storage: s, onError: () => { throw new Error('Observer failed'); } });
     expect(j.load()).toEqual([]); expect(() => j.save([record()])).not.toThrow(); expect(() => j.clear()).not.toThrow();
+  });
+
+  it('keeps another tab\'s pending record when this tab saves its own', () => {
+    const s = storage();
+    const tab1 = createTransactionJournal({ namespace: 'shared', storage: s });
+    const tab2 = createTransactionJournal({ namespace: 'shared', storage: s });
+    tab1.save([{ ...record('A'), status: 'unknown' }]);
+    tab2.save([{ ...record('B'), status: 'unknown' }]);
+    expect(tab1.load().map(r => r.id).sort()).toEqual(['A', 'B']);
+    // A record this tab resolved is dropped; the other tab's stays.
+    tab1.save([{ ...record('A'), status: 'confirmed' }]);
+    expect(tab1.load().map(r => r.id)).toEqual(['B']);
+  });
+  it('keeps the records of a journal it could not load instead of overwriting them', () => {
+    const s = storage(); const onError = vi.fn(); const j = createTransactionJournal({ namespace: 'a', storage: s, onError });
+    const many = Array.from({ length: 101 }, (_, i) => ({ ...record(`old-${i}`), status: 'unknown' as const }));
+    j.save(many.slice(0, 100));
+    const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
+    data.records.push({ ...data.records[0], id: 'extra' });
+    s.setItem(key, JSON.stringify(data));
+    expect(j.load()).toEqual([]); // over the limit: refused as a whole
+    j.save([{ ...record('new'), status: 'unknown' }]);
+    expect(JSON.parse(s.values.get(key)!).records.map((r: { id: string }) => r.id)).toContain('old-0');
+  });
+  it('stores and restores only a Canton update id', () => {
+    const s = storage(); const j = createTransactionJournal({ namespace: 'a', storage: s });
+    j.save([{ ...record('uuid'), receipt: { submittedAt: 1, updateId: 'cmd-1' } }]);
+    expect(j.load()[0].receipt).toBeUndefined();
+    const [key, raw] = [...s.values][0]; const data = JSON.parse(raw);
+    data.records[0].updateId = 'not-a-ledger-id';
+    s.setItem(key, JSON.stringify(data));
+    // The pending record stays; only the false update id is dropped.
+    expect(j.load()).toHaveLength(1);
+    expect(j.load()[0].receipt).toBeUndefined();
+  });
+  it('notifies a change made by another tab through the storage event', () => {
+    const j = createTransactionJournal({ namespace: 'shared', storage: storage() });
+    const onChange = vi.fn();
+    const stop = j.subscribe!(onChange);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'partylayer:pending:v1:shared' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated' }));
+    expect(onChange).toHaveBeenCalledOnce();
+    stop();
   });
 });

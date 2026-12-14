@@ -64,7 +64,14 @@ await flow.reconcile(result.id);`}</CodeBlock>
       true so you can disable the Send button. Resolve the record with <Code>reconcile(id)</Code>, or call
       <Code>acknowledgeUnknown(id)</Code> only after the user verified that it did not commit. That marks
       it failed and acknowledged, and a late wallet answer still updates it. The option is off by
-      default, because an app without a confirm reader could only continue by acknowledging.</P>
+      default, because an app without a confirm reader could only continue by acknowledging. Without
+      it, your own Send button must use <Code>{'disabled={isPending || hasUnresolved}'}</Code>:
+      isPending alone is released at the submitTimeoutMs deadline while the outcome is still open.</P>
+    <P>TransferForm and TransferInbox always block a new send while an outcome for the current wallet,
+      party and network is open, including one restored from the journal or left by an earlier session
+      of the same account. They show &quot;Check status&quot; (with confirm) and &quot;I checked: it did
+      not go through&quot; (acknowledgeUnknown). Without confirm, a submitted transfer cannot be
+      confirmed by the form, so it offers &quot;New transfer&quot; instead of locking.</P>
     <P>A wallet that accepts the request and never answers leaves the record awaitingApproval, and
       reconcile refuses a record in that state. Set <Code>submitTimeoutMs</Code> (1 to 300000 ms; no
       deadline by default) to bound the wait: when it passes, the record becomes unknown with a

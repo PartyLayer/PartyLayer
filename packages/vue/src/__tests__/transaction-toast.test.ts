@@ -49,6 +49,20 @@ describe('TransactionToast', () => {
     expect(w.text()).not.toContain('Transaction failed');
   });
 
+  it.each(['TIMEOUT', 'TRANSPORT_ERROR', 'SESSION_EXPIRED', 'INTERNAL_ERROR'])(
+    'never shows a %s error as a failure: it proves nothing about the ledger', code => {
+      const error = Object.assign(new Error('lost'), { code });
+      const w = mount(TransactionToast, { props: { status: 'error', error } });
+      expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('unknown');
+      expect(w.text()).not.toContain('Transaction failed');
+    });
+
+  it('still shows a proven failure as failed', () => {
+    const error = Object.assign(new Error('rejected by the ledger'), { code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } });
+    const w = mount(TransactionToast, { props: { status: 'error', error } });
+    expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('error');
+  });
+
   it('shows an explicit unknown status with the receipt detail', () => {
     const receipt: TxReceipt = { submittedAt: 1, commandId: 'cmd-1' };
     const w = mount(TransactionToast, { props: { status: 'unknown', receipt } });

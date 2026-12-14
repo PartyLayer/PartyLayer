@@ -14,15 +14,16 @@ All errors extend `PartyLayerError` and have a stable `code` property for progra
 | `WALLET_NOT_INSTALLED` | `WalletNotInstalledError` | Wallet extension/SDK not installed | "Please install [Wallet Name] to continue." |
 | `USER_REJECTED` | `UserRejectedError` | User rejected the operation | "Operation cancelled by user." |
 | `ORIGIN_NOT_ALLOWED` | `OriginNotAllowedError` | Origin not in allowlist | "This origin is not allowed to connect." |
-| `SESSION_EXPIRED` | `SessionExpiredError` | Session has expired | "Session expired. Please reconnect." |
+| `SESSION_EXPIRED` | `SessionExpiredError` | Session has expired, or no wallet is connected (`details.reason: 'no_active_session'`). A wallet refusing a sign, submit, transfer or ledger call with 4100 also ends the session (`session:expired`) | "Session expired. Please reconnect." |
 | `CAPABILITY_NOT_SUPPORTED` | `CapabilityNotSupportedError` | Wallet doesn't support capability | "This wallet doesn't support [capability]." |
-| `TRANSPORT_ERROR` | `TransportError` | Communication error with wallet | "Failed to communicate with wallet. Please try again." |
+| `TRANSPORT_ERROR` | `TransportError` | Communication error with wallet, before a transaction reached it | "Failed to communicate with wallet. Please try again." |
+| `SUBMISSION_OUTCOME_UNKNOWN` | `SubmissionOutcomeUnknownError` | A transaction request reached the wallet and its outcome is not known: a timeout, a network drop, a disconnect or an internal error after the request was sent, or a refusal after the wallet reported the command signed or committed. `-32002` on `asProvider()` | "Your transaction may still go through. Check its status before sending again." Never resubmit it under a new command id. |
 | `REGISTRY_FETCH_FAILED` | `RegistryFetchFailedError` | Failed to fetch registry | "Failed to load wallet registry. Using cached version." |
 | `REGISTRY_VERIFICATION_FAILED` | `RegistryVerificationFailedError` | Registry signature invalid | "Registry verification failed. Using cached version." |
 | `REGISTRY_SCHEMA_INVALID` | `RegistrySchemaInvalidError` | Registry schema invalid | "Invalid registry format. Using cached version." |
 | `INTERNAL_ERROR` | `InternalError` | Internal SDK error | "An unexpected error occurred. Please try again." |
 | `NETWORK_MISMATCH` | `NetworkMismatchError` | Wallet is on a different network than the dApp requires | "Your wallet is on the wrong network. Switch it, then reconnect." |
-| `TIMEOUT` | `TimeoutError` | Operation timed out | "Operation timed out. Please try again." |
+| `TIMEOUT` | `TimeoutError` | Operation timed out (on `submitTransaction` and `requestTransfer`, a timeout after the request was sent is `SUBMISSION_OUTCOME_UNKNOWN` instead) | "Operation timed out. Please try again." |
 | `INSUFFICIENT_TRAFFIC` | `InsufficientTrafficError` | Submission rejected because the member's traffic allowance (base rate plus purchased extra) is exhausted | "Not enough traffic to submit. Top up traffic, then try again." |
 | `SYNCHRONIZER_ERROR` | `SynchronizerError` | A synchronizer level condition the kit surfaces directly, for example a submission whose disclosed contracts span more than one synchronizer, or a synchronizer the app routes to being unavailable. Kit level and additive, with no CIP-0103 wire mapping | "A synchronizer is unavailable. Please retry, or switch synchronizer if your app supports it." |
 

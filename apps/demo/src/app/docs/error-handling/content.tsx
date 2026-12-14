@@ -53,15 +53,16 @@ export default function ErrorHandlingPage() {
               { code: 'WALLET_NOT_INSTALLED', cls: 'WalletNotInstalledError', desc: 'Wallet was found in registry but not detected on the device.' },
               { code: 'USER_REJECTED', cls: 'UserRejectedError', desc: 'User declined the connection or signing request in the wallet UI.' },
               { code: 'ORIGIN_NOT_ALLOWED', cls: 'OriginNotAllowedError', desc: 'Wallet rejected the dApp origin (domain not whitelisted).' },
-              { code: 'SESSION_EXPIRED', cls: 'SessionExpiredError', desc: 'The active session has expired. User must reconnect.' },
+              { code: 'SESSION_EXPIRED', cls: 'SessionExpiredError', desc: "The active session has expired, or no wallet is connected (details.reason: 'no_active_session'). A wallet refusing a sign, submit, transfer or ledger call with 4100 also ends the session (session:expired). User must reconnect." },
               { code: 'CAPABILITY_NOT_SUPPORTED', cls: 'CapabilityNotSupportedError', desc: 'The wallet does not support the requested capability (e.g., signTransaction).' },
-              { code: 'TRANSPORT_ERROR', cls: 'TransportError', desc: 'Communication failure with the wallet (PostMessage, deep link, etc.).' },
+              { code: 'TRANSPORT_ERROR', cls: 'TransportError', desc: 'Communication failure with the wallet (PostMessage, deep link, etc.), before a transaction reached it.' },
+              { code: 'SUBMISSION_OUTCOME_UNKNOWN', cls: 'SubmissionOutcomeUnknownError', desc: 'A transaction request reached the wallet and its outcome is not known: a timeout, network drop, disconnect or internal error after sending, or a refusal after the wallet reported the command signed or committed. -32002 on asProvider(). Check its status; never resubmit under a new command id.' },
               { code: 'REGISTRY_FETCH_FAILED', cls: 'RegistryFetchFailedError', desc: 'Could not fetch the wallet registry. SDK falls back to adapters.' },
               { code: 'REGISTRY_VERIFICATION_FAILED', cls: 'RegistryVerificationFailedError', desc: 'Registry signature verification failed. Only reachable when you configure registryPublicKeys yourself; no signature is published today, so this does not fire by default.' },
               { code: 'REGISTRY_SCHEMA_INVALID', cls: 'RegistrySchemaInvalidError', desc: 'Registry data did not match the expected schema.' },
               { code: 'INTERNAL_ERROR', cls: 'InternalError', desc: 'Unexpected internal SDK error. This is a bug. Please report it.' },
               { code: 'NETWORK_MISMATCH', cls: 'NetworkMismatchError', desc: 'The wallet is on a different network than the dApp requires. Switch the wallet network, then reconnect.' },
-              { code: 'TIMEOUT', cls: 'TimeoutError', desc: 'Operation timed out (e.g., wallet took too long to respond).' },
+              { code: 'TIMEOUT', cls: 'TimeoutError', desc: 'Operation timed out (e.g., wallet took too long to respond). A timeout after a transaction request was sent is SUBMISSION_OUTCOME_UNKNOWN instead.' },
             ].map(e => (
               <tr key={e.code} style={{ borderBottom: '1px solid rgba(15,23,42,0.10)' }}>
                 <td style={{ padding: '10px 14px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12.5, color: '#E6B800', fontWeight: 500 }}>{e.code}</td>

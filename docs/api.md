@@ -141,6 +141,12 @@ Sign an arbitrary message.
 signMessage(params: SignMessageParams): Promise<SignedMessage>
 ```
 
+A CIP-0103 signature does not name the account that made it. A signature that
+arrives after the session it was requested for ended (the wallet reported an
+account switch or the session expired) is refused with `SESSION_EXPIRED`. The
+returned `partyId` is the session's, so a server that relies on the signature
+must verify it against that party's public key itself.
+
 #### signTransaction
 
 Sign a transaction.
@@ -196,8 +202,10 @@ Migrate native `asProvider` ledger consumers to use raw JSON instead of parsing
 requires real signature or ledger update/offset evidence for signed/executed events.
 Native `prepareExecute` / `prepareExecuteAndWait` calls are reported on `tx:status`
 like `client.submitTransaction`, and a failure after the request may have reached
-the wallet (timeout, transport or internal error) is `SUBMISSION_OUTCOME_UNKNOWN`
-(-32603 with `data.originalCode`), as on the bridge path. Never resubmit it.
+the wallet (timeout, transport or internal error, or a disconnect) is
+`SUBMISSION_OUTCOME_UNKNOWN` (-32002, with `data.originalCode:
+'SUBMISSION_OUTCOME_UNKNOWN'`), as on the bridge path and on
+`client.submitTransaction`. Never resubmit it.
 See [CIP-0103 alignment and limits](./CIP-0103-ALIGNMENT.md) and
 [Protocol ownership](./protocol-ownership.md).
 

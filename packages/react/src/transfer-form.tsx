@@ -27,7 +27,15 @@ export function TransferForm({ instrumentId, tokenName, outcome, ...parameters }
   const [amount, setAmount] = useState('');
   const [invalid, setInvalid] = useState(false);
   const reviewed = operation.review?.input;
-  const unresolved = operation.transaction && ['submitted', 'unknown', 'awaitingApproval'].includes(operation.transaction.status);
+  // The last transfer, or else an open one for this account restored from the
+  // journal or left by an earlier session: it blocks a new send until checked.
+  const transaction = operation.transaction ?? operation.transactions.find(record => record.status === 'unknown') ?? null;
+  const open = transaction && (['unknown', 'awaitingApproval'].includes(transaction.status) ||
+    (transaction.status === 'submitted' && Boolean(parameters.confirm)));
+  const unresolved = Boolean(open) || operation.hasUnresolved;
+  // Without a ledger reader a submitted transfer cannot be confirmed here: the
+  // user starts the next one explicitly.
+  const finishedUnconfirmed = transaction?.status === 'submitted' && !parameters.confirm;
   const busy = operation.preparing || operation.isPending;
   const ui = operationUI(theme);
   const button = { ...ui.button, ...ui.primary, cursor: busy ? 'wait' : 'pointer', opacity: busy ? .65 : 1 };
@@ -59,7 +67,7 @@ export function TransferForm({ instrumentId, tokenName, outcome, ...parameters }
       <div style={ui.row}><dt style={{ color: theme.colors.textSecondary }}>{text('recipient')}</dt><dd style={{ ...ui.mono, margin: 0, maxWidth: '100%' }}><bdi>{reviewed.receiver}</bdi></dd></div>
       <div style={{ paddingTop: 20 }}><dt style={ui.label}>{text('amount')}</dt><dd style={{ margin: 0, fontSize: 'clamp(24px, 5vw, 32px)', fontWeight: 650, letterSpacing: '-.025em', overflowWrap: 'anywhere' }}><bdi>{reviewed.amount} {reviewed.instrumentId.id}</bdi></dd></div>
     </dl> : <form onSubmit={event => { event.preventDefault(); void review(); }}>
-      <fieldset disabled={busy || !operation.supported || Boolean(unresolved)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <fieldset disabled={busy || !operation.supported || unresolved || finishedUnconfirmed} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <label htmlFor={`${id}-recipient`} style={{ ...ui.label, marginBottom: 20 }}>{text('recipient')}
           <input id={`${id}-recipient`} value={receiver} maxLength={2048} autoComplete="off" spellCheck={false} dir="ltr"
             placeholder="party::…" onChange={event => { setReceiver(event.target.value); setInvalid(false); }} style={{ ...ui.input, marginTop: 8, fontFamily: ui.mono.fontFamily }} required aria-invalid={invalid} />
@@ -68,7 +76,7 @@ export function TransferForm({ instrumentId, tokenName, outcome, ...parameters }
           <input id={`${id}-amount`} value={amount} maxLength={39} autoComplete="off" inputMode="decimal" dir="ltr"
             placeholder="0.00" onChange={event => { setAmount(event.target.value); setInvalid(false); }} style={{ ...ui.input, marginTop: 8, minHeight: 64, fontSize: 26, fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' }} required aria-invalid={invalid} />
         </label>
-        {operation.supported && !unresolved && <button type="submit" style={{ ...button, width: '100%' }}>{text('reviewTransfer')}</button>}
+        {operation.supported && !unresolved && !finishedUnconfirmed && <button type="submit" style={{ ...button, width: '100%' }}>{text('reviewTransfer')}</button>}
       </fieldset>
     </form>}
     {operation.preparing && <p role="status">{text('preparingTransfer')}</p>}
@@ -79,9 +87,14 @@ export function TransferForm({ instrumentId, tokenName, outcome, ...parameters }
       <button type="button" style={{ ...button, flex: '1 1 180px' }} disabled={busy} onClick={() => { void operation.submit().catch(() => {}); }}>{text('approveTransfer')}</button>
       <button type="button" disabled={busy} style={{ ...ui.button, flex: '1 1 140px' }} onClick={operation.discard}>{text('editTransfer')}</button>
     </div>}
-    <OperationStatus transaction={operation.transaction} outcome={outcome} />
-    {unresolved && parameters.confirm && <button type="button" disabled={busy} style={button}
-      onClick={() => { if (operation.transaction) void operation.reconcile(operation.transaction.id).catch(() => {}); }}>{text('refreshStatus')}</button>}
+    <OperationStatus transaction={transaction} outcome={outcome} />
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+      {transaction && ['submitted', 'unknown'].includes(transaction.status) && parameters.confirm && <button type="button" disabled={busy} style={{ ...button, flex: '1 1 160px' }}
+        onClick={() => { void operation.reconcile(transaction.id).catch(() => {}); }}>{text('refreshStatus')}</button>}
+      {transaction?.status === 'unknown' && <button type="button" disabled={busy} style={{ ...ui.button, flex: '1 1 160px' }}
+        onClick={() => { try { operation.acknowledgeUnknown(transaction.id); } catch { /* A status check is still running. */ } }}>{text('acknowledgeNotCommitted')}</button>}
+      {finishedUnconfirmed && <button type="button" style={{ ...button, flex: '1 1 160px' }} onClick={operation.clearResult}>{text('newTransfer')}</button>}
+    </div>
     <div style={{ fontSize: 11, marginTop: 24, paddingTop: 16, borderTop: `1px solid ${theme.colors.border}`, color: theme.colors.textSecondary, textAlign: 'center' }}>{t('poweredBy')} <a href="https://partylayer.xyz" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 600 }}>PartyLayer</a></div>
   </section>;
 }

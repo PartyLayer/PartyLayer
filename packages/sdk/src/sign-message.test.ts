@@ -33,4 +33,12 @@ describe('CIP-0103 message response normalization', () => {
   it.each([null, 123, {}, 'different'])('rejects an explicitly malformed or different reported message: %j', message => {
     expect(() => normalizeSignedMessage({ signature: 'opaque', message }, session, { message: 'hello' })).toThrow(/unexpected message/);
   });
+
+  it('accepts a wallet echoing the message base64-encoded, and still refuses another message', () => {
+    const message = 'Héllo — nonce=1';
+    const echoed = Buffer.from(message, 'utf8').toString('base64');
+    expect(normalizeSignedMessage({ signature: 'sig', message: echoed }, session, { message }).message).toBe(message);
+    expect(() => normalizeSignedMessage({ signature: 'sig', message: Buffer.from('other').toString('base64') }, session, { message }))
+      .toThrow(/unexpected message/);
+  });
 });

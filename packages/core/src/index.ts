@@ -31,4 +31,5 @@ export { MockTransport } from './transport/mock';
 export type { Transport } from './transport';
 export { normalizeWalletReceipt, assertReceiptCorrelation, isCantonUpdateId } from './receipt';
 export type { NormalizedTxReceipt, WalletReceiptOptions } from './receipt';
-export { mapSubmitError, unknownIfDispatched, isTransactionRejected } from './submit-outcome';
+export { mapSubmitError, unknownIfDispatched, isTransactionRejected, submissionErrorOutcome } from './submit-outcome';
+export type { SubmissionErrorOutcome } from './submit-outcome';

@@ -214,3 +214,21 @@ describe('useSignTransaction and useLedgerApi', () => {
     spy.mockRestore();
   });
 });
+
+describe('a second tap while a wallet request runs', () => {
+  it('is refused before it reaches the wallet', async () => {
+    let finish!: (value: unknown) => void;
+    const submitTransaction = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const client = makeClient({ submitTransaction });
+    const { result } = renderHook(() => useSubmitTransaction(client));
+    let first!: Promise<unknown>;
+    act(() => { first = result.current.submitTransaction({ signedTx: { commands: [] } } as never); });
+    await expect(result.current.submitTransaction({ signedTx: { commands: [] } } as never)).rejects.toThrow(/already pending/);
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    await act(async () => { finish({ submittedAt: 1 }); await first; });
+    // Once it answered, the next tap is sent.
+    submitTransaction.mockResolvedValueOnce({ submittedAt: 2 } as never);
+    await act(async () => { await result.current.submitTransaction({ signedTx: { commands: [] } } as never); });
+    expect(submitTransaction).toHaveBeenCalledTimes(2);
+  });
+});

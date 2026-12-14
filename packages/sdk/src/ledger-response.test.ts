@@ -80,3 +80,25 @@ describe('splitResourceQuery', () => {
     });
   });
 });
+
+describe('a ledger error passed through as the body (C5)', () => {
+  it('throws a Canton JSON API error body with its code, never returns it as data', () => {
+    const body = { code: 'NOT_FOUND', cause: 'Update not found', grpcCodeValue: 5, errorCategory: 11, context: {}, resources: [] };
+    for (const value of [body, { response: JSON.stringify(body) }, JSON.stringify(body)]) {
+      expect(() => parseLedgerApiResponse(value)).toThrow(/NOT_FOUND: Update not found/);
+    }
+    try { parseLedgerApiResponse({ response: JSON.stringify(body) }); } catch (error) {
+      expect(error).toMatchObject({ ledgerCode: 'NOT_FOUND', grpcCodeValue: 5 });
+    }
+  });
+
+  it('throws a JSON-RPC error envelope with its code', () => {
+    expect(() => parseLedgerApiResponse({ jsonrpc: '2.0', id: 1, error: { code: 4100, message: 'Unauthorized' } }))
+      .toThrow(expect.objectContaining({ ledgerCode: 4100 }));
+  });
+
+  it('still returns ordinary bodies that happen to have code or error fields', () => {
+    expect(parseLedgerApiResponse({ code: 'USD', amount: '1' })).toEqual({ code: 'USD', amount: '1' });
+    expect(parseLedgerApiResponse({ error: null, activeContracts: [] })).toEqual({ error: null, activeContracts: [] });
+  });
+});

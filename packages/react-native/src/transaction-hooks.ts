@@ -51,8 +51,14 @@ function useClientMutation<TParams, TResult>(
     };
   }, [client]);
 
+  /** A call still running: a second tap is refused before it reaches the wallet. */
+  const inFlight = useRef(false);
   const run = useCallback(
     async (params: TParams): Promise<TResult> => {
+      if (inFlight.current) {
+        throw new Error('A wallet request is already pending; wait for its result before sending another');
+      }
+      inFlight.current = true;
       if (mounted.current) {
         setIsPending(true);
         setError(null);
@@ -64,6 +70,7 @@ function useClientMutation<TParams, TResult>(
         if (mounted.current) setError(normalized);
         throw normalized;
       } finally {
+        inFlight.current = false;
         if (mounted.current) setIsPending(false);
       }
     },

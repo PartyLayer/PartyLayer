@@ -447,7 +447,9 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       if (event !== 'txStatus') return () => {};
       const listener: CIP0103EventListener = (...args: unknown[]) => {
         const tx = args[0] as CIP0103TxChangedEvent | undefined;
-        if (!tx) return;
+        // A status without a command id cannot be tied to any submission: it
+        // is dropped, as the discovery bridge does.
+        if (!tx || typeof tx.commandId !== 'string' || !tx.commandId) return;
         const status = mapTxStatus(tx.status);
         if (!status) return;
         const deliver = () => handler({ status, commandId: tx.commandId, raw: tx });

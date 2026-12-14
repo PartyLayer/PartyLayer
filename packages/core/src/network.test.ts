@@ -170,6 +170,16 @@ describe("Console's environment labels", () => {
     expect(detectNetworkMismatch('mainnet', 'CANTON_NETWORK')).toBeNull();
     expect(isRecognizedNetwork('CANTON_NETWORK')).toBe(true);
   });
+  // A Console session's network converted to CAIP-2 (a transaction record,
+  // a ledger reader's identity) must still match the session it came from.
+  it('keeps a label converted to CAIP-2 equal to its environment', () => {
+    expect(toCAIP2Network('CANTON_NETWORK_DEV').networkId).toBe('canton:da-devnet');
+    expect(toCAIP2Network('CANTON_NETWORK').networkId).toBe('canton:da-mainnet');
+    expect(detectNetworkMismatch(toCAIP2Network('CANTON_NETWORK_DEV').networkId, 'CANTON_NETWORK_DEV')).toBeNull();
+    expect(detectNetworkMismatch('devnet', 'canton:CANTON_NETWORK_DEV')).toBeNull();
+    expect(detectNetworkMismatch('canton:CANTON_NETWORK', 'mainnet')).toBeNull();
+    expect(detectNetworkMismatch('devnet', 'canton:CANTON_NETWORK')).not.toBeNull();
+  });
   it('treats CANTON_NETWORK as mainnet, so a devnet dApp sees a mismatch', () => {
     expect(detectNetworkMismatch('devnet', 'CANTON_NETWORK')).toEqual({
       expected: 'canton:da-devnet',

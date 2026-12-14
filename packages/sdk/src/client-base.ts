@@ -38,6 +38,7 @@ import {
   TransportError,
   SubmissionOutcomeUnknownError,
   PartyLayerError,
+  jsonRpcError,
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
   detectNetworkMismatch,
@@ -65,7 +66,7 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
-import { DispatchedCommands, type CommandDispatch } from './dispatched-commands';
+import { DispatchedCommands, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
@@ -184,6 +185,40 @@ function submittedCommandIdOf(params: unknown): string | undefined {
   const outer = record(params);
   const payload = outer && Object.prototype.hasOwnProperty.call(outer, 'signedTx') ? record(outer.signedTx) : outer;
   return text(payload?.commandId);
+}
+
+/**
+ * A sign, submit, transfer or ledger call with no connected wallet. Typed
+ * (SESSION_EXPIRED, `details.reason: 'no_active_session'`) so an app can ask the
+ * user to connect; nothing was sent.
+ */
+function noActiveSession(): SessionExpiredError {
+  return new SessionExpiredError(undefined, {
+    message: 'No active session',
+    details: { reason: 'no_active_session', submitted: false },
+  });
+}
+
+/**
+ * A stable key for a request's content (object keys sorted), or undefined when
+ * it cannot be serialized. Two identical requests get the same key.
+ */
+function contentKey(scope: string, value: unknown): string | undefined {
+  const seen = new WeakSet<object>();
+  const stable = (item: unknown): unknown => {
+    if (!item || typeof item !== 'object') return item;
+    if (seen.has(item)) throw new Error('circular');
+    seen.add(item);
+    const result = Array.isArray(item) ? item.map(stable)
+      : Object.fromEntries(Object.keys(item).sort().map((key) => [key, stable((item as Record<string, unknown>)[key])]));
+    seen.delete(item);
+    return result;
+  };
+  try {
+    return `${scope}:${JSON.stringify(stable(value)) ?? ''}`;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A Canton update id (`1220` multihash), never a command id, UUID or other value. */
@@ -2170,7 +2205,7 @@ export class PartyLayerClientBase {
   async signMessage(params: SignMessageParams, options?: SessionCallOptions): Promise<SignedMessage> {
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
     this.assertExpectedSession(session, options);
 
@@ -2190,6 +2225,13 @@ export class PartyLayerClientBase {
         await this.nativeOwner!.validateIdentity(String(session.walletId), session.partyId, session.network);
       }
       this.assertExpectedSession(this.activeSession, options);
+      // A CIP-0103 signature names no account. A signature that arrives after
+      // the session it was asked for ended (an account switch the wallet
+      // reported, a reconnect) may be another account's: refused, whether or
+      // not the caller pinned the session.
+      if (this.activeSession?.sessionId !== session.sessionId) {
+        throw new SessionExpiredError(String(session.sessionId));
+      }
       return normalizeSignedMessage(result, session, params);
     } catch (err) {
       const error = mapUnknownErrorToPartyLayerError(err, {
@@ -2197,6 +2239,7 @@ export class PartyLayerClientBase {
         walletId: String(session.walletId),
       });
       this.emit('error', { type: 'error', error });
+      this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2208,7 +2251,7 @@ export class PartyLayerClientBase {
     this.forgetTx(text(record(params?.tx)?.commandId));
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
 
     const adapter = this.adapters.get(session.walletId);
@@ -2244,6 +2287,7 @@ export class PartyLayerClientBase {
         walletId: String(session.walletId),
       });
       this.emit('error', { type: 'error', error }, correlationId);
+      this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2257,16 +2301,46 @@ export class PartyLayerClientBase {
     const dispatchId = submittedCommandId ?? requestCommandId;
     // A command id whose earlier submission is still waiting is refused before
     // anything changes: its earlier call may still commit.
+    const anonymous = dispatchId ? undefined : contentKey('submit', record(params) && Object.prototype.hasOwnProperty.call(params, 'signedTx') ? params.signedTx : params);
     try {
       this.dispatchedCommands.assertNotInFlight(dispatchId, this.activeSession ? String(this.activeSession.walletId) : undefined);
+      this.assertNotAnonymousInFlight(anonymous);
     } catch (error) {
       this.emit('error', { type: 'error', error: error as PartyLayerError });
       throw error;
     }
+    if (anonymous) this.anonymousInflight.add(anonymous);
+    try {
+      return await this.submitTransactionOnce(params, options, submittedCommandId, requestCommandId, dispatchId);
+    } finally {
+      if (anonymous) this.anonymousInflight.delete(anonymous);
+    }
+  }
+
+  /**
+   * Refuse a submission identical to one without a command id that is still
+   * waiting for the wallet: the first may commit, and nothing could tell the
+   * two apart afterwards.
+   */
+  private assertNotAnonymousInFlight(key: string | undefined): void {
+    if (!key || !this.anonymousInflight.has(key)) return;
+    throw new SubmissionOutcomeUnknownError(
+      'An identical request is still waiting for the wallet and may commit; wait for its result instead of sending it again.',
+      { ...(this.activeSession ? { walletId: String(this.activeSession.walletId) } : {}), reason: 'identical_request_in_flight' },
+    );
+  }
+
+  private async submitTransactionOnce(
+    params: SubmitTransactionParams,
+    options: SessionCallOptions | undefined,
+    submittedCommandId: string | undefined,
+    requestCommandId: string | undefined,
+    dispatchId: string | undefined,
+  ): Promise<TxReceipt> {
     this.forgetTx(submittedCommandId, requestCommandId);
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
     // Checked before the wallet is asked only. Once the wallet accepted the
     // submission its receipt is returned whatever happens to the session.
@@ -2283,11 +2357,14 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'submitTransaction:start', 'submitTransaction', {}, correlationId);
     let dispatch: CommandDispatch | undefined;
+    /** The adapter was asked: from here an error without a verdict is an unknown outcome. */
+    let handedOver = false;
     try {
       this.assertNetworkOk(session);
       const ctx = this.createAdapterContext();
       // Recorded just before the wallet is asked; refuses an id still in flight.
       dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId), String(session.sessionId));
+      handedOver = true;
       // The receipt is checked against the command id this call submitted, so
       // a receipt for another command is never reported as this one's.
       const result = enforceReceipt(
@@ -2303,11 +2380,17 @@ export class PartyLayerClientBase {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
-      // A definite refusal of a command id this client already submitted says
-      // nothing about the earlier submission: unknown, never a failure.
+      const walletAnswer = error;
+      // Once the wallet was asked, a timeout, transport or internal error with
+      // no verdict of its own proves nothing about the ledger.
+      if (handedOver) error = unknownAfterDispatch(error, err, String(session.walletId), submittedCommandId);
+      // A definite refusal of a command id this client already submitted, or
+      // one after the wallet reported the command signed or committed, says
+      // nothing about the ledger: unknown, never a failure.
       if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
+      if (handedOver) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
     }
   }
@@ -2360,9 +2443,13 @@ export class PartyLayerClientBase {
     const sessionId = session.sessionId;
     const walletId = String(session.walletId);
     const submittedCommandId = text(record(params)?.commandId);
-    // Refuses a command id still in flight before anything is sent (thrown to
-    // the caller as SUBMISSION_OUTCOME_UNKNOWN, -32002).
+    // Refuses a command id still in flight, or an identical submission without
+    // one, before anything is sent (thrown as SUBMISSION_OUTCOME_UNKNOWN, -32002).
+    const anonymous = submittedCommandId ? undefined : contentKey('submit', params);
+    this.assertNotAnonymousInFlight(anonymous);
     const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId, String(sessionId));
+    if (anonymous) this.anonymousInflight.add(anonymous);
+    const releaseAnonymous = () => { if (anonymous) this.anonymousInflight.delete(anonymous); };
     this.forgetTx(submittedCommandId);
     // The bridge holds a failure the wallet pushes for this command until the
     // call answers, exactly as for its own submit calls (see InflightCommands).
@@ -2371,6 +2458,7 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     const ids = { submittedCommandId };
     const failed = (err: unknown): unknown => {
+      releaseAnonymous();
       const code = record(err)?.code;
       let error = err instanceof PartyLayerError ? err
         : isTransactionRejected(err)
@@ -2379,12 +2467,15 @@ export class PartyLayerClientBase {
           })
           : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
             : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
-      // A definite refusal of a command id this client already submitted says
-      // nothing about the earlier submission: unknown, never a failure.
       // Settled while the dispatch is still recorded in flight (see the
       // txStatus subscription).
       settleInflight(errorIsVerdict(error));
-      const surfaced = dispatch ? dispatch.failed(error, err) : error;
+      // The wallet was asked: an error without a verdict is an unknown outcome
+      // (-32002 on asProvider), as on client.submitTransaction. A definite
+      // refusal of a command id this client already submitted, or one after
+      // the wallet reported the command signed or committed, is unknown too.
+      let surfaced = unknownAfterDispatch(error, err, walletId, submittedCommandId);
+      if (dispatch) surfaced = dispatch.failed(surfaced, err);
       const converted = surfaced !== error;
       error = surfaced;
       this.reportSubmitFailure(sessionId, error, err, ids, correlationId);
@@ -2392,6 +2483,7 @@ export class PartyLayerClientBase {
     };
     return {
       settled: (result) => {
+        releaseAnonymous();
         let receipt: TxReceipt;
         try {
           // The wallet's raw result, read by the receipt contract: an explicit
@@ -2470,7 +2562,7 @@ export class PartyLayerClientBase {
   async ledgerApi(params: LedgerApiParams, options?: SessionCallOptions): Promise<LedgerApiResult> {
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
     this.assertExpectedSession(session, options);
 
@@ -2496,6 +2588,7 @@ export class PartyLayerClientBase {
         walletId: String(session.walletId),
       });
       this.emit('error', { type: 'error', error });
+      this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2539,6 +2632,18 @@ export class PartyLayerClientBase {
    * listener never moves from a terminal status back to `submitted`.
    */
   private readonly terminalTxReports = new Set<string>();
+  /**
+   * The furthest non-terminal status reported per command id (pending, then
+   * submitted), so `tx:status` only moves forward: a later `pending` or a
+   * repeated `submitted` is not reported again.
+   */
+  private readonly txProgress = new Map<string, 'pending' | 'submitted'>();
+  /**
+   * Submissions without a command id, and typed transfers, still waiting for
+   * the wallet, by content: an identical second request (a double click) is
+   * refused before it is sent. Their outcome cannot be reconciled by id.
+   */
+  private readonly anonymousInflight = new Set<string>();
   /** Command ids this client handed to a wallet (see DispatchedCommands). */
   private readonly dispatchedCommands = new DispatchedCommands();
   /** Typed transfers awaiting their answer, and the statuses held for them. */
@@ -2549,7 +2654,9 @@ export class PartyLayerClientBase {
    * command id (for example after a rejection) reports its own outcome.
    */
   private forgetTx(...commandIds: (string | undefined)[]): void {
-    for (const commandId of commandIds) if (commandId) this.terminalTxReports.delete(commandId);
+    for (const commandId of commandIds) {
+      if (commandId) { this.terminalTxReports.delete(commandId); this.txProgress.delete(commandId); }
+    }
   }
   /**
    * Report a status the wallet pushed. A failure pushed for a command id
@@ -2602,9 +2709,39 @@ export class PartyLayerClientBase {
     return own;
   }
 
+  /**
+   * The wallet answered a sign, submit, transfer or ledger call for `session`
+   * with "this session is no longer accepted" (SESSION_EXPIRED, or a 4100 the
+   * call reported otherwise, such as an unknown outcome after signing). End
+   * that session once, as a wallet-pushed expiry does, so later calls do not
+   * keep failing on a dead session. The call's own error is unchanged.
+   */
+  private expireOnWalletRefusal(session: Session, raw: unknown, mapped: PartyLayerError): void {
+    const unauthorized = mapped.code === 'SESSION_EXPIRED' || jsonRpcError(raw)?.code === 4100;
+    if (!unauthorized || mapped.details?.reason === 'no_active_session' || this.destroyed) return;
+    const active = this.activeSession;
+    // Only the session the call was made for; a newer one is left alone.
+    if (!active || active.sessionId !== session.sessionId) return;
+    ++this.sessionRevision;
+    this.restorationBlocked = true;
+    this.setActiveSession(null);
+    void this.removeSession(active.sessionId, true);
+    this.emit('session:expired', { type: 'session:expired', sessionId: active.sessionId });
+    this.scheduleRewarm();
+  }
+
   private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
     if (!commandId) return true;
     if (this.terminalTxReports.has(commandId)) return false;
+    if (status === 'pending' || status === 'submitted') {
+      const reached = this.txProgress.get(commandId);
+      if (reached === 'submitted' || reached === status) return false;
+      this.txProgress.delete(commandId);
+      this.txProgress.set(commandId, status);
+      if (this.txProgress.size > 256) this.txProgress.delete(this.txProgress.keys().next().value as string);
+      return true;
+    }
+    this.txProgress.delete(commandId);
     if (status === 'committed' || status === 'failed' || status === 'rejected') {
       this.terminalTxReports.add(commandId);
       if (this.terminalTxReports.size > 256) {
@@ -2630,7 +2767,7 @@ export class PartyLayerClientBase {
   async requestTransfer(intent: TransferIntent): Promise<TransferResult> {
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
 
     const adapter = this.adapters.get(session.walletId);
@@ -2644,7 +2781,28 @@ export class PartyLayerClientBase {
     // Narrow BEFORE the adapter sees it. Unknown keys are dropped here, which is
     // what makes "the approval cannot be suppressed by the caller" structural.
     const safeIntent = toTransferIntent(intent);
+    // A second identical transfer while the first waits (a double click) is
+    // refused before it reaches the wallet: the first may commit.
+    const anonymous = contentKey(`transfer:${String(session.sessionId)}`, safeIntent);
+    try {
+      this.assertNotAnonymousInFlight(anonymous);
+    } catch (error) {
+      this.emit('error', { type: 'error', error: error as PartyLayerError });
+      throw error;
+    }
+    if (anonymous) this.anonymousInflight.add(anonymous);
+    try {
+      return await this.requestTransferOnce(session, adapter as WalletAdapter & Required<Pick<WalletAdapter, 'requestTransfer'>>, safeIntent);
+    } finally {
+      if (anonymous) this.anonymousInflight.delete(anonymous);
+    }
+  }
 
+  private async requestTransferOnce(
+    session: Session,
+    adapter: WalletAdapter & Required<Pick<WalletAdapter, 'requestTransfer'>>,
+    safeIntent: TransferIntent,
+  ): Promise<TransferResult> {
     const correlationId = newCorrelationId();
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
     let requested = false;
@@ -2692,6 +2850,7 @@ export class PartyLayerClientBase {
         phase: 'requestTransfer',
         walletId: String(session.walletId),
       });
+      const walletAnswer = error;
       // Once the wallet has the request, an error with no verdict of its own
       // (no transaction status, not "nothing was submitted") proves nothing
       // about the ledger: the transfer may still commit.
@@ -2709,6 +2868,7 @@ export class PartyLayerClientBase {
       const own = settle(text(error.details?.commandId), verdict, !verdict);
       this.reportSubmitFailure(session.sessionId, error, err, own ? { submittedCommandId: own } : {}, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
+      if (requested) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
     }
   }
@@ -2868,11 +3028,17 @@ export class PartyLayerClientBase {
     subscribe('txStatus', (payload) => {
       const update = normalizeAdapterTxStatus(payload);
       if (!update) return;
+      // A failure that names no command cannot be tied to any submission, and
+      // reported it would end nothing but a listener's view.
+      if (!update.commandId && (update.status === 'failed' || update.status === 'rejected')) return;
       // A pushed commit (a committed status always carries a Canton update id)
       // means the command may have committed, whatever the wallet said before
       // or says later.
       if (update.commandId && update.updateId) {
-        this.dispatchedCommands.pushedCommit(update.commandId);
+        this.dispatchedCommands.pushedCommit(update.commandId, update.updateId);
+      } else if (update.commandId && update.status === 'submitted') {
+        // Signed or executed (without an update id): the wallet has the command.
+        this.dispatchedCommands.pushedSigned(update.commandId);
       }
       if (!live()) {
         // A status the bridge held for a submit call arrives when that call

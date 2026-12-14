@@ -1,5 +1,8 @@
 import type { CIP0103Provider } from '@partylayer/core';
-import { CIP0103EventBus, JSON_RPC_ERRORS, ProviderRpcError, toProviderRpcError } from '@partylayer/provider';
+import { CIP0103EventBus, JSON_RPC_ERRORS, ProviderRpcError, RPC_ERRORS, toProviderRpcError } from '@partylayer/provider';
+
+/** Writes outside CIP-0103 that a native wallet would get with no submission report. */
+const UNGUARDED_WRITE_METHODS = new Set(['prepareTransaction', 'executeTransaction', 'signTransaction']);
 import { assertExecuteCorrelation, unknownIfDispatched } from './prepare-execute';
 
 /** Reports the outcome of one native submission (see `beginSubmission`). */
@@ -95,6 +98,12 @@ export function createSessionProvider(options: SessionProviderOptions): {
           ].includes(args.method)
         )
           options.guardNetwork();
+        // Not CIP-0103 methods. Sent straight to a native wallet they would
+        // bypass the submission report (in-flight guard, tx:status, unknown
+        // outcome), so they are refused here; nothing is sent.
+        if (UNGUARDED_WRITE_METHODS.has(args.method)) {
+          throw new ProviderRpcError(`${args.method} is not a CIP-0103 method; use prepareExecute or prepareExecuteAndWait`, RPC_ERRORS.UNSUPPORTED_METHOD);
+        }
         if (args.method !== 'prepareExecute' && args.method !== 'prepareExecuteAndWait') {
           return await native.request<T>(args);
         }

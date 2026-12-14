@@ -1,5 +1,5 @@
-import { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
-import { detectNetworkMismatch, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
+import { parseLedgerBody, readLedgerOffset } from './ledger-response';
+import { detectNetworkMismatch, isCantonUpdateId, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
 export interface WalletLedgerClient {
@@ -86,6 +86,23 @@ export interface ConfirmTransactionOptions {
    * PartyLayer never relaxes the check by wallet id.
    */
   verifyEvents?: (transaction: LedgerTransactionView) => boolean;
+  /**
+   * Budget of the completions search used when the transaction has no Canton
+   * update id: completions per page (default 100, at most 1000), the idle time
+   * the ledger keeps the stream open per page (default 500 ms), and pages
+   * followed (default 20, at most 100). All within the reader's `timeoutMs`.
+   */
+  completions?: CompletionsBudget;
+}
+
+/** Paging of a `/v2/commands/completions` search. */
+export interface CompletionsBudget {
+  /** Completions per page (default 100, at most 1000). */
+  limit?: number;
+  /** How long the ledger keeps an idle completions stream open per page (default 500 ms). */
+  streamIdleTimeoutMs?: number;
+  /** Pages followed through offset checkpoints (default 20, at most 100). */
+  maxPages?: number;
 }
 
 export interface ResolveCommandOptions {
@@ -113,10 +130,12 @@ export interface ResolveCommandOptions {
 }
 
 export type CommandResolution =
+  /** A submission of the command id committed (whatever `submissionId` was asked for). */
   | { status: 'committed'; updateId: string; offset?: number }
   /**
    * Every completion for the submission was a rejection that proves it did not
-   * commit. Only with a matching `submissionId`; by command id alone it is `unknown`.
+   * commit, and no submission of the command id committed. Only with a matching
+   * `submissionId`; by command id alone it is `unknown`.
    */
   | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
@@ -155,14 +174,23 @@ function ledgerOffset(end: Json, wallet: boolean): number {
   return offset;
 }
 
-function createdEvent(row: Json, wallet: boolean): Json {
+function createdEvent(row: Json, wallet: boolean): Json | undefined {
   if (wallet && !('contractEntry' in row) && ('createdEvent' in row || 'created_event' in row)) {
     if ('createdEvent' in row && 'created_event' in row) throw new Error('Ambiguous created event');
     return object(row.createdEvent ?? row.created_event);
   }
   const entry = object(row.contractEntry);
-  if (Object.keys(entry).length !== 1 || !entry.JsActiveContract) throw new Error('Snapshot contains an incomplete reassignment');
-  return object(object(entry.JsActiveContract).createdEvent);
+  if (Object.keys(entry).length !== 1) throw new Error('Malformed active contract entry');
+  if (entry.JsActiveContract) return object(object(entry.JsActiveContract).createdEvent);
+  // An empty element carries no contract.
+  if (entry.JsEmpty !== undefined) return undefined;
+  if (entry.JsIncompleteAssigned !== undefined || entry.JsIncompleteUnassigned !== undefined) {
+    // A holding moving between synchronizers is still the party's: leaving it
+    // out would understate the balance. Fail with a retryable reason instead.
+    throw Object.assign(new Error('A holding is being reassigned between synchronizers; read the balance again shortly'),
+      { reason: 'reassignment_in_flight' });
+  }
+  throw new Error('Malformed active contract entry');
 }
 /** One element of a `/v2/commands/completions` page: a completion, a checkpoint or empty. */
 function completionEntry(row: unknown): { completion?: Json; offset?: number } {
@@ -300,7 +328,8 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
           ...(effectiveQuery ? { query: effectiveQuery } : {}),
         } });
         await assertCurrent();
-        if (!applicationRequest) return parseLedgerApiResponse(result);
+        // A proxy may relay the completions stream as raw NDJSON text.
+        if (!applicationRequest) return parseLedgerBody(result, resource === '/v2/commands/completions');
         // The application transport keeps its documented response contract.
         if (result && typeof result === 'object' && !Array.isArray(result) &&
           Object.keys(result).length === 1 && typeof (result as Json).response === 'string') result = (result as Json).response;
@@ -344,6 +373,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       const holdings: { cid: string; holding: T }[] = [];
       for (const row of rows) {
         const created = createdEvent(object(row), usingWallet);
+        if (!created) continue;
         const cid = text(created.contractId);
         if (seen.has(cid)) throw new Error('Duplicate holding contract in snapshot');
         seen.add(cid);
@@ -365,49 +395,85 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
     commandId: string; submissionId?: string; userId?: string; limit: number; idle: number; maxPages: number; begin: number;
   }): Promise<CommandResolution> {
     const { commandId, submissionId, userId, limit, idle, maxPages, begin } = search;
+    // A page shorter than `limit` does not prove the stream caught up: a proxy
+    // may cap its pages. The first short page reads the ledger end once, and
+    // paging goes on until the completions reach it. A wallet that does not
+    // serve the ledger end keeps the old rule: a short page is the end.
+    let ledgerEnd: number | null | undefined;
+    const readEnd = async (): Promise<number | null> => {
+      if (ledgerEnd === undefined) {
+        try { ledgerEnd = readLedgerOffset(await request('/v2/state/ledger-end')); } catch { ledgerEnd = null; }
+      }
+      return ledgerEnd;
+    };
     let offset = begin;
     let failure: { reason: string; code?: number } | undefined;
     let inconclusive: { reason: string; code?: number } | undefined;
+    const conclude = (noMatch: string): CommandResolution => {
+      if (inconclusive) {
+        return { status: 'unknown', reason: `A rejection that does not prove the command failed (code ${inconclusive.code ?? 'none'}): ${inconclusive.reason}` };
+      }
+      return failure ? { status: 'failed', ...failure } : { status: 'unknown', reason: noMatch };
+    };
     for (let page = 0; page < maxPages; page += 1) {
       const rows = await request('/v2/commands/completions', {
         ...(userId ? { userId } : {}), parties: [String(session.partyId)], beginExclusive: offset,
       }, { limit, stream_idle_timeout_ms: idle });
       if (!Array.isArray(rows)) throw new Error('Malformed completions response');
       let next = offset;
+      let offsets = 0;
       for (const row of rows) {
         const entry = completionEntry(row);
         if (entry.offset !== undefined) {
           if (entry.offset < next) throw new Error('Completions went backwards');
           next = entry.offset;
+          offsets += 1;
         }
         const completion = entry.completion;
         if (!completion || completion.commandId !== commandId) continue;
-        if (submissionId !== undefined && completion.submissionId !== submissionId) continue;
         const code = completionCode(completion.status);
         if (code === 0) {
+          // Any submission of the command id that committed is the command's
+          // outcome, whatever submission id was asked for: Canton deduplicates
+          // on the command id. Only a Canton update id proves the commit.
           const updateId = completion.updateId;
-          if (typeof updateId !== 'string' || !updateId) return { status: 'unknown', reason: 'The completion has no update id' };
-          text(updateId);
+          if (!isCantonUpdateId(updateId)) return { status: 'unknown', reason: 'The completion has no Canton update id' };
           return { status: 'committed', updateId, ...(entry.offset !== undefined ? { offset: entry.offset } : {}) };
         }
+        if (submissionId !== undefined && completion.submissionId !== submissionId) continue;
         const message = object(completion.status ?? {}).message;
         const rejection = { reason: typeof message === 'string' && message ? message : 'The ledger rejected the command', ...(code !== undefined ? { code } : {}) };
         // Keep reading: an accepted submission of the same command may follow.
         if (code !== undefined && PROVEN_FAILURE_CODES.has(code)) failure = rejection;
         else inconclusive = rejection;
       }
-      // A short page means the stream caught up with the ledger end.
-      if (rows.length < limit || next === offset) {
-        if (inconclusive) {
-          return { status: 'unknown', reason: `A rejection that does not prove the command failed (code ${inconclusive.code ?? 'none'}): ${inconclusive.reason}` };
+      if (next === offset) {
+        // No progress. Rows without offsets cannot be paged past.
+        if (rows.length > 0 && offsets === 0) {
+          return conclude('The wallet returned completions without offsets, so later completions cannot be read');
         }
-        return failure ? { status: 'failed', ...failure } : { status: 'unknown', reason: 'No completion for this command yet' };
+        return conclude('No completion for this command yet');
+      }
+      if (rows.length < limit) {
+        const end = await readEnd();
+        if (end === null || next >= end) return conclude('No completion for this command yet');
       }
       offset = next;
     }
     return { status: 'unknown', reason: failure
       ? 'A failed completion was found, but later completions were not read'
       : 'No completion found within the page limit' };
+  }
+
+  /** Validated completions paging, with the documented defaults. */
+  function completionsBudget(budget: CompletionsBudget | undefined) {
+    const limit = budget?.limit ?? 100;
+    const idle = budget?.streamIdleTimeoutMs ?? 500;
+    const maxPages = budget?.maxPages ?? 20;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid completions page size');
+    if (!Number.isInteger(idle) || idle < 0 || idle > 60_000) throw new Error('Invalid completions idle timeout');
+    if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) throw new Error('Invalid completions page limit');
+    return { limit, idle, maxPages };
   }
 
   return {
@@ -438,8 +504,13 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
      * `unknown` too (with the ledger's reason): matched by command id alone it
      * may belong to an earlier attempt of the same id.
      */
-    async confirmTransaction({ transaction, signal, verifyEvents }: ConfirmTransactionOptions): Promise<WalletTransactionConfirmation> {
-      let updateId = transaction.receipt?.updateId ?? transaction.updateId;
+    async confirmTransaction({ transaction, signal, verifyEvents, completions }: ConfirmTransactionOptions): Promise<WalletTransactionConfirmation> {
+      // Only a Canton update id (1220 multihash) names a ledger update. A command
+      // id or UUID in its place is treated as absent: the completions search
+      // finds the real one.
+      const givenUpdateId = transaction.receipt?.updateId ?? transaction.updateId;
+      let updateId = [transaction.receipt?.updateId, transaction.updateId].find(isCantonUpdateId);
+      const budget = completionsBudget(completions);
       if (!transaction.commandId) return { status: 'unknown', reason: 'The original app command id is required' };
       if (verifyEvents !== undefined && typeof verifyEvents !== 'function') throw new Error('verifyEvents must be a function');
       if (!verifyEvents && transaction.receipt?.commandId && transaction.receipt.commandId !== transaction.commandId) {
@@ -453,7 +524,9 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         // A completions search from offset 0 is refused by a pruned participant
         // and can exhaust its page budget on an active party: require the
         // offset read before submitting.
-        return { status: 'unknown', reason: 'Without an update id, confirmation needs transaction.beginExclusive, the ledger end read before submitting' };
+        return { status: 'unknown', reason: givenUpdateId
+          ? 'The update id is not a Canton update id; confirmation needs transaction.beginExclusive, the ledger end read before submitting, to search the completions'
+          : 'Without an update id, confirmation needs transaction.beginExclusive, the ledger end read before submitting' };
       } else if (applicationRequest) {
         return { status: 'unknown', reason: 'An update id is required; completions are read through the wallet ledgerApi only' };
       }
@@ -465,9 +538,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         if (!updateId) {
           // The wallet acknowledged without an update id: find the command's
           // completion, then confirm the update it names like any other.
-          const resolution = await searchCompletions(session, request, {
-            commandId, limit: 100, idle: 500, maxPages: 20, begin: floor!,
-          });
+          const resolution = await searchCompletions(session, request, { commandId, ...budget, begin: floor! });
           // A rejected completion is matched by command id alone. It may belong to
           // an earlier attempt of the same command id (an app that retries with
           // the same id and the same beginExclusive), while this attempt is
@@ -480,7 +551,7 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
           if (resolution.status === 'unknown') return resolution;
           updateId = resolution.updateId;
         }
-        if (transaction.updateId && transaction.updateId !== updateId) throw new Error('Conflicting update ids');
+        if (isCantonUpdateId(transaction.updateId) && transaction.updateId !== updateId) throw new Error('Conflicting update ids');
         const eventFilter = transactionIdentifierFilter ? { cumulative: [{ identifierFilter: transactionIdentifierFilter }] } : {};
         const result = object(await request('/v2/updates/update-by-id', { updateId,
           updateFormat: { includeTransactions: { eventFormat: { filtersByParty: { [String(session.partyId)]: eventFilter }, verbose: false },
@@ -548,13 +619,10 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       text(commandId);
       if (submissionId !== undefined) text(submissionId);
       if (userId !== undefined) text(userId);
-      const limit = resolveOptions.limit ?? 100;
-      const idle = resolveOptions.streamIdleTimeoutMs ?? 500;
-      const maxPages = resolveOptions.maxPages ?? 20;
+      const { limit, idle, maxPages } = completionsBudget({
+        limit: resolveOptions.limit, streamIdleTimeoutMs: resolveOptions.streamIdleTimeoutMs, maxPages: resolveOptions.maxPages,
+      });
       const begin = resolveOptions.beginExclusive ?? 0;
-      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid completions page size');
-      if (!Number.isInteger(idle) || idle < 0 || idle > 60_000) throw new Error('Invalid completions idle timeout');
-      if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) throw new Error('Invalid completions page limit');
       if (!Number.isSafeInteger(begin) || begin < 0) throw new Error('Invalid completions begin offset');
       if (applicationRequest) return Promise.reject(new Error('resolveCommand reads completions through the wallet ledgerApi only'));
       return read(signal, async (session, request): Promise<CommandResolution> => {

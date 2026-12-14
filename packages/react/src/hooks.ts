@@ -18,6 +18,7 @@ import type {
   ConnectOptions,
   RegistryStatus,
 } from '@partylayer/sdk';
+import { submissionErrorOutcome, type SubmissionErrorOutcome } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
 import { disconnectSession } from './disconnect-session';
 
@@ -306,32 +307,45 @@ export function useSignTransaction() {
 }
 
 /**
- * Hook to submit a transaction
+ * Hook to submit a transaction.
+ *
+ * Returns `null` on any failure; read `outcome` to tell them apart: `unknown`
+ * may still commit and must never be resent, `failed` or `rejected` did not
+ * commit. A second call while one is running is refused without reaching the
+ * wallet. Prefer `useTransactionFlow`, which also tracks and reconciles
+ * unknown outcomes.
  */
 export function useSubmitTransaction() {
   const client = usePartyLayer();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [outcome, setOutcome] = useState<SubmissionErrorOutcome | null>(null);
+  const inFlight = useRef(false);
 
   const submitTransaction = useCallback(
     async (params: SubmitTransactionParams): Promise<TxReceipt | null> => {
+      if (inFlight.current) return null;
+      inFlight.current = true;
       setIsSubmitting(true);
       setError(null);
+      setOutcome(null);
 
       try {
         return await client.submitTransaction(params);
       } catch (err) {
         const error = err instanceof Error ? err : new Error('Submit failed');
         setError(error);
+        setOutcome(submissionErrorOutcome(err));
         return null;
       } finally {
+        inFlight.current = false;
         setIsSubmitting(false);
       }
     },
     [client]
   );
 
-  return { submitTransaction, isSubmitting, error };
+  return { submitTransaction, isSubmitting, error, outcome };
 }
 
 /**

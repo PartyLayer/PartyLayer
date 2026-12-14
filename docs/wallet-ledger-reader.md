@@ -81,7 +81,15 @@ found by command id alone, it may belong to an earlier attempt of the same id
 while this one can still commit. `resolveCommand` follows the same rule: it
 returns `failed` only when you pass a `submissionId` and the rejected completion
 matches it; a rejection found by command id alone is `unknown`, with the
-ledger's reason. Without `beginExclusive`, or with a missing/private command id, the
+ledger's reason. A committed completion of the command id wins over any
+rejection, whatever `submissionId` you pass: Canton deduplicates on the command
+id. Only a Canton update id (`1220…`) counts: a completion, receipt or
+`transaction.updateId` naming a command id or UUID is treated as having no
+update id, so the reader searches the completions (with `beginExclusive`) or
+answers `unknown`, and never throws for it. The search keeps paging past a page
+a proxy capped below `limit`, until the completions reach the ledger end; tune
+it with `confirmTransaction({ completions: { limit, streamIdleTimeoutMs,
+maxPages } })` (defaults 100, 500 ms and 20). Without `beginExclusive`, or with a missing/private command id, the
 answer stays `unknown`; it is never replaced by a local UI id. OneSwap's hosted
 protocol does not carry the app's command id to the wallet, so `resolveCommand`
 cannot find a OneSwap command by that id; rely on the receipt's update id or a
@@ -139,9 +147,15 @@ and the [CIP-0103 reference schema](https://github.com/digital-asset/canton/blob
   It does not use the deprecated `transaction-by-id` endpoint.
 - The wallet transport accepts direct JSON and bounded nesting in `response`,
   `body`, or `result` envelopes. It also reads safe decimal-string offsets and
-  common camel-case and snake-case wallet event fields. Conflicting or unsafe
-  offsets, incomplete pages, failed views, duplicate contracts and incomplete
-  reassignments still cause the read to fail.
+  common camel-case and snake-case wallet event fields, and a completions body
+  relayed as newline-delimited JSON. A Canton JSON API error body
+  (`{ code, cause, grpcCodeValue }`) or a JSON-RPC error envelope is thrown with
+  its code, by the reader and by `client.ledgerApiJson`, never returned as data.
+  Conflicting or unsafe offsets, incomplete pages, failed views and duplicate
+  contracts still cause the read to fail. A holding being reassigned between
+  synchronizers fails the read with `reason: 'reassignment_in_flight'` (read
+  again shortly) rather than leaving it out of the balance; empty elements are
+  skipped.
 - Amounts remain exact nonnegative Daml Decimal strings. Locks and instrument
   admin/id are retained. Unexpected owners are rejected rather than counted.
 - The default snapshot boundary is 1000 contracts; reaching it is an error, not a
