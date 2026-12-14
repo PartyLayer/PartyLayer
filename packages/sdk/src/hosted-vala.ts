@@ -361,9 +361,11 @@ function createConnection(host: string) {
     const submission: Submission = { created: false, requested: commandIdOf(args.params) };
     submissions.add(submission);
     let blocked = false;
+    let windows: readonly (Window | null)[] = [];
     try {
       const { value, opened } = captureWindowOpen(() => provider.request(args as ValaRequest));
       blocked = opened.blocked;
+      windows = opened.windows;
       const result = await value;
       // The vendor latches onto the first command id its session-wide poll
       // sees, so with two submissions in flight it can return the other
@@ -398,6 +400,12 @@ function createConnection(host: string) {
       }
       return result;
     } catch (error) {
+      // The app is done with this request (the vendor's five-minute poll ended,
+      // or it failed). An approval window left open could still execute the
+      // command after the app reported the outcome.
+      for (const popup of windows) {
+        try { if (popup && !popup.closed) popup.close(); } catch { /* The window may already be gone. */ }
+      }
       if (error instanceof SubmissionOutcomeUnknownError) throw error;
       if (blocked) throw popupBlocked(WALLET_ID, args.method);
       if (!submission.created) throw error;
