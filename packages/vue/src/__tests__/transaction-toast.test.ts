@@ -45,7 +45,8 @@ describe('TransactionToast', () => {
     const error = new SubmissionOutcomeUnknownError('Submission outcome unknown; confirm on the ledger before retrying.');
     const w = mount(TransactionToast, { props: { status: 'error', error } });
     expect(w.find('.pl-transaction-toast').attributes('data-status')).toBe('unknown');
-    expect(w.text()).toContain('Transaction outcome unknown. Check the wallet or ledger before submitting again.');
+    expect(w.text()).toContain('Transaction outcome unknown: it may still go through. Check its status in the wallet or on the ledger.');
+    expect(w.text()).not.toMatch(/again|resubmit|resend/i);
     expect(w.text()).not.toContain('Transaction failed');
   });
 

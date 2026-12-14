@@ -50,7 +50,20 @@ export type ErrorCode =
    * no ledger update id and no definite failure. The command may still commit.
    * Never resubmit on this code; confirm on the ledger instead.
    */
-  | 'SUBMISSION_OUTCOME_UNKNOWN';
+  | 'SUBMISSION_OUTCOME_UNKNOWN'
+  /**
+   * The wallet or the ledger definitively rejected a transaction that reached
+   * it (CIP-0103 -32003, or the wallet's explicit failed verdict). It did not
+   * commit. PartyLayer never submits it again on its own; the user may fix the
+   * cause and send a new transaction.
+   */
+  | 'TRANSACTION_REJECTED'
+  /**
+   * The caller's request was invalid and was refused before anything was sent
+   * to a wallet (for example a transfer amount given as a number). Nothing can
+   * commit; fix the request.
+   */
+  | 'INVALID_REQUEST';
 
 /** A JSON-RPC error object: the wallet's own code, message and data. */
 export interface JsonRpcErrorObject {
@@ -195,12 +208,18 @@ export class AdapterNotRegisteredError extends PartyLayerError {
  * Wallet not installed error
  */
 export class WalletNotInstalledError extends PartyLayerError {
-  constructor(walletId: string, reason?: string) {
+  /**
+   * @param options.message Replaces the default message, for a failure that
+   *   names no single wallet (a `connect()` without a walletId that found no
+   *   installed wallet).
+   * @param options.details Extra details, merged after `walletId` and `reason`.
+   */
+  constructor(walletId: string, reason?: string, options?: { message?: string; details?: Record<string, unknown> }) {
     super(
-      `Wallet "${walletId}" is not installed${reason ? `: ${reason}` : ''}`,
+      options?.message ?? `Wallet "${walletId}" is not installed${reason ? `: ${reason}` : ''}`,
       'WALLET_NOT_INSTALLED',
       {
-        details: { walletId, reason },
+        details: { walletId, reason, ...options?.details },
       }
     );
     this.name = 'WalletNotInstalledError';
@@ -473,6 +492,40 @@ export class InsufficientTrafficError extends PartyLayerError {
 }
 
 /**
+ * The wallet or the ledger definitively rejected a transaction that reached
+ * it: CIP-0103 -32003, or the wallet's explicit failed or rejected verdict. It
+ * did not commit, and PartyLayer does not submit it again automatically. Not a
+ * communication failure: tell the user it was rejected (the wallet's words are
+ * in `message` and the cause), never "please try again" with the same command.
+ *
+ * `details.transactionStatus` keeps the verdict (`'failed'` or `'rejected'`)
+ * and `details.rpcCode` the wallet's code when it sent one.
+ */
+export class TransactionRejectedError extends PartyLayerError {
+  constructor(message: string, cause?: unknown, details?: Record<string, unknown>) {
+    super(message, 'TRANSACTION_REJECTED', {
+      cause,
+      details: { transactionStatus: 'failed', ...details },
+    });
+    this.name = 'TransactionRejectedError';
+  }
+}
+
+/**
+ * The caller's request was invalid, refused before anything reached a wallet
+ * (for example a transfer amount given as a JS number). Nothing was sent, so
+ * nothing can commit: fix the request. `details.submitted` is `false`.
+ */
+export class InvalidRequestError extends PartyLayerError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 'INVALID_REQUEST', {
+      details: { ...details, submitted: false },
+    });
+    this.name = 'InvalidRequestError';
+  }
+}
+
+/**
  * Synchronizer error: a synchronizer level condition the kit surfaces directly,
  * for example a submission blocked because its disclosed contracts do not all
  * share one synchronizer, or a synchronizer the app routes to being unavailable.
@@ -507,6 +560,19 @@ export function mapUnknownErrorToPartyLayerError(
   // Already a PartyLayerError
   if (err instanceof PartyLayerError) {
     return err;
+  }
+
+  // A wallet that rejects with a plain JSON-RPC error object (`{ code,
+  // message, data }`, the CIP-0103 / EIP-1193 shape), or keeps one at
+  // `err.error`, is read exactly as an Error carrying that code: a plain 4001
+  // is the user's refusal, not an unknown internal error. The cause is an
+  // Error carrying the wallet's code, message and data.
+  if (!(err instanceof Error)) {
+    const rpc = jsonRpcError(err);
+    if (rpc) {
+      return mapUnknownErrorToPartyLayerError(
+        Object.assign(new Error(rpc.message || `Wallet error ${rpc.code}`), { code: rpc.code, data: rpc.data }), context);
+    }
   }
 
   // Standard Error
@@ -562,6 +628,22 @@ export function mapUnknownErrorToPartyLayerError(
         cause: err,
         details: { ...detail, phase: context.phase, rpcCode: 4100 },
       });
+    }
+
+    // Codes whose meaning does not depend on the phase. -32003 is CIP-0103's
+    // definite "the signing provider or the ledger rejected it": it did not
+    // commit. 4200 / -32601: the wallet does not offer this method. (-32602,
+    // -32002, -32603 and 4900 stay transport errors: a -32602 can answer a
+    // reused command id whose earlier attempt may have committed, and after a
+    // dispatch the submit paths report the others as an unknown outcome.)
+    const rpcCode = jsonRpcError(err)?.code;
+    if (rpcCode === -32003) {
+      return new TransactionRejectedError(`Transaction rejected: ${err.message}`, err, {
+        rpcCode, ...(context.walletId ? { walletId: context.walletId } : {}), phase: context.phase,
+      });
+    }
+    if (rpcCode === 4200 || rpcCode === -32601) {
+      return Object.assign(new CapabilityNotSupportedError(context.walletId ?? 'unknown', context.phase), { cause: err });
     }
 
     // A refusal that is NOT the user's: keep the wallet's own words.

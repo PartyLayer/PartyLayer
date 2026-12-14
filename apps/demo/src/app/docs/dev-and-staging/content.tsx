@@ -76,6 +76,26 @@ export default function DevAndStagingContent() {
       </UL>
       <CodeBlock language="bash">{`npm install --save-dev @partylayer/testing`}</CodeBlock>
       <P>
+        To run your real app, <Code>{'PartyLayerKit'}</Code> or <Code>{'createPartyLayer()'}</Code>,
+        against the mock, let it announce itself the way a browser-extension wallet does. Discovery
+        finds it with no adapter code; the picker lists it as <strong>Mock Wallet</strong>{' '}
+        (<Code>{'browser:ext:mock'}</Code>), with <Code>{'ledgerApi'}</Code>:
+      </P>
+      <CodeBlock language="ts">{`import { announceMockWallet } from '@partylayer/testing';
+
+// In a dev-only entry, or a jsdom test, before or after the client is created:
+const mock = announceMockWallet({ scenarios: { submitTransaction: 'ledgerRejected' } });
+// connect from the picker, or: await client.connect({ walletId: mock.walletId });`}</CodeBlock>
+      <P>
+        In a real-browser test (Playwright), inject the same wallet before the page loads with{' '}
+        <Code>{'page.addInitScript({ content: mockWalletInjectionScript() })'}</Code>. By default the
+        mock commits every transaction with a Canton <Code>{'1220…'}</Code> update id. The scenarios{' '}
+        <Code>{'userRejected'}</Code>, <Code>{'ledgerRejected'}</Code>,{' '}
+        <Code>{'insufficientTraffic'}</Code> and <Code>{'outcomeUnknown'}</Code> model a declined, a
+        rejected, a traffic-rejected and an unknown outcome; the table in the{' '}
+        <Code>{'@partylayer/testing'}</Code> README says what the SDK reports for each.
+      </P>
+      <P>
         The goal of this step is confidence: prove your whole integration works, including the error
         paths, against a wallet you fully control, before you ever touch a real one. The mock
         implements the same CIP-0103 surface the real wallets do, so code that works here works
@@ -89,8 +109,8 @@ export default function DevAndStagingContent() {
       </P>
       <CodeBlock language="bash">{`# React
 npm install @partylayer/react @tanstack/react-query
-# Vue
-npm install @partylayer/vue
+# Vue (createPartyLayer().asProvider() comes from @partylayer/sdk)
+npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query
 # Vanilla / custom
 npm install @partylayer/sdk`}</CodeBlock>
       <CodeBlock language="tsx">{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
@@ -104,9 +124,11 @@ function App() {
   );
 }`}</CodeBlock>
       <P>
-        Native CIP-0103 wallets injected at <Code>{'window.canton.*'}</Code> are auto-discovered at
-        runtime, so any compliant wallet the user has installed appears in the picker with no adapter
-        to write. For the full set of call signatures, the hooks based custom UI, and the Vanilla
+        CIP-0103 wallets that announce themselves (<Code>{'canton:requestProvider'}</Code> →{' '}
+        <Code>{'canton:announceProvider'}</Code>) are auto-discovered at runtime, so any compliant
+        wallet the user has installed appears in the picker with no adapter to write. A wallet that
+        only sets a <Code>{'window.canton.*'}</Code> global and never announces is not listed on its
+        own. For the full set of call signatures, the hooks based custom UI, and the Vanilla
         JavaScript path, see the <A href="/docs/quick-start">Quick Start</A> guide. For ready made
         recipes, see the <A href="/docs/cookbook">Pattern Cookbook</A>.
       </P>

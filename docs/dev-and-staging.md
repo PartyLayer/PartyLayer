@@ -55,6 +55,26 @@ It has two entrypoints:
 npm install --save-dev @partylayer/testing
 ```
 
+To run your real app, `PartyLayerKit` or `createPartyLayer()`, against the mock, let it
+announce itself the way a browser-extension wallet does. Discovery finds it with no
+adapter code; the picker lists it as **Mock Wallet** (`browser:ext:mock`), with
+`ledgerApi`:
+
+```ts
+import { announceMockWallet } from '@partylayer/testing';
+
+// In a dev-only entry, or a jsdom test, before or after the client is created:
+const mock = announceMockWallet({ scenarios: { submitTransaction: 'ledgerRejected' } });
+// connect from the picker, or: await client.connect({ walletId: mock.walletId });
+```
+
+In a real-browser test (Playwright), inject the same wallet before the page loads with
+`page.addInitScript({ content: mockWalletInjectionScript() })`. By default the mock
+commits every transaction with a Canton `1220…` update id. The scenarios
+`userRejected`, `ledgerRejected`, `insufficientTraffic` and `outcomeUnknown` model a
+declined, a rejected, a traffic-rejected and an unknown outcome; the table in the
+`@partylayer/testing` README says what the SDK reports for each.
+
 The goal of this step is confidence: prove your whole integration works, including the
 error paths, against a wallet you fully control, before you ever touch a real one. The
 mock implements the same CIP-0103 surface the real wallets do, so code that works here
@@ -70,8 +90,8 @@ binding for your framework and wrap your app:
 ```bash
 # React
 npm install @partylayer/react @tanstack/react-query
-# Vue
-npm install @partylayer/vue
+# Vue (createPartyLayer().asProvider() comes from @partylayer/sdk)
+npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query
 # Vanilla / custom
 npm install @partylayer/sdk
 ```
@@ -89,9 +109,10 @@ function App() {
 }
 ```
 
-Native CIP-0103 wallets injected at `window.canton.*` are auto-discovered at runtime, so
-any compliant wallet the user has installed appears in the picker with no adapter to
-write. For the full set of call signatures, the hooks based custom UI, and the Vanilla
+CIP-0103 wallets that announce themselves (`canton:requestProvider` →
+`canton:announceProvider`) are auto-discovered at runtime, so any compliant wallet the
+user has installed appears in the picker with no adapter to write. A wallet that only
+sets a `window.canton.*` global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla
 JavaScript path, see the [Quick Start Guide](./quick-start.md). For ready made recipes,
 see the Pattern Cookbook in the package READMEs.
 

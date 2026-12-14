@@ -235,7 +235,7 @@ describe('Walley: an expired session', () => {
 
   it.each([
     [4001, 'USER_REJECTED'],
-    [-32003, 'TRANSPORT_ERROR'],
+    [-32003, 'TRANSACTION_REJECTED'],
   ])('keeps the window\'s own %s answer definite, and closes the window', async (code, mapped) => {
     const owner = await restoredOwner(Math.floor(Date.now() / 1000) + 3600);
     try {

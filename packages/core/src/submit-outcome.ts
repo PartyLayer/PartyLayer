@@ -6,7 +6,7 @@
  * path carried it.
  */
 
-import { jsonRpcError, SubmissionOutcomeUnknownError, TransportError } from './errors';
+import { jsonRpcError, InsufficientTrafficError, SubmissionOutcomeUnknownError, TransactionRejectedError } from './errors';
 
 /**
  * CIP-0103 `TRANSACTION_REJECTED`: the wallet's definite answer that the
@@ -86,22 +86,34 @@ export function isTransactionRejected(err: unknown): boolean {
 /**
  * The error a failed submit request (`prepareExecute`,
  * `prepareExecuteAndWait`) surfaces. -32003 becomes the receipt contract's
- * terminal failure (`TransportError` with `details.transactionStatus:
- * 'failed'`, as `normalizeWalletReceipt` throws for an explicit `failed`
- * result), so the client reports `tx:status failed` and an app can return to
- * review. Anything else goes through {@link unknownIfDispatched}: an ambiguous
- * error after dispatch is SUBMISSION_OUTCOME_UNKNOWN, and a definite wallet
- * error is returned unchanged for the caller's own mapping. Never retries.
+ * terminal failure: `TransactionRejectedError` (`TRANSACTION_REJECTED`, with
+ * `details.transactionStatus: 'failed'`), so the client reports `tx:status
+ * failed` and an app can return to review. A -32003 whose message names
+ * exhausted traffic is the more specific `InsufficientTrafficError`, equally
+ * definite. Anything else goes through {@link unknownIfDispatched}: an
+ * ambiguous error after dispatch is SUBMISSION_OUTCOME_UNKNOWN, and a definite
+ * wallet error is returned unchanged for the caller's own mapping. Never
+ * retries.
  *
  * @param request The submitted payload; its `commandId` is carried on the result.
  */
 export function mapSubmitError(err: unknown, request: unknown, walletId: string | undefined): unknown {
   if (!isTransactionRejected(err)) return unknownIfDispatched(err, request, walletId);
   const commandId = commandIdOf(request);
+  return transactionRejected(err, { ...(walletId ? { walletId } : {}), ...(commandId ? { commandId } : {}) });
+}
+
+/**
+ * The typed error for a wallet's definite -32003 answer: `TransactionRejectedError`,
+ * or `InsufficientTrafficError` when the wallet's words name exhausted traffic.
+ * Both carry `details.transactionStatus: 'failed'` and `rpcCode: -32003`.
+ */
+export function transactionRejected(err: unknown, details: Record<string, unknown> = {}): TransactionRejectedError | InsufficientTrafficError {
   const message = jsonRpcError(err)?.message || (err instanceof Error && err.message) || 'Transaction rejected';
-  return new TransportError(`Wallet reported transaction failed: ${message}`, err, {
-    transactionStatus: 'failed', rpcCode: TRANSACTION_REJECTED, ...(walletId ? { walletId } : {}), ...(commandId ? { commandId } : {}),
-  });
+  const all = { ...details, transactionStatus: 'failed', rpcCode: TRANSACTION_REJECTED };
+  return /insufficient traffic|abovetrafficlimit/i.test(message)
+    ? new InsufficientTrafficError(message, err, all)
+    : new TransactionRejectedError(`Wallet reported transaction failed: ${message}`, err, all);
 }
 
 /** What a failed transaction request proves: see {@link submissionErrorOutcome}. */
@@ -112,7 +124,7 @@ export type SubmissionErrorOutcome = 'rejected' | 'failed' | 'unknown';
  */
 const NOT_SENT_CODES = new Set([
   'POPUP_BLOCKED', 'CAPABILITY_NOT_SUPPORTED', 'NETWORK_MISMATCH', 'WALLET_NOT_FOUND', 'WALLET_NOT_INSTALLED',
-  'ADAPTER_NOT_REGISTERED', 'ORIGIN_NOT_ALLOWED', 'UNRESOLVED_TRANSACTION',
+  'ADAPTER_NOT_REGISTERED', 'ORIGIN_NOT_ALLOWED', 'UNRESOLVED_TRANSACTION', 'INVALID_REQUEST',
 ]);
 
 /**

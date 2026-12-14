@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { createMockWallet } from '../mock-wallet';
+import { createMockWallet, mockUpdateId } from '../mock-wallet';
 import { connectMock, recordTxEvents } from '../offline';
 
 describe('offline example — connect → submit → finalize', () => {
@@ -53,7 +53,22 @@ describe('offline example — connect → submit → finalize', () => {
     }
   });
 
-  it('an explicit submission rejection terminates the stream with failed', async () => {
+  it('an explicit ledger rejection terminates the stream with failed', async () => {
+    const provider = createMockWallet({
+      scenarios: { submitTransaction: 'ledgerRejected' },
+    });
+    const rec = recordTxEvents(provider);
+
+    await connectMock(provider);
+    await expect(
+      provider.request({ method: 'prepareExecute', params: { tx: {} } }),
+    ).rejects.toMatchObject({ code: -32003 });
+
+    expect(rec.statuses()).toEqual(['pending', 'signed', 'failed']);
+    rec.stop();
+  });
+
+  it('a user declining a submission refuses before signing (definite 4001)', async () => {
     const provider = createMockWallet({
       scenarios: { submitTransaction: 'userRejected' },
     });
@@ -62,10 +77,21 @@ describe('offline example — connect → submit → finalize', () => {
     await connectMock(provider);
     await expect(
       provider.request({ method: 'prepareExecute', params: { tx: {} } }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 4001 });
 
-    expect(rec.statuses()).toEqual(['pending', 'signed', 'failed']);
+    expect(rec.statuses()).toEqual(['pending', 'failed']);
     rec.stop();
+  });
+
+  it('commits by default with a well-formed Canton update id', async () => {
+    const provider = createMockWallet();
+    await connectMock(provider);
+    const result = await provider.request<{ tx: { status: string; commandId: string; payload: { updateId: string } } }>({
+      method: 'prepareExecuteAndWait', params: { commandId: 'cmd-1', tx: {} },
+    });
+    expect(result.tx.status).toBe('executed');
+    expect(result.tx.payload.updateId).toMatch(/^1220[0-9a-f]{64}$/);
+    expect(result.tx.payload.updateId).toBe(mockUpdateId('cmd-1'));
   });
 
   it('a timeout never invents a terminal failure or ledger completion', async () => {

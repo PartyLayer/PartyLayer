@@ -10,6 +10,27 @@ const serverParty = session?.account?.partyId ?? null;
 
 // Pinia store = the reactive client session (the interactive island).
 const sessionStore = useSessionStore();
+
+// The wallet picker: the client (provided by plugins/partylayer.client.ts) lists
+// the wallets, and the user chooses one. connect() never throws: a failure (not
+// installed, rejected, timed out) is recorded in sessionStore.lastError.
+const wallets = ref<{ walletId: string; name: string }[]>([]);
+const picking = ref(false);
+const listError = ref<string | null>(null);
+async function openPicker() {
+  picking.value = true;
+  listError.value = null;
+  try {
+    const list = await useNuxtApp().$partylayer.listWallets();
+    wallets.value = list.map((w) => ({ walletId: String(w.walletId), name: w.name }));
+  } catch (error) {
+    listError.value = error instanceof Error ? error.message : String(error);
+  }
+}
+async function choose(walletId: string) {
+  await sessionStore.connect({ walletId });
+  if (sessionStore.isConnected) picking.value = false;
+}
 </script>
 
 <template>
@@ -26,9 +47,19 @@ const sessionStore = useSessionStore();
     </p>
 
     <!-- Pinia-backed interactive session (reads the Pinia store, not the composables) -->
-    <button v-if="!sessionStore.isConnected" class="btn" @click="sessionStore.connect()">
-      Connect Wallet
-    </button>
+    <template v-if="!sessionStore.isConnected">
+      <button v-if="!picking" class="btn" @click="openPicker()">Connect Wallet</button>
+      <ul v-else class="wallets" data-testid="wallet-list">
+        <li v-for="wallet in wallets" :key="wallet.walletId">
+          <button class="wallet" :disabled="sessionStore.isConnecting" @click="choose(wallet.walletId)">
+            {{ wallet.name }}
+          </button>
+        </li>
+      </ul>
+      <p v-if="sessionStore.lastError || listError" class="error" role="alert" data-testid="connect-error">
+        Connect failed: {{ sessionStore.lastError?.message ?? listError }}
+      </p>
+    </template>
     <div v-else class="connected">
       <code>{{ truncateParty(sessionStore.party ?? '') }}</code>
       <button class="btn" @click="sessionStore.disconnect()">Disconnect</button>
@@ -62,6 +93,17 @@ body {
   padding: 2px 8px;
   border-radius: 6px;
 }
+.wallets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 16rem; }
+.wallet {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  cursor: pointer;
+}
+.error { color: #ff8a80; max-width: 32rem; margin: 0; }
 .btn {
   padding: 10px 18px;
   border-radius: 8px;

@@ -9,8 +9,8 @@ import { useSession, useAccount } from '@partylayer/vue';
  * the live state comes in on the client once the plugin provides the store.
  */
 export const useSessionStore = defineStore('partylayer-session', () => {
-  const { status, isConnected, isConnecting, connect, disconnect } = useSession();
+  const { status, isConnected, isConnecting, lastError, connect, disconnect } = useSession();
   const { party, networkId } = useAccount();
 
-  return { status, isConnected, isConnecting, party, networkId, connect, disconnect };
+  return { status, isConnected, isConnecting, lastError, party, networkId, connect, disconnect };
 });

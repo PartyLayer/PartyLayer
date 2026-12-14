@@ -303,12 +303,12 @@ export class GenericAnnounceAdapter implements WalletAdapter {
 
   // Optional WalletAdapter surface: assigned in the ctor unless switched off, so
   // `getCapabilities()` and `'x' in adapter` feature detection stay honest.
-  restore?: WalletAdapter['restore'];
-  on?: WalletAdapter['on'];
-  ledgerApi?: WalletAdapter['ledgerApi'];
+  restore?: NonNullable<WalletAdapter['restore']>;
+  on?: NonNullable<WalletAdapter['on']>;
+  ledgerApi?: NonNullable<WalletAdapter['ledgerApi']>;
   // signMessage is optional too: assigned in the ctor only when the wallet
   // declares support, so a wallet that cannot sign is not advertised as able to.
-  signMessage?: WalletAdapter['signMessage'];
+  signMessage?: NonNullable<WalletAdapter['signMessage']>;
 
   constructor(args: GenericAnnounceAdapterArgs) {
     const configuration = { ...args, config: args.config && {

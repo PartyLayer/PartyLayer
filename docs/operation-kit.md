@@ -29,6 +29,9 @@ or a manual language choice takes priority.
 `prepare` callback. `tokenName` is an optional display label; the actual instrument
 issuer and id remain visible. Amounts are decimal strings, never JavaScript
 numbers. The form accepts positive Daml decimals with up to ten fractional digits.
+The form shows the transaction's status itself, an unknown outcome and its status
+check included. Do not also render `TransactionToast` for the same transaction, or
+the user reads every message twice.
 
 Preparation is read-only: resolve the registry factory, current choice context,
 input holdings and disclosed contracts. Return the wallet submission parameters
@@ -38,8 +41,8 @@ and a short expiry. Do not sign or submit from this callback.
 import type {
   OperationPreparationContext,
   PreparedOperation,
+  TransferIntent,
 } from '@partylayer/react/operations';
-import type { TransferIntent } from '@partylayer/core';
 
 type PrepareTransfer = (
   intent: TransferIntent,

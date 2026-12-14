@@ -79,7 +79,9 @@ module.exports = [
     // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
     // The SDK's WalletConnect setup exports add ~10 B of re-export surface here
     // (39.51 kB measured); the check itself is tree-shaken out. ~40 B headroom.
-    limit: '39.55 kB',
+    // Combined with the fresh-developer fixes (typed errors, multi-tab follow):
+    // 39.59 kB measured.
+    limit: '39.75 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -670,12 +672,33 @@ module.exports = [
     // between the id-bound and unbound paths was tried and saved nothing
     // after gzip. ~30 B headroom.
     //
+    // Then +0.47 kB (75.32 kB measured) for the fresh-developer fixes: a
+    // connect() without a walletId probes for an installed wallet and explains
+    // how to pick one instead of connecting an uninstalled catalog entry; a
+    // definite -32003 is its own TransactionRejectedError (and a traffic
+    // rejection InsufficientTrafficError) rather than a "try again" transport
+    // error; a malformed transfer intent is InvalidRequestError; a wallet
+    // error that is a plain JSON-RPC object is mapped by its code (a closed
+    // connect window is USER_REJECTED, not "Unknown error"); and the registry
+    // client reads a 304 body so browsers stop logging an aborted request.
+    // ~80 B headroom.
+    //
+    // Then +0.17 kB (75.49 kB measured) for multi-tab sync: a tab follows the
+    // session another tab saved or cleared (a storage listener, one queued
+    // pass, and restore paths that leave another tab's session stored). It
+    // came in at +0.32 kB; trimmed by reusing storedSessionIs instead of a
+    // second decrypt, a single promise queue instead of a coalescing flag, a
+    // shorter no-installed-wallet message and a leaner plain-object mapping.
+    // ~60 B headroom.
+    //
     // Then +0.65 kB (75.41 kB measured) for WalletConnect setup guidance: the
     // client checks the app's project id (empty, whitespace and placeholder ids
     // such as YOUR_PROJECT_ID never reach the relay) and a development build
     // prints one warning naming the Reown dashboard. The messages are also
     // the public getWalletConnectSetup() result. A RegExp literal instead of a
     // constructed one keeps it out of bundles that never check an id. ~90 B headroom.
-    limit: '75.5 kB',
+    // COMBINED with WalletConnect setup: 76.11 kB measured; drops ~10 kB when
+    // Loop and Nightly leave the eager default list (#411).
+    limit: '76.4 kB',
   },
 ];

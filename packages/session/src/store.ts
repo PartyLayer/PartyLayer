@@ -245,6 +245,15 @@ export function createSessionStore(
             }
           }
         })();
+      } else if (env.kind === 'connect') {
+        // Another tab connected. A tab already showing that party, or running
+        // its own connect, keeps its state. Any other tab reads the provider's
+        // live session, exactly as a reload would; it never asks the wallet to
+        // connect, so no prompt opens here.
+        if (state.status === 'connecting') return;
+        if (state.status === 'connected' && state.account?.partyId === (env.partyId ?? null)) return;
+        explicitDisconnect = false;
+        void restoreImpl();
       } else if (env.kind === 'party') {
         const previous = state.account?.partyId ?? null;
         // Already applied (this tab's own wallet reported it first), or nothing
@@ -401,6 +410,17 @@ export function createSessionStore(
       }
       // Anything else ends the session: a switch that was under way did not happen.
       switchingFrom = null;
+      // Another tab replaced or ended the session (the client follows it).
+      // That tab owns the saved snapshot and already told the others: clear
+      // nothing, broadcast nothing, never reconnect.
+      if (reason === 'other_tab') {
+        explicitDisconnect = true;
+        ++connectGeneration;
+        cancelReconnect();
+        disarmExpiry();
+        setState({ status: 'disconnected', account: null, accounts: [], networkId: null });
+        return;
+      }
       // The application ended the session through the client (not through
       // this store): never reconnect, and tell the other tabs.
       if (reason === 'disconnect' && !explicitDisconnect) {
@@ -683,6 +703,10 @@ export function createSessionStore(
         // Guarded: if the provider's connect-time events already established the
         // session via persistOnFirstConnect, this is a no-op (no double write).
         await establishConnection(); // stamp + persist + arm (once)
+        // Tell the other tabs, which read the provider's session themselves.
+        if (!disposed && generation === connectGeneration && state.status === 'connected') {
+          sync.post({ v: 1, kind: 'connect', partyId: state.account?.partyId ?? null, networkId: state.networkId });
+        }
         return state;
       } catch (err) {
         // Surface as lastError without crashing the caller (e.g. user rejected).
@@ -747,7 +771,9 @@ export function createSessionStore(
       return provider;
     },
 
-    on(eventType, handler) {
+    on(eventType, typedHandler) {
+      // The handler receives only events of `eventType`, the type it was narrowed to.
+      const handler = typedHandler as (event: SessionEvent) => void;
       let set = eventListeners.get(eventType);
       if (!set) {
         set = new Set();

@@ -50,6 +50,7 @@ import {
   isOfficialAdapterFactory,
   isCantonUpdateId,
   normalizeWalletReceipt,
+  transactionRejected,
 } from '@partylayer/core';
 import { RegistryClient } from '@partylayer/registry-client';
 import type { RegistryStatus, RegistryWalletEntry, WalletRegistryV1 } from '@partylayer/registry-client';
@@ -75,12 +76,15 @@ import { parseLedgerApiResponse } from './ledger-response';
 import {
   DEFAULT_REGISTRY_URL,
   type PartyLayerBaseConfig as PartyLayerConfig,
-  type ConnectOptions,
+  type ConnectOptions as PublicConnectOptions,
+  type ResolvedConnectOptions as ConnectOptions,
   type SessionCallOptions,
   type WalletFilter,
 } from './config-base';
 import type {
   PartyLayerEvent,
+  PartyLayerEventType,
+  PartyLayerEventListener,
   EventHandler,
   TxStatusEvent,
 } from './events';
@@ -485,6 +489,8 @@ export class PartyLayerClientBase {
   private lastListRetry = 0;
   /** Removes the online / visibility listeners that retry a deferred restore. */
   private wakeUnsubscribe: (() => void) | null = null;
+  /** The queue of syncs with the session another tab saved (see syncWithOtherTab). */
+  private tabSync: Promise<unknown> = Promise.resolve();
   public readonly registryClient: RegistryClient; // Expose for React hooks
   private logger: import('@partylayer/core').LoggerAdapter;
   /** Configured log verbosity; filtering happens centrally in {@link log}. */
@@ -583,10 +589,17 @@ export class PartyLayerClientBase {
       const wake = () => {
         if (typeof document === 'undefined' || document.visibilityState !== 'hidden') this.retryDeferredRestore();
       };
+      // Another tab of this origin saved or cleared the session (`storage`
+      // fires only in the OTHER tabs): follow it (see syncWithOtherTab).
+      const tabChanged = (event: StorageEvent) => {
+        if (event.key === null || event.key.endsWith(SESSION_STORAGE_KEY)) this.syncWithOtherTab();
+      };
       window.addEventListener('online', wake);
+      window.addEventListener('storage', tabChanged);
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', wake);
       this.wakeUnsubscribe = () => {
         window.removeEventListener('online', wake);
+        window.removeEventListener('storage', tabChanged);
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake);
       };
     }
@@ -1449,7 +1462,9 @@ export class PartyLayerClientBase {
   /**
    * Connect to a wallet
    */
-  async connect(options?: ConnectOptions): Promise<Session> {
+  async connect(input?: PublicConnectOptions): Promise<Session> {
+    // Wallet ids may be plain strings; a WalletId is the same string, branded.
+    const options = input as ConnectOptions | undefined;
     if (options?.signal?.aborted) throw new UserRejectedError('connection');
     this.initialize();
     // Refused before anything else changes: a second click must not
@@ -1540,6 +1555,32 @@ export class PartyLayerClientBase {
   }
 
   /**
+   * The wallet a `connect()` without a walletId connects to: the first listed
+   * wallet that is present on this page (its adapter reports availability
+   * `installed`: an extension it found, or a wallet that announced itself).
+   * A catalog wallet that is not installed, and a popup, QR or relay wallet
+   * the user never chose, are never picked. Without one, the caller must name
+   * a wallet (from `listWallets()`) or let the user pick: WALLET_NOT_INSTALLED
+   * with `details.reason: 'no_installed_wallet'`.
+   */
+  private async firstInstalledWallet(wallets: WalletInfo[]): Promise<WalletInfo> {
+    for (const wallet of wallets) {
+      const adapter = this.adapters.get(wallet.walletId);
+      if (!adapter) continue;
+      try {
+        const detect = await adapter.detectInstalled();
+        if (detect.availability ? detect.availability.kind === 'installed' : detect.installed) return wallet;
+      } catch {
+        // A probe that failed proves nothing either way: not auto-selected.
+      }
+    }
+    throw new WalletNotInstalledError('', 'no_installed_wallet', {
+      message: 'No installed wallet. Pass connect({ walletId }) from listWallets(), or show a wallet picker.',
+      details: { walletId: undefined, reason: 'no_installed_wallet', candidates: wallets.map((wallet) => String(wallet.walletId)) },
+    });
+  }
+
+  /**
    * Pre-resolve everything `adapter.connect()` needs WITHOUT calling it: wallet
    * selection, origin-allowlist + capability + install guards, and the adapter
    * context. `prefetchedWallets` (passed during warm-up from `listWallets`)
@@ -1621,7 +1662,7 @@ export class PartyLayerClientBase {
     } else if (availableWallets.length === 0) {
       throw new WalletNotFoundError(this.runtime.noWalletsMessage ?? 'No wallets available');
     } else {
-      selectedWallet = availableWallets[0];
+      selectedWallet = await this.firstInstalledWallet(availableWallets);
     }
 
     // Get adapter
@@ -2103,14 +2144,15 @@ export class PartyLayerClientBase {
    * registry change to the wallet's configuration it refuses; prepare again.
    */
   async prepareConnect(
-    options?: ConnectOptions,
-  ): Promise<{ walletId: WalletId; connect: (o?: ConnectOptions) => Promise<Session> }> {
+    input?: PublicConnectOptions,
+  ): Promise<{ walletId: WalletId; connect: (o?: PublicConnectOptions) => Promise<Session> }> {
+    const options = input as ConnectOptions | undefined;
     const plan = await this.resolveConnectPlan(options);
     return {
       walletId: plan.selectedWallet.walletId,
-      connect: async (overrides?: ConnectOptions) => {
+      connect: async (overrides?: PublicConnectOptions) => {
         const walletId = plan.selectedWallet.walletId;
-        const next = { ...options, ...overrides };
+        const next: ConnectOptions = { ...options, ...(overrides as ConnectOptions | undefined) };
         if ((next.walletId && next.walletId !== walletId) ||
             (next.allowWallets && !next.allowWallets.includes(walletId))) {
           throw new WalletNotFoundError(String(walletId));
@@ -2661,9 +2703,7 @@ export class PartyLayerClientBase {
       const code = record(err)?.code;
       let error = err instanceof PartyLayerError ? err
         : isTransactionRejected(err)
-          ? new TransportError('Wallet reported transaction failed', err, {
-            transactionStatus: 'failed', walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}),
-          })
+          ? transactionRejected(err, { walletId, ...(submittedCommandId ? { commandId: submittedCommandId } : {}) })
           : code === 4001 ? new UserRejectedError('submitTransaction', { walletId })
             : mapUnknownErrorToPartyLayerError(err, { phase: 'submitTransaction', walletId });
       // Settled while the dispatch is still recorded in flight (see the
@@ -3108,11 +3148,16 @@ export class PartyLayerClientBase {
   }
 
   /**
-   * Subscribe to events
+   * Subscribe to an event. The handler's event type is inferred from the
+   * name: `client.on('session:connected', ({ session }) => …)`. Its return
+   * value is ignored. Returns the unsubscribe function.
    */
-  on<T extends PartyLayerEvent>(
-    event: T['type'],
-    handler: EventHandler<T>
+  on<K extends PartyLayerEventType>(event: K, handler: PartyLayerEventListener<K>): () => void;
+  /** Subscribe with an explicit event type: `client.on<TxStatusEvent>('tx:status', …)`. */
+  on<T extends PartyLayerEvent>(event: T['type'], handler: EventHandler<T>): () => void;
+  on(
+    event: PartyLayerEventType,
+    handler: (event: never) => unknown
   ): () => void {
     if (!this.eventHandlers.has(event)) {
       this.eventHandlers.set(event, new Set());
@@ -3121,16 +3166,18 @@ export class PartyLayerClientBase {
 
     // Return unsubscribe function
     return () => {
-      this.off(event, handler);
+      this.eventHandlers.get(event)?.delete(handler as EventHandler);
     };
   }
 
   /**
-   * Unsubscribe from events
+   * Unsubscribe a handler passed to {@link on}.
    */
-  off<T extends PartyLayerEvent>(
-    event: T['type'],
-    handler: EventHandler<T>
+  off<K extends PartyLayerEventType>(event: K, handler: PartyLayerEventListener<K>): void;
+  off<T extends PartyLayerEvent>(event: T['type'], handler: EventHandler<T>): void;
+  off(
+    event: PartyLayerEventType,
+    handler: (event: never) => unknown
   ): void {
     const handlers = this.eventHandlers.get(event);
     if (handlers) {
@@ -3349,6 +3396,51 @@ export class PartyLayerClientBase {
 
 
   /**
+   * Follow the session another tab of this origin saved or cleared, so every
+   * tab shows the same account. Passes run one after another; each reads the
+   * storage as it is then, so a burst of changes settles on the last.
+   */
+  private syncWithOtherTab(): void {
+    this.tabSync = this.tabSync.then(() => this.adoptStoredSession()).catch(() => {});
+  }
+
+  /**
+   * One pass of {@link syncWithOtherTab}. The other tab's session replaces
+   * ours here only: ours ends with `session:disconnected` (`reason:
+   * 'other_tab'`) and NO wallet disconnect (the wallet connection may be the
+   * one the other tab now uses), then theirs is restored, even after a logout
+   * in this tab blocked restoring. Storage is never written or cleared here, so
+   * a tab that is behind can never delete a newer tab's session; a restore
+   * that fails here keeps it too. A connect or disconnect running in this tab
+   * wins: it writes storage last, and the other tabs follow it.
+   */
+  private async adoptStoredSession(): Promise<void> {
+    await this.restoreTask;
+    const busy = () => this.destroyed || this.connectingAdapters.size > 0 ||
+      (!!this.activeSession && this.disconnecting.has(this.activeSession));
+    if (busy()) return;
+    const stored = await this.storage.get(SESSION_STORAGE_KEY);
+    const active = this.activeSession;
+    // Ours is still the stored one (or the stored one cannot be read): nothing to follow.
+    if (active ? await this.storedSessionIs(active.sessionId) : !stored) return;
+    if (busy() || active !== this.activeSession) return;
+    ++this.sessionRevision;
+    this.deferredRestore = null;
+    if (active) {
+      this.setActiveSession(null);
+      this.emit('session:disconnected', { type: 'session:disconnected', sessionId: active.sessionId, reason: 'other_tab' });
+    }
+    if (!stored) {
+      // Logged out in another tab: as after a logout here.
+      this.restorationBlocked = true;
+      this.scheduleRewarm();
+      return;
+    }
+    this.restorationBlocked = false;
+    await this.restoreSession(true);
+  }
+
+  /**
    * Persist session to storage
    */
   private async persistSession(session: Session): Promise<void> {
@@ -3416,10 +3508,10 @@ export class PartyLayerClientBase {
   /**
    * Restore session from storage
    */
-  private restoreSession(): Promise<Session | null> {
+  private restoreSession(fromOtherTab = false): Promise<Session | null> {
     if (this.destroyed || this.restorationBlocked) return Promise.resolve(null);
     if (this.restoreTask) return this.restoreTask;
-    const task = this.restoreSessionOnce();
+    const task = this.restoreSessionOnce(fromOtherTab);
     this.restoreTask = task;
     const clear = () => {
       if (this.restoreTask !== task) return;
@@ -3431,7 +3523,12 @@ export class PartyLayerClientBase {
     return task;
   }
 
-  private async restoreSessionOnce(): Promise<Session | null> {
+  /**
+   * @param fromOtherTab Following another tab (see adoptStoredSession): a
+   *   session this tab cannot restore is left in storage for the tab that
+   *   owns it, and reported as nothing rather than as expired.
+   */
+  private async restoreSessionOnce(fromOtherTab = false): Promise<Session | null> {
     const revision = this.sessionRevision;
     const current = () => !this.destroyed && !this.restorationBlocked && revision === this.sessionRevision;
     // Track restore attempt
@@ -3454,7 +3551,7 @@ export class PartyLayerClientBase {
 
       // Check expiration
       if (session.expiresAt && Date.now() >= session.expiresAt) {
-        await this.removeSession(session.sessionId);
+        if (!fromOtherTab) await this.removeSession(session.sessionId);
         return null;
       }
 
@@ -3482,6 +3579,7 @@ export class PartyLayerClientBase {
           enforced: this.enforcement !== 'off',
         }, correlationId);
         if (this.enforcement !== 'off') {
+          if (fromOtherTab) return null;
           this.log('warn', 'session:restore_network_mismatch', 'Refused session restore: network mismatch', {
             expected: mismatch.expected,
             actual: mismatch.actual,
@@ -3515,6 +3613,7 @@ export class PartyLayerClientBase {
           !this.nativeOwner?.legacyHintNames(String(session.walletId))) {
         // Saved by a non-native integration: a native wallet is not restored
         // from it; the user reconnects explicitly.
+        if (fromOtherTab) return null;
         await this.removeSession(session.sessionId);
         this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
         return null;
@@ -3590,7 +3689,8 @@ export class PartyLayerClientBase {
           // says nothing about the saved one, so keep it.
           return null;
         } else {
-          // Restore failed - clear session
+          // Restore failed - clear session (unless it is another tab's).
+          if (fromOtherTab) return null;
           await this.removeSession(session.sessionId);
           this.emit('session:expired', {
             type: 'session:expired',
@@ -3607,6 +3707,7 @@ export class PartyLayerClientBase {
         return this.deferRestore(session, 'wallet not available', correlationId);
       }
       if (this.nativeOwner && adapter && nativeOwnerBindings.has(adapter)) {
+        if (fromOtherTab) return null;
         await this.removeSession(session.sessionId);
         this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
         return null;
@@ -3624,7 +3725,7 @@ export class PartyLayerClientBase {
       // Corrupt or legacy plaintext caches cannot authenticate a restore. A
       // superseded restore must not clear a newer connection's queued storage.
       if (!current()) return this.activeSession;
-      await this.removeSession();
+      if (!fromOtherTab) await this.removeSession();
       this.log('warn', 'session:restore_failed', 'Failed to restore session', {
         error: err instanceof Error ? err.message : String(err),
       }, correlationId);

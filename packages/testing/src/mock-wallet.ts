@@ -51,6 +51,20 @@ export interface MockWalletConfig {
 }
 
 const DEFAULT_PARTY = 'party::mock-1';
+
+/**
+ * The deterministic Canton update id (`1220` + 64 hex digits) the mock reports
+ * for a committed command, so a test can assert it.
+ */
+export function mockUpdateId(commandId: string): string {
+  let hex = '';
+  let h = 0x811c9dc5;
+  for (let round = 0; hex.length < 64; round += 1) {
+    for (const ch of `${commandId}#${round}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    hex += h.toString(16).padStart(8, '0');
+  }
+  return `1220${hex.slice(0, 64)}`;
+}
 const DEFAULT_NETWORK = 'devnet';
 
 function wait(ms: number): Promise<void> {
@@ -66,6 +80,7 @@ export function createMockWalletClient(config: MockWalletConfig = {}): MockWalle
   const partyId = config.partyId ?? DEFAULT_PARTY;
   const network = config.network ?? DEFAULT_NETWORK;
   let connected = config.connected ?? false;
+  let submissions = 0;
 
   const handlers = new Map<string, Set<(event: unknown) => void>>();
 
@@ -90,8 +105,24 @@ export function createMockWalletClient(config: MockWalletConfig = {}): MockWalle
   async function gate(method: MockMethod): Promise<void> {
     const delay = config.delays?.[method];
     if (delay && delay > 0) await wait(delay);
-    const scenario = config.scenarios?.[method];
+    const scenario = scenarioFor(method);
     if (scenario) throw scenarioToError(scenario);
+  }
+
+  /**
+   * The user declines a transaction at the wallet's approval, before it signs
+   * anything: `submitTransaction: 'userRejected'` is raised at the signing
+   * step, so the app sees a definite USER_REJECTED. (Raised after the wallet
+   * signed, the same refusal could not prove the command did not commit, and
+   * the SDK would rightly report an unknown outcome.)
+   */
+  function scenarioFor(method: MockMethod): MockScenario | undefined {
+    const own = config.scenarios?.[method];
+    if (method === 'signTransaction' && own === undefined && config.scenarios?.submitTransaction === 'userRejected') {
+      return 'userRejected';
+    }
+    if (method === 'submitTransaction' && own === 'userRejected') return undefined;
+    return own;
   }
 
   function fire(event: string, payload: unknown): void {
@@ -129,14 +160,19 @@ export function createMockWalletClient(config: MockWalletConfig = {}): MockWalle
         partyId,
       };
     },
-    async submitTransaction() {
+    async submitTransaction(_params, options) {
       await gate('submitTransaction');
+      submissions += 1;
+      const commandId = options?.requestCommandId ?? `mock-command-${submissions}`;
+      // Committed: a well-formed Canton update id, so the SDK reports the
+      // transaction committed (`updateId`) and a flow reaches `confirmed`.
+      const updateId = mockUpdateId(commandId);
       return {
-        transactionHash: 'mock-tx-hash',
+        transactionHash: updateId,
         submittedAt: 0,
-        commandId: 'mock-command-1',
-        updateId: 'mock-update-1',
-        completionOffset: 42,
+        commandId,
+        updateId,
+        completionOffset: 41 + submissions,
       };
     },
     async ledgerApi(params) {
@@ -172,9 +208,9 @@ export function createMockWalletClient(config: MockWalletConfig = {}): MockWalle
  * to make specific methods fail with the repo's existing error codes.
  *
  * @example
- *   const provider = createMockWallet();                       // happy path
- *   const provider = createMockWallet({                        // connect ok, submit fails
- *     scenarios: { submitTransaction: 'synchronizerError' },
+ *   const provider = createMockWallet();                       // happy path: commits with a 1220… update id
+ *   const provider = createMockWallet({                        // connect ok, the ledger rejects the submit
+ *     scenarios: { submitTransaction: 'ledgerRejected' },
  *   });
  */
 export function createMockWallet(config: MockWalletConfig = {}): CIP0103Provider {

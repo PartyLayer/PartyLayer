@@ -453,7 +453,8 @@ function wireEvents(
 
   // session:disconnected and session:expired → statusChanged (disconnected).
   // The SDK's reason is passed on, so a session store can tell a wallet switch
-  // ('switched') and an application logout ('disconnect') from a dropped session.
+  // ('switched'), an application logout ('disconnect') and a session another
+  // tab replaced or ended ('other_tab') from a dropped session.
   const disconnectedStatus = (event?: unknown) => {
     const reason = record(event)?.reason;
     eventBus.emit(CIP0103_EVENTS.STATUS_CHANGED, {
@@ -463,7 +464,7 @@ function wireEvents(
         version: PROVIDER_VERSION,
         providerType: 'browser',
       },
-      ...(reason === 'switched' || reason === 'disconnect' ? { reason } : {}),
+      ...(reason === 'switched' || reason === 'disconnect' || reason === 'other_tab' ? { reason } : {}),
     } satisfies CIP0103StatusEvent & { reason?: string });
   };
   client.on('session:disconnected', disconnectedStatus);
