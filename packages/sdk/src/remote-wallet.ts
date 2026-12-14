@@ -723,10 +723,13 @@ function createConnection(config: RemoteConfig) {
         }));
       }
       const event = await Promise.race(waits);
-      closeWindow(popup);
       // The shared receipt contract turns this into a receipt or a terminal failure.
       return { tx: event };
     } finally {
+      // However the wait ended (an outcome, a timeout, a lost stream, the
+      // connection ending), the approval window must not stay open: approving
+      // it after the app was told "unknown" would execute behind the app's back.
+      closeWindow(popup);
       attempt.abort();
       streamWaiters.delete(failStream);
       listeners.get('txChanged')?.delete(onTx);
@@ -770,7 +773,16 @@ function createConnection(config: RemoteConfig) {
     /** Silent: reuse this adapter's own stored session if the wallet still accepts it. */
     async restore(): Promise<boolean> {
       if (!token) return false;
-      const status = await authed('status').catch(() => undefined);
+      let status: unknown;
+      try {
+        status = await authed('status');
+      } catch (error) {
+        // The wallet refused the token: the session is over. A request that did
+        // not complete (offline, a timeout, a 5xx) proves nothing, so the
+        // restore fails and the saved session is checked again later.
+        if (error instanceof RemoteWalletRpcError && error.definite) return false;
+        throw error;
+      }
       if (!liveConnection(status)) return false;
       owned = true;
       openStream();

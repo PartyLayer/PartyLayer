@@ -246,6 +246,13 @@ export interface Session {
    */
   networkMismatch?: { expected: string; actual: string };
   /**
+   * `false` when the wallet did not report its network at connect (it answered
+   * nothing, or `canton:unknown`) and nothing else ties it to one, so `network`
+   * is the dApp's configured network, assumed rather than verified. Absent when
+   * the network was reported or is fixed by the wallet's host.
+   */
+  networkReported?: boolean;
+  /**
    * Wallet-reported payout preapproval (fund-safety signal). When true, a payout
    * to this party lands directly; when false/absent, it may strand as an
    * unaccepted offer. A passthrough of what the wallet reports at connect;

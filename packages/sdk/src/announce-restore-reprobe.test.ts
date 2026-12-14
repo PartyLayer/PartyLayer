@@ -165,11 +165,21 @@ describe('native announced-wallet cache migration', () => {
     responses.getPrimaryAccount = { __error: { code: -32603, message: 'Account unavailable' } };
     const client = makeClientB(storage);
     const expired = vi.fn(); client.on('session:expired', expired);
+    const connected = vi.fn(); client.on('session:connected', connected);
     announce(SEND_ANNOUNCE_ID);
     expect(await client.getActiveSession()).toBeNull();
-    expect(expired).toHaveBeenCalledTimes(1);
+    // An internal error is not the wallet ending the session: the saved
+    // session is kept (never shown as connected) and checked again later.
+    expect(expired).not.toHaveBeenCalled();
+    expect(await storage.get('active_session')).not.toBeNull();
     const wallets = await client.listWallets({ includeExperimental: true });
     expect(wallets.some(wallet => String(wallet.walletId) === 'send')).toBe(true);
+    // The wallet answers again: the next re-list restores the same session.
+    responses.getPrimaryAccount = ACCOUNT;
+    await client.listWallets({ includeExperimental: true });
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect((await client.getActiveSession())?.partyId).toBe(PARTY);
+    expect(expired).not.toHaveBeenCalled();
     off(); client.destroy();
   });
 
@@ -192,3 +202,19 @@ describe('native announced-wallet cache migration', () => {
     off(); client.destroy();
   });
 });
+
+describe('an announced extension that stopped answering', () => {
+  it('fails the click quickly as WALLET_NOT_INSTALLED instead of waiting for the connect deadline', async () => {
+    const storage = memStorage();
+    const client = makeClientB(storage);
+    announce(SEND_ANNOUNCE_ID);
+    await client.listWallets({ includeExperimental: true });
+    // No responder: the extension was disabled after it announced.
+    const started = Date.now();
+    await expect(client.connect({ walletId: toWalletId('send'), timeoutMs: 60_000 }))
+      .rejects.toMatchObject({ code: 'WALLET_NOT_INSTALLED' });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    client.destroy();
+  }, 15_000);
+});
+

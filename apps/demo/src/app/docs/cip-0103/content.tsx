@@ -477,7 +477,7 @@ detectNetworkMismatch('devnet', reading.network);
 
       <H3>Error Mapping</H3>
       <P>
-        The PartyLayer code stays in <Code>{'data.originalCode'}</Code>. A submission whose outcome is
+        The PartyLayer code stays in <Code>{'data.originalCode'}</Code>. A <Code>{'ledgerApi'}</Code> error keeps the wallet's own numeric code (a <Code>{'4100'}</Code> scope refusal stays <Code>{'4100'}</Code>, a <Code>{'-32602'}</Code> stays <Code>{'-32602'}</Code>). A submission whose outcome is
         unknown is <Code>{'-32002'}</Code> with <Code>{"originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'"}</Code>: it may
         still commit, so confirm it on the ledger and never send it again. Other <Code>{'-32002'}</Code> causes
         (a blocked approval window, a missing wallet) sent nothing. A transaction the wallet or ledger

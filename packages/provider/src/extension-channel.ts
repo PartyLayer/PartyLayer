@@ -55,7 +55,19 @@ export interface ExtensionChannelOptions {
    * unknown, not failed. `destroy()` and `abortPending()` end them sooner.
    */
   timeoutMs?: number;
+  /**
+   * How long `connect` waits for the extension to answer a silent `status`
+   * read before it asks for approval. Default
+   * {@link EXTENSION_LIVENESS_TIMEOUT_MS}. An extension that was disabled,
+   * removed or updated after it announced never answers; `connect` then fails
+   * at once with code 4900 and `data.reason: 'unresponsive'`, instead of
+   * waiting for the caller's whole connect deadline.
+   */
+  livenessTimeoutMs?: number;
 }
+
+/** Default time in ms an extension has to answer the liveness read before `connect`. */
+export const EXTENSION_LIVENESS_TIMEOUT_MS = 3_000;
 
 /**
  * Ceiling in ms for a user-approval request (`signMessage`, `prepareExecute`,
@@ -104,6 +116,7 @@ export function createExtensionChannelProvider(
 ): ExtensionChannelProvider {
   const target = options.target;
   const timeoutMs = options.timeoutMs ?? 30_000;
+  const livenessTimeoutMs = options.livenessTimeoutMs ?? EXTENSION_LIVENESS_TIMEOUT_MS;
   const eventBus = new CIP0103EventBus();
   // Unique per-provider prefix so concurrent providers never match each other's
   // responses on the shared window message bus.
@@ -179,6 +192,54 @@ export function createExtensionChannelProvider(
     return origin && origin !== 'null' ? origin : '*';
   }
 
+  /**
+   * Post one request. `liveness` bounds a silent read whose silence means the
+   * extension is gone: it rejects as not delivered, 4900 `unresponsive`.
+   */
+  function send<T>(args: CIP0103RequestPayload, liveness?: number): Promise<T> {
+    listen();
+    const id = `${channelId}-${++requestSeq}`;
+    return new Promise<T>((resolve, reject) => {
+      const limitMs = liveness ?? (APPROVAL_METHODS.has(args.method) ? EXTENSION_APPROVAL_TIMEOUT_MS : timeoutMs);
+      const timer = CALLER_BOUNDED_METHODS.has(args.method) ? undefined : setTimeout(() => {
+        pending.delete(id);
+        detachIfIdle();
+        if (liveness !== undefined) {
+          reject(new ProviderRpcError(
+            'Wallet extension is not responding',
+            RPC_ERRORS.DISCONNECTED,
+            { reason: 'unresponsive' },
+          ));
+          return;
+        }
+        // The extension had the request: its outcome is unknown, not refused.
+        reject(
+          new ProviderRpcError(
+            `Wallet request "${args.method}" timed out after ${limitMs}ms`,
+            JSON_RPC_ERRORS.INTERNAL_ERROR,
+            { delivered: true },
+          ),
+        );
+      }, limitMs);
+      pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+
+      const message = {
+        type: SPLICE_WALLET_REQUEST,
+        request: {
+          jsonrpc: '2.0' as const,
+          id,
+          method: args.method,
+          ...(args.params !== undefined ? { params: args.params } : {}),
+        },
+        ...(target ? { target } : {}),
+      };
+      try { window.postMessage(message, postTargetOrigin()); }
+      catch (error) {
+        pending.delete(id); clearTimeout(timer); detachIfIdle(); reject(error);
+      }
+    });
+  }
+
   const provider: ExtensionChannelProvider = {
     request<T>(args: CIP0103RequestPayload): Promise<T> {
       try { validateRequestPayload(args); }
@@ -189,39 +250,19 @@ export function createExtensionChannelProvider(
           new ProviderRpcError('No window: extension channel unavailable', JSON_RPC_ERRORS.INTERNAL_ERROR),
         );
       }
-      listen();
-      const id = `${channelId}-${++requestSeq}`;
-      return new Promise<T>((resolve, reject) => {
-        const limitMs = APPROVAL_METHODS.has(args.method) ? EXTENSION_APPROVAL_TIMEOUT_MS : timeoutMs;
-        const timer = CALLER_BOUNDED_METHODS.has(args.method) ? undefined : setTimeout(() => {
-          pending.delete(id);
-          detachIfIdle();
-          // The extension had the request: its outcome is unknown, not refused.
-          reject(
-            new ProviderRpcError(
-              `Wallet request "${args.method}" timed out after ${limitMs}ms`,
-              JSON_RPC_ERRORS.INTERNAL_ERROR,
-              { delivered: true },
-            ),
-          );
-        }, limitMs);
-        pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
-
-        const message = {
-          type: SPLICE_WALLET_REQUEST,
-          request: {
-            jsonrpc: '2.0' as const,
-            id,
-            method: args.method,
-            ...(args.params !== undefined ? { params: args.params } : {}),
-          },
-          ...(target ? { target } : {}),
-        };
-        try { window.postMessage(message, postTargetOrigin()); }
-        catch (error) {
-          pending.delete(id); clearTimeout(timer); detachIfIdle(); reject(error);
-        }
-      });
+      if (args.method !== 'connect') return send<T>(args);
+      // A connect has no channel deadline, so first check that the extension
+      // still answers at all. Any answer, an error included, proves it is there.
+      return send({ method: 'status' }, livenessTimeoutMs).then(
+        () => {
+          if (destroyed) throw new ProviderRpcError('Extension channel was destroyed', RPC_ERRORS.DISCONNECTED);
+          return send<T>(args);
+        },
+        (error: unknown) => {
+          if (destroyed || (error as { data?: { reason?: unknown } } | null)?.data?.reason === 'unresponsive') throw error;
+          return send<T>(args);
+        },
+      );
     },
     on(event, listener) {
       if (destroyed) return provider;

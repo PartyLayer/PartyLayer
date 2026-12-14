@@ -183,6 +183,19 @@ describe('authorized wallet Ledger API v2 reads', () => {
     expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status']);
   });
 
+  it('re-checks a session whose network was assumed, and refuses a read the wallet now places elsewhere', async () => {
+    session!.networkReported = false;
+    request.mockResolvedValueOnce({ connection: { isConnected: true }, network: { networkId: 'canton:mainnet' } });
+    await expect(createWalletLedgerReader(client, options).readHoldings()).rejects.toThrow(/different network/);
+    expect(request.mock.calls.map(([call]) => call.method)).toEqual(['status']);
+  });
+
+  it('still reads a session whose network was assumed when the wallet still names none', async () => {
+    session!.networkReported = false;
+    request.mockResolvedValueOnce({ connection: { isConnected: true }, network: { networkId: 'canton:unknown' } });
+    expect((await createWalletLedgerReader(client, options).readHoldings()).holdings).toHaveLength(1);
+  });
+
   it('rejects a changed primary account before reading through an unlisted provider', async () => {
     session!.capabilitiesSnapshot = [];
     request.mockResolvedValueOnce({ provider: { id: 'new-cip0103-wallet' }, connection: { isConnected: true } });

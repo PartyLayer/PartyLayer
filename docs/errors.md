@@ -11,8 +11,8 @@ All errors extend `PartyLayerError` and have a stable `code` property for progra
 |------|-------|-------------|------------|
 | `WALLET_NOT_FOUND` | `WalletNotFoundError` | No wallet with this id is known (not in registry, no adapter registered) | "Wallet not found. Please check the wallet ID." |
 | `ADAPTER_NOT_REGISTERED` | `AdapterNotRegisteredError` | A popup/remote (discovery-adapter) wallet was selected but the app registered no matching provider adapter | "This wallet needs additional setup by the app." |
-| `WALLET_NOT_INSTALLED` | `WalletNotInstalledError` | Wallet extension/SDK not installed | "Please install [Wallet Name] to continue." |
-| `USER_REJECTED` | `UserRejectedError` | User rejected the operation | "Operation cancelled by user." |
+| `WALLET_NOT_INSTALLED` | `WalletNotInstalledError` | Wallet extension/SDK not installed, or an extension that announced but no longer answers (disabled, removed or updated) | "Please install [Wallet Name] to continue." |
+| `USER_REJECTED` | `UserRejectedError` | User rejected the operation. Also a connect that a newer connect or a `disconnect()` replaced (`details.reason: 'superseded'`, no `error` event) | "Operation cancelled by user." |
 | `ORIGIN_NOT_ALLOWED` | `OriginNotAllowedError` | Origin not in allowlist | "This origin is not allowed to connect." |
 | `SESSION_EXPIRED` | `SessionExpiredError` | Session has expired, or no wallet is connected (`details.reason: 'no_active_session'`). A wallet refusing a sign, submit, transfer or ledger call with 4100 also ends the session (`session:expired`) | "Session expired. Please reconnect." |
 | `CAPABILITY_NOT_SUPPORTED` | `CapabilityNotSupportedError` | Wallet doesn't support capability | "This wallet doesn't support [capability]." |

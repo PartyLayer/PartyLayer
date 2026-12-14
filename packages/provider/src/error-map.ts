@@ -54,6 +54,9 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
  */
 function rpcCodeFor(err: PartyLayerError): number {
   if (err.code === 'SUBMISSION_OUTCOME_UNKNOWN') return JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE;
+  // A wallet's own code, kept by the client for a Ledger API refusal.
+  const walletRpcCode = err.details?.walletRpcCode;
+  if (typeof walletRpcCode === 'number' && Number.isInteger(walletRpcCode)) return walletRpcCode;
   const status = err.details?.transactionStatus;
   if (status === 'failed' || (status === 'rejected' && err.code !== 'USER_REJECTED')) {
     return JSON_RPC_ERRORS.TRANSACTION_REJECTED;

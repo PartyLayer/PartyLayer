@@ -32,6 +32,13 @@ describe('toProviderRpcError', () => {
     expect(result.code).toBe(JSON_RPC_ERRORS.INVALID_INPUT);
   });
 
+  it('keeps a wallet JSON-RPC code the client recorded, but never over an unknown outcome', () => {
+    const scope = new TransportError('Out of scope', undefined, { phase: 'ledgerApi', walletRpcCode: 4100 });
+    expect(toProviderRpcError(scope).code).toBe(4100);
+    const unknown = new SubmissionOutcomeUnknownError('Outcome unknown', { walletRpcCode: 4100 });
+    expect(toProviderRpcError(unknown).code).toBe(JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+  });
+
   it('should map standard Error to -32603', () => {
     const err = new Error('something broke');
     const result = toProviderRpcError(err);

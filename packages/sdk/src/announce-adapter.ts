@@ -48,7 +48,7 @@ import type {
   WalletAdapter,
   WalletId,
 } from '@partylayer/core';
-import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError } from '@partylayer/core';
+import { toPartyId, toWalletId, detectNetworkMismatch, SubmissionOutcomeUnknownError, WalletNotInstalledError } from '@partylayer/core';
 import { canonicalLedgerApiParams } from './ledger-response';
 import { readWalletNetwork, warnUnreportedNetwork } from './wallet-network';
 import { submitViaPrepareExecute, type ExecuteVerbState } from './prepare-execute';
@@ -364,8 +364,18 @@ export class GenericAnnounceAdapter implements WalletAdapter {
     return this.guarded(async () => {
       // CIP-0103 connect handshake over the target-scoped channel.
       const owner = nativeOwnerBindings.get(this);
-      const native = owner ? await owner.connect(String(this.walletId), options?.signal) : undefined;
-      if (!owner) assertConnectionAccepted(await this.provider.request({ method: 'connect' }));
+      let native: Awaited<ReturnType<NonNullable<typeof owner>['connect']>> | undefined;
+      try {
+        native = owner ? await owner.connect(String(this.walletId), options?.signal) : undefined;
+        if (!owner) assertConnectionAccepted(await this.provider.request({ method: 'connect' }));
+      } catch (error) {
+        // The extension announced earlier but no longer answers at all
+        // (disabled, removed, or updated under an open page).
+        if (unresponsiveExtension(error)) {
+          throw new WalletNotInstalledError(String(this.walletId), 'extension not responding');
+        }
+        throw error;
+      }
       const account = native?.account ?? await this.provider.request<CIP0103Account>({
         method: 'getPrimaryAccount',
       });
@@ -388,7 +398,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       const reading = native
         ? { network: native.network, reported: native.networkReported !== false }
         : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
-      if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+      const unreported = !reading.reported;
+      if (unreported) warnUnreportedNetwork(ctx, String(this.walletId));
       const network = reading.network;
       const session: Partial<Session> = {
         walletId: this.walletId,
@@ -396,6 +407,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         network: network as NetworkId,
         // The wallet's payout-preapproval report, only when it gives one.
         ...preapprovalOf(account),
+        // The network is assumed, not verified: say so on the session.
+        ...(unreported ? { networkReported: false } : {}),
       };
       // Additive: richer metadata only when opted in AND the provider returned it.
       // Static config fills gaps; runtime RPC wins on a key collision (static
@@ -567,6 +580,16 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       throw mapped ?? err;
     }
   }
+}
+
+/** The extension channel's "no answer to the liveness read" refusal (see extension-channel). */
+function unresponsiveExtension(error: unknown): boolean {
+  for (let current = error, depth = 0; current && typeof current === 'object' && depth < 4; depth++) {
+    const value = current as { data?: { reason?: unknown }; cause?: unknown };
+    if (value.data?.reason === 'unresponsive') return true;
+    current = value.cause;
+  }
+  return false;
 }
 
 /** Build the string-only session metadata from a status/account (omit missing). */

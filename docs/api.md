@@ -30,7 +30,10 @@ interface PartyLayerConfig {
   registryUrl?: string;
   /** Registry channel (default: 'stable') */
   channel?: 'stable' | 'beta';
-  /** Network-mismatch enforcement policy (default: 'guard') */
+  /**
+   * Network-mismatch enforcement policy (default: 'guard'). 'strict' also
+   * refuses, on mainnet, a wallet that does not report its network at all.
+   */
   networkEnforcement?: 'off' | 'guard' | 'strict';
   /** Custom storage adapter (default: localStorage) */
   storage?: StorageAdapter;
@@ -647,6 +650,8 @@ interface Session {
   capabilitiesSnapshot: CapabilityKey[];
   metadata?: Record<string, string>;
   networkMismatch?: { expected: string; actual: string };
+  /** false: the wallet did not report a network; `network` is the dApp's, assumed */
+  networkReported?: boolean;
 }
 
 interface WalletInfo {

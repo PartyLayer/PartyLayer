@@ -458,7 +458,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     // host already fixes the network; only a wallet with nothing tying it to a
     // network is unverified. Walley reports `canton:unknown` on every host
     // (dev.walley.cc, staging.walley.cc, walley.cc), so this is its normal path.
-    if (!reading.reported && !this.hostFor(ctx.network)) warnUnreportedNetwork(ctx, String(this.walletId));
+    const unreported = !reading.reported && !this.hostFor(ctx.network);
+    if (unreported) warnUnreportedNetwork(ctx, String(this.walletId));
     const network = reading.network;
     const session: Partial<Session> = {
       walletId: this.walletId,
@@ -466,24 +467,31 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       network: network as NetworkId,
       // The wallet's payout-preapproval report, only when it gives one.
       ...preapprovalOf(account),
+      // The network is assumed, not verified: say so on the session.
+      ...(unreported ? { networkReported: false } : {}),
     };
     return { partyId, session, capabilities: this.getCapabilities() };
   }
 
   /** Restore silently and validate the live party before exposing a connected session. */
   async restore(ctx: AdapterContext, persisted: PersistedSession): Promise<Session | null> {
-    try {
-      if (persisted.expiresAt && Date.now() >= persisted.expiresAt) return null;
+    if (persisted.expiresAt && Date.now() >= persisted.expiresAt) return null;
+    const owner = nativeOwnerBindings.get(this);
+    if (owner) {
+      // Not caught: a wallet host not known yet (the registry was unreachable),
+      // a discovery client that did not load, or a wallet that did not answer
+      // leaves the saved session in place to be checked again. Only the
+      // wallet's own "no session" (null) ends it.
       this.resolveOfficial(ctx.network);
-      const owner = nativeOwnerBindings.get(this);
-      if (owner) {
-        await this.prepareNativeConnection(ctx.network);
-        const restored = await owner.restore({
-          id: String(this.walletId), partyId: persisted.partyId, network: persisted.network,
-        });
-        return restored?.id === String(this.walletId)
-          ? { ...persisted, walletId: this.walletId, capabilitiesSnapshot: this.getCapabilities() } as Session : null;
-      }
+      await this.prepareNativeConnection(ctx.network);
+      const restored = await owner.restore({
+        id: String(this.walletId), partyId: persisted.partyId, network: persisted.network,
+      });
+      return restored?.id === String(this.walletId)
+        ? { ...persisted, walletId: this.walletId, capabilitiesSnapshot: this.getCapabilities() } as Session : null;
+    }
+    try {
+      this.resolveOfficial(ctx.network);
       if (this.official?.restore) {
         const restored = await this.official.restore();
         if (!restored) return null;
