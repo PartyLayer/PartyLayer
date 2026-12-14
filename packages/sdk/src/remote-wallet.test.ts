@@ -545,6 +545,34 @@ describe('createRemoteWalletAdapter: session storage and restore', () => {
     expect(expired).not.toHaveBeenCalled();
   });
 
+  it('a click on the wallet being restored connects it, even while the silent probe still waits on the gateway', async () => {
+    let slow = false;
+    let probes = 0;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (slow && probes++ === 0) return new Promise(() => { /* the slow gateway never answers the probe */ });
+        return auth && /tok-/.test(auth)
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await connectWithLogin(first, gw);
+    first.destroy();
+
+    slow = true;
+    popup = fakeWindow();
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    void second.getActiveSession();
+    await vi.waitFor(() => expect(probes).toBe(1));
+    // The user clicks the same wallet while its restore probe is running.
+    const session = await connectWithLogin(second, gw, 'tok-again');
+    expect(session).toMatchObject({ walletId: 'gateway', partyId: PARTY });
+    // The connection the click made is live: the probe did not tear it down.
+    await expect(second.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))
+      .resolves.toEqual({ response: '{"offset":7}' });
+  });
+
   it('keeps sessions of different URLs apart', async () => {
     const gw = gateway();
     const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);

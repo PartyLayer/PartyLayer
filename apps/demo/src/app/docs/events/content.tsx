@@ -89,7 +89,7 @@ interface Session {
       <P><Strong>Triggered by:</Strong></P>
       <UL>
         <LI>Session expiration check in <Code>{'getActiveSession()'}</Code>: emitted once, and with no <Code>{'session:disconnected'}</Code></LI>
-        <LI>A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports <Code>{'isConnected: false'}</Code> (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session.</LI>
+        <LI>A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports <Code>{'isConnected: false'}</Code> (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session. A connect click while a silent restore probe is still running ends that probe: a click on the same wallet connects it, and a click on another wallet leaves the saved session in storage, unrestored on this page.</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>

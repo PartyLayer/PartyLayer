@@ -1472,7 +1472,7 @@ export class PartyLayerClientBase {
     try {
       // A silent restore probe (a saved session checked again when the picker
       // opened) yields to the click: its result would be discarded anyway.
-      this.nativeOwner?.cancelRestore();
+      this.nativeOwner?.cancelRestore(options?.walletId !== undefined ? String(options.walletId) : undefined);
       if (this.nativeOwner?.busy) await this.waitForNativeOwner(options);
       this.nativeOwner?.assertAvailable();
       // Popup-safe fast-path: a pre-warmed plan for a popup/remote

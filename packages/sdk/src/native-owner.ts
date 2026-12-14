@@ -42,8 +42,10 @@ interface Operation {
   abort: AbortController;
   id?: string;
   identity?: NativeIdentity;
-  /** A silent restore probe, which a user's connect may cancel. */
-  restore?: true;
+  /** The wallet a silent restore probe checks; a user's connect may cancel it. */
+  restoreOf?: string;
+  /** Cancelled by a click on the same wallet, which now uses its source. */
+  sourceTaken?: boolean;
 }
 
 /** The live native connection: the official client's session, or one restored by PartyLayer. */
@@ -274,9 +276,12 @@ export class NativeConnectionOwner {
    * probe. The restore then fails as "could not be reached": the saved
    * session is kept, never ended. Nothing else is cancelled.
    */
-  cancelRestore(): void {
+  cancelRestore(walletId?: string): void {
     const operation = this.operation;
-    if (!operation?.restore) return;
+    if (!operation?.restoreOf) return;
+    // A click on the wallet being restored takes over its source: the
+    // abandoned probe must not tear it down under the new login window.
+    operation.sourceTaken = operation.restoreOf === walletId;
     operation.abort.abort();
     this.operation = null;
   }
@@ -413,7 +418,7 @@ export class NativeConnectionOwner {
           operation.identity = await readIdentity(provider, registration, operation.abort.signal);
           return this.guard(provider, registration) as ReturnType<ProviderAdapter['provider']>;
         } catch (error) {
-          teardown(source);
+          if (!operation.sourceTaken) teardown(source);
           throw error;
         }
       },
@@ -608,7 +613,7 @@ export class NativeConnectionOwner {
     const registration = expected && this.registrations.get(expected.id);
     if (!registration) return null;
     registration.expected = expected;
-    const operation: Operation = { abort: new AbortController(), restore: true };
+    const operation: Operation = { abort: new AbortController(), restoreOf: registration.id };
     this.operation = operation;
     const timeout = setTimeout(() => operation.abort.abort(), SILENT_PROBE_TIMEOUT_MS);
     const adapter = this.wrap(registration);
@@ -627,7 +632,7 @@ export class NativeConnectionOwner {
         if (!provider) return null;
         if (!operation.identity || operation.abort.signal.aborted || this.disposed || !this.client ||
             this.client.getActiveSession()) {
-          teardown(registration.source);
+          if (!operation.sourceTaken) teardown(registration.source);
           if (operation.abort.signal.aborted && !this.disposed) throw disconnected();
           return null;
         }

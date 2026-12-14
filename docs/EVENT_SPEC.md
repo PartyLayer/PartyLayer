@@ -97,7 +97,7 @@ interface SessionExpiredEvent {
 
 **Triggered by:**
 - Session expiration check in `getActiveSession()`: emitted once, and with no `session:disconnected`
-- A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports `isConnected: false` (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session.
+- A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports `isConnected: false` (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session. A connect click while a silent restore probe is still running ends that probe: a click on the same wallet connects it, and a click on another wallet leaves the saved session in storage, unrestored on this page.
 
 **Metrics mapping:**
 - No direct metric (tracked as session lifecycle)
