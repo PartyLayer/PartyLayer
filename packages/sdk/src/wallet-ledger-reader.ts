@@ -1,5 +1,5 @@
 import { parseLedgerApiResponse, readLedgerOffset } from './ledger-response';
-import { detectNetworkMismatch, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
+import { detectNetworkMismatch, isUnknownNetworkReport, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
 export interface WalletLedgerClient {
@@ -270,6 +270,17 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         const current = await client.getActiveSession();
         if (stopped || !current || current.networkMismatch || identity(current) !== captured) throw new Error('Wallet session changed during ledger read');
       };
+      if (!applicationRequest && session.networkReported === false) {
+        // The session's network was assumed at connect, not reported: ask the
+        // wallet again, and refuse a read it now places on another network.
+        await assertCurrent();
+        const status = object(await client.asProvider().request({ method: 'status' }));
+        await assertCurrent();
+        const reported = object(status.network).networkId;
+        if (typeof reported === 'string' && !isUnknownNetworkReport(reported) && detectNetworkMismatch(networkId, reported)) {
+          throw new Error('The wallet reports a different network for the ledger read');
+        }
+      }
       if (!applicationRequest && !session.capabilitiesSnapshot.includes('ledgerApi')) {
         await assertCurrent();
         const provider = client.asProvider();

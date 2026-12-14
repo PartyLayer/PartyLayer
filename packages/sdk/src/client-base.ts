@@ -41,6 +41,7 @@ import {
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
   detectNetworkMismatch,
+  toCAIP2Network,
   mapUnknownErrorToPartyLayerError,
   capabilityGuard,
   installGuard,
@@ -1785,6 +1786,7 @@ export class PartyLayerClientBase {
       // Fund-safety passthrough: the wallet's payout-preapproval signal, if the
       // adapter surfaced it at connect. Optional; absent when not reported.
       hasPreapproval: result.session.hasPreapproval,
+      ...(result.session.networkReported === false ? { networkReported: false } : {}),
       utilityPreapprovalAdmins: result.session.utilityPreapprovalAdmins,
     };
 
@@ -1808,6 +1810,14 @@ export class PartyLayerClientBase {
         else this.releaseAbandonedConnection(adapter, selectedWallet.walletId, result, 1);
         throw new NetworkMismatchError(mismatch.expected, mismatch.actual);
       }
+    }
+    // 'strict' on mainnet does not take an assumed network on trust: a wallet
+    // that did not report one could be on any network.
+    if (this.enforcement === 'strict' && session.networkReported === false &&
+        !detectNetworkMismatch('mainnet', this.config.network)) {
+      if (nativeOwnerBindings.has(adapter)) await this.nativeOwner?.disconnect();
+      else this.releaseAbandonedConnection(adapter, selectedWallet.walletId, result, 1);
+      throw new NetworkMismatchError(toCAIP2Network(this.config.network).networkId, 'unreported');
     }
 
     // The new wallet is connected: only now end the previous session.

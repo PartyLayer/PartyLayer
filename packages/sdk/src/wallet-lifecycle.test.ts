@@ -429,6 +429,21 @@ describe('a wallet switch ends the previous session with reason switched', () =>
     expect(errors).toEqual([]);
   });
 
+  it('marks a generic wallet session whose network the wallet did not report', async () => {
+    const reported = popupWallet('alpha');
+    const silent = popupWallet('beta');
+    silent.request.mockImplementation(async ({ method }: { method: string }) => {
+      if (method === 'connect') return { isConnected: true };
+      if (method === 'getPrimaryAccount') return { partyId: 'party::beta', networkId: 'canton:unknown' };
+      if (method === 'status') return { connection: { isConnected: true }, network: { networkId: 'canton:unknown' } };
+      return null;
+    });
+    const client = makeClient([reported.official, silent.official]);
+    await client.prewarm();
+    expect(await client.connect({ walletId: toWalletId('alpha') })).not.toHaveProperty('networkReported');
+    expect(await client.connect({ walletId: toWalletId('beta') })).toMatchObject({ networkReported: false });
+  });
+
   it('reports a strictly refused native switch as a plain end of the previous session, never as a switch', async () => {
     const a = popupWallet('alpha');
     const b = popupWallet('beta');

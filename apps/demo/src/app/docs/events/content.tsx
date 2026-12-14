@@ -197,7 +197,9 @@ interface PartyLayerError extends Error {
       <UL>
         <LI>A network mismatch detected at connect or restore time</LI>
         <LI>The user switching a generic CIP-0103 wallet to another network while connected (once per change)</LI>
+        <LI>Under <Code>{'strict'}</Code> on mainnet, a wallet that did not report its network at all (<Code>{"actual: 'unreported'"}</Code>); the connect is refused</LI>
       </UL>
+      <P>A wallet that reports no network (nothing, or <Code>{'canton:unknown'}</Code>) and is not tied to one by its host gets a session with <Code>{'networkReported: false'}</Code>: its <Code>{'network'}</Code> is the dApp&apos;s, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read. A confirmation read through the wallet is not a settlement check; use <Code>{'createApplicationLedgerReader'}</Code> or your own participant for that.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI>No direct metric</LI>

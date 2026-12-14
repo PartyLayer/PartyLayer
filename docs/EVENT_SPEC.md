@@ -210,6 +210,9 @@ interface SessionNetworkMismatchEvent {
 **Triggered by:**
 - A network mismatch detected at connect or restore time
 - The user switching a generic CIP-0103 wallet to another network while connected (once per change)
+- Under `strict` on mainnet, a wallet that did not report its network at all (`actual: 'unreported'`); the connect is refused
+
+A wallet that reports no network (nothing, or `canton:unknown`) and is not tied to one by its host gets a session with `networkReported: false`: its `network` is the dApp's, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read. A confirmation read through the wallet is not a settlement check; use `createApplicationLedgerReader` or your own participant for that.
 
 **Metrics mapping:**
 - No direct metric

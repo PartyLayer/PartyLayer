@@ -381,7 +381,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
       const reading = native
         ? { network: native.network, reported: native.networkReported !== false }
         : await readWalletNetwork(this.provider, [reportedNetwork, account.networkId], ctx.network);
-      if (!reading.reported) warnUnreportedNetwork(ctx, String(this.walletId));
+      const unreported = !reading.reported;
+      if (unreported) warnUnreportedNetwork(ctx, String(this.walletId));
       const network = reading.network;
       const session: Partial<Session> = {
         walletId: this.walletId,
@@ -389,6 +390,8 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         network: network as NetworkId,
         // The wallet's payout-preapproval report, only when it gives one.
         ...preapprovalOf(account),
+        // The network is assumed, not verified: say so on the session.
+        ...(unreported ? { networkReported: false } : {}),
       };
       // Additive: richer metadata only when opted in AND the provider returned it.
       // Static config fills gaps; runtime RPC wins on a key collision (static

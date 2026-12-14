@@ -146,6 +146,37 @@ describe('network enforcement', () => {
     client.destroy();
   });
 
+  it('records an assumed network on the session, and strict refuses it on mainnet only', async () => {
+    const unreported = (network: string, enforcement?: 'strict') => {
+      const adapter = new MockNetAdapter(network);
+      const connect = adapter.connect.bind(adapter);
+      adapter.connect = async () => {
+        const result = await connect();
+        return { ...result, session: { ...result.session, networkReported: false } };
+      };
+      return createPartyLayer({
+        network: network as 'devnet' | 'mainnet',
+        app: { name: 'net-enforcement-test', origin: 'https://test.example.com' },
+        adapters: [adapter],
+        ...(enforcement ? { networkEnforcement: enforcement } : {}),
+        storage: noopStorage as never,
+        crypto: idCrypto as never,
+        discovery: { announce: false },
+      });
+    };
+    const guarded = unreported('mainnet');
+    expect(await guarded.connect({ walletId: toWalletId('mock-net') })).toMatchObject({ networkReported: false });
+    guarded.destroy();
+    const strictDevnet = unreported('devnet', 'strict');
+    await expect(strictDevnet.connect({ walletId: toWalletId('mock-net') })).resolves.toMatchObject({ networkReported: false });
+    strictDevnet.destroy();
+    const strictMainnet = unreported('mainnet', 'strict');
+    await expect(strictMainnet.connect({ walletId: toWalletId('mock-net') }))
+      .rejects.toMatchObject({ code: 'NETWORK_MISMATCH' });
+    expect(await strictMainnet.getActiveSession()).toBeNull();
+    strictMainnet.destroy();
+  });
+
   it("'guard' (default) lets connect proceed (flag set) but blocks transactions", async () => {
     const client = makeClient({ configNetwork: 'devnet', walletNetwork: 'canton:mainnet' }); // default guard
     const session = await client.connect({ walletId: toWalletId('mock-net') });

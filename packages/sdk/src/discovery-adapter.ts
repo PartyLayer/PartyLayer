@@ -456,7 +456,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     // host already fixes the network; only a wallet with nothing tying it to a
     // network is unverified. Walley reports `canton:unknown` on every host
     // (dev.walley.cc, staging.walley.cc, walley.cc), so this is its normal path.
-    if (!reading.reported && !this.hostFor(ctx.network)) warnUnreportedNetwork(ctx, String(this.walletId));
+    const unreported = !reading.reported && !this.hostFor(ctx.network);
+    if (unreported) warnUnreportedNetwork(ctx, String(this.walletId));
     const network = reading.network;
     const session: Partial<Session> = {
       walletId: this.walletId,
@@ -464,6 +465,8 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       network: network as NetworkId,
       // The wallet's payout-preapproval report, only when it gives one.
       ...preapprovalOf(account),
+      // The network is assumed, not verified: say so on the session.
+      ...(unreported ? { networkReported: false } : {}),
     };
     return { partyId, session, capabilities: this.getCapabilities() };
   }
