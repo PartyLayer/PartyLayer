@@ -53,7 +53,7 @@ export default function ErrorHandlingPage() {
               { code: 'WALLET_NOT_INSTALLED', cls: 'WalletNotInstalledError', desc: 'Wallet was found in registry but not detected on the device.' },
               { code: 'USER_REJECTED', cls: 'UserRejectedError', desc: 'User declined the connection or signing request in the wallet UI.' },
               { code: 'ORIGIN_NOT_ALLOWED', cls: 'OriginNotAllowedError', desc: 'Wallet rejected the dApp origin (domain not whitelisted).' },
-              { code: 'SESSION_EXPIRED', cls: 'SessionExpiredError', desc: 'The active session has expired. User must reconnect.' },
+              { code: 'SESSION_EXPIRED', cls: 'SessionExpiredError', desc: "The active session has expired, or no wallet is connected (details.reason: 'no_active_session'). A wallet refusing a sign, submit, transfer or ledger call with 4100 also ends the session (session:expired). User must reconnect." },
               { code: 'CAPABILITY_NOT_SUPPORTED', cls: 'CapabilityNotSupportedError', desc: 'The wallet does not support the requested capability (e.g., signTransaction).' },
               { code: 'TRANSPORT_ERROR', cls: 'TransportError', desc: 'Communication failure with the wallet (PostMessage, deep link, etc.), before a transaction reached it.' },
               { code: 'SUBMISSION_OUTCOME_UNKNOWN', cls: 'SubmissionOutcomeUnknownError', desc: 'A transaction request reached the wallet and its outcome is not known: a timeout, network drop, disconnect or internal error after sending, or a refusal after the wallet reported the command signed or committed. -32002 on asProvider(). Check its status; never resubmit under a new command id.' },

@@ -38,6 +38,7 @@ import {
   TransportError,
   SubmissionOutcomeUnknownError,
   PartyLayerError,
+  jsonRpcError,
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
   detectNetworkMismatch,
@@ -184,6 +185,18 @@ function submittedCommandIdOf(params: unknown): string | undefined {
   const outer = record(params);
   const payload = outer && Object.prototype.hasOwnProperty.call(outer, 'signedTx') ? record(outer.signedTx) : outer;
   return text(payload?.commandId);
+}
+
+/**
+ * A sign, submit, transfer or ledger call with no connected wallet. Typed
+ * (SESSION_EXPIRED, `details.reason: 'no_active_session'`) so an app can ask the
+ * user to connect; nothing was sent.
+ */
+function noActiveSession(): SessionExpiredError {
+  return new SessionExpiredError(undefined, {
+    message: 'No active session',
+    details: { reason: 'no_active_session', submitted: false },
+  });
 }
 
 /**
@@ -2192,7 +2205,7 @@ export class PartyLayerClientBase {
   async signMessage(params: SignMessageParams, options?: SessionCallOptions): Promise<SignedMessage> {
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
     this.assertExpectedSession(session, options);
 
@@ -2226,6 +2239,7 @@ export class PartyLayerClientBase {
         walletId: String(session.walletId),
       });
       this.emit('error', { type: 'error', error });
+      this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2237,7 +2251,7 @@ export class PartyLayerClientBase {
     this.forgetTx(text(record(params?.tx)?.commandId));
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
 
     const adapter = this.adapters.get(session.walletId);
@@ -2273,6 +2287,7 @@ export class PartyLayerClientBase {
         walletId: String(session.walletId),
       });
       this.emit('error', { type: 'error', error }, correlationId);
+      this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2325,7 +2340,7 @@ export class PartyLayerClientBase {
     this.forgetTx(submittedCommandId, requestCommandId);
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
     // Checked before the wallet is asked only. Once the wallet accepted the
     // submission its receipt is returned whatever happens to the session.
@@ -2365,6 +2380,7 @@ export class PartyLayerClientBase {
         phase: 'submitTransaction',
         walletId: String(session.walletId),
       });
+      const walletAnswer = error;
       // Once the wallet was asked, a timeout, transport or internal error with
       // no verdict of its own proves nothing about the ledger.
       if (handedOver) error = unknownAfterDispatch(error, err, String(session.walletId), submittedCommandId);
@@ -2374,6 +2390,7 @@ export class PartyLayerClientBase {
       if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
+      if (handedOver) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
     }
   }
@@ -2545,7 +2562,7 @@ export class PartyLayerClientBase {
   async ledgerApi(params: LedgerApiParams, options?: SessionCallOptions): Promise<LedgerApiResult> {
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
     this.assertExpectedSession(session, options);
 
@@ -2571,6 +2588,7 @@ export class PartyLayerClientBase {
         walletId: String(session.walletId),
       });
       this.emit('error', { type: 'error', error });
+      this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2691,6 +2709,27 @@ export class PartyLayerClientBase {
     return own;
   }
 
+  /**
+   * The wallet answered a sign, submit, transfer or ledger call for `session`
+   * with "this session is no longer accepted" (SESSION_EXPIRED, or a 4100 the
+   * call reported otherwise, such as an unknown outcome after signing). End
+   * that session once, as a wallet-pushed expiry does, so later calls do not
+   * keep failing on a dead session. The call's own error is unchanged.
+   */
+  private expireOnWalletRefusal(session: Session, raw: unknown, mapped: PartyLayerError): void {
+    const unauthorized = mapped.code === 'SESSION_EXPIRED' || jsonRpcError(raw)?.code === 4100;
+    if (!unauthorized || mapped.details?.reason === 'no_active_session' || this.destroyed) return;
+    const active = this.activeSession;
+    // Only the session the call was made for; a newer one is left alone.
+    if (!active || active.sessionId !== session.sessionId) return;
+    ++this.sessionRevision;
+    this.restorationBlocked = true;
+    this.setActiveSession(null);
+    void this.removeSession(active.sessionId, true);
+    this.emit('session:expired', { type: 'session:expired', sessionId: active.sessionId });
+    this.scheduleRewarm();
+  }
+
   private shouldReportTx(commandId: string | undefined, status: TxStatusEvent['status']): boolean {
     if (!commandId) return true;
     if (this.terminalTxReports.has(commandId)) return false;
@@ -2728,7 +2767,7 @@ export class PartyLayerClientBase {
   async requestTransfer(intent: TransferIntent): Promise<TransferResult> {
     const session = await this.getActiveSession();
     if (!session) {
-      throw new Error('No active session');
+      throw noActiveSession();
     }
 
     const adapter = this.adapters.get(session.walletId);
@@ -2811,6 +2850,7 @@ export class PartyLayerClientBase {
         phase: 'requestTransfer',
         walletId: String(session.walletId),
       });
+      const walletAnswer = error;
       // Once the wallet has the request, an error with no verdict of its own
       // (no transaction status, not "nothing was submitted") proves nothing
       // about the ledger: the transfer may still commit.
@@ -2828,6 +2868,7 @@ export class PartyLayerClientBase {
       const own = settle(text(error.details?.commandId), verdict, !verdict);
       this.reportSubmitFailure(session.sessionId, error, err, own ? { submittedCommandId: own } : {}, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
+      if (requested) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
     }
   }

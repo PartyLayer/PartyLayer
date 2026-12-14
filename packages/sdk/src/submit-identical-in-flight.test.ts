@@ -124,3 +124,41 @@ describe('a message signature that outlives its session', () => {
     await expect(signing).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
   });
 });
+
+describe('a wallet that no longer accepts the session', () => {
+  const unauthorized = () => Object.assign(new Error('Unauthorized'), { code: 4100 });
+
+  it.each([
+    ['submitTransaction', (client: ReturnType<typeof createPartyLayer>) => client.submitTransaction({ signedTx: { commandId: 'e1', commands: [] } }), 'SESSION_EXPIRED'],
+    ['signMessage', (client: ReturnType<typeof createPartyLayer>) => client.signMessage({ message: 'hi' }), 'SESSION_EXPIRED'],
+    ['ledgerApi', (client: ReturnType<typeof createPartyLayer>) => client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }), 'SESSION_EXPIRED'],
+  ])('ends the session once when %s is refused with 4100', async (_name, call, code) => {
+    const { client } = await fixture({
+      getCapabilities: () => ['connect', 'submitTransaction', 'signMessage', 'ledgerApi'],
+      submitTransaction: async () => { throw unauthorized(); },
+      signMessage: (async () => { throw unauthorized(); }) as never,
+      ledgerApi: async () => { throw unauthorized(); },
+    });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await expect(call(client)).rejects.toMatchObject({ code });
+    expect(expired).toHaveBeenCalledOnce();
+    // Later calls fail as "not connected", typed, not on a dead session.
+    await expect(client.submitTransaction({ signedTx: { commandId: 'e2', commands: [] } }))
+      .rejects.toMatchObject({ code: 'SESSION_EXPIRED', details: { reason: 'no_active_session' } });
+  });
+
+  it('keeps a 4100 after signing an unknown outcome for the call, and still ends the session', async () => {
+    const { client, fire } = await fixture({
+      submitTransaction: async () => {
+        fire({ status: 'signed', commandId: 'e3' });
+        throw unauthorized();
+      },
+    });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await expect(client.submitTransaction({ signedTx: { commandId: 'e3', commands: [] } }))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'e3' } });
+    expect(expired).toHaveBeenCalledOnce();
+  });
+});

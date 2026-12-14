@@ -14,7 +14,7 @@ All errors extend `PartyLayerError` and have a stable `code` property for progra
 | `WALLET_NOT_INSTALLED` | `WalletNotInstalledError` | Wallet extension/SDK not installed | "Please install [Wallet Name] to continue." |
 | `USER_REJECTED` | `UserRejectedError` | User rejected the operation | "Operation cancelled by user." |
 | `ORIGIN_NOT_ALLOWED` | `OriginNotAllowedError` | Origin not in allowlist | "This origin is not allowed to connect." |
-| `SESSION_EXPIRED` | `SessionExpiredError` | Session has expired | "Session expired. Please reconnect." |
+| `SESSION_EXPIRED` | `SessionExpiredError` | Session has expired, or no wallet is connected (`details.reason: 'no_active_session'`). A wallet refusing a sign, submit, transfer or ledger call with 4100 also ends the session (`session:expired`) | "Session expired. Please reconnect." |
 | `CAPABILITY_NOT_SUPPORTED` | `CapabilityNotSupportedError` | Wallet doesn't support capability | "This wallet doesn't support [capability]." |
 | `TRANSPORT_ERROR` | `TransportError` | Communication error with wallet, before a transaction reached it | "Failed to communicate with wallet. Please try again." |
 | `SUBMISSION_OUTCOME_UNKNOWN` | `SubmissionOutcomeUnknownError` | A transaction request reached the wallet and its outcome is not known: a timeout, a network drop, a disconnect or an internal error after the request was sent, or a refusal after the wallet reported the command signed or committed. `-32002` on `asProvider()` | "Your transaction may still go through. Check its status before sending again." Never resubmit it under a new command id. |
