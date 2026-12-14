@@ -366,7 +366,9 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
     } catch (err) {
       // -32003 is a definite failure; an ambiguous answer after the wallet had
       // the request is an unknown outcome. Never retried.
-      throw mapSubmitError(err, {}, walletId);
+      // The wallet's error may name the command it built (`data.commandId`):
+      // keep it, so the failure or unknown outcome stays tied to that command.
+      throw mapSubmitError(err, { commandId: errorCommandId(err) }, walletId);
     }
     const result = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>;
     const offset = result.completionOffset;
@@ -580,4 +582,14 @@ export class GenericDiscoveryAdapter implements WalletAdapter {
       logger: ctx.logger,
     }));
   }
+}
+
+/** The command id a wallet error names (`data.commandId`, or `error.data.commandId`). */
+function errorCommandId(err: unknown): string | undefined {
+  const source = err && typeof err === 'object' ? err as { data?: unknown; error?: { data?: unknown } } : undefined;
+  for (const data of [source?.data, source?.error?.data]) {
+    const value = data && typeof data === 'object' ? (data as { commandId?: unknown }).commandId : undefined;
+    if (typeof value === 'string' && value) return value;
+  }
+  return undefined;
 }
