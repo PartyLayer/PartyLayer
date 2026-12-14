@@ -1,6 +1,6 @@
 # create-partylayer-app
 
-Create a Canton dApp with PartyLayer wallet connectivity, configuration and a working development setup. React starters use the ready-made `ConnectButton` and show **Powered by PartyLayer** by default.
+Create a Canton dApp with PartyLayer wallet connectivity, configuration and a working development setup. React starters use the ready-made `ConnectButton`; pass `showAttribution` to `PartyLayerKit` to show **Powered by PartyLayer** (off by default).
 
 Use a supported Node LTS release. CLI 0.7.0 requires Node **20.12.0+**, matching its existing prompt-library dependency; your selected framework may require a newer runtime.
 
@@ -61,6 +61,9 @@ Reviewed wallet runtimes come with the kit. Network/channel selection and wallet
 | `--pm <manager>` | `npm`, `pnpm` or `yarn` |
 | `--no-install` | Generate files without installing dependencies |
 | `--no-git` | Skip Git initialization |
+| `--walletconnect-project-id <id>` | Enable WalletConnect with your project ID (free at the Reown dashboard); written to the app's env file. Optional |
+| `--doctor [dir]` | Diagnose an existing app without changing it |
+| `--json` | Machine-readable doctor report (requires `--doctor`) |
 | `-h, --help` | Print help |
 
 Provide directory, template and package manager to skip prompts. For example:
@@ -113,4 +116,4 @@ The command does not write project files, run application code or install script
 
 Exit codes: **0** = no detected setup errors (warnings may exist), **1** = setup errors, **2** = invalid diagnostic arguments. `--json` emits a versioned report with `schemaVersion`, `toolVersion`, `checks` and `summary`. Do not combine Doctor with scaffold flags. The positional directory name `doctor` remains a valid scaffold target; diagnostics use the explicit `--doctor` flag.
 
-Doctor does not prove provider mounting, application configuration, CIP-0103 transport behavior, login, signing, or successful ledger execution. Follow the [migration guide](../../docs/migration.md) and complete runtime acceptance for the application's actual wallet/network.
+Doctor does not prove provider mounting, application configuration, CIP-0103 transport behavior, login, signing, or successful ledger execution. Follow the [migration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/migration.md) and complete runtime acceptance for the application's actual wallet/network.

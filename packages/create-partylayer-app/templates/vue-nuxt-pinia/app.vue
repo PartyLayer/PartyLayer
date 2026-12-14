@@ -4,7 +4,9 @@ import { useSessionStore } from './stores/session';
 
 // SSR-aware cookie → server-rendered connected party (Option A: the server owns
 // the display, so there's no disconnected→connected flash in the initial HTML).
-const cookie = useCookie<string | null>('pl_session');
+// `decode` keeps the raw string: Nuxt's default decoder parses JSON into an
+// object, which the session envelope decoder does not take.
+const cookie = useCookie<string | null>('pl_session', { decode: (value) => decodeURIComponent(value) });
 const session = getServerSession(cookie);
 const serverParty = session?.account?.partyId ?? null;
 
@@ -40,7 +42,7 @@ async function choose(walletId: string) {
 
     <!-- SERVER-RENDERED party from the cookie (initial HTML, no flash) -->
     <p v-if="serverParty" class="session">
-      Connected as <code data-testid="server-party">{{ truncateParty(serverParty) }}</code>
+      Last connected as <code data-testid="server-party">{{ truncateParty(serverParty) }}</code>
     </p>
     <p v-else class="session" data-testid="server-cta">
       Not connected: connect a wallet to continue.
@@ -88,6 +90,8 @@ body {
 }
 .app h1 { font-size: 2.5rem; margin: 0; }
 .subtitle { margin: 0 0 8px; color: rgba(255, 255, 255, 0.6); max-width: 32rem; }
+/* Links stay readable on the dark background (WCAG AA contrast). */
+.app a { color: rgba(255, 255, 255, 0.85); }
 .session code, .connected code {
   background: rgba(255, 255, 255, 0.08);
   padding: 2px 8px;

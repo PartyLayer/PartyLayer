@@ -18,6 +18,8 @@ body { margin: 0; }
 }
 .app h1 { font-size: 2.5rem; margin: 0; }
 .subtitle { margin: 0 0 8px; color: rgba(255, 255, 255, 0.6); max-width: 32rem; }
+/* Links stay readable on the dark background (WCAG AA contrast). */
+.app a { color: rgba(255, 255, 255, 0.85); }
 .status { display: flex; align-items: center; gap: 12px; }
 .status code { background: rgba(255, 255, 255, 0.08); padding: 2px 8px; border-radius: 6px; }
 .btn {

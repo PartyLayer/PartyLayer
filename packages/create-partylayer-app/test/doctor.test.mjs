@@ -152,3 +152,14 @@ test('a file: dependency is checked against the version it installed', () => fix
   assert.equal(check.severity, 'pass');
   assert.match(check.message, /3\.4\.0 is installed from the local specification/);
 }));
+
+// The README's CLI options table once omitted a flag that --help listed.
+test('README CLI options table lists every --help flag', () => {
+  const read = (file) => readFileSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), 'utf8');
+  const help = read('src/index.ts').match(/const HELP = `([\s\S]*?)`;/)[1];
+  const readme = read('README.md');
+  const table = readme.slice(readme.indexOf('## CLI options'));
+  for (const flag of new Set(help.match(/--[a-z][a-z-]+/g))) {
+    assert.match(table, new RegExp(`\\| \`(-[a-z], )?${flag}\\b`), `README CLI options table is missing ${flag}`);
+  }
+});
