@@ -64,17 +64,24 @@ afterEach(() => {
 
 function CurrentLocale() { const { locale } = useLocale(); return <span data-testid="locale">{locale}</span>; }
 
-describe('browser language defaults', () => {
-  it('chooses the first supported browser preference and keeps server output English', () => {
+describe('language defaults', () => {
+  it('uses English by default whatever the browser prefers', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['tr-TR', 'de']);
+    render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    expect(screen.getByTestId('locale').textContent).toBe('en');
+    act(() => window.dispatchEvent(new Event('languagechange')));
+    expect(screen.getByTestId('locale').textContent).toBe('en');
+  });
+  it('locale="auto" chooses the first supported browser preference and keeps server output English', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zz-ZZ', 'zh-Hant', 'tr-TR', 'en']);
-    const tree = <PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>;
+    const tree = <PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>;
     expect(renderToString(tree)).toContain('>en<');
     render(tree);
     expect(screen.getByTestId('locale').textContent).toBe('tr');
   });
   it('honors explicit application choices and English browser preference', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB', 'tr']);
-    const view = render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    const view = render(<PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('en');
     view.rerender(<PartyLayerLocaleProvider locale="tr"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('tr');
@@ -85,7 +92,7 @@ describe('browser language defaults', () => {
   });
   it('falls back to English if browser preferences are unsupported or inaccessible', () => {
     const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zz', 'zh-TW']);
-    render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    render(<PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('en');
     languages.mockImplementation(() => { throw new Error('Browser settings unavailable'); });
     act(() => window.dispatchEvent(new Event('languagechange')));
@@ -94,7 +101,7 @@ describe('browser language defaults', () => {
   it('uses navigator.language if the preferences list is empty', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue([]);
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('tr_TR');
-    render(<PartyLayerLocaleProvider><CurrentLocale /></PartyLayerLocaleProvider>);
+    render(<PartyLayerLocaleProvider locale="auto"><CurrentLocale /></PartyLayerLocaleProvider>);
     expect(screen.getByTestId('locale').textContent).toBe('tr');
   });
 });
