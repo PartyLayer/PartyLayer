@@ -206,7 +206,7 @@ export function createExtensionChannelProvider(
         detachIfIdle();
         if (liveness !== undefined) {
           reject(new ProviderRpcError(
-            'The wallet extension is not responding. It may have been disabled, removed or updated; reload the page and try again.',
+            'Wallet extension is not responding',
             RPC_ERRORS.DISCONNECTED,
             { reason: 'unresponsive' },
           ));

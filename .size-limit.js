@@ -62,7 +62,9 @@ module.exports = [
     // Measured 37.02 kB gzip; retain ~0.23 kB of headroom.
     // Optional journal wiring and registry trust configuration add ~0.14 kB.
     // The persistence implementation itself stays in the opt-in /journal entry.
-    limit: '37.5 kB',
+    // The session store's switch, logout-broadcast and late-answer guards
+    // (end-to-end session audit) add ~0.16 kB: measured 37.60 kB, ~0.1 kB headroom.
+    limit: '37.7 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -600,6 +602,22 @@ module.exports = [
     // after a pushed `signed` stays unknown, the stored-session marker for
     // ConsoleAdapter, giving the page back on a failed load): measured
     // 69.97 kB, ~0.13 kB headroom.
-    limit: '70.1 kB',
+    //
+    // RAISED for the session-lifecycle correctness fixes of the end-to-end
+    // connect and session audit (~1.12 kB, 70.02 -> 71.14 kB measured). All of
+    // it runs on the connect and restore path, so none of it can be lazy:
+    //   - a saved session the wallet could not be asked about is kept and
+    //     retried (adapter registered, announce, re-list, online, visible)
+    //     instead of being deleted on every offline or slow reload;
+    //   - removal compares the stored session id, so one tab cannot delete
+    //     another tab's newer session;
+    //   - disconnect always ends locally, expiry is reported once;
+    //   - a refused switch is not announced as a switch, and session events
+    //     say why they fired;
+    //   - a superseded connect is a typed cancellation and aborts its prompt;
+    //   - an aborted native connect frees the owner inside the click;
+    //   - the extension channel checks liveness before connect.
+    // Shortening the new messages recovered ~90 B. ~60 B headroom remains.
+    limit: '71.2 kB',
   },
 ];

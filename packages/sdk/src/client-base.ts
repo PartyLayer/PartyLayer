@@ -370,7 +370,7 @@ export interface ClientRuntime {
  */
 function connectionSuperseded(): UserRejectedError {
   const error = new UserRejectedError('connection', { reason: 'superseded' });
-  error.message = 'Wallet connection was superseded by a newer connect or a disconnect';
+  error.message = 'Wallet connection was superseded';
   return error;
 }
 
@@ -3352,7 +3352,7 @@ export class PartyLayerClientBase {
    */
   private deferRestore(session: Session, reason: unknown, correlationId: string): null {
     this.deferredRestore = session.walletId;
-    this.log('info', 'session:restore_deferred', 'Saved session kept: the wallet could not be reached yet', {
+    this.log('info', 'session:restore_deferred', 'Saved session kept for a retry', {
       walletId: String(session.walletId),
       reason: reason instanceof Error ? reason.message : String(reason),
     }, correlationId);

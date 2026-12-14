@@ -123,7 +123,7 @@ describe('connecting while the native owner is busy', () => {
     await expect(reloaded.connect({ walletId: WALLET })).resolves.toMatchObject({ walletId: WALLET });
   });
 
-  it('refuses a second click while the wallet window is already opening, with a coded and emitted error', async () => {
+  it('refuses a second click while the wallet window is already opening, with a coded error and no error event', async () => {
     const f = fixture();
     const c = f.client();
     await c.listWallets();
@@ -134,7 +134,8 @@ describe('connecting while the native owner is busy', () => {
     await vi.waitFor(() => expect(f.request).toHaveBeenCalledWith({ method: 'connect' }));
     const second = await c.connect({ walletId: WALLET }).catch((error: unknown) => error);
     expect(second).toMatchObject({ code: 'TRANSPORT_ERROR', details: { busy: true } });
-    expect(errors).toContain(second);
+    // The pending connect goes on: the refusal of this click is not a failure to show.
+    expect(errors).toEqual([]);
     release();
     await expect(first).resolves.toMatchObject({ walletId: WALLET });
   });

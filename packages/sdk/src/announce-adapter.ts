@@ -355,7 +355,7 @@ export class GenericAnnounceAdapter implements WalletAdapter {
         // The extension announced earlier but no longer answers at all
         // (disabled, removed, or updated under an open page).
         if (unresponsiveExtension(error)) {
-          throw new WalletNotInstalledError(String(this.walletId), 'the extension is not responding; it may be disabled, or the page may need a reload');
+          throw new WalletNotInstalledError(String(this.walletId), 'extension not responding');
         }
         throw error;
       }
