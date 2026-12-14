@@ -202,3 +202,19 @@ describe('native announced-wallet cache migration', () => {
     off(); client.destroy();
   });
 });
+
+describe('an announced extension that stopped answering', () => {
+  it('fails the click quickly as WALLET_NOT_INSTALLED instead of waiting for the connect deadline', async () => {
+    const storage = memStorage();
+    const client = makeClientB(storage);
+    announce(SEND_ANNOUNCE_ID);
+    await client.listWallets({ includeExperimental: true });
+    // No responder: the extension was disabled after it announced.
+    const started = Date.now();
+    await expect(client.connect({ walletId: toWalletId('send'), timeoutMs: 60_000 }))
+      .rejects.toMatchObject({ code: 'WALLET_NOT_INSTALLED' });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    client.destroy();
+  }, 15_000);
+});
+
