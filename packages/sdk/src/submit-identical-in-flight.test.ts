@@ -104,3 +104,23 @@ describe('tx:status only moves forward', () => {
     expect(events.map((event) => event.status)).toEqual(['pending', 'submitted', 'committed']);
   });
 });
+
+describe('a message signature that outlives its session', () => {
+  it('is refused when the wallet ended the session while signing, even without expectedSessionId', async () => {
+    let expire!: () => void;
+    const answer = deferred<{ signature: string }>();
+    const { client } = await fixture({
+      getCapabilities: () => ['connect', 'signMessage'],
+      signMessage: (async () => answer.promise) as never,
+      on: (event, handler) => {
+        if (event === 'sessionExpired') expire = () => handler({ reason: 'account changed' });
+        return () => {};
+      },
+    });
+    const signing = client.signMessage({ message: 'hello' });
+    await Promise.resolve();
+    expire();
+    answer.resolve({ signature: 'c2lnbmF0dXJl' });
+    await expect(signing).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+  });
+});

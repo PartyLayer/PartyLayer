@@ -2212,6 +2212,13 @@ export class PartyLayerClientBase {
         await this.nativeOwner!.validateIdentity(String(session.walletId), session.partyId, session.network);
       }
       this.assertExpectedSession(this.activeSession, options);
+      // A CIP-0103 signature names no account. A signature that arrives after
+      // the session it was asked for ended (an account switch the wallet
+      // reported, a reconnect) may be another account's: refused, whether or
+      // not the caller pinned the session.
+      if (this.activeSession?.sessionId !== session.sessionId) {
+        throw new SessionExpiredError(String(session.sessionId));
+      }
       return normalizeSignedMessage(result, session, params);
     } catch (err) {
       const error = mapUnknownErrorToPartyLayerError(err, {

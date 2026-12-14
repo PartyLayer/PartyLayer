@@ -141,6 +141,12 @@ Sign an arbitrary message.
 signMessage(params: SignMessageParams): Promise<SignedMessage>
 ```
 
+A CIP-0103 signature does not name the account that made it. A signature that
+arrives after the session it was requested for ended (the wallet reported an
+account switch or the session expired) is refused with `SESSION_EXPIRED`. The
+returned `partyId` is the session's, so a server that relies on the signature
+must verify it against that party's public key itself.
+
 #### signTransaction
 
 Sign a transaction.
