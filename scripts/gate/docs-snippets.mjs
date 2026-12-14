@@ -165,7 +165,9 @@ try {
   const probeProgram = ts.createProgram([probe],options);
   const exportsOf = new Map(specifiers.map(specifier => [specifier,exportedNames(probeProgram,probe,specifier)]));
   const shims = join(temporary,'shims.d.ts');
-  writeFileSync(shims,"declare module '*.vue' { const component: import('vue').Component; export default component; }\n");
+  // Guides show Vite apps reading `import.meta.env` (as vite/client declares it).
+  writeFileSync(shims,"declare module '*.vue' { const component: import('vue').Component; export default component; }\n"
+    + "interface ImportMeta { readonly env: Readonly<Record<string, string | undefined>>; }\n");
   files.push(shims);
   for (const guide of guides) {
     const selected = fences(read(guide.file),['ts','tsx','typescript']);
