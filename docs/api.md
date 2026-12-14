@@ -316,7 +316,11 @@ import { ConnectButton } from '@partylayer/react';
 
 **States:**
 - **Disconnected**: Brand yellow button, opens WalletModal on click
-- **Connecting**: Disabled with spinner animation
+- **Connecting**: Disabled with spinner animation, while a saved session is
+  restored. The server render and the first moments of a restore show the plain
+  disconnected button, disabled and `aria-busy`, so a first visit (nothing to
+  restore) never shows "Connecting..."; it appears only when the restore takes
+  longer than 300 ms.
 - **Connected**: Compact button showing truncated party ID, dropdown with disconnect
 
 The account dropdown exposes menu semantics and keyboard navigation: Arrow Up/Down,

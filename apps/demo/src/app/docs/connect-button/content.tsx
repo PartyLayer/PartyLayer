@@ -59,6 +59,12 @@ function Navbar() {
         While a wallet connection is in progress, the button shows a loading spinner.
         This state is automatic, no configuration needed.
       </P>
+      <P>
+        While a saved session is restored, the server render and the first moments of the restore
+        show the plain disconnected button, disabled and <Code>{'aria-busy'}</Code>, so a first visit
+        (nothing to restore) never shows &quot;Connecting...&quot;; it appears only when the restore
+        takes longer than 300 ms.
+      </P>
 
       <H3>Connected</H3>
       <P>
