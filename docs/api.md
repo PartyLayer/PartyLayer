@@ -280,6 +280,9 @@ are compared by content, not by object identity, so a parent re-render never reb
 the session store. The client is rebuilt when `network`, `appName`, `registryUrl`, `channel`, the
 content of `walletConnect`, `bron` or `registryPublicKeys`, or the wallet ids in `adapters` or
 `additionalAdapters` change. Callbacks such as `walletConnect.onUri` always reach the latest render.
+An adapter is keyed by its wallet id only, so a remote wallet whose URL the user edits under the
+same id (`createRemoteWalletAdapter({ id, url })`) is not picked up on its own: give the kit a React
+`key` that includes the URL (`<PartyLayerKit key={savedUrl} …>`) to get a client for the new URL.
 
 With `authentication` configured, `ConnectButton` adds explicit sign-in and app
 sign-out. `useAuthentication()` exposes `status`, `identity`, `isPending`, `canSignIn`, `error`,

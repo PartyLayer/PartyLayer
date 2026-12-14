@@ -116,7 +116,13 @@ export interface PartyLayerKitProps {
     | OfficialProviderAdapter
     | OfficialAdapterFactory
   )[];
-  /** Extend the default catalog without replacing it. */
+  /**
+   * Extend the default catalog without replacing it. Keyed like `adapters`: the
+   * client is rebuilt when the list's wallet ids change. A remote wallet whose
+   * URL changes under the same wallet id (a URL the user saved and then edited)
+   * is not picked up; give the kit a React `key` that includes the URL, e.g.
+   * `<PartyLayerKit key={savedUrl} …>`, so the new URL gets a new client.
+   */
   additionalAdapters?: PartyLayerConfig['additionalAdapters'];
   /** WalletConnect Cloud project id and optional pairing metadata. */
   walletConnect?: PartyLayerConfig['walletConnect'];

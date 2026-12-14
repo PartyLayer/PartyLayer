@@ -65,3 +65,17 @@ it('rebuilds when the adapters list gains a wallet (the prop was ignored before)
   expect(clients.created).toHaveLength(2);
   expect(clients.created[1].config.adapters).toEqual([a, b]);
 });
+
+it('gives an edited remote wallet URL a new client through the documented React key', async () => {
+  const remote = (url: string) => ({ walletId: 'saved-wallet', url });
+  const renderKit = (url: string) => (
+    <PartyLayerKit key={url} network="devnet" appName="Inline" additionalAdapters={[remote(url) as never]}>Ready</PartyLayerKit>
+  );
+  const view = render(renderKit('https://a.example/api'));
+  view.rerender(renderKit('https://a.example/api'));
+  expect(clients.created).toHaveLength(1);
+  view.rerender(renderKit('https://b.example/api'));
+  expect(clients.created).toHaveLength(2);
+  expect(clients.created[1].config.additionalAdapters[0].url).toBe('https://b.example/api');
+  await waitFor(() => expect(clients.created[0].destroy).toHaveBeenCalledTimes(1));
+});

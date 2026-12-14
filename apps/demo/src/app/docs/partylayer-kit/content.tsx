@@ -186,6 +186,10 @@ const myTheme = {
         rebuilds the client, and callbacks such as <Code>walletConnect.onUri</Code> always reach
         the latest render. The same holds for <Code>sessionOptions</Code> and the session store.
         Theme, locale and direction changes preserve the connection.
+        An adapter is keyed by its wallet id only, so a remote wallet whose URL the user edits under
+        the same id (<Code>{'createRemoteWalletAdapter({ id, url })'}</Code>) is not picked up on its own:
+        give the kit a React <Code>key</Code> that includes the URL
+        (<Code>{'<PartyLayerKit key={savedUrl} …>'}</Code>) to get a client for the new URL.
       </Callout>
 
       <PrevNext />
