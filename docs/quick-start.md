@@ -16,7 +16,7 @@ cd my-dapp
 npm run dev
 ```
 
-The CLI generates the project and installs dependencies. Use `--template next-ssr` for Next.js App Router. See the [CLI guide](../packages/create-partylayer-app/README.md) for all six templates. Generated React apps already use the PartyLayer button and default attribution.
+The CLI generates the project and installs dependencies. Use `--template next-ssr` for Next.js App Router. See the [CLI guide](../packages/create-partylayer-app/README.md) for all six templates. Generated React apps already use the PartyLayer button.
 
 For an existing app, follow the steps below.
 

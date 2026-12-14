@@ -1,8 +1,8 @@
 # @partylayer/vue
 
 Vue 3 composables and components for PartyLayer, with API parity to
-[`@partylayer/react`](../react). Reactive session state via the framework-agnostic
-[`@partylayer/session`](../session) store, and a TanStack
+[`@partylayer/react`](https://www.npmjs.com/package/@partylayer/react). Reactive session state via the framework-agnostic
+[`@partylayer/session`](https://www.npmjs.com/package/@partylayer/session) store, and a TanStack
 [vue-query](https://tanstack.com/query) cache model for the data composables (cost and
 DAML), mirroring how the React package uses react-query.
 
@@ -161,12 +161,12 @@ with `defineComponent`, styleable via `class`/`style` fallthrough.
 ## Features
 
 - Suspense-ready: the query composables expose `suspense()` for use in an `async setup()`
-  inside `<Suspense>`. See [docs/vue-suspense.md](../../docs/vue-suspense.md).
+  inside `<Suspense>`. See [docs/vue-suspense.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/vue-suspense.md).
 - Optional Pinia integration: a centralized store wrapping the same session store, on the
-  `@partylayer/vue/pinia` subpath. See [docs/vue-pinia.md](../../docs/vue-pinia.md).
+  `@partylayer/vue/pinia` subpath. See [docs/vue-pinia.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/vue-pinia.md).
 - Nuxt 3 SSR: the package is SSR-safe, with server-side fetching of query data via
   `onServerPrefetch` + `suspense()` and dehydrate/hydrate. See
-  [docs/vue-nuxt-ssr.md](../../docs/vue-nuxt-ssr.md).
+  [docs/vue-nuxt-ssr.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/vue-nuxt-ssr.md).
 
 ## Provisioning details
 

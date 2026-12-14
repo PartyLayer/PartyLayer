@@ -180,3 +180,16 @@ storage.
 await page.addInitScript({ content: mockWalletInjectionScript() });
 // the app's picker now lists "Mock Wallet" (browser:ext:mock)
 ```
+
+Options: `walletId`, `name`, `partyId`, `networkId`; `connected: true` starts the
+wallet connected; `persist: true` keeps its connection across reloads and tabs of
+the origin (in `localStorage`), as an extension does, so a reload or second-tab
+restore test works; `scenarios` fails chosen methods (`connect`, `disconnect`,
+`signMessage`, `submitTransaction`, `ledgerApi`) with a preset name such as
+`'userRejected'` or `'outcomeUnknown'`.
+
+```ts
+await page.addInitScript({
+  content: mockWalletInjectionScript({ persist: true, scenarios: { submitTransaction: 'outcomeUnknown' } }),
+});
+```

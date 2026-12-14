@@ -275,10 +275,10 @@ function ConnectedWalletIcon({ name, iconUrl, size }: { name: string; iconUrl: s
     return <img src={iconUrl} alt={name} onError={() => setImgError(true)} style={{ ...frame, objectFit: 'cover', display: 'block' }} />;
   }
   return (
-    <span aria-hidden="true" style={{ ...frame, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      background: 'var(--pl-surface)', color: 'var(--pl-text-secondary)', fontSize: Math.round(size * 0.5), fontWeight: 700 }}>
-      {name.charAt(0).toUpperCase()}
-    </span>
+    // The letter is drawn by CSS, not a text node: shown text must be part of
+    // the account button's accessible name (WCAG 2.5.3), and it is decorative.
+    <span aria-hidden="true" className="pl-wl" data-l={name.charAt(0).toUpperCase()} style={{ ...frame, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      background: 'var(--pl-surface)', color: 'var(--pl-text-secondary)', fontSize: Math.round(size * 0.5), fontWeight: 700 }} />
   );
 }
 
@@ -639,7 +639,15 @@ export function ConnectButton({
     tail: party.tailSpoken,
     network: netName,
   });
-  const triggerLabel = `${mismatch ? `${t('wrongNetwork')}: ` : ''}${accountLabel}${activity ? `, ${t('activityNeedsAttention')}` : ''}`;
+  // The name also carries the text the button shows (WCAG 2.5.3, label in
+  // name), so a voice-control user can say what they see.
+  const visibleText = mismatch || accountStatus === 'avatar' ? ''
+    : connectedLabel === 'wallet' ? walletName
+    : connectedLabel === 'custom' && formatAddress ? formatAddress(connectedPartyId)
+    : party.hint ? `${party.hintShort}::${party.fingerprintShort}` : party.short;
+  const balanceText = accountStatus === 'full' && (typeof balance === 'string' || typeof balance === 'number')
+    ? ` ${balance}` : '';
+  const triggerLabel = `${mismatch ? `${t('wrongNetwork')}: ` : ''}${accountLabel}${visibleText ? `, ${visibleText}${balanceText}` : ''}${activity ? `, ${t('activityNeedsAttention')}` : ''}`;
 
   const avatar = (size: number) => (
     <span className="pl-av" data-activity={activity}>
@@ -667,8 +675,9 @@ export function ConnectButton({
         {accountStatus === 'address'
           ? <ConnectedWalletIcon name={walletName} iconUrl={walletIconUrl} size={16} />
           : avatar(styled ? 28 : 24)}
-        {accountStatus !== 'avatar' && <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>}
-        {accountStatus === 'full' && balance != null && <span className="pl-cb-balance">{balance}</span>}
+        {/* Spaces keep the shown words apart in the accessible text; a flex row does not render them. */}
+        {accountStatus !== 'avatar' && <>{' '}<span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span></>}
+        {accountStatus === 'full' && balance != null && <>{' '}<span className="pl-cb-balance">{balance}</span></>}
       </>
     );
   }

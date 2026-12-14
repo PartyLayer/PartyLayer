@@ -5,7 +5,7 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 
 const clients = vi.hoisted(() => ({ created: [] as Array<{ initialize: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }> }));
 vi.mock('@partylayer/sdk', () => ({ createPartyLayer: () => {
-  const client = { initialize: vi.fn(), destroy: vi.fn() };
+  const client = { initialize: vi.fn(), destroy: vi.fn(), on: vi.fn(() => () => {}) };
   clients.created.push(client);
   return client;
 } }));

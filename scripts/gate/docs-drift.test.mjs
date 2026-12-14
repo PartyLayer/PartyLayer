@@ -223,3 +223,59 @@ for (const slug of PAIRS) {
     });
   }
 }
+
+test('published package READMEs link with absolute URLs (relative links 404 on npmjs.com)', () => {
+  const dirs = [];
+  for (const base of ['packages', 'packages/adapters']) {
+    for (const name of readdirSync(join(ROOT, base))) dirs.push(join(ROOT, base, name));
+  }
+  const offenders = [];
+  for (const dir of dirs) {
+    const manifest = join(dir, 'package.json');
+    const readme = join(dir, 'README.md');
+    if (!existsSync(manifest) || !existsSync(readme)) continue;
+    if (JSON.parse(readFileSync(manifest, 'utf8')).private === true) continue;
+    const source = readFileSync(readme, 'utf8');
+    for (const match of source.matchAll(/\]\(((?!https?:|mailto:|#)[^)\s]+)\)/g)) {
+      offenders.push(`${dir.slice(ROOT.length + 1)}/README.md: ${match[1]}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test('docs state the kit defaults: attribution off, English unless locale="auto"', () => {
+  // showAttribution defaults to false and an omitted locale means English;
+  // READMEs once claimed the opposite.
+  const files = ['README.md', 'packages/react/README.md', 'packages/create-partylayer-app/README.md',
+    'docs/quick-start.md', 'docs/migration.md', 'docs/platform-roadmap.md',
+    'apps/demo/src/app/docs/introduction/content.tsx', 'apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',
+    ...['react-vite', 'next-ssr', 'react-tokenization', 'react-dvp'].map((t) => `packages/create-partylayer-app/templates/${t}/README.md`)];
+  for (const file of files) {
+    const source = readFileSync(join(ROOT, file), 'utf8').replace(/\s+/g, ' ');
+    assert.doesNotMatch(source, /Powered by PartyLayer\W*(\*\*)? (attribution )?by default/i, file);
+    assert.doesNotMatch(source, /default \*\*Powered by PartyLayer\*\*|attribution by default|default attribution|connection UI shows \*\*Powered/i, file);
+    assert.doesNotMatch(source, /`locale` is omitted, the first supported browser/, file);
+  }
+});
+
+test('README SDK snippets use every variable they declare (Vite templates set noUnusedLocals)', () => {
+  for (const file of ['README.md', 'packages/sdk/README.md']) {
+    const source = readFileSync(join(ROOT, file), 'utf8');
+    // The runnable quick-start snippets (the ones that list wallets).
+    for (const [, code] of source.matchAll(/```tsx?\n([\s\S]*?)```/g)) {
+      if (!code.includes('listWallets(')) continue;
+      for (const [, name] of code.matchAll(/^(?:const|let) (\w+) =/gm)) {
+        const uses = code.match(new RegExp(`\\b${name}\\b`, 'g'))?.length ?? 0;
+        assert.ok(uses > 1, `${file}: \`${name}\` is declared but never used (TS6133 under noUnusedLocals)`);
+      }
+    }
+  }
+});
+
+test('entry READMEs say when wallet runtimes load (at the first wallet list, for popup safety)', () => {
+  for (const file of ['README.md', 'packages/sdk/README.md']) {
+    const source = readFileSync(join(ROOT, file), 'utf8');
+    assert.doesNotMatch(source, /runtimes are (included|dependencies of the kit) and load as needed/, file);
+    assert.match(source, /wallet window opens inside the user's click/, file);
+  }
+});

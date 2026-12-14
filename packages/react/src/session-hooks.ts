@@ -65,9 +65,33 @@ export interface UseAccountReturn {
   chain: SessionChain | null;
   /** Last connect/restore error, or null. */
   lastError: Error | null;
+  /**
+   * Set while the connected wallet is on another network than the app's
+   * (`expected` and `actual` are CAIP-2 ids); null otherwise. `isConnected`
+   * stays true so the app can offer a reconnect or disconnect, but under the
+   * default `networkEnforcement` operations are refused with
+   * `NETWORK_MISMATCH`: gate usable UI on `isConnected && !networkMismatch`.
+   */
+  networkMismatch: NetworkMismatchInfo | null;
 }
 
-function deriveAccount(state: SessionState): UseAccountReturn {
+/** The wallet's network differs from the app's (CAIP-2 ids). */
+export interface NetworkMismatchInfo {
+  expected: string;
+  actual: string;
+}
+
+/** The client session's wrong-network flag, while the store reports a connection. */
+function useNetworkMismatch(status: SessionStatus): NetworkMismatchInfo | null {
+  const { session } = usePartyLayerContext();
+  const mismatch = status === 'connected' ? session?.networkMismatch ?? null : null;
+  return useMemo(
+    () => (mismatch ? { expected: mismatch.expected, actual: mismatch.actual } : null),
+    [mismatch?.expected, mismatch?.actual],
+  );
+}
+
+function deriveAccount(state: SessionState, networkMismatch: NetworkMismatchInfo | null): UseAccountReturn {
   const party = state.account?.partyId ?? null;
   return {
     party,
@@ -82,6 +106,7 @@ function deriveAccount(state: SessionState): UseAccountReturn {
     networkId: state.networkId,
     chain: state.networkId ? { id: state.networkId } : null,
     lastError: state.lastError,
+    networkMismatch,
   };
 }
 
@@ -100,7 +125,7 @@ export function useAccount(): UseAccountReturn {
     getDisconnectedSnapshot,
   );
 
-  return deriveAccount(snapshot);
+  return deriveAccount(snapshot, useNetworkMismatch(snapshot.status));
 }
 
 /**
@@ -116,6 +141,8 @@ export function useAccount(): UseAccountReturn {
  */
 export interface UseSessionReturn extends SessionState {
   isConnected: boolean;
+  /** Wrong-network flag; see {@link UseAccountReturn.networkMismatch}. */
+  networkMismatch: NetworkMismatchInfo | null;
   isConnecting: boolean;
   isReconnecting: boolean;
   isDisconnected: boolean;
@@ -158,8 +185,10 @@ export function useSession(): UseSessionReturn {
     [store],
   );
 
+  const networkMismatch = useNetworkMismatch(snapshot.status);
   return {
     ...snapshot,
+    networkMismatch,
     isConnected: snapshot.status === 'connected',
     isConnecting: snapshot.status === 'connecting',
     isReconnecting: snapshot.status === 'reconnecting',

@@ -65,7 +65,7 @@ application-owned configuration. Select the dApp network in Send Connect.
 | Wallet | Networks | Capabilities | Opt-in | Additional setup |
 |--------|----------|--------------|--------|---------|
 | Console Wallet | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| 5N Loop | devnet, mainnet, testnet (additional) | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
@@ -79,6 +79,8 @@ application-owned configuration. Select the dApp network in Send Connect.
 | Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
 <!-- WALLETS:END -->
+
+A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
 
 > **Try it live:** [PartyLayer Studio](https://studio.partylayer.xyz): runnable, editable scenarios · [Pattern Cookbook](https://partylayer.xyz/docs/cookbook): copy-paste recipes.
 
@@ -118,8 +120,8 @@ export default function App() {
 
 `PartyLayerKit` owns discovery, client cleanup, theme and session context. The button
 opens wallet selection, handles connection states and displays the account menu.
-The modal shows **Powered by PartyLayer** by default. Custom UI and attribution
-configuration are available when needed; no stylesheet import is required.
+**Powered by PartyLayer** is off by default; pass `showAttribution` to show it in the
+modal footer. Custom UI is available when needed; no stylesheet import is required.
 
 Use the [complete quick start](https://partylayer.xyz/docs/quick-start) for Vite and
 Next.js App Router, including the root layout. Starting a new app?
@@ -139,6 +141,11 @@ export function Account() {
   return <p>{party} · {networkId}</p>;
 }
 ```
+
+On the wrong network `isConnected` stays true and `networkMismatch` is
+`{ expected, actual }` (CAIP-2 ids; `null` otherwise). Operations are refused with
+`NETWORK_MISMATCH` under the default `networkEnforcement`, so gate usable UI on
+`isConnected && !networkMismatch`.
 
 Render this inside the kit. Connection is not application authentication: use the
 [authentication guide](https://partylayer.xyz/docs/authentication) for backend-verified sign-in.
@@ -189,7 +196,7 @@ if (isConnected) {
 > In v2, `useSession()` returns the reactive session store (`UseSessionReturn`). The
 > legacy SDK `Session` getter (`{ sessionId, walletId, … }`) is preserved as
 > **`useClientSession()`** (deprecated). See the
-> [v1 to v2 migration guide](../../docs/react-v2-migration.md).
+> [v1 to v2 migration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/react-v2-migration.md).
 
 ### `useWallets()`
 
@@ -342,7 +349,7 @@ const { exerciseChoice } = useChoice({
 });
 ```
 
-See the [v1 to v2 migration guide](../../docs/react-v2-migration.md) and the
+See the [v1 to v2 migration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/react-v2-migration.md) and the
 [Pattern Cookbook](https://partylayer.xyz/docs/cookbook) for full recipes, optimistic
 patterns, and the SSR (cookieStorage) and Server Components details.
 
@@ -433,12 +440,13 @@ surfaces keep their own keyboard handling.
 Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Indonesian,
 Japanese, Korean and Simplified Chinese. Regional tags such as `es-MX`, `pt-BR`
 and `ar-SA` share their language's catalog. Unknown languages and unsupported
-Traditional Chinese tags fall back to English. When `locale` is omitted, the
-first supported browser preference is selected after hydration; English is the
-fallback when no preference matches or browser settings are inaccessible.
-An explicit `locale` always takes priority, including a user's manual selection.
-Automatic browser defaults and `usePartyLayerLocale` require React 3.4.0 or later;
-React 3.3 defaults to English and supports an explicit `locale` with the same catalogs.
+Traditional Chinese tags fall back to English. When `locale` is omitted, the UI
+is English. `locale="auto"` opts into browser detection: the first supported
+browser preference is selected after hydration, with English as the fallback when
+no preference matches or browser settings are inaccessible. An explicit `locale`
+always takes priority, including a user's manual selection. `locale="auto"`
+requires React 3.6.0 or later (React 3.4 and 3.5 used the browser language when
+no locale was set); `usePartyLayerLocale` requires React 3.4.0 or later.
 
 ```tsx
 'use client';
@@ -682,7 +690,7 @@ adds the `QueryClientProvider` setup shown above.
 | (no reactive session) | `const { status, account, connect } = useSession()` |
 
 For the full upgrade (renames, the query peer, and the provider change), see the
-[v1 to v2 migration guide](../../docs/react-v2-migration.md).
+[v1 to v2 migration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/react-v2-migration.md).
 
 ## Vue parity
 
@@ -697,8 +705,8 @@ transaction-journal React components/hooks do not imply complete Vue feature par
 | `useAccountEffect()` | `useAccountEffect()` |
 | `useClientSession()` (legacy) | None (not ported) |
 
-The recommended UI is PartyLayer's `ConnectButton`. Its connection modal includes
-“Powered by PartyLayer” by default, as do the generated starters. Custom UI remains
+The recommended UI is PartyLayer's `ConnectButton`. Its connection modal shows
+“Powered by PartyLayer” only with `showAttribution` (off by default). Custom UI remains
 available for advanced use. For authentication challenges, include nonce and domain in
 the message being signed; separate nonce/domain metadata is not a cryptographic binding.
 
@@ -709,7 +717,7 @@ sign-out. `useAuthentication()` exposes backend session status, pending/error st
 directly in their click handler to preserve hosted-wallet popup activation.
 Implement server challenge storage, CSRF/browser binding, exact message
 signature verification and independent party-key authorization before enabling it.
-See the [authentication guide](../../docs/authentication.md); a wallet connection
+See the [authentication guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/authentication.md); a wallet connection
 or client-side status does not authorize backend requests.
 
 Use `useTransactionFlow` to submit once and independently reconcile ledger outcomes.
@@ -718,7 +726,7 @@ Transactions from this hook appear in the default account panel automatically;
 The journal is private in-memory UI activity, scoped by wallet/party/network, not
 a full ledger indexer. An unknown outcome never triggers automatic submission.
 All ledger-write mutation hooks ignore automatic retry settings; check ledger
-state before an explicit new attempt. See [Transaction lifecycle](../../docs/transaction-lifecycle.md).
+state before an explicit new attempt. See [Transaction lifecycle](https://github.com/PartyLayer/PartyLayer/blob/main/docs/transaction-lifecycle.md).
 
 To refuse a new send while an earlier one is unresolved, opt in with
 `useTransactionFlow({ blockWhileUnknown: true, confirm })` (also accepted by
@@ -746,4 +754,4 @@ Pass authorized, party/network-bound `holdings` to `ConnectButton` to show balan
 in the same account panel, or use `TokenBalances` for a custom view. Exact-decimal
 summaries separate instrument admin/id and reported locks. Data comes from your
 authorized backend or a supported wallet ledger proxy; unavailable reads do not
-become zero balances. See [Wallet balances](../../docs/wallet-balances.md).
+become zero balances. See [Wallet balances](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-balances.md).

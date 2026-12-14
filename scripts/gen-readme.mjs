@@ -72,7 +72,7 @@ function markdownTable() {
     '| Wallet | Networks | Capabilities | Opt-in | Additional setup |',
     '|--------|----------|--------------|--------|---------|',
     ...wallets.map(
-      (w) => `| ${w.name} | ${supportedNetworks(w).join(', ')} | ${capabilities(w)} | ${optIn(w)} | ${w.id === 'walletconnect' ? 'Your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'} |`,
+      (w) => `| ${w.name} | ${[...w.supportedNetworks, ...(w.additionalNetworks ?? []).map((n) => `${n} (additional)`)].join(', ')} | ${capabilities(w)} | ${optIn(w)} | ${w.id === 'walletconnect' ? 'Your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'} |`,
     ),
   ];
   return lines.join('\n');
@@ -89,6 +89,7 @@ function dataModule() {
         `    id: '${w.id}',\n` +
         `    name: ${JSON.stringify(w.name)},\n` +
         `    networks: [${nets}],\n` +
+        `    additionalNetworks: [${(w.additionalNetworks ?? []).map((n) => `'${n}'`).join(', ')}],\n` +
         `    capabilities: { ${caps} },\n` +
         `    optIn: ${w.adapter?.requiresConfig === true},\n` +
         `    adapter: ${JSON.stringify(w.adapter?.type ?? '')},\n` +
@@ -104,6 +105,8 @@ export interface GeneratedWallet {
   id: string;
   name: string;
   networks: string[];
+  /** Networks from the entry's additionalNetworks (offered when the integration has a host for them). */
+  additionalNetworks: string[];
   capabilities: {
     signMessage: boolean;
     signTransaction: boolean;

@@ -51,7 +51,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
 Mount `Providers` once from your server `app/layout.tsx` as shown in the [quick start](./quick-start.md). `QueryClientProvider` is needed for `/query` data hooks; the base connection UI does not need that wrapper. For Vite, mount the kit at the existing React root. Keep WalletConnect/Bron configuration objects stable across renders and preserve application-specific authentication, theme and network choices.
 
-The default UI includes PartyLayer attribution:
+The default UI is the ready-made button (pass `showAttribution` to the kit to show **Powered by PartyLayer**):
 
 ```tsx
 'use client';

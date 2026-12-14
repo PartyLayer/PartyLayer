@@ -503,6 +503,8 @@ export class PartyLayerClientBase {
   private telemetry?: import('@partylayer/core').TelemetryAdapter;
   /** Cached announce-discovery picker entries (one-shot; cleared by refreshDiscovery). */
   private announceEntriesCache: WalletInfo[] | null = null;
+  /** Catalog wallets that announced themselves on this page (computed with the cache above). */
+  private announcedCatalogIds = new Set<string>();
   // Persistent announce accumulator (option 1): one window subscription mounted
   // at construction so LATE / inject-time `canton:announceProvider` replies are
   // captured (not just a one-shot window). Read by aggregateAnnouncedWallets;
@@ -1241,6 +1243,7 @@ export class PartyLayerClientBase {
         const discovered = [...byId.values()];
 
         const entries: WalletInfo[] = [];
+        const announcedCatalogIds = new Set<string>();
         for (const d of discovered) {
           if (revision !== this.registryRevision || this.destroyed) return base;
           // A2.1: an injected entry whose IDENTITY is UNRESOLVED (it fell back
@@ -1261,6 +1264,7 @@ export class PartyLayerClientBase {
           // network check reports a real mismatch.
           const known = matched && this.listsNetwork(matched.networks) ? matched : undefined;
           if (known) {
+            announcedCatalogIds.add(String(known.walletId));
             // A registered adapter already represents this wallet (an app-supplied
             // or still-bundled bespoke adapter, e.g. Nightly) → unchanged: its
             // existing entry + adapter serve it.
@@ -1388,19 +1392,33 @@ export class PartyLayerClientBase {
             docs: [],
             networks: [this.config.network || 'devnet'],
             channel: this.config.channel ?? 'stable',
+            // It announced itself over CIP-0103 discovery in this browser: an
+            // extension that speaks the standard directly ("Detected").
+            metadata: { announced: 'true', transport: 'extension' },
+            cip0103: { native: true },
           } as WalletInfo);
         }
-        if (revision === this.registryRevision) this.announceEntriesCache = entries;
+        if (revision === this.registryRevision) {
+          this.announceEntriesCache = entries;
+          this.announcedCatalogIds = announcedCatalogIds;
+        }
       } catch {
         // Discovery failure must never block listing the registry/adapters.
-        if (revision === this.registryRevision) this.announceEntriesCache = [];
+        if (revision === this.registryRevision) {
+          this.announceEntriesCache = [];
+          this.announcedCatalogIds = new Set();
+        }
       }
     }
 
-    if (!this.announceEntriesCache?.length) return base;
-    const ids = new Set(base.map((w) => String(w.walletId)));
+    // A catalog wallet found on the page is marked as detected for the picker.
+    const announcedIds = this.announcedCatalogIds;
+    const marked = announcedIds.size === 0 ? base : base.map((w) => announcedIds.has(String(w.walletId))
+      ? { ...w, metadata: { ...w.metadata, announced: 'true' } } : w);
+    if (!this.announceEntriesCache?.length) return marked;
+    const ids = new Set(marked.map((w) => String(w.walletId)));
     return [
-      ...base,
+      ...marked,
       ...this.announceEntriesCache.filter((w) => !ids.has(String(w.walletId))),
     ];
   }
@@ -3432,6 +3450,14 @@ export class PartyLayerClientBase {
     this.deferredRestore = null;
     if (active) {
       this.setActiveSession(null);
+      // A native wallet's connection ends here locally too, never with a
+      // wallet disconnect. Left held, it would block restoring the other tab's
+      // wallet and then be released as unused, which disconnects the wallet.
+      const activeAdapter = this.adapters.get(active.walletId);
+      if (activeAdapter && nativeOwnerBindings.has(activeAdapter) &&
+          this.nativeOwner?.getSession()?.id === String(active.walletId)) {
+        this.nativeOwner.endLocally();
+      }
       this.emit('session:disconnected', { type: 'session:disconnected', sessionId: active.sessionId, reason: 'other_tab' });
     }
     if (!stored) {

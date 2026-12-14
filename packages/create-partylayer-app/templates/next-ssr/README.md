@@ -1,8 +1,8 @@
 # {{PROJECT_NAME}}
 
 A Canton dApp using Next.js App Router, PartyLayer's default `ConnectButton` and
-explicit cookie-based UI session hints. The connection modal shows **Powered by
-PartyLayer** by default.
+explicit cookie-based UI session hints. Pass `showAttribution` to `PartyLayerKit` to
+show **Powered by PartyLayer** in the connection modal (off by default).
 
 ## Develop
 

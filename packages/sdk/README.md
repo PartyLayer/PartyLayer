@@ -1,6 +1,6 @@
 # @partylayer/sdk
 
-The framework-independent Canton wallet client. Discover supported wallets, connect through a shared API and use the connected wallet's capabilities. Reviewed wallet runtimes are included and load as needed.
+The framework-independent Canton wallet client. Discover supported wallets, connect through a shared API and use the connected wallet's capabilities. Reviewed wallet runtimes are included. Popup and hosted runtimes load when `listWallets()` or `prewarm()` first runs, so a wallet window opens inside the user's click; heavier wallet UI loads only when used.
 
 [Documentation](https://partylayer.xyz/docs/vanilla-js) · [API reference](https://github.com/PartyLayer/PartyLayer/blob/main/docs/api.md) · [Wallets](https://partylayer.xyz/wallets)
 
@@ -86,7 +86,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Wallet | Networks | Capabilities | Opt-in | Additional setup |
 |--------|----------|--------------|--------|---------|
 | Console Wallet | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| 5N Loop | devnet, mainnet, testnet (additional) | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
@@ -100,6 +100,8 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
 <!-- WALLETS:END -->
+
+A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
 
 Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are in the stable catalog and marked beta (`wallet.metadata.beta === 'true'`). The [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md) records integration paths, reviewed versions and restrictions.
 

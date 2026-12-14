@@ -157,5 +157,5 @@ Wallet SDKs are included. Vala requires Devnet with `channel="beta"`. WalletConn
 
 The CLI installs dependencies unless `--no-install` was selected. These demo
 backend outcomes do not prove connected-wallet signing or ledger settlement.
-The default connection UI shows **Powered by PartyLayer**; backend authentication
+The default connection UI hides **Powered by PartyLayer** unless `showAttribution` is set; backend authentication
 and live command/settlement verification remain application responsibilities.

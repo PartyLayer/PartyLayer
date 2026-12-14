@@ -198,6 +198,7 @@ export const BASE_CSS = `.pl-root{--pl-dur-fast:120ms;--pl-dur-base:200ms;--pl-d
 [aria-expanded=true]>.pl-chev{transform:rotate(180deg)}
 .pl-av{position:relative;display:inline-flex;flex-shrink:0;border-radius:50%}
 .pl-av-badge{position:absolute;inset-inline-end:-4px;bottom:-4px;display:inline-flex;line-height:0;border-radius:30%}
+.pl-wl::before{content:attr(data-l)}
 .pl-av-badge[data-wrong=true]{box-shadow:0 0 0 2px var(--pl-error);border-radius:30%}
 .pl-av[data-activity=pending]::after,.pl-av[data-activity=unknown]::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--pl-warning)}
 .pl-av[data-activity=pending]::after{border-color:var(--pl-primary);border-right-color:transparent;border-bottom-color:transparent;animation:partylayer-spin 1.2s linear infinite}
