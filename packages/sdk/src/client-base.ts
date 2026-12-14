@@ -131,6 +131,8 @@ const NATIVE_SESSION_MARKER = 'partylayerNativeConnection';
 // storm — into ONE emit, bounding the consumer's re-list (and its discovery
 // handshake) to once per burst.
 const WALLETS_CHANGED_DEBOUNCE_MS = 50;
+/** At most one deferred-restore retry per this many ms from re-reading the wallet list. */
+const DEFERRED_RETRY_INTERVAL_MS = 5_000;
 
 /**
  * Registry fields that only change how a wallet is displayed. A registry
@@ -477,6 +479,8 @@ export class PartyLayerClientBase {
   private activeSessionNeedsProbe = false;
   /** Wallet of a saved session kept for a later restore (see {@link deferRestore}). */
   private deferredRestore: WalletId | null = null;
+  /** When `listWallets` last retried a deferred restore. */
+  private lastListRetry = 0;
   /** Removes the online / visibility listeners that retry a deferred restore. */
   private wakeUnsubscribe: (() => void) | null = null;
   public readonly registryClient: RegistryClient; // Expose for React hooks
@@ -951,7 +955,12 @@ export class PartyLayerClientBase {
       await this.warmDiscoveryPlans(registryWallets, revision);
     }
     if (!this.destroyed && revision !== this.registryRevision) return this.listWallets(filter);
-    this.retryDeferredRestore();
+    // Re-reading the list is not news about the wallet: at most one retry
+    // every few seconds, however often the picker re-lists.
+    if (Date.now() - this.lastListRetry >= DEFERRED_RETRY_INTERVAL_MS) {
+      this.lastListRetry = Date.now();
+      this.retryDeferredRestore();
+    }
     return registryWallets;
   }
 
@@ -1458,6 +1467,9 @@ export class PartyLayerClientBase {
     this.log('debug', 'connect:start', 'connect', {}, correlationId);
 
     try {
+      // A silent restore probe (a saved session checked again when the picker
+      // opened) yields to the click: its result would be discarded anyway.
+      this.nativeOwner?.cancelRestore();
       if (this.nativeOwner?.busy) await this.waitForNativeOwner(options);
       this.nativeOwner?.assertAvailable();
       // Popup-safe fast-path: a pre-warmed plan for a popup/remote

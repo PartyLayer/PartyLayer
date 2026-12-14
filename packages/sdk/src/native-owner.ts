@@ -42,6 +42,8 @@ interface Operation {
   abort: AbortController;
   id?: string;
   identity?: NativeIdentity;
+  /** A silent restore probe, which a user's connect may cancel. */
+  restore?: true;
 }
 
 /** The live native connection: the official client's session, or one restored by PartyLayer. */
@@ -264,6 +266,19 @@ export class NativeConnectionOwner {
       if (running.length) await Promise.allSettled(running);
       else await new Promise((resolve) => setTimeout(resolve, 0));
     }
+  }
+
+  /**
+   * Abandon a silent restore probe that is still running, so a user's connect
+   * reaches its wallet inside the click's gesture instead of waiting for the
+   * probe. The restore then fails as "could not be reached": the saved
+   * session is kept, never ended. Nothing else is cancelled.
+   */
+  cancelRestore(): void {
+    const operation = this.operation;
+    if (!operation?.restore) return;
+    operation.abort.abort();
+    this.operation = null;
   }
 
   assertAvailable(): void {
@@ -593,7 +608,7 @@ export class NativeConnectionOwner {
     const registration = expected && this.registrations.get(expected.id);
     if (!registration) return null;
     registration.expected = expected;
-    const operation: Operation = { abort: new AbortController() };
+    const operation: Operation = { abort: new AbortController(), restore: true };
     this.operation = operation;
     const timeout = setTimeout(() => operation.abort.abort(), SILENT_PROBE_TIMEOUT_MS);
     const adapter = this.wrap(registration);
