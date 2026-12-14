@@ -63,7 +63,7 @@ async function openWalletModal(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('heading', { name: /One SDK for every/i }).waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: /Connect Wallet/i }).first().click();
-  await expect(page.getByRole('dialog').getByRole('heading', { name: /Connect Wallet/i })).toBeVisible({
+  await expect(page.getByRole('dialog').getByRole('heading', { name: /Connect (a )?Wallet/i })).toBeVisible({
     timeout: 5000,
   });
 }
@@ -256,7 +256,7 @@ test.describe('Send Connect registry and discovery', () => {
     await expect(dialog).toContainText(/Your wallet is on Mainnet\. This app requires Devnet\./);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    const wrongNetwork = page.getByRole('button', { name: 'Wrong network', exact: true });
+    const wrongNetwork = page.getByRole('button', { name: /^Wrong network/ });
     await expect(wrongNetwork).toBeVisible();
     await wrongNetwork.click();
     await expect(page.getByText(/switch to (canton:da-)?devnet in your wallet, then reconnect/i)).toBeVisible();
