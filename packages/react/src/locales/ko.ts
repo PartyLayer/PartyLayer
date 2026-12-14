@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "트랜잭션 실패: {reason}",
   "unknownError": "알 수 없는 오류",
   "synchronizer": "동기화 장치",
-  "poweredBy": "제공"
+  "poweredBy": "제공",
+  "lastUsed": "최근 사용",
+  "copyLink": "링크 복사",
+  "linkCopied": "링크를 복사했습니다",
+  "copyFailed": "복사할 수 없습니다",
+  "copyPartyId": "파티 ID 복사",
+  "partyIdCopied": "파티 ID를 복사했습니다",
+  "accountA11y": "계정 {hint}, ID 끝자리 {tail}",
+  "accountA11yNetwork": "계정 {hint}, ID 끝자리 {tail}, {network}",
+  "detected": "감지됨",
+  "stillWaitingDesktop": "요청이 보이지 않나요? 다른 브라우저 창을 확인하세요.",
+  "stillWaitingPopup": "{wallet} 창이 이 창 뒤에 있을 수 있습니다.",
+  "approveInWindow": "{wallet} 창에서 승인한 다음 여기로 돌아오세요.",
+  "installedRetryHint": "설치하셨나요? 다시 시도를 선택하세요.",
+  "activityNeedsAttention": "확인이 필요한 거래가 있습니다",
+  "unknownOutcomeTitle": "거래 결과를 알 수 없습니다",
+  "showActivity": "활동 보기",
+  "disconnectPendingTitle": "거래가 진행 중인데 연결을 해제할까요?",
+  "disconnectPendingBody": "연결을 해제해도 거래는 취소되지 않으며, 이 앱이 결과를 알지 못할 수 있습니다.",
+  "disconnectAnyway": "그래도 연결 해제",
+  "stayConnected": "연결 유지",
+  "cip0103Explainer": "Canton 지갑 표준(CIP-0103)을 직접 지원합니다.",
+  "betaExplainer": "초기 통합입니다. 일부 기능이 아직 작동하지 않을 수 있습니다.",
+  "detectedExplainer": "이 지갑이 브라우저에서 스스로를 알렸습니다.",
+  "showAllWallets": "모든 지갑 보기"
 };
 
 export default messages;

@@ -1,38 +1,43 @@
 'use client';
 
 /**
- * ConnectButton: Premium wallet connection button for Canton dApps.
+ * ConnectButton: the wallet connection button for Canton dApps.
  *
- * Manages the full lifecycle: disconnect → connect (via WalletModal) → connected state.
- * Uses existing hooks (useSession, useConnect, useDisconnect) under the hood.
+ * Disconnected: an accent button that opens the wallet picker (loaded on
+ * demand, prefetched on hover, focus and idle). Restoring: a disabled
+ * "Connecting...". Connected: an optional network chip and an account pill
+ * that opens the account menu (a popover, or a bottom sheet on narrow screens).
  *
- * Designed for dApp developers to embed directly: brand-aligned, accessible,
- * and polished across light/dark themes.
+ * Every state is 40px tall with a 148px minimum width, so switching between
+ * them does not shift the layout. Hover, press and keyboard focus come from one
+ * shared stylesheet that reads the theme's scoped `--pl-*` variables.
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo, useId } from 'react';
+import { formatPartyId, toCAIP2Network, type FormattedPartyId } from '@partylayer/core';
 import { useClientSession, useDisconnect, useWallets } from './hooks';
 import { usePartyLayerContext } from './context';
 import { useTheme } from './theme';
 import { useLocale } from './localization';
-import { WalletModal } from './modal';
+import type { WalletModal as WalletModalComponent } from './modal';
 import { useWalletIcons, resolveWalletIcon } from './kit';
 import { useOptionalAuthentication } from './authentication';
 import { RecentTransactions, useRecentTransactions } from './transaction-history';
 import { TokenBalances, type AccountHoldings } from './token-balances';
-import { toCAIP2Network } from '@partylayer/core';
+import { Icon } from './icons';
+import { BASE_CSS, BASE_STYLE_ID, rootClass, shortNetwork, themeVars, useStyles } from './ui-styles';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface ConnectButtonProps {
   /** Button label when disconnected (default: "Connect Wallet") */
   label?: string;
-  /** What to show when connected: partyId address, wallet name, or custom */
+  /** What to show when connected: the party id (default), the wallet's name, or `formatAddress(partyId)`. */
   connectedLabel?: 'address' | 'wallet' | 'custom';
   /**
-   * What the connected button shows (RainbowKit-style): 'full' = avatar + id
-   * (default), 'avatar' = just the avatar (compact), 'address' = just the id
-   * (no avatar). The dropdown always shows the avatar for identity.
+   * What the connected button shows: 'full' = avatar + id (default),
+   * 'avatar' = just the avatar (compact), 'address' = just the id (no avatar).
+   * The menu always shows the avatar for identity.
    */
   accountStatus?: 'avatar' | 'address' | 'full';
   /** Custom formatter for connected display (requires connectedLabel='custom') */
@@ -45,22 +50,37 @@ export interface ConnectButtonProps {
   showDisconnect?: boolean;
   /** Authorized holdings from your app/ledger read, bound to the exact party and CAIP-2 network. */
   holdings?: AccountHoldings;
+  /**
+   * The network chip beside the account. 'auto' (default) shows Devnet and
+   * Testnet, so a test network is visible at a glance, and hides Mainnet;
+   * 'always' shows Mainnet too; 'never' hides the chip. The menu always names
+   * the network.
+   */
+  showNetwork?: 'auto' | 'always' | 'never';
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
- * Truncate a partyId for display: "party-abc123def456" → "party-abc...456"
+ * Truncate a partyId for display: "party-abc123def456" → "party-abc...456".
+ *
+ * @deprecated Use `formatPartyId` (from `@partylayer/react` or `@partylayer/core`):
+ * it keeps the hint and the fingerprint apart, skips the shared `1220` prefix
+ * and never shows a hint without fingerprint characters. This function is kept
+ * unchanged for compatibility.
  */
 export function truncatePartyId(id: string, chars = 6): string {
   if (id.length <= chars * 2 + 3) return id;
   return `${id.slice(0, chars)}...${id.slice(-chars)}`;
 }
 
-/** Normalize a wallet id for matching against the registry (same rule as the modal). */
 /** How long a restore runs before the button says "Connecting...". */
 const RESTORE_LABEL_DELAY_MS = 300;
+/** A click on Connect waits this long for the picker's code before showing a spinner. */
+const MODAL_SPINNER_DELAY_MS = 150;
+const COPY_FEEDBACK_MS = 1_500;
 
+/** Normalize a wallet id for matching against the registry (same rule as the modal). */
 function normalizeWalletId(id: string): string {
   return id.replace(/^cip0103:/, '').toLowerCase();
 }
@@ -71,6 +91,25 @@ function prettifyWalletId(id: string): string {
     .replace(/^cip0103:/, '')
     .replace(/[-_]+/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+// ─── The picker, loaded on demand ─────────────────────────────────────────────
+
+type ModalComponent = typeof WalletModalComponent;
+let loadedModal: ModalComponent | null = null;
+let modalPromise: Promise<ModalComponent> | null = null;
+
+/**
+ * Load the wallet picker's code (its own chunk). Safe to call often: one
+ * request, cached. Resolves immediately once loaded.
+ */
+export function preloadWalletModal(): Promise<ModalComponent> {
+  if (loadedModal) return Promise.resolve(loadedModal);
+  modalPromise ??= import('./modal').then(
+    (module) => (loadedModal = module.WalletModal),
+    (failure: unknown) => { modalPromise = null; throw failure; },
+  );
+  return modalPromise;
 }
 
 // ─── Deterministic avatar ──────────────────────────────────────────────────────
@@ -87,10 +126,8 @@ function hashPartyId(id: string): number {
 
 /**
  * A deterministic two-color gradient derived purely from the party id. The same
- * id always yields the same gradient (Canton has no ENS, so we generate from the
- * id, like RainbowKit's fallback avatar). Mid lightness so it reads on light and
- * dark. Identity-only: it does NOT tint with the theme accent, so each party is
- * visually distinct and consistent everywhere it appears.
+ * id always yields the same gradient. Mid lightness so it reads on light and
+ * dark. Identity-only: it does NOT tint with the theme accent.
  */
 function partyGradient(id: string): string {
   const h = hashPartyId(id);
@@ -111,8 +148,7 @@ export interface PartyAvatarProps {
 
 /**
  * A small deterministic identity avatar for a Canton party: a clean gradient
- * derived from the party id. Reused in the ConnectButton and its dropdown so the
- * identity reads consistently. Purely presentational.
+ * derived from the party id. Purely presentational.
  */
 export function PartyAvatar({ id, size = 20, className, style }: PartyAvatarProps) {
   const background = useMemo(() => partyGradient(id), [id]);
@@ -133,106 +169,39 @@ export function PartyAvatar({ id, size = 20, className, style }: PartyAvatarProp
   );
 }
 
-// ─── Icons ───────────────────────────────────────────────────────────────────
-
-function WalletIcon({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
+/**
+ * A party id in its short form: the hint in the UI font, the fingerprint in
+ * mono, isolated left-to-right so an RTL page never reorders it. The hint is
+ * never shown without fingerprint characters.
+ */
+function PartyIdText({ f }: { f: FormattedPartyId }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
-      <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
-      <path d="M18 12a2 2 0 0 0 0 4h4v-4h-4z" />
-    </svg>
-  );
-}
-
-function PowerIcon({ size = 14, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-      <line x1="12" y1="2" x2="12" y2="12" />
-    </svg>
-  );
-}
-
-function ChevronIcon({ size = 12, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
-}
-
-function CopyIcon({ size = 14, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="9" width="13" height="13" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  );
-}
-
-function CheckSmallIcon({ size = 14, color = 'currentColor' }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
+    <bdi dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+      {f.hint && <span>{f.hintShort}</span>}
+      <span className="pl-mono" style={{ fontSize: '0.93em' }}>{f.hint ? `::${f.fingerprintShort}` : f.short}</span>
+    </bdi>
   );
 }
 
 /**
- * The connected wallet's logo (from the registry, the same source the modal
- * uses), with a clean letter fallback when no icon resolves. Used as a small
- * badge overlaid on the identity avatar so the user sees WHICH wallet they are
- * connected through, like Reown/Privy.
+ * The connected wallet's logo with a letter fallback when no icon resolves.
+ * Used as a small badge on the identity avatar.
  */
-function ConnectedWalletIcon({
-  name,
-  iconUrl,
-  size,
-  ringColor,
-}: {
-  name: string;
-  iconUrl: string | null;
-  size: number;
-  ringColor: string;
-}) {
-  const theme = useTheme();
+function ConnectedWalletIcon({ name, iconUrl, size }: { name: string; iconUrl: string | null; size: number }) {
   const [imgError, setImgError] = useState(false);
-  const radius = `${Math.max(4, Math.round(size * 0.3))}px`;
   const frame: React.CSSProperties = {
     width: size,
     height: size,
-    borderRadius: radius,
+    borderRadius: Math.max(4, Math.round(size * 0.3)),
     flexShrink: 0,
-    boxShadow: `0 0 0 2px ${ringColor}`,
+    boxShadow: '0 0 0 2px var(--pl-bg)',
   };
-
   if (iconUrl && !imgError) {
-    return (
-      <img
-        src={iconUrl}
-        alt={name}
-        onError={() => setImgError(true)}
-        style={{ ...frame, objectFit: 'cover', display: 'block' }}
-      />
-    );
+    return <img src={iconUrl} alt={name} onError={() => setImgError(true)} style={{ ...frame, objectFit: 'cover', display: 'block' }} />;
   }
-
   return (
-    <span
-      aria-hidden="true"
-      style={{
-        ...frame,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: theme.colors.surface,
-        color: theme.colors.textSecondary,
-        fontSize: `${Math.round(size * 0.5)}px`,
-        fontWeight: 700,
-        fontFamily: theme.fontFamily,
-      }}
-    >
+    <span aria-hidden="true" style={{ ...frame, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      background: 'var(--pl-surface)', color: 'var(--pl-text-secondary)', fontSize: Math.round(size * 0.5), fontWeight: 700 }}>
       {name.charAt(0).toUpperCase()}
     </span>
   );
@@ -249,18 +218,18 @@ export function ConnectButton({
   style,
   showDisconnect = true,
   holdings,
+  showNetwork = 'auto',
 }: ConnectButtonProps) {
+  useStyles(BASE_STYLE_ID, BASE_CSS);
   const session = useClientSession();
   // While the saved session is being restored the button is neither
   // "Connect Wallet" (a click would open a picker the restore then closes) nor
-  // the account: it shows a disabled "Connecting...". The picker's own connect
-  // runs in the modal, so this is the only connecting state the button sees.
+  // the account: it shows a disabled "Connecting...".
   let isRestoring = false;
   try { isRestoring = usePartyLayerContext().isRestoring === true; } catch { /* no provider */ }
-  // Most restores answer at once (a first visit has nothing saved), so the
-  // server render and the first paint show the plain "Connect Wallet", inert
-  // until the restore answers; "Connecting..." appears only for a restore that
-  // is really waiting on a wallet.
+  // Most restores answer at once, so the server render and first paint show
+  // the plain "Connect Wallet", inert until the restore answers; "Connecting..."
+  // appears only for a restore that is really waiting on a wallet.
   const [restoreShown, setRestoreShown] = useState(false);
   useEffect(() => {
     if (!isRestoring) { setRestoreShown(false); return; }
@@ -276,10 +245,9 @@ export function ConnectButton({
   const { t, locale, direction } = useLocale();
   const authentication = useOptionalAuthentication();
   const recentTransactions = useRecentTransactions();
+  const vars = useMemo(() => themeVars(theme) as React.CSSProperties, [theme]);
 
-  // Match the connected session's wallet to its registry entry (name + icon),
-  // the same source the modal uses. Falls back gracefully when the wallet has no
-  // registry entry (e.g. a dev fixture): a clean name and a letter badge.
+  // Match the connected session's wallet to its registry entry (name + icon).
   const walletIdStr = session ? String(session.walletId) : '';
   const connectedWallet = useMemo(() => {
     if (!walletIdStr || !wallets) return undefined;
@@ -288,20 +256,51 @@ export function ConnectButton({
   }, [wallets, walletIdStr]);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [Modal, setModal] = useState<ModalComponent | null>(() => loadedModal);
+  const [modalPending, setModalPending] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [liveText, setLiveText] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const activityId = `${menuId}-activity`;
   const openAtEndRef = useRef(false);
   const disconnectFocusRef = useRef(false);
 
+  // Load the picker when asked to open it; show the spinner only if the code
+  // takes noticeably long to arrive.
+  useEffect(() => {
+    if (!modalOpen || Modal) return;
+    let live = true;
+    const timer = setTimeout(() => { if (live) setModalPending(true); }, MODAL_SPINNER_DELAY_MS);
+    preloadWalletModal().then(
+      (component) => { if (live) { setModal(() => component); setModalPending(false); } },
+      () => { if (live) { setModalPending(false); setModalOpen(false); } },
+    );
+    return () => { live = false; clearTimeout(timer); };
+  }, [modalOpen, Modal]);
+  // Prefetch when idle after mount, so the first click is usually instant.
+  useEffect(() => {
+    if (Modal || session || typeof window === 'undefined') return;
+    const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const prefetch = () => { void preloadWalletModal().catch(() => {}); };
+    if (idle) {
+      const handle = idle(prefetch, { timeout: 2000 });
+      return () => (window as { cancelIdleCallback?: (h: number) => void }).cancelIdleCallback?.(handle);
+    }
+    const timer = setTimeout(prefetch, 2000);
+    return () => clearTimeout(timer);
+  }, [Modal, session]);
+  const prefetch = () => { if (!Modal) void preloadWalletModal().catch(() => {}); };
+
   // A connection can replace another connection without passing through null.
   // Close transient picker/account UI for every new session, including one
-  // established externally, rather than waiting for the modal's success timer.
-  // A session on the wrong network (guard/off policy) keeps the picker open so
-  // its network-mismatch view can tell the user what to switch.
+  // established externally. A session on the wrong network keeps the picker
+  // open so its network-mismatch view can tell the user what to switch.
   const modalOpenRef = useRef(modalOpen);
   modalOpenRef.current = modalOpen;
   const focusAccountRef = useRef(false);
@@ -325,6 +324,7 @@ export function ConnectButton({
   });
 
   useEffect(() => {
+    if (!dropdownOpen) setConfirming(false);
     if (dropdownOpen && showDisconnect) {
       const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
       const index = openAtEndRef.current && items ? items.length - 1 : 0;
@@ -333,6 +333,11 @@ export function ConnectButton({
     }
   }, [dropdownOpen, showDisconnect]);
 
+  // The guarded disconnect: "Stay connected" takes focus, so Enter is the safe choice.
+  useEffect(() => {
+    if (confirming) confirmRef.current?.querySelector<HTMLButtonElement>('[data-default]')?.focus();
+  }, [confirming]);
+
   useEffect(() => {
     if (disconnectFocusRef.current && !session && !isConnecting) {
       disconnectFocusRef.current = false;
@@ -340,12 +345,16 @@ export function ConnectButton({
     }
   }, [session, isConnecting]);
 
+  const closeMenu = () => {
+    setDropdownOpen(false);
+    triggerRef.current?.focus();
+  };
+
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
     const index = items.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'Escape' || event.key === 'Tab') {
-      setDropdownOpen(false);
-      triggerRef.current?.focus();
+      closeMenu();
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -359,7 +368,6 @@ export function ConnectButton({
   };
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Clear the copied-feedback timer on unmount.
   useEffect(() => () => {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
   }, []);
@@ -387,44 +395,23 @@ export function ConnectButton({
     }
   }, [disconnect]);
 
-  // Copy the FULL party id (not the truncated display) with brief feedback.
+  // Copy the FULL party id (never the short form) with brief feedback.
   const handleCopy = useCallback(async (partyId: string) => {
     try {
       await navigator.clipboard.writeText(partyId);
       setCopied(true);
+      setLiveText((previous) => { const text = t('partyIdCopied'); return previous === text ? `${text}\u00A0` : text; });
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      copiedTimerRef.current = setTimeout(() => setCopied(false), 1800);
+      copiedTimerRef.current = setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     } catch {
-      // Clipboard unavailable (permissions/insecure context): fail silently.
+      setLiveText(t('copyFailed'));
     }
-  }, []);
+  }, [t]);
 
-  // ─── Connected Label ──────────────────────────────────────────────
-
-  const getConnectedText = (): string => {
-    if (!session) return '';
-    if (session.networkMismatch) return t('wrongNetwork');
-    const partyId = String(session.partyId);
-
-    switch (connectedLabel) {
-      case 'wallet':
-        return String(session.walletId);
-      case 'custom':
-        return formatAddress ? formatAddress(partyId) : truncatePartyId(partyId);
-      case 'address':
-      default:
-        return truncatePartyId(partyId);
-    }
+  const networkLabel = (network: string) => {
+    const id = shortNetwork(network);
+    return id === 'devnet' ? t('networkDevnet') : id === 'testnet' ? t('networkTestnet') : id === 'mainnet' ? t('networkMainnet') : network;
   };
-
-  const isDark = theme.mode === 'dark';
-  const brandYellow = theme.colors.primary;      // #FFCC00
-  const brandHover = theme.colors.primaryHover;   // #E6B800
-  const textOnBrand = theme.colors.primaryForeground ?? '#0B0F1A';
-  const connectionColor = session?.networkMismatch ? theme.colors.error : theme.colors.success;
-  const networkLabel = (network: string) => network === 'devnet' || network === 'canton:da-devnet' ? t('networkDevnet')
-    : network === 'testnet' || network === 'canton:da-testnet' ? t('networkTestnet')
-    : network === 'mainnet' || network === 'canton:da-mainnet' ? t('networkMainnet') : network;
   const authenticationError = authentication?.error && <span role="alert" style={{ display: 'block', maxWidth: '320px',
     color: theme.colors.error, fontFamily: theme.fontFamily, fontSize: '12px', overflowWrap: 'anywhere' }}>
     <bdi dir="auto">{t('authenticationFailed', { reason: authentication.error.message })}</bdi>
@@ -433,479 +420,318 @@ export function ConnectButton({
   // The picker keeps the same tree position in every state, so a session that
   // lands while it is open (for example on the wrong network) does not unmount
   // it and drop its current view. Once connected it is mounted only while open.
-  const walletModal = (
-    <WalletModal
+  const walletModal = Modal ? (
+    <Modal
       isOpen={modalOpen}
       onClose={() => setModalOpen(false)}
       onConnect={() => { focusAccountRef.current = true; setModalOpen(false); }}
     />
-  );
+  ) : null;
 
-  // ─── Disconnected State ───────────────────────────────────────────
+  // The inline base look (40px, accent, radius) renders on the server too; the
+  // stylesheet adds hover, press and focus by setting --pl-cb-* on the element.
+  const primaryStyle: React.CSSProperties = {
+    ...vars,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    height: '40px',
+    minWidth: '148px',
+    padding: '0 16px',
+    border: '1px solid transparent',
+    borderRadius: 'var(--pl-radius-md)',
+    fontSize: '14px',
+    lineHeight: '20px',
+    fontWeight: 600,
+    fontFamily: 'var(--pl-font)',
+    background: 'var(--pl-cb-bg, var(--pl-primary))',
+    color: 'var(--pl-primary-fg)',
+    boxShadow: 'var(--pl-cb-shadow, var(--pl-shadow-button))',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  };
 
-  if (!session && !isConnecting) {
+  // ─── Disconnected / restoring ─────────────────────────────────────
+
+  if (!session) {
+    const busy = isConnecting || modalPending;
+    // Two children, like the connected branch, so the picker keeps its tree
+    // position (and its current view) when a session lands while it is open.
     return (
       <>
-      <>
+        <>
         <button
           type="button"
           lang={locale}
           dir={direction}
           ref={triggerRef}
           aria-haspopup="dialog"
-          disabled={restorePending}
-          aria-busy={restorePending || undefined}
+          aria-expanded={isConnecting ? undefined : modalOpen}
+          disabled={restorePending || isConnecting}
+          aria-busy={busy || restorePending || undefined}
           onClick={() => setModalOpen(true)}
-          className={className}
+          onPointerEnter={prefetch}
+          onFocus={prefetch}
+          className={rootClass(theme, `pl-cb${isConnecting ? ' pl-cb-restoring' : ''}${className ? ` ${className}` : ''}`)}
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 20px',
-            border: 'none',
-            borderRadius: theme.borderRadius,
-            cursor: restorePending ? 'default' : 'pointer',
-            fontSize: '14px',
-            fontWeight: 600,
-            fontFamily: theme.fontFamily,
-            backgroundColor: brandYellow,
-            color: textOnBrand,
-            boxShadow: `0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 0 ${brandYellow}00`,
-            transition: 'all 150ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+            ...primaryStyle,
+            cursor: isConnecting ? 'wait' : restorePending ? 'default' : 'pointer',
+            opacity: isConnecting ? 0.85 : undefined,
             ...style,
           }}
-          onMouseEnter={(e) => {
-            if (restorePending) return;
-            const btn = e.currentTarget as HTMLButtonElement;
-            btn.style.backgroundColor = brandHover;
-            btn.style.boxShadow = `0 2px 8px rgba(15, 23, 42, 0.08), 0 0 0 3px ${brandYellow}33`;
-            btn.style.transform = 'translateY(-1px)';
-          }}
-          onMouseLeave={(e) => {
-            const btn = e.currentTarget as HTMLButtonElement;
-            btn.style.backgroundColor = brandYellow;
-            btn.style.boxShadow = `0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 0 ${brandYellow}00`;
-            btn.style.transform = 'translateY(0)';
-          }}
-          onMouseDown={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0) scale(0.98)';
-          }}
-          onMouseUp={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-1px) scale(1)';
-          }}
         >
-          <WalletIcon size={16} color={textOnBrand} />
-          <bdi dir="auto">{label ?? t('connectWallet')}</bdi>
+          {busy ? <span className="pl-spin" aria-hidden="true" /> : <Icon name="wallet" />}
+          <bdi dir="auto">{isConnecting ? t('connecting') : label ?? t('connectWallet')}</bdi>
         </button>
         {authenticationError}
-        <style>{`@keyframes partylayer-spin { to { transform: rotate(360deg); } }`}</style>
-      </>
-      {walletModal}
-      </>
-    );
-  }
-
-  // ─── Connecting State ─────────────────────────────────────────────
-
-  if (isConnecting) {
-    return (
-      <>
-      <button
-        type="button"
-        lang={locale}
-        dir={direction}
-        disabled
-        className={className}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: '10px 20px',
-          border: 'none',
-          borderRadius: theme.borderRadius,
-          cursor: 'wait',
-          fontSize: '14px',
-          fontWeight: 600,
-          fontFamily: theme.fontFamily,
-          backgroundColor: brandYellow,
-          color: textOnBrand,
-          opacity: 0.85,
-          boxShadow: `0 0 0 3px ${brandYellow}22`,
-          animation: 'partylayer-btn-pulse 1.5s ease-in-out infinite',
-          ...style,
-        }}
-      >
-        <span
-          style={{
-            display: 'inline-block',
-            width: '14px',
-            height: '14px',
-            border: `2px solid ${textOnBrand}33`,
-            borderTop: `2px solid ${textOnBrand}`,
-            borderRadius: '50%',
-            animation: 'partylayer-spin 0.7s linear infinite',
-            flexShrink: 0,
-          }}
-        />
-        <bdi dir="auto">{t('connecting')}</bdi>
-        <style>{`
-          @keyframes partylayer-spin { to { transform: rotate(360deg); } }
-          @keyframes partylayer-btn-pulse {
-            0%, 100% { box-shadow: 0 0 0 3px ${brandYellow}22; }
-            50% { box-shadow: 0 0 0 6px ${brandYellow}15; }
-          }
-        `}</style>
-      </button>
-      {modalOpen && walletModal}
+        </>
+        {walletModal}
       </>
     );
   }
 
-  // ─── Connected State ──────────────────────────────────────────────
+  // ─── Connected ────────────────────────────────────────────────────
 
-  const connectedPartyId = String(session!.partyId);
-  const connectedWalletId = String(session!.walletId);
+  const connectedPartyId = String(session.partyId);
+  const connectedWalletId = String(session.walletId);
   const walletName = connectedWallet?.name ?? prettifyWalletId(connectedWalletId);
-  const walletIconUrl = resolveWalletIcon(
-    connectedWallet?.walletId ?? connectedWalletId,
-    walletIcons,
-    connectedWallet?.icons?.sm,
+  const walletIconUrl = resolveWalletIcon(connectedWallet?.walletId ?? connectedWalletId, walletIcons, connectedWallet?.icons?.sm);
+  const party = formatPartyId(connectedPartyId);
+  const mismatch = session.networkMismatch ?? null;
+  const net = shortNetwork(session.network ? String(session.network) : '');
+  const netName = session.network ? networkLabel(String(session.network)) : '';
+  const chipShown = !mismatch && !!net && showNetwork !== 'never' &&
+    (showNetwork === 'always' || net === 'devnet' || net === 'testnet');
+  // Activity that needs the user: an outcome that is unknown (it may have
+  // committed; never resubmit blindly) outranks one awaiting approval.
+  const unknownCount = recentTransactions.filter((r) => r.status === 'unknown').length;
+  const pendingCount = recentTransactions.filter((r) => r.status === 'awaitingApproval' || r.status === 'submitted').length;
+  const activity = unknownCount ? 'unknown' : pendingCount ? 'pending' : undefined;
+
+  const accountLabel = t(chipShown ? 'accountA11yNetwork' : 'accountA11y', {
+    hint: party.hint || party.short,
+    tail: party.tailSpoken,
+    network: netName,
+  });
+  const triggerLabel = `${mismatch ? `${t('wrongNetwork')}: ` : ''}${accountLabel}${activity ? `, ${t('activityNeedsAttention')}` : ''}`;
+
+  const avatar = (size: number) => (
+    <span className="pl-av" data-activity={activity}>
+      <PartyAvatar id={connectedPartyId} size={size} />
+      <span className="pl-av-dot" style={mismatch ? { background: 'var(--pl-error)' } : undefined} />
+    </span>
   );
+
+  let pillContent: React.ReactNode;
+  if (mismatch) {
+    pillContent = (
+      <>
+        <Icon name="warning" size={14} />
+        <bdi dir="auto">{t('wrongNetwork')}</bdi>
+      </>
+    );
+  } else {
+    const text = connectedLabel === 'wallet' ? <bdi dir="auto">{walletName}</bdi>
+      : connectedLabel === 'custom' && formatAddress ? <bdi dir="auto" className="pl-mono">{formatAddress(connectedPartyId)}</bdi>
+      : <PartyIdText f={party} />;
+    pillContent = (
+      <>
+        {accountStatus === 'address'
+          ? <span className="pl-av-dot" style={{ position: 'static', boxShadow: 'none' }} />
+          : avatar(24)}
+        {accountStatus !== 'avatar' && <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>}
+      </>
+    );
+  }
+
+  const avatarOnly = accountStatus === 'avatar' && !mismatch;
+  const pillStyle: React.CSSProperties = {
+    ...primaryStyle,
+    ...(avatarOnly ? { minWidth: '40px', width: showDisconnect ? undefined : '40px', padding: showDisconnect ? '0 10px 0 8px' : 0 } : { padding: '0 12px 0 8px' }),
+    gap: avatarOnly ? '6px' : '8px',
+    fontWeight: 500,
+    background: mismatch ? 'var(--pl-cb-bg, var(--pl-error-bg))' : 'var(--pl-cb-bg, var(--pl-surface))',
+    color: mismatch ? 'var(--pl-error)' : 'var(--pl-text)',
+    borderColor: mismatch ? 'var(--pl-cb-border, color-mix(in srgb, var(--pl-error) 40%, transparent))' : 'var(--pl-cb-border, var(--pl-border))',
+    maxWidth: '100%',
+    ...style,
+  };
+  if (mismatch) pillStyle.paddingInlineStart = '12px';
+
+  // Menu pieces
+  const copyLabel = copied ? t('copied') : t('copyPartyId');
+  const showConfirm = confirming && (unknownCount > 0 || pendingCount > 0);
 
   return (
     <>
-    <div lang={locale} dir={direction} ref={dropdownRef} onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropdownOpen(false);
-    }} style={{ position: 'relative', display: 'inline-flex', flexWrap: 'wrap', gap: '8px' }}>
-      <button
-        type="button"
-        ref={triggerRef}
-        aria-label={accountStatus === 'avatar' ? `${session?.networkMismatch ? `${t('wrongNetwork')}: ` : ''}${t('account', { party: connectedPartyId })}` : undefined}
-        aria-haspopup={showDisconnect ? 'menu' : undefined}
-        aria-expanded={showDisconnect ? dropdownOpen : undefined}
-        aria-controls={dropdownOpen && showDisconnect ? menuId : undefined}
-        onKeyDown={(event) => {
-          if (showDisconnect && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-            event.preventDefault();
-            openAtEndRef.current = event.key === 'ArrowUp';
-            setDropdownOpen(true);
-          }
-        }}
-        onClick={() => { if (showDisconnect) setDropdownOpen(!dropdownOpen); }}
-        className={className}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: '8px 14px',
-          border: `1px solid ${theme.colors.border}`,
-          borderRadius: theme.borderRadius,
-          cursor: 'pointer',
-          fontSize: '13px',
-          fontWeight: 500,
-          fontFamily: theme.fontFamily,
-          backgroundColor: theme.colors.surface,
-          color: theme.colors.text,
-          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.05)',
-          transition: 'all 150ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-          ...style,
-        }}
-        onMouseEnter={(e) => {
-          const btn = e.currentTarget as HTMLButtonElement;
-          btn.style.borderColor = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.18)';
-          btn.style.boxShadow = '0 2px 8px rgba(15, 23, 42, 0.08)';
-        }}
-        onMouseLeave={(e) => {
-          const btn = e.currentTarget as HTMLButtonElement;
-          btn.style.borderColor = theme.colors.border;
-          btn.style.boxShadow = '0 1px 2px rgba(15, 23, 42, 0.05)';
+      <div
+        lang={locale}
+        dir={direction}
+        ref={dropdownRef}
+        className={rootClass(theme, 'pl-menu-wrap')}
+        style={vars}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropdownOpen(false);
         }}
       >
-        {/* Identity: the deterministic avatar (with a small green presence dot),
-            or, in address-only mode, the classic green status dot. */}
-        {accountStatus === 'address' ? (
-          <span style={{
-            width: '8px',
-            height: '8px',
-            borderRadius: '50%',
-            backgroundColor: connectionColor,
-            flexShrink: 0,
-            boxShadow: `0 0 0 2px ${theme.colors.surface}`,
-          }} />
-        ) : (
-          <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
-            <PartyAvatar id={connectedPartyId} size={20} />
-            <span style={{
-              position: 'absolute',
-              bottom: '-1px',
-              right: '-1px',
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: connectionColor,
-              border: `2px solid ${theme.colors.surface}`,
-            }} />
-          </span>
+        {chipShown && (
+          <span className="pl-chip pl-chip-lg" data-net={net} aria-hidden="true"><bdi dir="auto">{netName}</bdi></span>
         )}
-
-        {accountStatus !== 'avatar' && (
-          <span style={{
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-            fontSize: '13px',
-            color: theme.colors.text,
-          }}>
-            <bdi dir={connectedLabel === 'address' ? 'ltr' : 'auto'}>{getConnectedText()}</bdi>
-          </span>
-        )}
-
-        {showDisconnect && (
-          <span
-            className="pl-account-chevron"
-            style={{
-              display: 'inline-flex',
-              transform: dropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-            }}
-          >
-            <ChevronIcon size={12} color={theme.colors.textSecondary} />
-          </span>
-        )}
-      </button>
-
-      {authentication && authentication.status !== 'authenticated' && (
-        <button type="button"
-          disabled={authentication.status === 'loading' || authentication.isPending || !!session?.networkMismatch ||
-            (!authentication.canSignIn && !authentication.error)}
-          aria-busy={authentication.isPending}
-          onClick={() => { void (authentication.error && !authentication.canSignIn
-            ? authentication.refresh() : authentication.signIn()).catch(() => {}); }}
-          style={{ border: 'none', borderRadius: theme.borderRadius, padding: '8px 14px',
-            backgroundColor: brandYellow, color: textOnBrand, fontFamily: theme.fontFamily,
-            fontSize: '13px', fontWeight: 600, cursor: authentication.isPending ? 'wait' : 'pointer' }}>
-          <bdi dir="auto">{t(authentication.status === 'loading' ? 'checkingSession' : authentication.isPending ? 'signingIn'
-            : authentication.error && !authentication.canSignIn ? 'tryAgain' : 'signIn')}</bdi>
-        </button>
-      )}
-      {authenticationError && <div style={{ flexBasis: '100%' }}>{authenticationError}</div>}
-
-      {/* Dropdown Menu */}
-      {dropdownOpen && showDisconnect && (
-        <div
-          className="pl-account-menu"
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            insetInlineEnd: 0,
-            backgroundColor: theme.colors.background,
-            border: `1px solid ${theme.colors.border}`,
-            borderRadius: theme.borderRadius,
-            boxShadow: isDark
-              ? '0 4px 16px rgba(0,0,0,0.3), 0 16px 48px rgba(0,0,0,0.2)'
-              : '0 4px 16px rgba(15,23,42,0.08), 0 16px 48px rgba(15,23,42,0.12)',
-            minWidth: '250px',
-            zIndex: 1000,
-            overflowY: 'auto',
-            maxHeight: 'min(75vh, 600px)',
-            maxWidth: 'calc(100vw - 32px)',
-            transformOrigin: direction === 'rtl' ? 'top left' : 'top right',
+        <button
+          type="button"
+          ref={triggerRef}
+          aria-label={triggerLabel}
+          aria-haspopup={showDisconnect ? 'menu' : undefined}
+          aria-expanded={showDisconnect ? dropdownOpen : undefined}
+          aria-controls={dropdownOpen && showDisconnect ? menuId : undefined}
+          onKeyDown={(event) => {
+            if (showDisconnect && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+              event.preventDefault();
+              openAtEndRef.current = event.key === 'ArrowUp';
+              setDropdownOpen(true);
+            }
           }}
+          onClick={() => { if (showDisconnect) setDropdownOpen(!dropdownOpen); }}
+          className={`pl-cb pl-cb-account${mismatch ? ' pl-cb-wrong' : ''}${className ? ` ${className}` : ''}`}
+          style={pillStyle}
         >
-          {/* Identity header: the party avatar (identity) with the connected
-              wallet's logo as a corner badge, then a composed identity block:
-              a subtle Connected label, the party id (primary), the wallet (secondary). */}
-          <div style={{
-            padding: '16px',
-            borderBottom: `1px solid ${theme.colors.border}`,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-          }}>
-            <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
-              <PartyAvatar id={connectedPartyId} size={44} />
-              <span style={{ position: 'absolute', right: '-3px', bottom: '-3px', display: 'inline-flex' }}>
-                <ConnectedWalletIcon
-                  name={walletName}
-                  iconUrl={walletIconUrl}
-                  size={20}
-                  ringColor={theme.colors.background}
-                />
-              </span>
-            </span>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                marginBottom: '3px',
-              }}>
-                <span style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: connectionColor,
-                }} />
-                <span style={{
-                  fontSize: '10px',
-                  fontWeight: 600,
-                  color: connectionColor,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.6px',
-                }}>
-                  <bdi dir="auto">{t(session?.networkMismatch ? 'wrongNetwork' : 'connected')}</bdi>
+          {pillContent}
+          {showDisconnect && !avatarOnly && <span className="pl-chev" aria-hidden="true"><Icon name="chevD" size={12} width={2.5} /></span>}
+        </button>
+
+        {authentication && authentication.status !== 'authenticated' && (
+          <button type="button"
+            className="pl-cb"
+            disabled={authentication.status === 'loading' || authentication.isPending || !!mismatch ||
+              (!authentication.canSignIn && !authentication.error)}
+            aria-busy={authentication.isPending}
+            onClick={() => { void (authentication.error && !authentication.canSignIn
+              ? authentication.refresh() : authentication.signIn()).catch(() => {}); }}
+            style={{ ...primaryStyle, minWidth: 0, cursor: authentication.isPending ? 'wait' : 'pointer', opacity:
+              authentication.status === 'loading' || authentication.isPending ? 0.85 : undefined }}>
+            {(authentication.status === 'loading' || authentication.isPending) && <span className="pl-spin" aria-hidden="true" />}
+            <bdi dir="auto">{t(authentication.status === 'loading' ? 'checkingSession' : authentication.isPending ? 'signingIn'
+              : authentication.error && !authentication.canSignIn ? 'tryAgain' : 'signIn')}</bdi>
+          </button>
+        )}
+        {authenticationError && <div style={{ flexBasis: '100%' }}>{authenticationError}</div>}
+        <span className="pl-sr" role="status" aria-live="polite">{liveText}</span>
+
+        {dropdownOpen && showDisconnect && (
+          <>
+            <div className="pl-menu-scrim" aria-hidden="true" onClick={closeMenu} />
+            <div className="pl-menu">
+              <div className="pl-handle" aria-hidden="true" />
+              {/* Identity: avatar with the wallet's logo, the hint, the
+                  fingerprint (copy by mouse here; keyboard copy is the menu
+                  item below, so there is one copy path per input), then the
+                  wallet and the network. */}
+              <div className="pl-mhead">
+                <span className="pl-av" style={{ position: 'relative' }}>
+                  <PartyAvatar id={connectedPartyId} size={40} />
+                  <span style={{ position: 'absolute', insetInlineEnd: -3, bottom: -3, display: 'inline-flex' }}>
+                    <ConnectedWalletIcon name={walletName} iconUrl={walletIconUrl} size={18} />
+                  </span>
                 </span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span className="pl-sr">{t(mismatch ? 'wrongNetwork' : 'connected')}</span>
+                  <div title={connectedPartyId} dir="ltr" style={{ textAlign: direction === 'rtl' ? 'right' : 'left' }}>
+                    <div className="pl-mhint">{party.hint ? party.hintShort : party.short}</div>
+                    <div className="pl-mfp">
+                      {party.hint && <span className="pl-mono">::{party.fingerprintShort}</span>}
+                      <button type="button" className="pl-mcopy" tabIndex={-1} aria-hidden="true"
+                        onClick={() => { void handleCopy(connectedPartyId); }}>
+                        <Icon name={copied ? 'check' : 'copy'} size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="pl-mmeta">
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{walletName}</span>
+                    {net && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="pl-chip" data-net={net}>
+                          <span className="pl-sr">{t('accountNetwork', { network: netName })}</span>
+                          <bdi dir="auto" aria-hidden="true">{netName}</bdi>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div
-                dir="ltr"
-                title={connectedPartyId}
-                style={{
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: theme.colors.text,
-                  lineHeight: 1.3,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {truncatePartyId(connectedPartyId, 10)}
-              </div>
-              <div style={{
-                marginTop: '2px',
-                fontSize: '12px',
-                color: theme.colors.textSecondary,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}>
-                {walletName}
-              </div>
-              {session?.network && <div style={{ marginTop: '4px', color: theme.colors.textSecondary, fontSize: '11px' }}>
-                <bdi dir="auto">{t('accountNetwork', { network: networkLabel(String(session.network)) })}</bdi>
-              </div>}
+
+              {mismatch ? (
+                <div className="pl-callout pl-callout-error"><bdi dir="auto">{t('switchNetworkInWallet', { network: networkLabel(mismatch.expected) })}</bdi></div>
+              ) : unknownCount ? (
+                <div className="pl-callout pl-callout-warning">
+                  <b><bdi dir="auto">{t('unknownOutcomeTitle')}</bdi></b>
+                  <bdi dir="auto">{t('txUnknown')}</bdi>{' '}
+                  <button type="button" className="pl-linkbtn" tabIndex={-1}
+                    onClick={() => document.getElementById(activityId)?.scrollIntoView({ block: 'nearest' })}>
+                    <bdi dir="auto">{t('showActivity')}</bdi>
+                  </button>
+                </div>
+              ) : pendingCount ? (
+                <div className="pl-callout pl-callout-neutral"><bdi dir="auto">{t('awaitingApproval')}</bdi></div>
+              ) : (
+                <div className="pl-callout pl-callout-muted"><bdi dir="auto">{t('switchAccountInWallet')}</bdi></div>
+              )}
+
+              <div id={activityId}><RecentTransactions transactions={recentTransactions} /></div>
+              {holdings && holdings.partyId === connectedPartyId &&
+                holdings.networkId === toCAIP2Network(session.network).networkId && (
+                  <TokenBalances owner={holdings.partyId} holdings={holdings.holdings} loading={holdings.loading} error={holdings.error} />
+                )}
+
+              {showConfirm ? (
+                <div ref={confirmRef} className="pl-confirm pl-mlist" role="alertdialog" aria-labelledby={`${menuId}-ct`}
+                  aria-describedby={`${menuId}-cb`}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setConfirming(false); }
+                  }}>
+                  <strong id={`${menuId}-ct`} style={{ fontSize: 14 }}><bdi dir="auto">{t('disconnectPendingTitle')}</bdi></strong>
+                  <p id={`${menuId}-cb`}><bdi dir="auto">{t('disconnectPendingBody')}</bdi></p>
+                  <button type="button" className="pl-btn pl-btn-ghost" data-default="" onClick={() => setConfirming(false)}>
+                    <bdi dir="auto">{t('stayConnected')}</bdi>
+                  </button>
+                  <button type="button" className="pl-btn pl-btn-danger" onClick={() => { void handleDisconnect(); }}>
+                    <bdi dir="auto">{t('disconnectAnyway')}</bdi>
+                  </button>
+                </div>
+              ) : (
+                <div ref={menuRef} id={menuId} role="menu" aria-label={t('walletAccount')}
+                  onKeyDown={handleMenuKeyDown} className="pl-mlist">
+                  <button type="button" role="menuitem" tabIndex={-1} className="pl-mi" data-tone={copied ? 'success' : undefined}
+                    onClick={() => { void handleCopy(connectedPartyId); }}>
+                    <Icon name={copied ? 'check' : 'copy'} size={15} />
+                    <bdi dir="auto">{copyLabel}</bdi>
+                  </button>
+                  {authentication?.status === 'authenticated' && (
+                    <button type="button" role="menuitem" tabIndex={-1} className="pl-mi"
+                      onClick={() => { closeMenu(); void authentication.signOut().catch(() => {}); }}>
+                      <Icon name="logout" size={15} />
+                      <bdi dir="auto">{t('signOut')}</bdi>
+                    </button>
+                  )}
+                  <div className="pl-mdiv" role="separator" />
+                  <button type="button" role="menuitem" tabIndex={-1} className="pl-mi" data-tone="danger"
+                    onClick={() => {
+                      // Disconnecting does not cancel an open transaction, and the
+                      // app may never learn its outcome: ask first.
+                      if (unknownCount > 0 || pendingCount > 0) setConfirming(true);
+                      else void handleDisconnect();
+                    }}>
+                    <Icon name="power" size={15} />
+                    <bdi dir="auto">{t('disconnect')}</bdi>
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
-
-          <div style={{ padding: '10px 16px', maxWidth: '320px', color: session?.networkMismatch ? theme.colors.error : theme.colors.textSecondary,
-            fontFamily: theme.fontFamily, fontSize: '11px', lineHeight: 1.5 }}>
-            <bdi dir="auto">{session?.networkMismatch
-              ? t('switchNetworkInWallet', { network: networkLabel(session.networkMismatch.expected) }) : t('switchAccountInWallet')}</bdi>
-          </div>
-
-          {/* Action rows: icon-led, aligned, comfortable spacing. */}
-          <RecentTransactions transactions={recentTransactions} />
-          {holdings && session && holdings.partyId === String(session.partyId) &&
-            holdings.networkId === toCAIP2Network(session.network).networkId && (
-              <TokenBalances owner={holdings.partyId} holdings={holdings.holdings} loading={holdings.loading} error={holdings.error} />
-            )}
-          <div ref={menuRef} id={menuId} role="menu" aria-label={t('walletAccount')}
-            onKeyDown={handleMenuKeyDown} style={{ padding: '6px' }}>
-            {authentication?.status === 'authenticated' && (
-              <button type="button" role="menuitem" tabIndex={-1}
-                onClick={() => { setDropdownOpen(false); triggerRef.current?.focus(); void authentication.signOut().catch(() => {}); }}
-                style={{ display: 'block', width: '100%', border: 'none', borderRadius: theme.borderRadius,
-                  padding: '10px 12px', background: 'transparent', color: theme.colors.text,
-                  textAlign: 'start', fontSize: '13px', fontFamily: theme.fontFamily, cursor: 'pointer' }}>
-                <bdi dir="auto">{t('signOut')}</bdi>
-              </button>
-            )}
-            {/* Copy address (the FULL party id; brief "Copied" feedback) */}
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="pl-account-row"
-              onClick={() => handleCopy(connectedPartyId)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                width: '100%',
-                padding: '10px 12px',
-                border: 'none',
-                borderRadius: `calc(${theme.borderRadius} - 4px)`,
-                backgroundColor: 'transparent',
-                color: copied ? theme.colors.success : theme.colors.text,
-                cursor: 'pointer',
-                textAlign: 'start',
-                fontSize: '13px',
-                fontWeight: 500,
-                fontFamily: theme.fontFamily,
-                transition: 'background-color 150ms, color 150ms',
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.backgroundColor = theme.colors.surface;
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.backgroundColor = 'transparent';
-              }}
-            >
-              <span style={{ display: 'inline-flex', width: '16px', justifyContent: 'center', flexShrink: 0 }}>
-                {copied
-                  ? <CheckSmallIcon size={15} color={theme.colors.success} />
-                  : <CopyIcon size={15} color={theme.colors.textSecondary} />}
-              </span>
-              <bdi dir="auto">{copied ? t('copied') : t('copyAddress')}</bdi>
-            </button>
-
-            {/* Divider before the terminal action. */}
-            <div style={{ height: '1px', backgroundColor: theme.colors.border, margin: '6px 8px' }} />
-
-            {/* Disconnect: the terminal action, in the danger color. */}
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="pl-account-row"
-              onClick={handleDisconnect}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                width: '100%',
-                padding: '10px 12px',
-                border: 'none',
-                borderRadius: `calc(${theme.borderRadius} - 4px)`,
-                backgroundColor: 'transparent',
-                color: theme.colors.error,
-                cursor: 'pointer',
-                textAlign: 'start',
-                fontSize: '13px',
-                fontWeight: 500,
-                fontFamily: theme.fontFamily,
-                transition: 'background-color 150ms',
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.backgroundColor = theme.colors.errorBg;
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.backgroundColor = 'transparent';
-              }}
-            >
-              <span style={{ display: 'inline-flex', width: '16px', justifyContent: 'center', flexShrink: 0 }}>
-                <PowerIcon size={15} color={theme.colors.error} />
-              </span>
-              <bdi dir="auto">{t('disconnect')}</bdi>
-            </button>
-          </div>
-        </div>
-      )}
-
-      <style>{`
-        @keyframes partylayer-dropdown {
-          from { opacity: 0; transform: translateY(-6px) scale(0.98); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        .pl-account-menu {
-          animation: partylayer-dropdown 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .pl-account-menu { animation: none; }
-          .pl-account-chevron { transition: none; }
-        }
-      `}</style>
-    </div>
-    {modalOpen && walletModal}
+          </>
+        )}
+      </div>
+      {modalOpen && walletModal}
     </>
   );
 }

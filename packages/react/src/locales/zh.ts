@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "交易失败：{reason}",
   "unknownError": "未知错误",
   "synchronizer": "同步器",
-  "poweredBy": "技术支持"
+  "poweredBy": "技术支持",
+  "lastUsed": "上次使用",
+  "copyLink": "复制链接",
+  "linkCopied": "链接已复制",
+  "copyFailed": "无法复制",
+  "copyPartyId": "复制 Party ID",
+  "partyIdCopied": "Party ID 已复制",
+  "accountA11y": "账户 {hint}，ID 结尾为 {tail}",
+  "accountA11yNetwork": "账户 {hint}，ID 结尾为 {tail}，{network}",
+  "detected": "已检测",
+  "stillWaitingDesktop": "没有看到请求？请检查其他浏览器窗口。",
+  "stillWaitingPopup": "{wallet} 窗口可能在此窗口后面。",
+  "approveInWindow": "请在 {wallet} 窗口中批准，然后返回此处。",
+  "installedRetryHint": "已经安装？请选择“重试”。",
+  "activityNeedsAttention": "有交易需要处理",
+  "unknownOutcomeTitle": "某笔交易的结果未知",
+  "showActivity": "查看活动",
+  "disconnectPendingTitle": "交易仍在进行中，要断开连接吗？",
+  "disconnectPendingBody": "断开连接不会取消该交易，且此应用可能无法得知其结果。",
+  "disconnectAnyway": "仍然断开连接",
+  "stayConnected": "保持连接",
+  "cip0103Explainer": "直接支持 Canton 钱包标准（CIP-0103）。",
+  "betaExplainer": "早期集成，部分功能可能暂时无法使用。",
+  "detectedExplainer": "此钱包已从你的浏览器中自我声明。",
+  "showAllWallets": "显示所有钱包"
 };
 
 export default messages;

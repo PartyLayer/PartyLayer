@@ -17,6 +17,9 @@ export type { AuthenticationIdentity, AuthenticationChallenge } from '@partylaye
 // ConnectButton: RainbowKit-style connection button
 export { ConnectButton, truncatePartyId, PartyAvatar } from './connect-button';
 export type { ConnectButtonProps, PartyAvatarProps } from './connect-button';
+// Canton party id display form (hint::abcd…wxyz), shared with React Native via core.
+export { formatPartyId } from '@partylayer/core';
+export type { FormattedPartyId, FormatPartyIdOptions } from '@partylayer/core';
 
 // CostPreview: presentational traffic-cost panel (dApp passes cost data as props)
 export { CostPreview } from './cost-preview';
@@ -45,7 +48,7 @@ export type { SynchronizerSwitcherProps, SynchronizerOption } from './synchroniz
 
 // Theme system
 export { ThemeProvider, useTheme, lightTheme, darkTheme, createTheme, accentPresets } from './theme';
-export type { PartyLayerTheme, ThemeOverrides, ThemeInput, DynamicTheme, CallableTheme } from './theme';
+export type { PartyLayerTheme, PartyLayerShadows, ThemeOverrides, ThemeInput, DynamicTheme, CallableTheme } from './theme';
 
 // Professional theme families (additive; original palettes, WCAG AA verified).
 // Each family ships a light and a dark callable theme, plus the `themes` catalog

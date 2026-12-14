@@ -49,6 +49,7 @@ export function useWalletOrder(): readonly string[] | undefined {
 export interface AttributionConfig {
   showAttribution?: boolean;
   disclaimer?: React.ReactNode;
+  rememberLastWallet?: boolean;
 }
 
 const AttributionContext = createContext<AttributionConfig | undefined>(undefined);
@@ -158,6 +159,12 @@ export interface PartyLayerKitProps {
    * the connect modal footer. Accepts any node, so you can include links.
    */
   disclaimer?: React.ReactNode;
+  /**
+   * List the wallet of the last successful connection first in the connect
+   * modal, marked "Last used". Stores only the wallet id and network in
+   * localStorage (`partylayer:last-wallet:v1`). Default: true.
+   */
+  rememberLastWallet?: boolean;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -184,6 +191,7 @@ export function PartyLayerKit({
   sessionOptions,
   showAttribution,
   disclaimer,
+  rememberLastWallet,
 }: PartyLayerKitProps) {
   // Configuration props are often written inline (`walletConnect={{ projectId }}`),
   // so they are new objects on every parent render. The client is keyed on what
@@ -237,7 +245,7 @@ export function PartyLayerKit({
   }, [client]);
 
   const themeValue = typeof theme === 'string' ? theme : theme;
-  const attribution = useMemo<AttributionConfig>(() => ({ showAttribution, disclaimer }), [showAttribution, disclaimer]);
+  const attribution = useMemo<AttributionConfig>(() => ({ showAttribution, disclaimer, rememberLastWallet }), [showAttribution, disclaimer, rememberLastWallet]);
 
   return (
     <PartyLayerLocaleProvider locale={locale} direction={direction}>

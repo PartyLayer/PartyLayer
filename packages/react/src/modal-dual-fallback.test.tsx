@@ -51,6 +51,8 @@ it('extension absent: starts a live non-extension attempt that can fill the QR',
   // The fallback attempt is live, so it can deliver the pairing URI the QR shows.
   await act(async () => { pending!.onDisplayUri?.('wc:abc@2?relay-protocol=irn&symKey=1'); });
   await flush();
+  // The connecting view appears once the attempt has run 150 ms (anti-flicker).
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
   expect(document.querySelector('img[src^="data:image/svg+xml"]')).not.toBeNull();
 });
 

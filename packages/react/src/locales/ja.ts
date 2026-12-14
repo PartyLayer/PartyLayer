@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "トランザクション失敗：{reason}",
   "unknownError": "不明なエラー",
   "synchronizer": "シンクロナイザー",
-  "poweredBy": "提供"
+  "poweredBy": "提供",
+  "lastUsed": "前回使用",
+  "copyLink": "リンクをコピー",
+  "linkCopied": "リンクをコピーしました",
+  "copyFailed": "コピーできませんでした",
+  "copyPartyId": "パーティIDをコピー",
+  "partyIdCopied": "パーティIDをコピーしました",
+  "accountA11y": "アカウント {hint}、IDの末尾 {tail}",
+  "accountA11yNetwork": "アカウント {hint}、IDの末尾 {tail}、{network}",
+  "detected": "検出済み",
+  "stillWaitingDesktop": "リクエストが表示されませんか？ほかのブラウザウィンドウを確認してください。",
+  "stillWaitingPopup": "{wallet} のウィンドウがこのウィンドウの後ろにある可能性があります。",
+  "approveInWindow": "{wallet} のウィンドウで承認してから、ここに戻ってください。",
+  "installedRetryHint": "インストールしましたか？「再試行」を選択してください。",
+  "activityNeedsAttention": "確認が必要な取引があります",
+  "unknownOutcomeTitle": "取引の結果が不明です",
+  "showActivity": "アクティビティを表示",
+  "disconnectPendingTitle": "取引の処理中に切断しますか？",
+  "disconnectPendingBody": "切断しても取引はキャンセルされず、このアプリが結果を受け取れない場合があります。",
+  "disconnectAnyway": "それでも切断",
+  "stayConnected": "接続を維持",
+  "cip0103Explainer": "Canton のウォレット標準（CIP-0103）に直接対応しています。",
+  "betaExplainer": "初期段階の統合です。一部の機能はまだ動作しない場合があります。",
+  "detectedExplainer": "このウォレットはブラウザから自身を通知しました。",
+  "showAllWallets": "すべてのウォレットを表示"
 };
 
 export default messages;

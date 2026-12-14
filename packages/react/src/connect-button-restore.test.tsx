@@ -5,12 +5,15 @@
  * then closes). After a connect from the picker, focus lands on the account
  * button, not on <body>.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
 import type { WalletInfo } from '@partylayer/sdk';
 import { renderToString } from 'react-dom/server';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 
 const wallet = { walletId: 'console', name: 'Console Wallet', capabilities: ['connect'],
   icons: {}, website: '', adapter: { packageName: 'test', versionRange: '*' }, docs: [],
@@ -42,7 +45,7 @@ it('shows a disabled "Connecting..." while the saved session restores, then the 
   state.isRestoring = false;
   state.session = session;
   view.rerender(<ConnectButton />);
-  expect(screen.getByRole('button', { name: /alice/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Account party, ID ending l i c e/ })).toBeTruthy();
 });
 
 it('moves focus to the account button after a connect from the picker', async () => {
@@ -54,7 +57,7 @@ it('moves focus to the account button after a connect from the picker', async ()
   await act(async () => { view.rerender(<ConnectButton />); });
   await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
   expect(document.activeElement?.tagName).toBe('BUTTON');
-  expect(document.activeElement?.textContent).toMatch(/alice/);
+  expect(document.activeElement?.textContent).toMatch(/party::alice/);
 });
 
 it('renders the server and first paint as an inert "Connect Wallet", never "Connecting...", for a visitor with nothing to restore', async () => {

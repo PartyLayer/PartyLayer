@@ -6,6 +6,7 @@ import type { TransactionFlowRecord } from './use-transaction-flow';
 import { useLocale } from './localization';
 import { useTheme } from './theme';
 import type { TransactionJournal } from './transaction-journal';
+import { BASE_CSS, BASE_STYLE_ID, useStyles } from './ui-styles';
 
 const EMPTY: readonly TransactionFlowRecord[] = [];
 const noop = () => () => {};
@@ -128,6 +129,9 @@ export function useRecentTransactions(): readonly TransactionFlowRecord[] {
   [records, session]);
 }
 
+/** Shorten a long ledger id for display: the first 8 and last 6 characters. */
+const shortId = (id: string) => id.length <= 15 ? id : `${id.slice(0, 8)}\u2026${id.slice(-6)}`;
+
 /** Presentational recent activity; pass only ledger-verified records as confirmed. */
 export function RecentTransactions({ transactions, limit = 5 }: {
   transactions: readonly TransactionFlowRecord[];
@@ -135,9 +139,11 @@ export function RecentTransactions({ transactions, limit = 5 }: {
 }) {
   const { t, locale, direction } = useLocale();
   const theme = useTheme();
+  useStyles(BASE_STYLE_ID, BASE_CSS);
   if (!transactions.length) return null;
+  const c = theme.colors;
   return <section lang={locale} dir={direction} aria-label={t('recentTransactions')}
-    style={{ padding: '12px 16px', color: theme.colors.text, fontFamily: theme.fontFamily, fontSize: '12px' }}>
+    style={{ padding: '12px 16px', color: c.text, fontFamily: theme.fontFamily, fontSize: '12px' }}>
     <div style={{ fontWeight: 600, marginBottom: '8px' }}><bdi dir="auto">{t('recentTransactions')}</bdi></div>
     <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
       {transactions.slice(0, Math.max(1, Math.min(20, Math.floor(limit) || 5))).map(record => {
@@ -145,10 +151,20 @@ export function RecentTransactions({ transactions, limit = 5 }: {
           : record.status === 'submitted' ? t('submitted') : record.status === 'rejected' ? t('txRejected')
           : record.status === 'failed' ? t('txFailed', { reason: record.error?.message ?? t('unknownError') }) : t('txUnknown');
         const identifier = record.updateId ?? record.receipt?.updateId ?? record.receipt?.commandId ?? record.receipt?.transactionHash;
-        return <li key={record.id} data-status={record.status} style={{ padding: '6px 0', overflowWrap: 'anywhere' }}>
-          <div><bdi dir="auto">{text}</bdi></div>
-          {identifier && <div dir="ltr" style={{ marginTop: '3px', color: theme.colors.textSecondary,
-            fontFamily: 'ui-monospace, monospace', fontSize: '11px' }}>{String(identifier)}</div>}
+        // A status dot: green confirmed, red rejected/failed, amber unknown, a
+        // small spinner while the wallet or the ledger has not answered yet.
+        const open = record.status === 'awaitingApproval' || record.status === 'submitted';
+        const dot = record.status === 'confirmed' ? c.success : record.status === 'unknown' ? c.warning
+          : record.status === 'rejected' || record.status === 'failed' ? c.error : c.textSecondary;
+        return <li key={record.id} data-status={record.status} style={{ display: 'flex', gap: '8px', padding: '6px 0', overflowWrap: 'anywhere' }}>
+          {open
+            ? <span className="pl-spin" aria-hidden="true" style={{ width: '8px', height: '8px', borderWidth: '1.5px', marginTop: '4px', color: dot }} />
+            : <span aria-hidden="true" style={{ width: '8px', height: '8px', borderRadius: '50%', marginTop: '4px', flexShrink: 0, background: dot }} />}
+          <div style={{ minWidth: 0 }}>
+            <div><bdi dir="auto">{text}</bdi></div>
+            {identifier && <div dir="ltr" title={String(identifier)} style={{ marginTop: '3px', color: c.textSecondary,
+              fontFamily: theme.fontFamilyMono ?? 'ui-monospace, monospace', fontSize: '11px' }}>{shortId(String(identifier))}</div>}
+          </div>
         </li>;
       })}
     </ol>

@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "فشلت المعاملة: {reason}",
   "unknownError": "خطأ غير معروف",
   "synchronizer": "المزامن",
-  "poweredBy": "بدعم من"
+  "poweredBy": "بدعم من",
+  "lastUsed": "آخر استخدام",
+  "copyLink": "نسخ الرابط",
+  "linkCopied": "تم نسخ الرابط",
+  "copyFailed": "تعذّر النسخ",
+  "copyPartyId": "نسخ معرّف الطرف",
+  "partyIdCopied": "تم نسخ معرّف الطرف",
+  "accountA11y": "الحساب {hint}، المعرّف ينتهي بـ {tail}",
+  "accountA11yNetwork": "الحساب {hint}، المعرّف ينتهي بـ {tail}، {network}",
+  "detected": "مكتشفة",
+  "stillWaitingDesktop": "لا ترى الطلب؟ تحقق من نوافذ المتصفح الأخرى.",
+  "stillWaitingPopup": "قد تكون نافذة {wallet} خلف هذه النافذة.",
+  "approveInWindow": "وافق في نافذة {wallet}، ثم عُد إلى هنا.",
+  "installedRetryHint": "هل ثبّتها؟ اختر إعادة المحاولة.",
+  "activityNeedsAttention": "معاملة تحتاج إلى انتباه",
+  "unknownOutcomeTitle": "نتيجة إحدى المعاملات غير معروفة",
+  "showActivity": "عرض النشاط",
+  "disconnectPendingTitle": "قطع الاتصال أثناء وجود معاملة قيد التنفيذ؟",
+  "disconnectPendingBody": "قطع الاتصال لن يلغيها، وقد لا يعرف هذا التطبيق نتيجتها.",
+  "disconnectAnyway": "قطع الاتصال على أي حال",
+  "stayConnected": "البقاء متصلاً",
+  "cip0103Explainer": "تدعم معيار محافظ Canton ‏(CIP-0103) مباشرةً.",
+  "betaExplainer": "تكامل مبكر. قد لا تعمل بعض الميزات بعد.",
+  "detectedExplainer": "أعلنت هذه المحفظة عن نفسها من متصفحك.",
+  "showAllWallets": "عرض جميع المحافظ"
 };
 
 export default messages;

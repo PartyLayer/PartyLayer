@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "Échec de la transaction : {reason}",
   "unknownError": "erreur inconnue",
   "synchronizer": "Synchroniseur",
-  "poweredBy": "Propulsé par"
+  "poweredBy": "Propulsé par",
+  "lastUsed": "Dernier utilisé",
+  "copyLink": "Copier le lien",
+  "linkCopied": "Lien copié",
+  "copyFailed": "Copie impossible",
+  "copyPartyId": "Copier l'ID de party",
+  "partyIdCopied": "ID de party copié",
+  "accountA11y": "Compte {hint}, ID se terminant par {tail}",
+  "accountA11yNetwork": "Compte {hint}, ID se terminant par {tail}, {network}",
+  "detected": "Détecté",
+  "stillWaitingDesktop": "Vous ne voyez pas la demande ? Vérifiez vos autres fenêtres du navigateur.",
+  "stillWaitingPopup": "La fenêtre de {wallet} est peut-être derrière celle-ci.",
+  "approveInWindow": "Approuvez dans la fenêtre de {wallet}, puis revenez ici.",
+  "installedRetryHint": "C'est installé ? Sélectionnez Réessayer.",
+  "activityNeedsAttention": "Une transaction requiert votre attention",
+  "unknownOutcomeTitle": "Le résultat d'une transaction est inconnu",
+  "showActivity": "Voir l'activité",
+  "disconnectPendingTitle": "Se déconnecter alors qu'une transaction est en cours ?",
+  "disconnectPendingBody": "La déconnexion ne l'annule pas, et cette application risque de ne pas connaître son résultat.",
+  "disconnectAnyway": "Se déconnecter quand même",
+  "stayConnected": "Rester connecté",
+  "cip0103Explainer": "Parle directement le standard de portefeuille Canton (CIP-0103).",
+  "betaExplainer": "Intégration précoce. Certaines fonctionnalités peuvent ne pas encore fonctionner.",
+  "detectedExplainer": "Ce portefeuille s'est annoncé depuis votre navigateur.",
+  "showAllWallets": "Afficher tous les portefeuilles"
 };
 
 export default messages;

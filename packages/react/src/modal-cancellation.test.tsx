@@ -29,6 +29,8 @@ it.each(['Back', 'Close'])('cancels approval on %s and allows a fresh click', as
   const onClose = vi.fn();
   const view = render(<WalletModal isOpen onClose={onClose} />);
   fireEvent.click(screen.getByRole('button', { name: /Test Wallet/ }));
+  // The connecting view appears once the attempt has run 150 ms (anti-flicker).
+  act(() => { vi.advanceTimersByTime(300); });
   const previous = state.client.connect.mock.calls[0][0].signal as AbortSignal;
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: action })); });
   expect(previous.aborted).toBe(true);

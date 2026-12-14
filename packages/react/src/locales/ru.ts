@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "Ошибка транзакции: {reason}",
   "unknownError": "неизвестная ошибка",
   "synchronizer": "Синхронизатор",
-  "poweredBy": "На базе"
+  "poweredBy": "На базе",
+  "lastUsed": "Недавний",
+  "copyLink": "Копировать ссылку",
+  "linkCopied": "Ссылка скопирована",
+  "copyFailed": "Не удалось скопировать",
+  "copyPartyId": "Копировать ID стороны",
+  "partyIdCopied": "ID стороны скопирован",
+  "accountA11y": "Аккаунт {hint}, ID оканчивается на {tail}",
+  "accountA11yNetwork": "Аккаунт {hint}, ID оканчивается на {tail}, {network}",
+  "detected": "Обнаружен",
+  "stillWaitingDesktop": "Не видите запрос? Проверьте другие окна браузера.",
+  "stillWaitingPopup": "Окно {wallet} может быть за этим окном.",
+  "approveInWindow": "Подтвердите в окне {wallet}, затем вернитесь сюда.",
+  "installedRetryHint": "Установили? Нажмите «Повторить».",
+  "activityNeedsAttention": "Транзакция требует внимания",
+  "unknownOutcomeTitle": "Результат транзакции неизвестен",
+  "showActivity": "Показать активность",
+  "disconnectPendingTitle": "Отключиться, пока транзакция не завершена?",
+  "disconnectPendingBody": "Отключение не отменит её, и это приложение может не узнать её результат.",
+  "disconnectAnyway": "Всё равно отключиться",
+  "stayConnected": "Остаться подключённым",
+  "cip0103Explainer": "Напрямую поддерживает стандарт кошельков Canton (CIP-0103).",
+  "betaExplainer": "Ранняя интеграция. Некоторые функции могут пока не работать.",
+  "detectedExplainer": "Этот кошелёк сообщил о себе из вашего браузера.",
+  "showAllWallets": "Показать все кошельки"
 };
 
 export default messages;

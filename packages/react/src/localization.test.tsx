@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
 import { PartyLayerLocaleProvider, useLocale } from './localization';
-import { ConnectButton } from './connect-button';
+import { ConnectButton, preloadWalletModal } from './connect-button';
+
+// The picker is its own chunk; load it once so clicks open it synchronously.
+beforeAll(async () => { await preloadWalletModal(); });
 import { WalletModal } from './modal';
 import { CostPreview } from './cost-preview';
 import { TransactionToast } from './transaction-toast';
@@ -143,9 +146,9 @@ describe('localized connection UI', () => {
       walletId: toWalletId('console'),
     } as Session;
     render(translated(<ConnectButton accountStatus="avatar" />, 'tr', 'rtl'));
-    fireEvent.click(screen.getByRole('button', { name: 'Hesap party::original' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hesap party, ID sonu i n a l' }));
     expect(screen.getByRole('menu', { name: 'Cüzdan hesabı' })).not.toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Adresi kopyala' })).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: "Party ID'yi kopyala" })).not.toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Bağlantıyı kes' })).not.toBeNull();
     expect(screen.getByRole('menu').closest('[dir="rtl"]')).not.toBeNull();
     expect(screen.getByTitle('party::original').textContent).toBe('party::original');

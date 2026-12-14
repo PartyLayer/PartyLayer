@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "Error en la transacción: {reason}",
   "unknownError": "error desconocido",
   "synchronizer": "Sincronizador",
-  "poweredBy": "Con tecnología de"
+  "poweredBy": "Con tecnología de",
+  "lastUsed": "Último usado",
+  "copyLink": "Copiar enlace",
+  "linkCopied": "Enlace copiado",
+  "copyFailed": "No se pudo copiar",
+  "copyPartyId": "Copiar ID de party",
+  "partyIdCopied": "ID de party copiado",
+  "accountA11y": "Cuenta {hint}, ID que termina en {tail}",
+  "accountA11yNetwork": "Cuenta {hint}, ID que termina en {tail}, {network}",
+  "detected": "Detectada",
+  "stillWaitingDesktop": "¿No ves la solicitud? Revisa tus otras ventanas del navegador.",
+  "stillWaitingPopup": "Puede que la ventana de {wallet} esté detrás de esta.",
+  "approveInWindow": "Aprueba en la ventana de {wallet} y luego vuelve aquí.",
+  "installedRetryHint": "¿Ya la instalaste? Selecciona Reintentar.",
+  "activityNeedsAttention": "Una transacción requiere atención",
+  "unknownOutcomeTitle": "Se desconoce el resultado de una transacción",
+  "showActivity": "Ver actividad",
+  "disconnectPendingTitle": "¿Desconectar con una transacción en curso?",
+  "disconnectPendingBody": "Desconectar no la cancela, y es posible que esta app no conozca su resultado.",
+  "disconnectAnyway": "Desconectar de todos modos",
+  "stayConnected": "Seguir conectado",
+  "cip0103Explainer": "Habla directamente el estándar de billeteras de Canton (CIP-0103).",
+  "betaExplainer": "Integración temprana. Es posible que algunas funciones aún no funcionen.",
+  "detectedExplainer": "Esta billetera se anunció desde tu navegador.",
+  "showAllWallets": "Mostrar todas las billeteras"
 };
 
 export default messages;

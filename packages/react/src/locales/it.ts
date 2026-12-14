@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "Transazione non riuscita: {reason}",
   "unknownError": "errore sconosciuto",
   "synchronizer": "Sincronizzatore",
-  "poweredBy": "Tecnologia"
+  "poweredBy": "Tecnologia",
+  "lastUsed": "Ultimo usato",
+  "copyLink": "Copia link",
+  "linkCopied": "Link copiato",
+  "copyFailed": "Impossibile copiare",
+  "copyPartyId": "Copia ID della party",
+  "partyIdCopied": "ID della party copiato",
+  "accountA11y": "Account {hint}, ID che termina con {tail}",
+  "accountA11yNetwork": "Account {hint}, ID che termina con {tail}, {network}",
+  "detected": "Rilevato",
+  "stillWaitingDesktop": "Non vedi la richiesta? Controlla le altre finestre del browser.",
+  "stillWaitingPopup": "La finestra di {wallet} potrebbe essere dietro questa.",
+  "approveInWindow": "Approva nella finestra di {wallet}, poi torna qui.",
+  "installedRetryHint": "L'hai installato? Seleziona Riprova.",
+  "activityNeedsAttention": "Una transazione richiede attenzione",
+  "unknownOutcomeTitle": "L'esito di una transazione è sconosciuto",
+  "showActivity": "Mostra attività",
+  "disconnectPendingTitle": "Disconnettere con una transazione in corso?",
+  "disconnectPendingBody": "La disconnessione non la annulla e questa app potrebbe non conoscerne l'esito.",
+  "disconnectAnyway": "Disconnetti comunque",
+  "stayConnected": "Resta connesso",
+  "cip0103Explainer": "Parla direttamente lo standard dei wallet Canton (CIP-0103).",
+  "betaExplainer": "Integrazione iniziale. Alcune funzioni potrebbero non funzionare ancora.",
+  "detectedExplainer": "Questo wallet si è annunciato dal tuo browser.",
+  "showAllWallets": "Mostra tutti i wallet"
 };
 
 export default messages;

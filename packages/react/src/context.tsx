@@ -51,6 +51,8 @@ interface PartyLayerContextValue {
    * legacy `session` field above is unchanged.
    */
   store: SessionStore | null;
+  /** The network given to the provider, when one was (used by the picker's last-used wallet). */
+  network?: string;
 }
 
 const PartyLayerContext =
@@ -69,7 +71,7 @@ export function usePartyLayerContext(): PartyLayerContextValue {
 interface PartyLayerProviderProps {
   client: PartyLayerClient;
   children: React.ReactNode;
-  /** Network identifier (kept for backward compat; no longer used for native synthesis). */
+  /** Network identifier. The picker uses it to show the last-used wallet only on the network it was used on. */
   network?: string;
   /**
    * session-store options merged into the shared store
@@ -85,6 +87,7 @@ interface PartyLayerProviderProps {
 export function PartyLayerProvider({
   client,
   children,
+  network,
   sessionOptions,
   transactionJournal,
 }: PartyLayerProviderProps) {
@@ -280,6 +283,7 @@ export function PartyLayerProvider({
         isRestoring,
         refreshWallets,
         store,
+        network,
       }}
     >
       <TransactionHistoryProvider client={client} session={session} journal={transactionJournal}>{children}</TransactionHistoryProvider>

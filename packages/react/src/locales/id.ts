@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "Transaksi gagal: {reason}",
   "unknownError": "kesalahan tidak diketahui",
   "synchronizer": "Sinkronisator",
-  "poweredBy": "Didukung oleh"
+  "poweredBy": "Didukung oleh",
+  "lastUsed": "Terakhir dipakai",
+  "copyLink": "Salin tautan",
+  "linkCopied": "Tautan disalin",
+  "copyFailed": "Tidak dapat menyalin",
+  "copyPartyId": "Salin ID party",
+  "partyIdCopied": "ID party disalin",
+  "accountA11y": "Akun {hint}, ID berakhiran {tail}",
+  "accountA11yNetwork": "Akun {hint}, ID berakhiran {tail}, {network}",
+  "detected": "Terdeteksi",
+  "stillWaitingDesktop": "Tidak melihat permintaannya? Periksa jendela browser Anda yang lain.",
+  "stillWaitingPopup": "Jendela {wallet} mungkin ada di belakang jendela ini.",
+  "approveInWindow": "Setujui di jendela {wallet}, lalu kembali ke sini.",
+  "installedRetryHint": "Sudah dipasang? Pilih Coba lagi.",
+  "activityNeedsAttention": "Transaksi perlu perhatian",
+  "unknownOutcomeTitle": "Hasil sebuah transaksi tidak diketahui",
+  "showActivity": "Tampilkan aktivitas",
+  "disconnectPendingTitle": "Putuskan koneksi saat transaksi sedang berlangsung?",
+  "disconnectPendingBody": "Memutuskan koneksi tidak membatalkannya, dan aplikasi ini mungkin tidak mengetahui hasilnya.",
+  "disconnectAnyway": "Tetap putuskan",
+  "stayConnected": "Tetap terhubung",
+  "cip0103Explainer": "Mendukung standar dompet Canton (CIP-0103) secara langsung.",
+  "betaExplainer": "Integrasi awal. Beberapa fitur mungkin belum berfungsi.",
+  "detectedExplainer": "Dompet ini mengumumkan dirinya dari browser Anda.",
+  "showAllWallets": "Tampilkan semua dompet"
 };
 
 export default messages;

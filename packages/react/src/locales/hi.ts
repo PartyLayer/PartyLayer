@@ -133,7 +133,31 @@ const messages: LocaleMessages = {
   "txFailed": "लेनदेन विफल: {reason}",
   "unknownError": "अज्ञात त्रुटि",
   "synchronizer": "सिंक्रोनाइज़र",
-  "poweredBy": "द्वारा संचालित"
+  "poweredBy": "द्वारा संचालित",
+  "lastUsed": "पिछली बार उपयोग किया",
+  "copyLink": "लिंक कॉपी करें",
+  "linkCopied": "लिंक कॉपी हो गया",
+  "copyFailed": "कॉपी नहीं हो सका",
+  "copyPartyId": "पार्टी ID कॉपी करें",
+  "partyIdCopied": "पार्टी ID कॉपी हो गई",
+  "accountA11y": "खाता {hint}, ID का अंत {tail}",
+  "accountA11yNetwork": "खाता {hint}, ID का अंत {tail}, {network}",
+  "detected": "पहचाना गया",
+  "stillWaitingDesktop": "अनुरोध नहीं दिख रहा? अपनी दूसरी ब्राउज़र विंडो देखें।",
+  "stillWaitingPopup": "{wallet} विंडो शायद इस विंडो के पीछे है।",
+  "approveInWindow": "{wallet} विंडो में स्वीकृत करें, फिर यहाँ लौटें।",
+  "installedRetryHint": "इंस्टॉल कर लिया? दोबारा प्रयास करें चुनें।",
+  "activityNeedsAttention": "लेन-देन पर ध्यान देने की ज़रूरत है",
+  "unknownOutcomeTitle": "एक लेन-देन का परिणाम अज्ञात है",
+  "showActivity": "गतिविधि दिखाएँ",
+  "disconnectPendingTitle": "लेन-देन जारी रहते हुए डिस्कनेक्ट करें?",
+  "disconnectPendingBody": "डिस्कनेक्ट करने से यह रद्द नहीं होगा, और हो सकता है यह ऐप इसका परिणाम न जान पाए।",
+  "disconnectAnyway": "फिर भी डिस्कनेक्ट करें",
+  "stayConnected": "कनेक्टेड रहें",
+  "cip0103Explainer": "Canton वॉलेट मानक (CIP-0103) को सीधे सपोर्ट करता है।",
+  "betaExplainer": "शुरुआती इंटीग्रेशन। कुछ सुविधाएँ अभी काम नहीं कर सकतीं।",
+  "detectedExplainer": "इस वॉलेट ने आपके ब्राउज़र से खुद की घोषणा की।",
+  "showAllWallets": "सभी वॉलेट दिखाएँ"
 };
 
 export default messages;
