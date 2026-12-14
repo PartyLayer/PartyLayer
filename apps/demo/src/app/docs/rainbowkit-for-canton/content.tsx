@@ -21,7 +21,7 @@ export default function App() {
     </PartyLayerKit>
   );
 }`}</CodeBlock>
-    <P>The button opens wallet selection and becomes an account menu after connection. The default experience includes Powered by PartyLayer attribution. Follow the <A href="/docs/quick-start">complete React and Next.js quick start</A> for provider placement and troubleshooting.</P>
+    <P>The button opens wallet selection and becomes an account menu after connection. Powered by PartyLayer attribution is off by default; <Code>showAttribution</Code> turns it on. Follow the <A href="/docs/quick-start">complete React and Next.js quick start</A> for provider placement and troubleshooting.</P>
     <H2 id="new-app">Start a new application</H2>
     <CodeBlock language="bash">{'npm create partylayer-app@latest my-dapp -- --template react-vite --pm npm\ncd my-dapp\nnpm run dev'}</CodeBlock>
     <P>For Next.js App Router, select <Code>next-ssr</Code> instead of <Code>react-vite</Code>. Both React starters include the branded connection experience. See <A href="/docs/installation">installation and framework requirements</A>.</P>

@@ -39,6 +39,11 @@ export function Providers({ children }: { children: ReactNode }) {
 
 This is exactly parallel to `createLocalStorage()`; only the backend changes.
 
+A storage passed through `sessionOptions` holds the session snapshot by default, so the
+server can read the party (React 3.6.1 and later; 3.6.0 and earlier stored only a `1`
+marker unless you also passed `persistSnapshot: true`). Pass `persistSnapshot: false`
+to keep only that marker, which tells the server nothing about the account.
+
 ## Server: read the same cookie for hydration
 
 The server read runs in a Server Component, so it uses the framework-agnostic,
@@ -90,8 +95,10 @@ framework-agnostic and RSC-safe. The client convenience re-export
 
 - The cookie holds the same versioned session envelope the encrypted backends
   store, but plainly, not encrypted: SSR requires server-readability, and the
-  persisted data is non-secret session metadata (public party ids, network,
-  timestamps). It is not an auth token and grants no access. The store's
+  persisted data is non-secret session metadata: the active and listed accounts'
+  public fields (party id, network, and the public key, namespace, party hint,
+  status and signing provider id the wallet reports, if any), the network id and the connection timestamp. No
+  signatures, tokens or keys that grant access. It is not an auth token and grants no access. The store's
   `restore()` re-validates against the live provider, so a forged or stale cookie
   cannot forge a connection; the server hint can be stale or forged and the client must
   resolve it against the live wallet. Backend authorization must be independent.

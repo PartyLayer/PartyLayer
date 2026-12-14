@@ -50,7 +50,7 @@ cd my-dapp
 npm run dev
 ```
 
-The CLI generates the project and installs dependencies. Use `--template next-ssr` for Next.js App Router. See the [CLI guide](https://github.com/PartyLayer/PartyLayer/blob/main/packages/create-partylayer-app/README.md) for all six templates. Generated React apps already use the PartyLayer button and default attribution.
+The CLI generates the project and installs dependencies. Use `--template next-ssr` for Next.js App Router. See the [CLI guide](https://github.com/PartyLayer/PartyLayer/blob/main/packages/create-partylayer-app/README.md) for all six templates. Generated React apps already use the PartyLayer button.
 
 For an existing app, follow the steps below.
 
@@ -261,7 +261,7 @@ A successful connection or message signature does not verify a token transfer or
 ## Framework-independent SDK guide
 
 Source: [packages/sdk/README.md](https://github.com/PartyLayer/PartyLayer/blob/main/packages/sdk/README.md).
-The framework-independent Canton wallet client. Discover supported wallets, connect through a shared API and use the connected wallet's capabilities. Reviewed wallet runtimes are included and load as needed.
+The framework-independent Canton wallet client. Discover supported wallets, connect through a shared API and use the connected wallet's capabilities. Reviewed wallet runtimes are included. Popup and hosted runtimes load when `listWallets()` or `prewarm()` first runs, so a wallet window opens inside the user's click; heavier wallet UI loads only when used.
 
 [Documentation](https://partylayer.xyz/docs/vanilla-js) · [API reference](https://github.com/PartyLayer/PartyLayer/blob/main/docs/api.md) · [Wallets](https://partylayer.xyz/wallets)
 
@@ -347,7 +347,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Wallet | Networks | Capabilities | Opt-in | Additional setup |
 |--------|----------|--------------|--------|---------|
 | Console Wallet | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| 5N Loop | devnet, mainnet, testnet (additional) | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
@@ -357,6 +357,8 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
 <!-- WALLETS:END -->
+
+A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
 
 Vala is an additional Devnet **beta** entry, enabled with `channel: 'beta'`. The [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md) records integration paths, reviewed versions and restrictions.
 
@@ -464,8 +466,12 @@ MIT
 - [ConnectButton](https://partylayer.xyz/docs/connect-button)
 - [Wallet modal](https://partylayer.xyz/docs/wallet-modal)
 - [Theming](https://partylayer.xyz/docs/theming)
+- [UI language and direction](https://partylayer.xyz/docs/localization)
 - [React hooks and optional data hooks](https://partylayer.xyz/docs/hooks)
 - [Framework-independent TypeScript SDK](https://partylayer.xyz/docs/vanilla-js)
+- [Vue 3 and Nuxt](https://partylayer.xyz/docs/vue)
+- [React Native](https://partylayer.xyz/docs/react-native)
+- [Offline testing with a mock wallet](https://partylayer.xyz/docs/testing)
 - [Wallet networks and configuration](https://partylayer.xyz/docs/wallets)
 - [CIP-0103 provider](https://partylayer.xyz/docs/cip-0103)
 - [Generic provider bridge](https://partylayer.xyz/docs/generic-bridge)

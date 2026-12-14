@@ -15,9 +15,9 @@ One installation. Supported wallet runtimes included. A ready-made Connect Walle
 
 ## What is PartyLayer?
 
-PartyLayer connects Canton dApps to supported wallets through a shared TypeScript API and CIP-0103 integrations. React applications get wallet selection, connection states, an account menu, themes and default **Powered by PartyLayer** attribution. Applications can also use the framework-independent SDK or Vue bindings.
+PartyLayer connects Canton dApps to supported wallets through a shared TypeScript API and CIP-0103 integrations. React applications get wallet selection, connection states, an account menu, themes and optional **Powered by PartyLayer** attribution (`showAttribution`). Applications can also use the framework-independent SDK or Vue bindings.
 
-Reviewed wallet runtimes are dependencies of the kit and load as needed. Developers do not install or register a PartyLayer package for each wallet. Network support, the registry channel, application credentials and each wallet's actual capabilities determine what is available.
+Reviewed wallet runtimes are dependencies of the kit. Popup and hosted runtimes load when the wallet list is first read (the kit reads it at mount) so a wallet window opens inside the user's click; heavier wallet UI loads only when used. Developers do not install or register a PartyLayer package for each wallet. Network support, the registry channel, application credentials and each wallet's actual capabilities determine what is available.
 
 > **Version scope:** This guide covers React **3.1.0+** / SDK **0.20.0+**. See [release validation](./docs/releasing.md#default-wallet-release-validation) for automated checks, outstanding manual/live acceptance and release status.
 
@@ -96,7 +96,7 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Wallet | Networks | Capabilities | Opt-in | Additional setup |
 |--------|----------|--------------|--------|---------|
 | Console Wallet | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
-| 5N Loop | devnet, mainnet, testnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
+| 5N Loop | devnet, mainnet, testnet (additional) | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Cantor8 | devnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Bron | devnet, testnet, mainnet | signMessage, signTransaction, ledgerApi, restore | Yes | Your OAuth/API configuration |
 | Nightly | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
@@ -106,6 +106,8 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
 <!-- WALLETS:END -->
+
+A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
 
 **Vala** is a separate **Devnet beta** entry. Enable `channel="beta"` to include it. The [wallet directory](https://partylayer.xyz/wallets) and [release evidence](./docs/releasing.md#default-wallet-release-validation) cover the beta entry and remaining wallet tests. Wallet marks belong to their respective owners; see [notices](./registry/wallets/NOTICE.md).
 
@@ -126,6 +128,9 @@ const client = createPartyLayer({
 });
 
 const wallets = await client.listWallets();
+for (const wallet of wallets) {
+  console.log(wallet.walletId, wallet.name, wallet.capabilities);
+}
 // Render your picker using these wallet IDs. In a user click handler:
 // await client.connect({ walletId: selectedWallet.walletId });
 
@@ -146,7 +151,7 @@ Popup-based connections must start from a user gesture. For React, use the defau
 </PartyLayerKit>
 ```
 
-English is the default; Turkish is also supported. Set `direction="rtl"` explicitly for right-to-left layouts. The connection modal and generated React starters show **Powered by PartyLayer** by default. Custom UI and attribution configuration remain available. See [theming](https://partylayer.xyz/docs/theming) and [ConnectButton](https://partylayer.xyz/docs/connect-button).
+English is the default; Turkish is also supported. Set `direction="rtl"` explicitly for right-to-left layouts. **Powered by PartyLayer** is off by default; pass `showAttribution` to show it in the connection modal footer. Custom UI remains available. See [theming](https://partylayer.xyz/docs/theming) and [ConnectButton](https://partylayer.xyz/docs/connect-button).
 
 ## Authentication and transactions
 

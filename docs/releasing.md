@@ -310,6 +310,17 @@ Do not hand-edit generated files or introduce a separate AI-only API example.
 - [ ] Update demo app if needed
 - [ ] Announce release (if major/minor)
 
+### Known post-publish delay: `npm create partylayer-app` E404
+
+For a few minutes after a publish, `npm create partylayer-app@latest` can fail with
+`npm error 404 … create-partylayer-app-<version>.tgz` even though `latest` already
+points at the new version. The registry's CDN edge cached a 404 for the tarball URL
+(a request made before the tarball existed); the same URL with any query string
+returns 200. It clears on its own, in about five minutes in the 2026-12-14 release.
+Nothing in the package is wrong, so do not republish. Before announcing a release,
+wait until `curl -sI https://registry.npmjs.org/create-partylayer-app/-/create-partylayer-app-<version>.tgz`
+returns 200, and avoid requesting that tarball URL before the publish completes.
+
 ## Public entry-guide and discovery checks
 
 `pnpm gate:docs-drift` includes `pnpm gate:docs-snippets`, which compiles actual installation, quick-start, landing, SSR and Canton migration snippets against the public declarations. Run it after changing a public example; building the docs page alone only checks its string rendering. The browser discovery suite also checks that the playground serves useful initial HTML and still hydrates into the connection UI.

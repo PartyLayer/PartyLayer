@@ -33,7 +33,7 @@ export default function App() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16, marginBottom: 32 }}>
         {[
           { title: 'Wallets included', desc: 'Reviewed wallet runtimes load as needed. No per-wallet package installation or registration for the default catalog.' },
-          { title: 'Branded connection UI', desc: 'Wallet picker, search, connection states, account menu and Powered by PartyLayer attribution by default.' },
+          { title: 'Branded connection UI', desc: 'Wallet picker, search, connection states, account menu and optional Powered by PartyLayer attribution.' },
           { title: 'CIP-0103 integration', desc: 'Official discovery owns browser-native connections. Accounts, events and provider requests follow the connected wallet.' },
           { title: 'Application controls', desc: 'Choose network, channel, themes and wallet order. Extend the catalog or build a custom UI when needed.' },
           { title: 'Account and operation UI', desc: 'Reactive party/network state, optional backend sign-in, transaction activity and authorized holdings integration.' },

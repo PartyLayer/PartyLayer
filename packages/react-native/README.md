@@ -1,7 +1,8 @@
 # @partylayer/react-native
 
-Version 2.0 separates native and web installation contracts. Follow the migration
-section below when upgrading from 1.x.
+This README covers version 4.x. Version 2.0 separated the native and web installation
+contracts; follow [Migrating to 2.0](#migrating-to-20) when upgrading from 1.x, then
+[Upgrading to 3.x and 4.x](#upgrading-to-3x-and-4x).
 
 React Native support for PartyLayer, with the same mental model as the web package: a
 provider at the root, hooks that need no arguments, and components that need no props.
@@ -68,6 +69,15 @@ the web SDK alongside AsyncStorage 2.x produces an invalid npm peer tree. Web ap
 can use the SDK's default browser storage without AsyncStorage, or select a peer-compatible
 storage version. This constraint does not apply to the native-only package, which supports
 AsyncStorage 2.x without installing the browser SDK or WalletConnect dependencies.
+
+## Upgrading to 3.x and 4.x
+
+The 3.0 and 4.0 majors follow the optional `@partylayer/sdk` peer range: 3.x pairs with
+`@partylayer/sdk` 0.23 and 4.x with 0.24. If your app installs `@partylayer/sdk` itself,
+upgrade it with this package. There are no other breaking changes; 4.0 adds the account
+sheet on the connected `ConnectButton` (with an `onCopy` prop for Copy party ID), a
+`messages` prop to translate the UI chrome and `lastWalletStorage`. See the
+[changelog](https://github.com/PartyLayer/PartyLayer/blob/main/packages/react-native/CHANGELOG.md).
 
 ## Native transports
 

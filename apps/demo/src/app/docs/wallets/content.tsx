@@ -41,7 +41,7 @@ export default function WalletsPage() {
             {GENERATED_WALLETS.map(w => (
               <tr key={w.id} style={{ borderBottom: '1px solid rgba(15,23,42,0.10)' }}>
                 <td style={{ padding: '10px 14px', fontWeight: 500, color: '#0B0F1A' }}>{w.name}</td>
-                <td style={{ padding: '10px 14px', color: '#64748B' }}>{w.networks.join(', ')}</td>
+                <td style={{ padding: '10px 14px', color: '#64748B' }}>{w.networks.map((n) => w.additionalNetworks.includes(n) ? `${n} (additional)` : n).join(', ')}</td>
                 <td style={{ padding: '10px 14px', color: w.optIn ? '#92400E' : '#166534', fontWeight: 500 }}>{w.optIn ? 'Yes' : 'No'}</td>
                 <td style={{ padding: '10px 14px', color: '#64748B', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12.5 }}>{w.id === 'walletconnect' ? 'Your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'}</td>
               </tr>
@@ -56,6 +56,13 @@ export default function WalletsPage() {
         with your Cloud project id. Their runtime dependencies are included. The default catalog
         supplies the other supported wallets for the configured network and channel.
       </Callout>
+
+      <P>
+        A network marked <Strong>(additional)</Strong> comes from the registry entry&apos;s{' '}
+        <Code>{'additionalNetworks'}</Code>: the SDK offers it only when the wallet&apos;s integration has a
+        host for it (5N Loop on Testnet), and registry clients that read only{' '}
+        <Code>{'supportedNetworks'}</Code> do not list it.
+      </P>
 
       <H2 id="capability-matrix">Capability Matrix</H2>
       <P>
