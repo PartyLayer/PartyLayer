@@ -261,6 +261,8 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
     const approval = new Promise<void>((resolve) => { markApproved = resolve; });
     const txApproval = TRANSACTION_METHODS.has(args.method) ? options.transactionApproval : undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    /** The window posted its transaction-approval message: the user approved. */
+    let txApproved = false;
     let expire!: (error: unknown) => void;
     const expired = new Promise<never>((_resolve, reject) => { expire = reject; });
     expired.catch(() => {});
@@ -270,6 +272,7 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
         approved = true;
         markApproved();
       }
+      if (txApproval && !txApproved && txApproval.approved(data)) txApproved = true;
       if (txApproval && deadline === undefined && txApproval.approved(data)) {
         deadline = setTimeout(() => {
           unwatch();
@@ -322,6 +325,13 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
         // vendor may replace with a generic error (-32603): a refusal (4001)
         // or a ledger rejection (-32003) the window itself sent stays definite.
         const answered = windowVerdict(messages);
+        // After the window approved the transaction, a refusal (the window's
+        // own 4001, or the vendor's) proves nothing about the ledger: signed,
+        // then refused, is unknown. Only a -32003 stays definite.
+        const refusal = (answered ?? error) as { code?: unknown } | null;
+        if (txApproved && refusal?.code === 4001) {
+          throw outcomeUnknown(options.walletId, commandIdOf(args.params), answered ?? error, { reason: 'window_approved' });
+        }
         if (answered) throw answered;
         if (options.maySubmit?.(error, messages)) {
           throw outcomeUnknown(options.walletId, commandIdOf(args.params), error);

@@ -558,7 +558,8 @@ const pl = createPartyLayer({
         <LI>
           <Strong>A transaction window that closes never makes a definite failure.</Strong> If the wallet
           reports its window closed, the submit is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code>: confirm it
-          on the ledger and do not resubmit.
+          on the ledger and do not resubmit. A refusal (4001) after the window posted its transaction
+          approval is <Code>{'SUBMISSION_OUTCOME_UNKNOWN'}</Code> too; only a -32003 stays definite.
         </LI>
       </UL>
       <P>

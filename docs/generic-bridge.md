@@ -418,7 +418,8 @@ wallet needs no PartyLayer-specific code for them:
   nothing can be approved there after the dApp gave up.
 - **A transaction window that closes never makes a definite failure.** If the wallet
   reports its window closed, the submit is `SUBMISSION_OUTCOME_UNKNOWN`: confirm it on the
-  ledger and do not resubmit.
+  ledger and do not resubmit. A refusal (4001) after the window posted its transaction
+  approval is `SUBMISSION_OUTCOME_UNKNOWN` too; only a -32003 stays definite.
 
 The closed-window rule is on by default. A wallet that approves outside its window (over
 its own socket, or from another origin such as an auth subdomain) and may close the

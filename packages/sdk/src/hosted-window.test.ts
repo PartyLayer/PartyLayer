@@ -317,3 +317,54 @@ describe('a transaction whose outcome never arrives after its window closed', ()
     expect(outcome).toBe('pending');
   });
 });
+
+describe('a transaction window that approved, then answered 4001', () => {
+  const origin = 'https://wallet.example';
+  function guarded() {
+    let fail!: (error: unknown) => void;
+    const official = {
+      request: vi.fn(() => {
+        window.open(`${origin}/tx`);
+        return new Promise((_resolve, reject) => { fail = reject; });
+      }),
+      on: vi.fn(), emit: vi.fn(), removeListener: vi.fn(),
+    };
+    const provider = guardHostedProvider(official as never, {
+      walletId: 'approving', origin, approved: () => false,
+      transactionApproval: { approved: (data) => (data as { type?: unknown })?.type === 'tx-approved', timeoutMs: 600_000 },
+    });
+    const pending = provider.request({ method: 'prepareExecuteAndWait', params: { commandId: 'c-appr', commands: [] } })
+      .then(() => undefined, (error: unknown) => error);
+    return { pending, fail: (error: unknown) => fail(error) };
+  }
+  const rpcError = (code: number, message: string) => Object.assign(new Error(message), { code });
+
+  it('is SUBMISSION_OUTCOME_UNKNOWN when the window\'s own 4001 follows its approval', async () => {
+    const { pending, fail } = guarded();
+    post(popup, origin, { type: 'tx-approved' });
+    post(popup, origin, { jsonrpc: '2.0', id: 1, error: { code: 4001, message: 'User rejected' } });
+    fail(rpcError(-32603, 'Request failed'));
+    expect(await pending).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c-appr', reason: 'window_approved' } });
+  });
+
+  it('is SUBMISSION_OUTCOME_UNKNOWN when the vendor answers 4001 after the window approved', async () => {
+    const { pending, fail } = guarded();
+    post(popup, origin, { type: 'tx-approved' });
+    fail(rpcError(4001, 'User rejected'));
+    expect(await pending).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { reason: 'window_approved' } });
+  });
+
+  it('keeps a 4001 before any approval, and a -32003 after one, definite', async () => {
+    const before = guarded();
+    post(popup, origin, { jsonrpc: '2.0', id: 1, error: { code: 4001, message: 'User rejected' } });
+    before.fail(rpcError(-32603, 'Request failed'));
+    expect(await before.pending).toMatchObject({ code: 4001 });
+
+    popup = fakeWindow();
+    const after = guarded();
+    post(popup, origin, { type: 'tx-approved' });
+    post(popup, origin, { jsonrpc: '2.0', id: 1, error: { code: -32003, message: 'Transaction rejected' } });
+    after.fail(rpcError(-32603, 'Request failed'));
+    expect(await after.pending).toMatchObject({ code: -32003 });
+  });
+});
