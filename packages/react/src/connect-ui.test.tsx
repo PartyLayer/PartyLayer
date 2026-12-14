@@ -72,10 +72,29 @@ describe('formatPartyId in the connect button', () => {
   it('shows the hint and the fingerprint, skipping 1220, isolated left-to-right', () => {
     state.session = { partyId: toPartyId(`alice::${FP}`), walletId: toWalletId('alpha'), network: 'mainnet' } as Session;
     render(<ConnectButton />);
-    const button = screen.getByRole('button', { name: /^Account alice, ID ending w x y z$/ });
+    const button = screen.getByRole('button', { name: /^Account alice, ID ending w x y z, alice::abcd…wxyz$/ });
     const bdi = button.querySelector('bdi[dir="ltr"]');
     expect(bdi?.textContent).toBe('alice::abcd…wxyz');
     expect(button.textContent).not.toContain('1220');
+  });
+
+  // axe label-content-name-mismatch (WCAG 2.5.3): the shown text must be part of the name.
+  it.each([
+    ['address', {}],
+    ['wallet', { connectedLabel: 'wallet' as const }],
+    ['custom', { connectedLabel: 'custom' as const, formatAddress: () => 'my-alice' }],
+    ['balance', { balance: '12.5 CC' }],
+  ])('the account button name contains its visible text (%s)', (_kind, props) => {
+    state.session = { partyId: toPartyId(`alice::${FP}`), walletId: toWalletId('alpha'), network: 'mainnet' } as Session;
+    render(<ConnectButton {...props} />);
+    const button = screen.getByRole('button', { name: /^Account alice/ });
+    // As axe compares them: the shown text's words, in order, inside the name's words.
+    const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const shown = words(button.textContent ?? '');
+    const name = words(button.getAttribute('aria-label') ?? '');
+    expect(shown.length).toBeGreaterThan(0);
+    const at = name.findIndex((_, i) => shown.every((word, j) => name[i + j] === word));
+    expect(at, `${shown.join(' ')} in ${name.join(' ')}`).toBeGreaterThanOrEqual(0);
   });
 
   it('copies the full party id, not the short form, and announces it', async () => {
@@ -126,7 +145,7 @@ describe('network chip on the connected button', () => {
     expect(chip()?.textContent).toBe(label);
     // Not a separate stop: hidden from the tree and folded into the account label.
     expect(chip()?.getAttribute('aria-hidden')).toBe('true');
-    expect(screen.getByRole('button', { name: new RegExp(`^Account alice, ID ending a r t y, ${label}$`) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: new RegExp(`^Account alice, ID ending a r t y, ${label}, alice::party$`) })).toBeTruthy();
     expect(document.querySelectorAll('.pl-menu-wrap > button')).toHaveLength(1);
   });
 

@@ -16,6 +16,7 @@ import type { PartyLayerClient, WalletAdapter, AdapterClass, OfficialProviderAda
 import type { SessionStoreOptions } from '@partylayer/session';
 import { PartyLayerProvider } from './context';
 import type { TransactionJournal } from './transaction-journal';
+import { writeLastWallet } from './last-wallet';
 import { ThemeProvider } from './theme';
 import { adapterListKey, optionsKey, withLatestCallbacks } from './stable-options';
 import { PartyLayerLocaleProvider, type PartyLayerDirection } from './localization';
@@ -158,7 +159,9 @@ export interface PartyLayerKitProps {
    * session-store options forwarded to `PartyLayerProvider`
    * (`reconnect`, `expiry`, `broadcast`, `persistSnapshot`, `storage`,
    * `onInvalidate`). Lets the app opt into encrypted persistence, auto-reconnect,
-   * and multi-tab sync. Omitted ⇒ today's defaults.
+   * and multi-tab sync. Omitted ⇒ today's defaults. A provided `storage` holds
+   * the session snapshot (party, network, timestamps) unless
+   * `persistSnapshot: false`, so a server can read it (cookie SSR).
    */
   sessionOptions?: Partial<SessionStoreOptions>;
   /**
@@ -265,6 +268,16 @@ export function PartyLayerKit({
       });
     };
   }, [client]);
+
+  // "Last used" is the last successful connection, whatever started it: the
+  // modal, `useConnect()` or the client itself.
+  useEffect(() => {
+    if (rememberLastWallet === false) return;
+    return client.on('session:connected', (event) => {
+      if (event.reason !== 'connect' || event.session.networkMismatch) return;
+      writeLastWallet(String(event.session.walletId), String(event.session.network ?? network));
+    });
+  }, [client, rememberLastWallet, network]);
 
   const themeValue = typeof theme === 'string' ? theme : theme;
   // Development builds only, and only for the default catalog (with `adapters`

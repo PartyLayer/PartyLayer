@@ -84,7 +84,9 @@ module.exports = [
     // 2026-12-14 polish, after merging main and the two release branches: 25.91 kB.
     // Adds the explainer and copy strings (13 new keys, 15 rewritten) to the two eager
     // catalogs, warm-up on intent, the balance slot, Switch Wallet and the restore skeleton.
-    limit: '26.05 kB',
+    // 2026-12-14 post-release fixes: 26.06 kB. The account button's name carries its
+    // shown text (WCAG 2.5.3), the hooks' networkMismatch flag and the SSR snapshot default.
+    limit: '26.15 kB',
   },
   {
     // The initial surface plus the picker's chunk: what the page holds after the
@@ -148,7 +150,8 @@ module.exports = [
     // 46.32 kB; the initial bundle above fell by ~6.8 kB on the same change.
     // The SDK's WalletConnect setup exports add ~10 B of re-export surface (main).
     // 2026-12-14 polish: 55.51 kB.
-    limit: '55.65 kB',
+    // 2026-12-14 post-release fixes: 55.67 kB (the same additions as the initial surface).
+    limit: '55.75 kB',
   },
   {
     name: 'react/query: useTokenHoldings',

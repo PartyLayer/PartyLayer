@@ -12,7 +12,7 @@ const clients = vi.hoisted(() => ({
   created: [] as Array<{ config: Record<string, any>; initialize: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
 }));
 vi.mock('@partylayer/sdk', () => ({ createPartyLayer: (config: Record<string, any>) => {
-  const client = { config, initialize: vi.fn(), destroy: vi.fn() };
+  const client = { config, initialize: vi.fn(), destroy: vi.fn(), on: vi.fn(() => () => {}) };
   clients.created.push(client);
   return client;
 } }));

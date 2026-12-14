@@ -115,6 +115,8 @@ test('connected account menu has accessible labels, roles and contrast', async (
 }, testInfo) => {
   await connectToMockWallet(page);
   const trigger = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
+  // The account button's shown text is part of its name (label-content-name-mismatch).
+  await scan(page, testInfo, '.pl-cb-account');
   await trigger.click();
   await expect(page.getByRole('menu', { name: 'Wallet account' })).toBeVisible();
   await scan(page, testInfo, '[role="menu"]');

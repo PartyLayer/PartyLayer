@@ -15,24 +15,24 @@ declare function idbEntryCountScript(dbName: string): string;
 declare function mockWalletInjectionScript(options?: MockWalletInjectionOptions): string;
 declare function sessionDataDbName(origin: string): string;
 declare function sessionKeyDbName(origin: string): string;
-export { a as MOCK_SCENARIO_NAMES, b as MockMethod, c as MockScenario, d as MockScenarioName, e as MockWalletClient, O as OfflineHarness, T as TxEventRecorder, f as connectMock, g as createMockWallet, h as createMockWalletClient, i as createOfflineHarness, m as mockUpdateId, r as recordTxEvents, s as scenarioToError } from './offline-DDMnqTYX.js';
-export { type AnnounceMockWalletOptions, type AnnouncedMockWallet, type ChannelHub, type LifecycleConfig, type LifecycleDelays, type LifecyclePhase, MockWalletConfig, type MockWalletInjectionOptions, type SessionHarness, type SessionHarnessConfig, type TransactionLifecycle, announceMockWallet, createChannelHub, createSessionHarness, createTransactionLifecycle, idbEntryCountScript, mockWalletInjectionScript, sessionDataDbName, sessionKeyDbName };
+export { b as MOCK_SCENARIO_NAMES, c as MockMethod, d as MockScenarioName, e as MockWalletClient, O as OfflineHarness, T as TxEventRecorder, f as connectMock, g as createMockWallet, h as createMockWalletClient, i as createOfflineHarness, m as mockUpdateId, r as recordTxEvents, s as scenarioToError } from './offline-BuG0uyHx.js';
+export { type AnnounceMockWalletOptions, type AnnouncedMockWallet, type ChannelHub, type LifecycleConfig, type LifecycleDelays, type LifecyclePhase, MockScenario, MockWalletConfig, type MockWalletInjectionOptions, type SessionHarness, type SessionHarnessConfig, type TransactionLifecycle, announceMockWallet, createChannelHub, createSessionHarness, createTransactionLifecycle, idbEntryCountScript, mockWalletInjectionScript, sessionDataDbName, sessionKeyDbName };
 import '@partylayer/provider';
 import { CIP0103Provider, CIP0103TxChangedEvent } from '@partylayer/core';
 import { ChannelFactory, SessionStore, SessionState, ExpiryOptions, RetryPolicy } from '@partylayer/session';
-import { M as MockWalletConfig } from './offline-DDMnqTYX.js';
+import { M as MockWalletConfig, a as MockScenario } from './offline-BuG0uyHx.js';
 interface AnnounceMockWalletOptions extends MockWalletConfig { id?: string; name?: string; icon?: string; provider?: CIP0103Provider; }
 interface AnnouncedMockWallet { readonly walletId: string; readonly provider: CIP0103Provider; dispose(): void; }
 interface ChannelHub { factory: ChannelFactory; }
 interface LifecycleConfig { commandId?: string; party?: string; signature?: string; updateId?: string; provider?: CIP0103Provider; delays?: LifecycleDelays; }
-interface MockWalletInjectionOptions { walletId?: string; name?: string; partyId?: string; networkId?: string; }
+interface MockWalletInjectionOptions { walletId?: string; name?: string; partyId?: string; networkId?: string; connected?: boolean; persist?: boolean; scenarios?: Partial<Record<'connect' | 'disconnect' | 'signMessage' | 'submitTransaction' | 'ledgerApi', MockScenario>>; }
 interface SessionHarness { readonly store: SessionStore; readonly provider: CIP0103Provider; connect(): Promise<SessionState>; dropConnection(): void; restoreConnection(): void; switchParty(partyId: string): void; expire(): Promise<void>; openTab(config?: Omit<SessionHarnessConfig, '_hub'>): SessionHarness; destroy(): void; }
 interface SessionHarnessConfig { partyId?: string; networkId?: string; ttlMs?: number; onReauthRequired?: ExpiryOptions['onReauthRequired']; reconnect?: RetryPolicy | false; advanceTimers?: (ms: number) => unknown; _hub?: ChannelHub; }
 interface TransactionLifecycle { readonly commandId: string; readonly phase: LifecyclePhase; readonly isPreparing: boolean; readonly isSubmitting: boolean; readonly isConfirming: boolean; readonly isFinalized: boolean; readonly isFailed: boolean; on(event: string, listener: (event: CIP0103TxChangedEvent) => void): () => void; advance(): LifecyclePhase; fail(): void; start(): Promise<void>; reset(): void; }
 type LifecycleDelays = Partial<Record<'preparing' | 'submitting' | 'confirming' | 'finalized', number>>;
 type LifecyclePhase = 'idle' | 'preparing' | 'submitting' | 'confirming' | 'finalized' | 'failed';
 
-// Local declaration: "offline-DDMnqTYX.d.ts"
+// Local declaration: "offline-BuG0uyHx.d.ts"
 declare const MOCK_SCENARIO_NAMES: MockScenarioName[];
 declare function connectMock(provider: CIP0103Provider): Promise<{ isConnected: boolean; }>;
 declare function createMockWallet(config?: MockWalletConfig): CIP0103Provider;
@@ -41,7 +41,7 @@ declare function createOfflineHarness(config?: { wallet?: MockWalletConfig; sess
 declare function mockUpdateId(commandId: string): string;
 declare function recordTxEvents(provider: CIP0103Provider): TxEventRecorder;
 declare function scenarioToError(scenario: MockScenario): ProviderRpcError;
-export { type MockWalletConfig as M, type OfflineHarness as O, type TxEventRecorder as T, MOCK_SCENARIO_NAMES as a, type MockMethod as b, type MockScenario as c, type MockScenarioName as d, type MockWalletClient as e, connectMock as f, createMockWallet as g, createMockWalletClient as h, createOfflineHarness as i, mockUpdateId as m, recordTxEvents as r, scenarioToError as s };
+export { type MockWalletConfig as M, type OfflineHarness as O, type TxEventRecorder as T, type MockScenario as a, MOCK_SCENARIO_NAMES as b, type MockMethod as c, type MockScenarioName as d, type MockWalletClient as e, connectMock as f, createMockWallet as g, createMockWalletClient as h, createOfflineHarness as i, mockUpdateId as m, recordTxEvents as r, scenarioToError as s };
 import { CIP0103Provider, CIP0103TxChangedEvent } from '@partylayer/core';
 import { ProviderRpcError, createProviderBridge } from '@partylayer/provider';
 import { SessionStore, SessionStoreOptions } from '@partylayer/session';
