@@ -3,7 +3,7 @@
 import { useDocs } from '../layout';
 
 export default function QuickStartPage() {
-  const { H1, H2, P, Code, CodeBlock, Callout, PrevNext, A, OL, UL, LI, Strong, TabGroup } = useDocs();
+  const { H1, H2, H3, P, Code, CodeBlock, Callout, PrevNext, A, OL, UL, LI, Strong, TabGroup } = useDocs();
 
   return (
     <>
@@ -141,11 +141,34 @@ export function Account() {
         <LI><Strong>Custom integrations:</Strong> <Code>additionalAdapters</Code> extends the catalog; <Code>adapters</Code> replaces it.</LI>
         <LI><Strong>Appearance:</Strong> use <Code>theme="auto"</Code>; 14 UI languages, browser-language detection in React 3.4+ with English fallback, automatic Arabic RTL and explicit locale/direction overrides are supported.</LI>
       </UL>
-      <CodeBlock language="tsx">{`const walletConnect = { projectId: 'YOUR_PROJECT_ID' };
+      <H3 id="enable-walletconnect">Enable WalletConnect</H3>
+      <P>
+        WalletConnect needs your application&apos;s own project id. PartyLayer never ships a shared id,
+        because the relay meters usage and checks page origins per project.
+      </P>
+      <OL>
+        <LI>Create a free project at <A href="https://dashboard.reown.com">dashboard.reown.com</A> and copy its Project ID.</LI>
+        <LI>Put it in your environment: <Code>VITE_WALLETCONNECT_PROJECT_ID</Code> (Vite), <Code>NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID</Code> (Next.js) or <Code>NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID</Code> (Nuxt). Apps made with <Code>create-partylayer-app</Code> read it already and ship a <Code>.env.example</Code>; <Code>--walletconnect-project-id &lt;id&gt;</Code> writes it for you.</LI>
+        <LI>Pass it to the kit. No extra wallet package is needed.</LI>
+      </OL>
+      <CodeBlock language="tsx">{`const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
+const walletConnect = projectId ? { projectId } : undefined;
 
 <PartyLayerKit network="devnet" appName="My dApp" walletConnect={walletConnect}>
   <ConnectButton />
 </PartyLayerKit>`}</CodeBlock>
+      <P>
+        Before deploying, add your production domain to the project&apos;s allowed domains in the Reown dashboard.
+      </P>
+      <Callout type="note">
+        Without a usable id the WalletConnect row is hidden. In a development build
+        (<Code>NODE_ENV=development</Code>) the SDK logs one console warning that says how to enable it;
+        production builds stay silent. An empty or whitespace id (usually an unset variable) and example
+        text such as <Code>YOUR_PROJECT_ID</Code> count as no id. <Code>new WalletConnectAdapter()</Code> throws{' '}
+        <Code>WalletConnectSetupError</Code> for them, with an <Code>issue</Code> of <Code>not-configured</Code>,{' '}
+        <Code>empty-project-id</Code> or <Code>placeholder-project-id</Code>. To check an id yourself, call{' '}
+        <Code>getWalletConnectSetup(config)</Code> from <Code>@partylayer/sdk</Code>.
+      </Callout>
       <P>
         Runtimes ship with the kit and load as needed. A listing or capability declaration is not
         proof of completed live testing. See <A href="/docs/wallets">wallet capabilities</A> and the{' '}

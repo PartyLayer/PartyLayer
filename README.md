@@ -71,7 +71,7 @@ Read the [Canton React wallet connection guide](https://partylayer.xyz/docs/rain
 | Supported wallets on your network | Set `network="devnet"`, `"testnet"` or `"mainnet"` |
 | Vala beta | `network="devnet" channel="beta"` |
 | Send | Select the same Canton network in your dApp and Send Connect |
-| WalletConnect | Pass a stable `walletConnect={{ projectId: 'YOUR_PROJECT_ID' }}` configuration |
+| WalletConnect | Pass a stable `walletConnect={{ projectId }}` with your own id from [dashboard.reown.com](https://dashboard.reown.com) ([setup](docs/quick-start.md#enable-walletconnect)) |
 | Bron | Pass application-owned OAuth/API configuration through `bron` |
 | Extend the catalog | Use `additionalAdapters` |
 | Replace the catalog | Use `adapters` explicitly |
