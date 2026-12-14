@@ -17,6 +17,7 @@ export type { AuthenticationIdentity, AuthenticationChallenge } from '@partylaye
 // ConnectButton: RainbowKit-style connection button
 export { ConnectButton, truncatePartyId, PartyAvatar } from './connect-button';
 export type { ConnectButtonProps, PartyAvatarProps } from './connect-button';
+export type { ConnectLayout, WalletConnectSetupStatus, WalletConnectSetupIssue } from './connect-layout';
 // Canton party id display form (hint::abcd…wxyz), shared with React Native via core.
 export { formatPartyId } from '@partylayer/core';
 export type { FormattedPartyId, FormatPartyIdOptions } from '@partylayer/core';

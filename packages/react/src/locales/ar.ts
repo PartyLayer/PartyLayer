@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "تكامل مبكر. قد لا تعمل بعض الميزات بعد.",
   "detectedExplainer": "أعلنت هذه المحفظة عن نفسها من متصفحك.",
   "showAllWallets": "عرض جميع المحافظ",
-  "unknownOutcomeBody": "قد تكتمل رغم ذلك. تحقق من محفظتك أو السجل قبل إرسالها مرة أخرى."
+  "unknownOutcomeBody": "قد تكتمل رغم ذلك. تحقق من محفظتك أو السجل قبل إرسالها مرة أخرى.",
+  "wcSetupBadge": "يلزم الإعداد",
+  "wcSetupNotConfigured": "أضف معرّف المشروع لتفعيل الاتصال عبر رمز QR.",
+  "wcSetupEmpty": "معرّف المشروع فارغ. هل متغير البيئة مضبوط؟",
+  "wcSetupPlaceholder": "معرّف المشروع ما زال نصًا مؤقتًا.",
+  "wcSetupDevOnly": "للتطوير فقط",
+  "wcSetupHowTo": "طريقة التفعيل",
+  "wcSetupAria": "يلزم إعداد WalletConnect (للتطوير فقط). يفتح لوحة Reown في علامة تبويب جديدة.",
+  "whatIsWallet": "ما هي محفظة Canton؟",
+  "viewOnExplorer": "العرض في المستكشف"
 };
 
 export default messages;

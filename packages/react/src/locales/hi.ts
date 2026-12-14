@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "शुरुआती इंटीग्रेशन। कुछ सुविधाएँ अभी काम नहीं कर सकतीं।",
   "detectedExplainer": "इस वॉलेट ने आपके ब्राउज़र से खुद की घोषणा की।",
   "showAllWallets": "सभी वॉलेट दिखाएँ",
-  "unknownOutcomeBody": "यह अभी भी पूरा हो सकता है। दोबारा सबमिट करने से पहले अपना वॉलेट या लेजर जाँचें।"
+  "unknownOutcomeBody": "यह अभी भी पूरा हो सकता है। दोबारा सबमिट करने से पहले अपना वॉलेट या लेजर जाँचें।",
+  "wcSetupBadge": "सेटअप ज़रूरी",
+  "wcSetupNotConfigured": "QR कनेक्शन चालू करने के लिए अपना प्रोजेक्ट id जोड़ें।",
+  "wcSetupEmpty": "प्रोजेक्ट id खाली है। क्या env वेरिएबल सेट है?",
+  "wcSetupPlaceholder": "प्रोजेक्ट id अभी भी प्लेसहोल्डर है।",
+  "wcSetupDevOnly": "केवल डेवलपमेंट",
+  "wcSetupHowTo": "कैसे चालू करें",
+  "wcSetupAria": "WalletConnect सेटअप ज़रूरी (केवल डेवलपमेंट)। Reown डैशबोर्ड नए टैब में खोलता है।",
+  "whatIsWallet": "Canton वॉलेट क्या है?",
+  "viewOnExplorer": "एक्सप्लोरर में देखें"
 };
 
 export default messages;

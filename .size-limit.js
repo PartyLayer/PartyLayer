@@ -77,7 +77,11 @@ module.exports = [
     // Added here: the shared stylesheet with focus rings and CSS hover (~1.9 kB),
     // formatPartyId, the network chip, the activity ring and the guarded
     // disconnect (~0.6 kB); removed: every JS hover handler and inline style object.
-    limit: '23.4 kB',
+    // 2026-12-14 compact/wide layouts: 24.75 kB (+1.59 kB): the party identicon,
+    // the new button and network-pill styles, the account panel's markup, the
+    // explorer link and edge flip, and nine new strings in the two eager catalogs
+    // (en, tr). The account panel's stylesheet is its own lazy chunk.
+    limit: '24.9 kB',
   },
   {
     // The initial surface plus the picker's chunk: what the page holds after the
@@ -91,7 +95,11 @@ module.exports = [
     gzip: true,
     // 2026-12-14: measured 35.44 kB (picker chunk ~12.3 kB: the modal, its
     // stylesheet with the sheet layout, last-used, Copy link, skeleton and height morph).
-    limit: '35.6 kB',
+    // 2026-12-14 compact/wide layouts: 42.39 kB (picker chunk ~17.6 kB): both
+    // layouts' stylesheet, the two-pane structure, the explainer illustration,
+    // the orbit stage, the dotted QR with the logo inset and the dev-only
+    // WalletConnect setup row.
+    limit: '42.6 kB',
   },
   {
     // Ceiling over everything, every lazy chunk inlined (all 12 lazy catalogs, the
@@ -103,6 +111,8 @@ module.exports = [
     ignore: REACT_PEERS,
     modifyEsbuildConfig: assetsAsEmpty,
     gzip: true,
+    // 2026-12-14 compact/wide layouts: 53.44 kB (+7.1 kB over 46.32: the layouts,
+    // the lazy account-panel stylesheet and the nine new strings in all 14 catalogs).
     // Keyboard focus containment/restore and account menu navigation add ~0.9 kB.
     // English/Turkish UI dictionaries and SSR-safe locale/direction context add ~2.8 kB.
     // Optional authentication actions add ~0.42 kB. Backend challenge helpers
@@ -132,7 +142,7 @@ module.exports = [
     // (the 12 lazy catalogs alone add ~9.5 kB compressed separately, ~0.8 kB per
     // visitor), the picker's stylesheet, sheet layout and new views. Measured
     // 46.32 kB; the initial bundle above fell by ~6.8 kB on the same change.
-    limit: '46.5 kB',
+    limit: '53.6 kB',
   },
   {
     name: 'react/query: useTokenHoldings',

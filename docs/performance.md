@@ -73,9 +73,15 @@ the page pays for the button only. The size gate measures three numbers for
 
 | Entry | What it counts | Measured | Limit |
 |---|---|---|---|
-| Initial | Dynamic imports excluded (picker, QR encoder, the 12 lazy catalogs) | 23.16 kB | 23.4 kB |
-| After the first open | Initial plus the picker chunk (`WalletModal`) | 35.44 kB | 35.6 kB |
-| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 46.32 kB | 46.5 kB |
+| Initial | Dynamic imports excluded (picker, account-panel styles, QR encoder, the 12 lazy catalogs) | 24.75 kB | 24.9 kB |
+| After the first open | Initial plus the picker chunk (`WalletModal`) | 42.39 kB | 42.6 kB |
+| Ceiling | Every lazy chunk inlined, so total bytes cannot drift unseen | 53.44 kB | 53.6 kB |
+
+The compact and wide layouts (2026-12-14) added 1.59 kB to the initial entry (the party
+identicon, the button and network-pill styles, the account panel's markup and nine strings in
+the two eager catalogs) and about 5.3 kB to the picker chunk (both layouts' stylesheet, the
+two-pane structure, the explainer illustration and the dotted QR code). The account panel's
+stylesheet is its own small chunk, fetched when the account button is hovered or focused.
 
 No page loads the ceiling: a visitor downloads at most one of the 12 lazy catalogs. The same
 initial graph measured 29.9 kB before the split. The React Native ui entry is 8.19 kB (limit

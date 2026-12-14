@@ -37,6 +37,8 @@ function Navbar() {
         { prop: 'showDisconnect', type: 'boolean', default: 'true', description: 'Show the account dropdown and disconnect action. False renders a compact account display without the menu.' },
         { prop: 'holdings', type: 'AccountHoldings', description: 'Authorized holdings bound to the exact party and CAIP-2 network; shows available and locked balances in the account panel.' },
         { prop: 'showNetwork', type: '"auto" | "always" | "never"', default: '"auto"', description: 'Network chip beside the account. "auto" shows Devnet and Testnet and hides Mainnet; "always" also shows Mainnet; "never" hides it. The menu always names the network.' },
+        { prop: 'layout', type: '"compact" | "wide"', default: '"compact"', description: 'Layout of the wallet modal and the account panel (see the WalletModal docs). Also a PartyLayerKit prop.' },
+        { prop: 'explorerUrl', type: '(partyId: string, network: string) => string | undefined', description: 'A link to the party on a block explorer, shown in the account panel as "View on explorer". Only https links are shown; return undefined to hide it.' },
       ]} />
 
       <H2 id="states">Button States</H2>

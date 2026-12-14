@@ -50,9 +50,23 @@ function App() {
         { prop: 'onConnect', type: '(sessionId: string) => void', description: 'Called when a wallet connection succeeds. Receives the new session ID.' },
         { prop: 'walletIcons', type: 'Record<string, string>', description: 'Custom wallet icon URLs, keyed by walletId. Overrides registry and PartyLayerKit icons.' },
         { prop: 'rememberLastWallet', type: 'boolean', default: 'true', description: 'List the wallet of the last successful connection first, marked "Last used", while it is still listed on the same network. Stores only the wallet id and network in localStorage (partylayer:last-wallet:v1). Also a PartyLayerKit prop.' },
+        { prop: 'layout', type: '"compact" | "wide"', default: '"compact"', description: 'The modal\'s layout; see Layout below. Also a ConnectButton and PartyLayerKit prop.' },
+        { prop: 'appName', type: 'string', description: 'Your app\'s name in the modal\'s brand header. Defaults to PartyLayerKit\'s appName.' },
+        { prop: 'appIcon', type: 'string', description: 'URL of your app\'s icon for the brand header. Also a PartyLayerKit prop.' },
+        { prop: 'walletConnectSetup', type: 'WalletConnectSetupStatus | null', description: 'Development builds only: the result of getWalletConnectSetup(). When it says needs-setup, the list ends with a "WalletConnect: setup needed" row linking to the project dashboard. Never shown in production or test builds. PartyLayerKit passes it for the default catalog.' },
       ]} />
 
       <H2 id="layout">Layout</H2>
+      <P>
+        Two layouts, chosen with <Code>{'layout'}</Code> on the modal, the ConnectButton or PartyLayerKit.
+        <Code>{'"compact"'}</Code> (the default) is one column of about 390px: your app&apos;s icon and name
+        above large wallet cards with status chips (Last used, Detected), and a height that morphs between
+        views. <Code>{'"wide"'}</Code> is two panes on desktop: the wallet list, grouped into Last used,
+        Detected, CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is and
+        then shows the QR code, the connecting state or the error for the wallet you picked. Both draw the
+        QR code with your wallet&apos;s logo in its centre, show a ring that orbits the wallet&apos;s logo while
+        it waits, and take the outcome&apos;s colour when it answers.
+      </P>
       <P>
         On wide screens the modal is a centred panel (440px; the theme&apos;s <Code>{'modalWidth'}</Code>).
         At 560px and below, or on a touch screen up to 768px, it becomes a bottom sheet: full width,

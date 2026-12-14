@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "早期集成，部分功能可能暂时无法使用。",
   "detectedExplainer": "此钱包已从你的浏览器中自我声明。",
   "showAllWallets": "显示所有钱包",
-  "unknownOutcomeBody": "该交易仍可能完成。再次提交前，请先检查你的钱包或账本。"
+  "unknownOutcomeBody": "该交易仍可能完成。再次提交前，请先检查你的钱包或账本。",
+  "wcSetupBadge": "需要设置",
+  "wcSetupNotConfigured": "添加项目 ID 以启用二维码连接。",
+  "wcSetupEmpty": "项目 ID 为空。环境变量是否已设置？",
+  "wcSetupPlaceholder": "项目 ID 仍是占位符。",
+  "wcSetupDevOnly": "仅限开发",
+  "wcSetupHowTo": "如何启用",
+  "wcSetupAria": "需要设置 WalletConnect（仅限开发）。在新标签页中打开 Reown 控制台。",
+  "whatIsWallet": "什么是 Canton 钱包？",
+  "viewOnExplorer": "在浏览器中查看"
 };
 
 export default messages;

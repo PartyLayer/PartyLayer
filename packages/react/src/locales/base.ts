@@ -169,6 +169,15 @@ export const en = {
   betaExplainer: "Early integration. Some features may not work yet.",
   detectedExplainer: "This wallet announced itself from your browser.",
   showAllWallets: "Show all wallets",
+  wcSetupBadge: "Setup needed",
+  wcSetupNotConfigured: "Add your project id to enable QR connections.",
+  wcSetupEmpty: "Project id is empty. Is the env variable set?",
+  wcSetupPlaceholder: "Project id is still a placeholder.",
+  wcSetupDevOnly: "dev only",
+  wcSetupHowTo: "How to enable",
+  wcSetupAria: "WalletConnect setup needed (development only). Opens the Reown dashboard in a new tab.",
+  whatIsWallet: "What is a Canton wallet?",
+  viewOnExplorer: "View on explorer",
 } as const;
 export type MessageKey = keyof typeof en;
 export const tr: Record<MessageKey, string> = {
@@ -343,6 +352,15 @@ export const tr: Record<MessageKey, string> = {
   betaExplainer: "Erken entegrasyon. Bazı özellikler henüz çalışmayabilir.",
   detectedExplainer: "Bu cüzdan tarayıcınızdan kendini bildirdi.",
   showAllWallets: "Tüm cüzdanları göster",
+  wcSetupBadge: "Kurulum gerekli",
+  wcSetupNotConfigured: "QR bağlantılarını açmak için proje kimliğinizi ekleyin.",
+  wcSetupEmpty: "Proje kimliği boş. Ortam değişkeni ayarlı mı?",
+  wcSetupPlaceholder: "Proje kimliği hâlâ yer tutucu.",
+  wcSetupDevOnly: "yalnızca geliştirme",
+  wcSetupHowTo: "Nasıl açılır",
+  wcSetupAria: "WalletConnect kurulumu gerekli (yalnızca geliştirme). Reown panelini yeni sekmede açar.",
+  whatIsWallet: "Canton cüzdanı nedir?",
+  viewOnExplorer: "Gezginde görüntüle",
 };
 
 

@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "초기 통합입니다. 일부 기능이 아직 작동하지 않을 수 있습니다.",
   "detectedExplainer": "이 지갑이 브라우저에서 스스로를 알렸습니다.",
   "showAllWallets": "모든 지갑 보기",
-  "unknownOutcomeBody": "아직 완료될 수 있습니다. 다시 제출하기 전에 지갑이나 원장을 확인하세요."
+  "unknownOutcomeBody": "아직 완료될 수 있습니다. 다시 제출하기 전에 지갑이나 원장을 확인하세요.",
+  "wcSetupBadge": "설정 필요",
+  "wcSetupNotConfigured": "QR 연결을 사용하려면 프로젝트 ID를 추가하세요.",
+  "wcSetupEmpty": "프로젝트 ID가 비어 있습니다. 환경 변수가 설정되어 있나요?",
+  "wcSetupPlaceholder": "프로젝트 ID가 아직 자리 표시자입니다.",
+  "wcSetupDevOnly": "개발 전용",
+  "wcSetupHowTo": "사용 설정 방법",
+  "wcSetupAria": "WalletConnect 설정이 필요합니다(개발 전용). 새 탭에서 Reown 대시보드를 엽니다.",
+  "whatIsWallet": "Canton 지갑이란?",
+  "viewOnExplorer": "탐색기에서 보기"
 };
 
 export default messages;

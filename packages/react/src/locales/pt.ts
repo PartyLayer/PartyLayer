@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "Integração inicial. Alguns recursos podem ainda não funcionar.",
   "detectedExplainer": "Esta carteira se anunciou a partir do seu navegador.",
   "showAllWallets": "Mostrar todas as carteiras",
-  "unknownOutcomeBody": "Ela ainda pode ser concluída. Verifique sua carteira ou o ledger antes de enviá-la novamente."
+  "unknownOutcomeBody": "Ela ainda pode ser concluída. Verifique sua carteira ou o ledger antes de enviá-la novamente.",
+  "wcSetupBadge": "Configuração necessária",
+  "wcSetupNotConfigured": "Adicione o id do projeto para ativar conexões por QR.",
+  "wcSetupEmpty": "O id do projeto está vazio. A variável de ambiente está definida?",
+  "wcSetupPlaceholder": "O id do projeto ainda é um marcador.",
+  "wcSetupDevOnly": "só desenvolvimento",
+  "wcSetupHowTo": "Como ativar",
+  "wcSetupAria": "Configuração do WalletConnect necessária (só desenvolvimento). Abre o painel da Reown em uma nova aba.",
+  "whatIsWallet": "O que é uma carteira Canton?",
+  "viewOnExplorer": "Ver no explorador"
 };
 
 export default messages;

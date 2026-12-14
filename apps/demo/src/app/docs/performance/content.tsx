@@ -71,6 +71,31 @@ export default function PerformancePage() {
         prewarm it before a wallet is selected.
       </P>
 
+      <H2 id="the-connect-surface-initial-bundle-picker-chunk-ceiling">The connect surface: initial bundle, picker chunk, ceiling</H2>
+      <P>
+        Since the connect UI redesign (2026-12-14) the wallet picker is its own chunk. <Code>{'ConnectButton'}</Code>{' '}
+        loads it on the first click and prefetches it on hover, focus and when the browser is idle, so the page
+        pays for the button only. The size gate measures three numbers for{' '}
+        <Code>{'{ PartyLayerProvider, ConnectButton }'}</Code>:
+      </P>
+      <UL>
+        <LI>Initial, dynamic imports excluded (picker, account-panel styles, QR encoder, the 12 lazy catalogs): 24.75 kB, limit 24.9 kB.</LI>
+        <LI>After the first open, initial plus the picker chunk (<Code>{'WalletModal'}</Code>): 42.39 kB, limit 42.6 kB.</LI>
+        <LI>Ceiling, every lazy chunk inlined so total bytes cannot drift unseen: 53.44 kB, limit 53.6 kB.</LI>
+      </UL>
+      <P>
+        The compact and wide layouts (2026-12-14) added 1.59 kB to the initial entry (the party identicon, the
+        button and network-pill styles, the account panel&apos;s markup and nine strings in the two eager catalogs)
+        and about 5.3 kB to the picker chunk (both layouts&apos; stylesheet, the two-pane structure, the explainer
+        illustration and the dotted QR code). The account panel&apos;s stylesheet is its own small chunk, fetched
+        when the account button is hovered or focused.
+      </P>
+      <P>
+        No page loads the ceiling: a visitor downloads at most one of the 12 lazy catalogs. The same initial graph
+        measured 29.9 kB before the split. The React Native ui entry is 8.19 kB (limit 8.4 kB) with the account
+        sheet and the translatable message table.
+      </P>
+
       <H2 id="what-each-import-scenario-costs">What each import scenario costs</H2>
       <P>The earlier published checkpoint measured approximately 50.10 kB gzip for the SDK (53.5 kB budget),
         50.35 kB for React Native headless (53.75 kB budget), and 36.02 kB for the React connection

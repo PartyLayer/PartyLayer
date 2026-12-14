@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "Integrasi awal. Beberapa fitur mungkin belum berfungsi.",
   "detectedExplainer": "Dompet ini mengumumkan dirinya dari browser Anda.",
   "showAllWallets": "Tampilkan semua dompet",
-  "unknownOutcomeBody": "Transaksi ini mungkin masih selesai. Periksa dompet atau ledger Anda sebelum mengirimnya lagi."
+  "unknownOutcomeBody": "Transaksi ini mungkin masih selesai. Periksa dompet atau ledger Anda sebelum mengirimnya lagi.",
+  "wcSetupBadge": "Perlu penyiapan",
+  "wcSetupNotConfigured": "Tambahkan id proyek untuk mengaktifkan koneksi QR.",
+  "wcSetupEmpty": "Id proyek kosong. Apakah variabel lingkungan sudah diatur?",
+  "wcSetupPlaceholder": "Id proyek masih berupa placeholder.",
+  "wcSetupDevOnly": "khusus pengembangan",
+  "wcSetupHowTo": "Cara mengaktifkan",
+  "wcSetupAria": "WalletConnect perlu disiapkan (khusus pengembangan). Membuka dasbor Reown di tab baru.",
+  "whatIsWallet": "Apa itu dompet Canton?",
+  "viewOnExplorer": "Lihat di explorer"
 };
 
 export default messages;

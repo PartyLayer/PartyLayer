@@ -158,7 +158,16 @@ const messages: LocaleMessages = {
   "betaExplainer": "Ранняя интеграция. Некоторые функции могут пока не работать.",
   "detectedExplainer": "Этот кошелёк сообщил о себе из вашего браузера.",
   "showAllWallets": "Показать все кошельки",
-  "unknownOutcomeBody": "Она ещё может завершиться. Проверьте кошелёк или реестр, прежде чем отправлять её снова."
+  "unknownOutcomeBody": "Она ещё может завершиться. Проверьте кошелёк или реестр, прежде чем отправлять её снова.",
+  "wcSetupBadge": "Нужна настройка",
+  "wcSetupNotConfigured": "Добавьте id проекта, чтобы включить подключения по QR.",
+  "wcSetupEmpty": "Id проекта пуст. Задана ли переменная окружения?",
+  "wcSetupPlaceholder": "Id проекта всё ещё заглушка.",
+  "wcSetupDevOnly": "только разработка",
+  "wcSetupHowTo": "Как включить",
+  "wcSetupAria": "Нужна настройка WalletConnect (только разработка). Открывает панель Reown в новой вкладке.",
+  "whatIsWallet": "Что такое кошелёк Canton?",
+  "viewOnExplorer": "Открыть в обозревателе"
 };
 
 export default messages;
