@@ -41,13 +41,15 @@ export interface TransactionFlowRecord {
 
 /**
  * Thrown by `submitTransaction` when `blockWhileUnknown` is on and an earlier
- * submission for the same wallet/party/network still has an unknown outcome.
- * Resolve it with `reconcile(id)` or dismiss it with `acknowledgeUnknown(id)`.
+ * submission for the same wallet/party/network is still open: awaiting the
+ * wallet, being checked on the ledger, or with an unknown outcome. Wait for
+ * the wallet, resolve it with `reconcile(id)` or dismiss an unknown one with
+ * `acknowledgeUnknown(id)`.
  */
 export class UnresolvedTransactionError extends Error {
   readonly code = 'UNRESOLVED_TRANSACTION';
   constructor(readonly transactionId: string) {
-    super('An earlier transaction outcome is still unknown. Check its status (or confirm it did not commit) before sending another.');
+    super('An earlier transaction for this account is still open or its outcome is unknown. Wait for it, check its status (or confirm it did not commit) before sending another.');
     this.name = 'UnresolvedTransactionError';
   }
 }
@@ -71,7 +73,8 @@ export interface UseTransactionFlowParameters {
   submitTimeoutMs?: number;
   /**
    * Refuse a new `submitTransaction` while an earlier submission for the same
-   * wallet/party/network has an `unknown` outcome, including records restored
+   * wallet/party/network is still open (see `hasUnresolved`), including one
+   * started by another flow or a form that remounted, and records restored
    * from the transaction journal. Resolve it with `reconcile(id)` or dismiss it
    * with `acknowledgeUnknown(id)` first. Default: false (opt-in), because an
    * app without a `confirm` reader could otherwise only proceed through
@@ -110,8 +113,11 @@ export interface UseTransactionFlowReturn {
   /** Repeat only the read-only confirmation lookup. Never resubmits. */
   reconcile(id: string): Promise<TransactionFlowRecord>;
   /**
-   * True while a submission for the current wallet/party/network has an
-   * `unknown` outcome (also from the journal). Use it to disable a Send button.
+   * True while a submission for the current wallet/party/network is still
+   * open: `awaitingApproval` (the wallet has not answered, also when another
+   * flow or a remounted form sent it), `unknown` (also from the journal), or
+   * `submitted` while a `confirm` reader still has to check it. Use it to
+   * disable a Send button.
    */
   hasUnresolved: boolean;
   /**
@@ -158,6 +164,12 @@ const validTimeout = (value: number | undefined, name: string) => {
     throw new Error(`${name} must be between 1 and 300000`);
   }
 };
+/**
+ * A submission whose outcome is still open: the wallet has not answered, nothing
+ * proves it ended, or (with a `confirm` reader) its ledger check is still due.
+ */
+export const isOpenTransaction = (record: TransactionFlowRecord, confirming: boolean) =>
+  record.status === 'unknown' || record.status === 'awaitingApproval' || (confirming && record.status === 'submitted');
 const EMPTY: readonly TransactionFlowRecord[] = [];
 const noop = () => () => {};
 const getEmpty = () => EMPTY;
@@ -342,7 +354,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     const captured = active.current;
     if (captured.parameters.blockWhileUnknown) {
       const unresolved = (history?.getSnapshot() ?? records.current)
-        .find(item => item.status === 'unknown' && recordKey(item) === captured.key);
+        .find(item => isOpenTransaction(item, Boolean(captured.parameters.confirm)) && recordKey(item) === captured.key);
       if (unresolved) throw new UnresolvedTransactionError(unresolved.id);
     }
     if (metadata && (typeof metadata.commandId !== 'string' || !metadata.commandId || metadata.commandId.length > 2048 || /\p{Cc}/u.test(metadata.commandId))) throw new Error('Invalid original command id');
@@ -507,6 +519,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
 
   const source = history ? shared : entries.client === client ? entries.records : EMPTY;
   const transactions = source.filter(record => recordKey(record) === key).slice(0, 20);
-  const hasUnresolved = Boolean(key) && source.some(record => record.status === 'unknown' && recordKey(record) === key);
+  const confirming = Boolean(parameters.confirm);
+  const hasUnresolved = Boolean(key) && source.some(record => isOpenTransaction(record, confirming) && recordKey(record) === key);
   return { transaction: transactions[0] ?? null, transactions, isPending, submitTransaction, reconcile, hasUnresolved, acknowledgeUnknown };
 }

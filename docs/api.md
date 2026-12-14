@@ -280,6 +280,9 @@ are compared by content, not by object identity, so a parent re-render never reb
 the session store. The client is rebuilt when `network`, `appName`, `registryUrl`, `channel`, the
 content of `walletConnect`, `bron` or `registryPublicKeys`, or the wallet ids in `adapters` or
 `additionalAdapters` change. Callbacks such as `walletConnect.onUri` always reach the latest render.
+An adapter is keyed by its wallet id and, for a remote wallet, its `configKey` (URL and networks),
+so a remote wallet whose URL the user edits under the same id (`createRemoteWalletAdapter({ id, url })`)
+gets a new client automatically.
 
 With `authentication` configured, `ConnectButton` adds explicit sign-in and app
 sign-out. `useAuthentication()` exposes `status`, `identity`, `isPending`, `canSignIn`, `error`,
@@ -316,7 +319,11 @@ import { ConnectButton } from '@partylayer/react';
 
 **States:**
 - **Disconnected**: Brand yellow button, opens WalletModal on click
-- **Connecting**: Disabled with spinner animation
+- **Connecting**: Disabled with spinner animation, while a saved session is
+  restored. The server render and the first moments of a restore show the plain
+  disconnected button, disabled and `aria-busy`, so a first visit (nothing to
+  restore) never shows "Connecting..."; it appears only when the restore takes
+  longer than 300 ms.
 - **Connected**: Compact button showing truncated party ID, dropdown with disconnect
 
 The account dropdown exposes menu semantics and keyboard navigation: Arrow Up/Down,
@@ -435,6 +442,14 @@ function useSession(): UseSessionReturn
 > deprecated `useClientSession(): Session | null`. Migrate
 > `useSession()` → `useClientSession()` if you need `{ sessionId, walletId, … }`.
 
+### useAccountEffect
+
+Side effects on session transitions, with no re-render: `onConnect` (once per
+session, when the account is available), `onDisconnect` and `onPartyChanged`.
+A wallet switch from A to B keeps the session store `connected`, and still fires
+`onDisconnect` for A and then `onConnect` for B, also when both wallets use the
+same party. The store reports the switch as `session:switched`.
+
 ### useWallets
 
 Get available wallets (registry + discovered native CIP-0103).
@@ -511,8 +526,17 @@ function useSubmitTransaction(): {
   submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>;
   isSubmitting: boolean;
   error: Error | null;
+  outcome: 'rejected' | 'failed' | 'unknown' | null;
+  hasUnresolved: boolean;
+  acknowledgeUnknown: () => void;
 }
 ```
+
+After an `unknown` outcome the transaction may still commit, so `hasUnresolved`
+is true and every later call returns `null` without reaching the wallet (with an
+`UNRESOLVED_TRANSACTION` error) until `acknowledgeUnknown()` is called, once the
+app has checked on the ledger that it did not commit. `useTransactionFlow`
+tracks and reconciles such outcomes for you.
 
 ### useRegistryStatus
 

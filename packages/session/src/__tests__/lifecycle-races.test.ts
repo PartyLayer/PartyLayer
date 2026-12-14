@@ -135,6 +135,39 @@ describe('a wallet switch made through the client', () => {
     expect(onInvalidate).toHaveBeenCalledWith({ type: 'party:changed', previous: 'party::a', current: 'party::b' });
     store.destroy();
   });
+
+  it.each([['party::b'], ['party::a']])('reports the switch itself once B is applied, to %s', async (next) => {
+    const p = mockProvider();
+    const store = make(p);
+    await establish(store, p);
+    const events: SessionEvent[] = [];
+    store.on('session:switched', (e) => events.push({ ...e, account: store.getSnapshot().account?.partyId } as SessionEvent));
+    p.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    expect(events).toEqual([]);
+    p.emit('accountsChanged', [acct(next)]);
+    // A later accounts update in the same session is not another switch.
+    p.emit('accountsChanged', [acct(next)]);
+    await tick();
+    // Also with the same party on both wallets, and with B's accounts applied when it fires.
+    expect(events).toEqual([{ type: 'session:switched', previous: 'party::a', current: next, account: next }]);
+    store.destroy();
+  });
+
+  it('is not a switch when the wallet refused it and the session ended instead', async () => {
+    const p = mockProvider();
+    const store = make(p);
+    await establish(store, p);
+    const switched = vi.fn();
+    store.on('session:switched', switched);
+    p.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+    p.emit('statusChanged', { connection: { isConnected: false } });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct('party::b')]);
+    await tick();
+    expect(switched).not.toHaveBeenCalled();
+    store.destroy();
+  });
 });
 
 describe('an application logout made through the client', () => {
@@ -158,6 +191,46 @@ describe('an application logout made through the client', () => {
     expect(tabA.getSnapshot().status).toBe('disconnected');
     expect(tabB.getSnapshot().status).toBe('disconnected');
     expect(scheduled).not.toHaveBeenCalled();
+    tabA.destroy();
+    tabB.destroy();
+  });
+
+  it('is broadcast every time, also after a connect made through the client, which also re-arms reconnects', async () => {
+    const channelFactory = makeHub();
+    const pA = mockProvider();
+    const pB = mockProvider();
+    const reconnect = { baseDelayMs: 1, maxDelayMs: 2, factor: 2, maxAttempts: 2 };
+    const tabA = make(pA, { broadcast: { channelFactory }, reconnect });
+    const tabB = make(pB, { broadcast: { channelFactory }, reconnect });
+    await establish(tabA, pA);
+    await establish(tabB, pB);
+    const logout = () => {
+      pA.setConnected(false);
+      pA.emit('statusChanged', { connection: { isConnected: false }, reason: 'disconnect' });
+    };
+    // A connect made through the client (the modal), not through store.connect().
+    const reconnectThroughClient = (p: Mock) => {
+      p.setConnected(true);
+      p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+      p.emit('accountsChanged', [acct('party::a')]);
+    };
+    logout();
+    await tick();
+    expect([tabA.getSnapshot().status, tabB.getSnapshot().status]).toEqual(['disconnected', 'disconnected']);
+
+    reconnectThroughClient(pA);
+    reconnectThroughClient(pB);
+    expect([tabA.getSnapshot().status, tabB.getSnapshot().status]).toEqual(['connected', 'connected']);
+    logout();
+    await tick();
+    expect([tabA.getSnapshot().status, tabB.getSnapshot().status]).toEqual(['disconnected', 'disconnected']);
+
+    // After a new connect, a transient drop reconnects again.
+    reconnectThroughClient(pB);
+    const scheduled = vi.fn();
+    tabB.on('reconnect:scheduled', scheduled);
+    pB.emit('statusChanged', { connection: { isConnected: false } });
+    expect(scheduled).toHaveBeenCalledTimes(1);
     tabA.destroy();
     tabB.destroy();
   });

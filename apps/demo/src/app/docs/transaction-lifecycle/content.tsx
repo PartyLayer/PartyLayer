@@ -58,18 +58,20 @@ await flow.reconcile(result.id);`}</CodeBlock>
       is reconciled. The timeout/AbortSignal stops a read; it does not cancel an issued wallet write.</Callout>
     <P>To enforce this, opt in with <Code>{'useTransactionFlow({ blockWhileUnknown: true, confirm })'}</Code>
       (also accepted by useReviewedTransaction and TransferForm). While a submission for the current
-      wallet, party and network is <Code>unknown</Code>, including one restored from the journal,
-      submitTransaction rejects with <Code>UnresolvedTransactionError</Code>
+      wallet, party and network is open, submitTransaction rejects with <Code>UnresolvedTransactionError</Code>
       (<Code>UNRESOLVED_TRANSACTION</Code>) without calling the wallet, and <Code>hasUnresolved</Code> is
-      true so you can disable the Send button. Resolve the record with <Code>reconcile(id)</Code>, or call
+      true so you can disable the Send button. Open means <Code>awaitingApproval</Code> (the wallet
+      has not answered, also for a request sent by another flow or by a form before it remounted),
+      <Code>unknown</Code> (including one restored from the journal), or, with a confirm reader,
+      <Code>submitted</Code> while its ledger check is still due. Resolve the record with <Code>reconcile(id)</Code>, or call
       <Code>acknowledgeUnknown(id)</Code> only after the user verified that it did not commit. That marks
       it failed and acknowledged, and a late wallet answer still updates it. The option is off by
       default, because an app without a confirm reader could only continue by acknowledging. Without
       it, your own Send button must use <Code>{'disabled={isPending || hasUnresolved}'}</Code>:
       isPending alone is released at the submitTimeoutMs deadline while the outcome is still open.</P>
     <P>TransferForm and TransferInbox always block a new send while an outcome for the current wallet,
-      party and network is open, including one restored from the journal or left by an earlier session
-      of the same account. They show &quot;Check status&quot; (with confirm) and &quot;I checked: it did
+      party and network is open, including one still awaiting the wallet after the form remounted, one
+      restored from the journal, or one left by an earlier session of the same account. They show &quot;Check status&quot; (with confirm) and &quot;I checked: it did
       not go through&quot; (acknowledgeUnknown). Without confirm, a submitted transfer cannot be
       confirmed by the form, so it offers &quot;New transfer&quot; instead of locking.</P>
     <P>A wallet that accepts the request and never answers leaves the record awaitingApproval, and

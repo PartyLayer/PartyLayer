@@ -247,25 +247,45 @@ export function useAccountEffect(
       }
     });
 
-    // Session identity from the SDK. A switch A → B emits `session:connected`
-    // for B without a disconnected edge in between, so re-arm `onConnect` and
-    // fire it once the store reflects B (now or on its next tick).
+    // A ended and B began. The store stays `connected` through a wallet switch,
+    // so there is no status edge: end A, then fire `onConnect` for B, whose
+    // accounts the store has already applied.
+    const endAndRearm = () => {
+      if (firedConnect) {
+        firedConnect = false;
+        paramsRef.current.onDisconnect?.();
+      }
+    };
+    const unsubscribeSwitch = store.on('session:switched', () => {
+      endAndRearm();
+      fireConnect();
+    });
+
+    // Session identity from the SDK, for a session that changes without the
+    // store's switch signal (the SDK session ends with reason `switched`
+    // first, and then the store reports the switch itself).
     const unsubscribers: Array<() => void> = [];
     if (client) {
+      let switching = false;
       unsubscribers.push(client.on('session:connected', (event) => {
         if (!active || event.type !== 'session:connected') return;
         const next = String(event.session.sessionId);
-        const switched = sessionId !== null && sessionId !== next;
+        const replaced = sessionId !== null && sessionId !== next && !switching;
         sessionId = next;
-        if (!switched) return;
-        firedConnect = false;
+        switching = false;
+        if (!replaced) return;
+        endAndRearm();
         // Let the store apply B's status/accounts first when this listener
         // runs before the provider bridge; a store tick in between fires it.
         queueMicrotask(() => { if (active) fireConnect(); });
       }));
-      const clear = () => { sessionId = null; };
-      unsubscribers.push(client.on('session:disconnected', clear));
-      unsubscribers.push(client.on('session:expired', clear));
+      unsubscribers.push(client.on('session:disconnected', (event) => {
+        // A switch keeps the identity: B's session:connected follows at once.
+        if (event.type === 'session:disconnected' && event.reason === 'switched') { switching = true; return; }
+        sessionId = null;
+        switching = false;
+      }));
+      unsubscribers.push(client.on('session:expired', () => { sessionId = null; switching = false; }));
       void client.getActiveSession().then((session) => {
         if (active && sessionId === null && session) sessionId = String(session.sessionId);
       }, () => { /* identity stays unknown until the next session event */ });
@@ -275,6 +295,7 @@ export function useAccountEffect(
       active = false;
       unsubscribe();
       unsubscribeParty();
+      unsubscribeSwitch();
       for (const off of unsubscribers) off();
     };
   }, [store, client]);

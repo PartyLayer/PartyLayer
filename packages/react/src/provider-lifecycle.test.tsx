@@ -135,13 +135,16 @@ describe('useAccountEffect across a wallet switch', () => {
       await Promise.resolve();
     });
     expect(onConnect).toHaveBeenCalledTimes(2);
-    expect(onDisconnect).not.toHaveBeenCalled();
+    // A's session ended, so A's effect is cleaned up first.
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+    expect(onDisconnect.mock.invocationCallOrder[0]).toBeLessThan(onConnect.mock.invocationCallOrder[1]);
     // A repeated event for the same session does not fire again.
     await act(async () => {
       client.emit('session:connected', { type: 'session:connected', session: { sessionId: 'b' } });
       await Promise.resolve();
     });
     expect(onConnect).toHaveBeenCalledTimes(2);
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
   });
 });
 

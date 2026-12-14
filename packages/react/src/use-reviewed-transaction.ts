@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { detectNetworkMismatch, toCAIP2Network, type Session, type SubmitTransactionParams } from '@partylayer/core';
 import { usePartyLayerContext } from './context';
-import { UnresolvedTransactionError, useTransactionFlow, type UseTransactionFlowParameters } from './use-transaction-flow';
+import { UnresolvedTransactionError, isOpenTransaction, useTransactionFlow, type UseTransactionFlowParameters } from './use-transaction-flow';
 
 export interface OperationPreparationContext {
   walletId: string;
@@ -201,7 +201,8 @@ export function useReviewedTransaction<Input>(parameters: UseReviewedTransaction
     // unknown outcome is resolved or acknowledged.
     if (current.current.parameters.blockWhileUnknown) {
       if (flow.hasUnresolved) {
-        const failure = new UnresolvedTransactionError(flow.transactions.find(record => record.status === 'unknown')?.id ?? '');
+        const failure = new UnresolvedTransactionError(flow.transactions.find(record =>
+          isOpenTransaction(record, Boolean(current.current.parameters.confirm)))?.id ?? '');
         setError(failure); throw failure;
       }
     }

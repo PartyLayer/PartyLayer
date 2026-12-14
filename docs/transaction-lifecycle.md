@@ -137,10 +137,13 @@ commit for it: a pushed commit makes the id one that may have committed, for goo
 
 To enforce this, opt in with `useTransactionFlow({ blockWhileUnknown: true, confirm })`
 (also accepted by `useReviewedTransaction` and `TransferForm`). While a submission
-for the current wallet, party and network is `unknown`, including one restored
-from the journal, `submitTransaction` rejects with `UnresolvedTransactionError`
+for the current wallet, party and network is open, `submitTransaction` rejects with `UnresolvedTransactionError`
 (`UNRESOLVED_TRANSACTION`) without calling the wallet, and `hasUnresolved` is
-true so you can disable the Send button. Resolve the record with `reconcile(id)`,
+true so you can disable the Send button. Open means `awaitingApproval` (the
+wallet has not answered, also for a request sent by another flow or by a form
+before it remounted), `unknown` (including one restored from the journal), or,
+with a `confirm` reader, `submitted` while its ledger check is still due.
+Resolve the record with `reconcile(id)`,
 or call `acknowledgeUnknown(id)` only after the user verified that it did not
 commit. That marks it `failed` and acknowledged, and a late wallet answer still
 updates it. The option is off by default, because an app without a `confirm`
@@ -149,8 +152,9 @@ must use `disabled={isPending || hasUnresolved}`: `isPending` alone is released
 at the `submitTimeoutMs` deadline while the outcome is still open.
 
 `TransferForm` and `TransferInbox` always block a new send while an outcome for
-the current wallet, party and network is open, including one restored from the
-journal or left by an earlier session of the same account. They show "Check
+the current wallet, party and network is open, including one still awaiting the
+wallet after the form remounted, one restored from the journal, or one left by
+an earlier session of the same account. They show "Check
 status" (with `confirm`) and "I checked: it did not go through"
 (`acknowledgeUnknown`). Without `confirm`, a submitted transfer cannot be
 confirmed by the form, so it offers "New transfer" instead of locking.

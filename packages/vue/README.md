@@ -65,7 +65,8 @@ const { party: activeParty } = usePartyState();    // party-focused subset
 - `usePartyState()`: the party-focused subset (`party`, `account`, `accounts`, `status`,
   `isConnected`, `isDisconnected`, `networkId`, `lastError`).
 - `useAccountEffect({ onConnect, onDisconnect, onPartyChanged })`: fire-and-forget side
-  effects on session transitions; auto-cleans on scope teardown.
+  effects on session transitions; auto-cleans on scope teardown. A wallet switch from
+  A to B fires `onDisconnect` for A and then `onConnect` for B.
 
 ### CIP-0104 cost (Model 2)
 

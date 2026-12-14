@@ -318,19 +318,31 @@ export function useSignTransaction() {
  * Returns `null` on any failure; read `outcome` to tell them apart: `unknown`
  * may still commit and must never be resent, `failed` or `rejected` did not
  * commit. A second call while one is running is refused without reaching the
- * wallet. Prefer `useTransactionFlow`, which also tracks and reconciles
- * unknown outcomes.
+ * wallet. After an `unknown` outcome `hasUnresolved` is true and every later
+ * call is refused the same way (it returns `null` and sets an
+ * `UNRESOLVED_TRANSACTION` error) until `acknowledgeUnknown()` is called, once
+ * the app has checked on the ledger that the transaction did not commit.
+ * Prefer `useTransactionFlow`, which also tracks and reconciles unknown
+ * outcomes.
  */
 export function useSubmitTransaction() {
   const client = usePartyLayer();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [outcome, setOutcome] = useState<SubmissionErrorOutcome | null>(null);
+  const [hasUnresolved, setHasUnresolved] = useState(false);
   const inFlight = useRef(false);
+  const unresolved = useRef(false);
 
   const submitTransaction = useCallback(
     async (params: SubmitTransactionParams): Promise<TxReceipt | null> => {
       if (inFlight.current) return null;
+      if (unresolved.current) {
+        setError(Object.assign(new Error(
+          'An earlier transaction outcome is still unknown. Check it on the ledger, then call acknowledgeUnknown() before sending another.',
+        ), { code: 'UNRESOLVED_TRANSACTION' }));
+        return null;
+      }
       inFlight.current = true;
       setIsSubmitting(true);
       setError(null);
@@ -340,8 +352,11 @@ export function useSubmitTransaction() {
         return await client.submitTransaction(params);
       } catch (err) {
         const error = err instanceof Error ? err : new Error('Submit failed');
+        const result = submissionErrorOutcome(err);
+        // It may still commit: nothing more goes out until the app checked it.
+        if (result === 'unknown') { unresolved.current = true; setHasUnresolved(true); }
         setError(error);
-        setOutcome(submissionErrorOutcome(err));
+        setOutcome(result);
         return null;
       } finally {
         inFlight.current = false;
@@ -351,7 +366,15 @@ export function useSubmitTransaction() {
     [client]
   );
 
-  return { submitTransaction, isSubmitting, error, outcome };
+  /** Release the block after the app verified that the unknown transaction did not commit. */
+  const acknowledgeUnknown = useCallback(() => {
+    unresolved.current = false;
+    setHasUnresolved(false);
+    setError(null);
+    setOutcome(null);
+  }, []);
+
+  return { submitTransaction, isSubmitting, error, outcome, hasUnresolved, acknowledgeUnknown };
 }
 
 /**

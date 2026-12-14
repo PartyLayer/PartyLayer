@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { toPartyId, toWalletId, type Session } from '@partylayer/core';
 import type { WalletInfo } from '@partylayer/sdk';
+import { renderToString } from 'react-dom/server';
 import { ConnectButton } from './connect-button';
 
 const wallet = { walletId: 'console', name: 'Console Wallet', capabilities: ['connect'],
@@ -30,9 +31,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const session = { sessionId: 's1', partyId: toPartyId('party::alice'), walletId: toWalletId('console'), network: 'devnet' } as unknown as Session;
 
-it('shows a disabled "Connecting..." while the saved session restores, then the account', () => {
+it('shows a disabled "Connecting..." while the saved session restores, then the account', async () => {
   state.isRestoring = true;
   const view = render(<ConnectButton />);
+  await act(async () => { await new Promise((r) => setTimeout(r, 350)); });
   const button = screen.getByRole('button');
   expect(button.textContent).toContain('Connecting...');
   expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -53,4 +55,21 @@ it('moves focus to the account button after a connect from the picker', async ()
   await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
   expect(document.activeElement?.tagName).toBe('BUTTON');
   expect(document.activeElement?.textContent).toMatch(/alice/);
+});
+
+it('renders the server and first paint as an inert "Connect Wallet", never "Connecting...", for a visitor with nothing to restore', async () => {
+  state.isRestoring = true;
+  const html = renderToString(<ConnectButton />);
+  expect(html).not.toContain('Connecting...');
+  expect(html).toContain('Connect Wallet');
+  expect(html).toContain('disabled');
+  const view = render(<ConnectButton />);
+  const button = screen.getByRole('button', { name: 'Connect Wallet' }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  // No saved session: the restore answers at once and the button is usable.
+  state.isRestoring = false;
+  view.rerender(<ConnectButton />);
+  expect((screen.getByRole('button', { name: 'Connect Wallet' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByText('Connecting...')).toBeNull();
 });

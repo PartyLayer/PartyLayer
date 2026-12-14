@@ -112,8 +112,12 @@ export function createSessionStore(
   }
 
   // Distinguishes an EXPLICIT user disconnect (never reconnect) from a transient
-  // provider-driven drop (`statusChanged(false)`). Set true only by disconnect().
+  // provider-driven drop (`statusChanged(false)`). Set by disconnect(), by an
+  // application logout made through the client and by another tab's logout;
+  // cleared by the next connected session, however it was connected.
   let explicitDisconnect = false;
+  /** Party of the session a wallet switch is replacing, until B's accounts arrive. */
+  let switchingFrom: { previous: string | null } | null = null;
   /**
    * Bumped by every connect() and disconnect(). A connect's late work (reading
    * the live session after a failure) applies only while its generation is
@@ -223,6 +227,7 @@ export function createSessionStore(
     try {
       if (env.kind === 'disconnect') {
         explicitDisconnect = true;
+        switchingFrom = null;
         cancelReconnect();
         disarmExpiry();
         setState({ status: 'disconnected', account: null, accounts: [], networkId: null, lastError: null });
@@ -371,6 +376,10 @@ export function createSessionStore(
       // start back to back. The provider is connected again, so a reconnect
       // scheduled for the drop has nothing left to do.
       if (reconnectTimer != null) cancelReconnect();
+      // A new session, whoever connected it (this store, the client, a modal):
+      // an earlier logout no longer applies, so the next application logout is
+      // broadcast again and a transient drop reconnects again.
+      explicitDisconnect = false;
       const previousNetwork = state.networkId;
       const nextNetwork = evt?.network?.networkId ?? state.networkId;
       setState({ status: 'connected', networkId: nextNetwork, lastError: null });
@@ -387,8 +396,11 @@ export function createSessionStore(
       // reconnect for a session that was replaced on purpose.
       if (reason === 'switched') {
         cancelReconnect();
+        switchingFrom = { previous: state.account?.partyId ?? null };
         return;
       }
+      // Anything else ends the session: a switch that was under way did not happen.
+      switchingFrom = null;
       // The application ended the session through the client (not through
       // this store): never reconnect, and tell the other tabs.
       if (reason === 'disconnect' && !explicitDisconnect) {
@@ -424,6 +436,11 @@ export function createSessionStore(
     const previous = state.account?.partyId ?? null;
     setState({ accounts, account: pickPrimary(accounts) });
     const current = state.account?.partyId ?? null;
+    // A wallet switch is complete once B's accounts are applied. The status
+    // stayed `connected`, so this is the only edge an account effect can see.
+    const switched = switchingFrom;
+    switchingFrom = null;
+    if (switched) emit({ type: 'session:switched', previous: switched.previous, current });
     // party SWITCH: the PRIMARY partyId changed from a prior non-null value.
     // A list reorder that keeps the same primary is NOT a switch (no event).
     if (previous !== null && previous !== current) {
@@ -696,6 +713,7 @@ export function createSessionStore(
       // EXPLICIT user intent — never auto-reconnect after this; cancel any
       // pending backoff + expiry timer.
       explicitDisconnect = true;
+      switchingFrom = null;
       ++connectGeneration;
       cancelReconnect();
       disarmExpiry();

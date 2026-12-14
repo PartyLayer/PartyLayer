@@ -117,6 +117,32 @@ describe('useAccountEffect', () => {
     expect(onConnect).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['party::b'], ['party::a']])('ends A and starts B across a wallet switch with no store status edge (B on %s)', async (party) => {
+    const provider = makeProvider();
+    const client = makeClient({ asProvider: vi.fn(() => provider) });
+    const log: string[] = [];
+    const { result } = renderHook(
+      () => {
+        useAccountEffect({
+          onConnect: ({ account }) => log.push(`connect:${account?.partyId}`),
+          onDisconnect: () => log.push('disconnect'),
+        });
+        return useSession();
+      },
+      { wrapper: wrapper(client) },
+    );
+    await act(async () => { await result.current.connect(); });
+    await waitFor(() => expect(log).toEqual(['connect:party::a']));
+    // The SDK ends A with reason `switched`, then reports B.
+    act(() => {
+      provider.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+      provider.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: NETWORK_ID } });
+      provider.emit('accountsChanged', [{ partyId: party }]);
+    });
+    expect(result.current.status).toBe('connected');
+    expect(log).toEqual(['connect:party::a', 'disconnect', `connect:${party}`]);
+  });
+
   it('mounted while already connected, does not fire onConnect on a later update', async () => {
     const provider = makeProvider();
     const client = makeClient({ asProvider: vi.fn(() => provider) });

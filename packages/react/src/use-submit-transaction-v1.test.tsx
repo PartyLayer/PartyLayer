@@ -31,4 +31,37 @@ describe('v1 useSubmitTransaction', () => {
     await act(async () => { await result.current.submitTransaction({ signedTx: { commands: [] } }); });
     expect(result.current.outcome).toBe(outcome);
   });
+
+  it('refuses every later call after an unknown outcome until acknowledgeUnknown()', async () => {
+    state.client.submitTransaction.mockReset()
+      .mockRejectedValueOnce(Object.assign(new Error('Lost response'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' }))
+      .mockResolvedValue({ submittedAt: 1 });
+    const { result } = renderHook(() => useSubmitTransaction());
+    await act(async () => { await result.current.submitTransaction({ signedTx: { commands: [] } }); });
+    expect(result.current.outcome).toBe('unknown');
+    expect(result.current.hasUnresolved).toBe(true);
+    let second: unknown = 'not called';
+    await act(async () => { second = await result.current.submitTransaction({ signedTx: { commands: [] } }); });
+    expect(second).toBeNull();
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+    // The unknown outcome stays on display; the refusal is its own error.
+    expect(result.current.outcome).toBe('unknown');
+    expect(result.current.error).toMatchObject({ code: 'UNRESOLVED_TRANSACTION' });
+    act(() => { result.current.acknowledgeUnknown(); });
+    expect(result.current.hasUnresolved).toBe(false);
+    expect(result.current.outcome).toBeNull();
+    await act(async () => { expect(await result.current.submitTransaction({ signedTx: { commands: [] } })).toEqual({ submittedAt: 1 }); });
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not block after a rejection', async () => {
+    state.client.submitTransaction.mockReset()
+      .mockRejectedValueOnce(Object.assign(new Error('Declined'), { code: 'USER_REJECTED' }))
+      .mockResolvedValue({ submittedAt: 1 });
+    const { result } = renderHook(() => useSubmitTransaction());
+    await act(async () => { await result.current.submitTransaction({ signedTx: { commands: [] } }); });
+    expect(result.current.hasUnresolved).toBe(false);
+    await act(async () => { await result.current.submitTransaction({ signedTx: { commands: [] } }); });
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+  });
 });

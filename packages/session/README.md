@@ -284,7 +284,9 @@ no-op**, single-tab behavior is unchanged.
 A logout made through the client (`client.disconnect()`, for example from the
 React Native connect button) reaches the store as `statusChanged` with
 `reason: 'disconnect'`; it is broadcast like `store.disconnect()` and never
-reconnects. A party or network message that this tab already applied, or that
+reconnects. This holds for every logout: the next connected session, however it
+was connected (`store.connect()`, the client or a modal), re-arms both the
+broadcast and reconnects after a transient drop. A party or network message that this tab already applied, or that
 reaches a disconnected tab, is ignored.
 
 On explicit logout, each receiving tab also calls its provider's standard
@@ -304,6 +306,11 @@ A wallet switch made through the client (`statusChanged` with
 `reason: 'switched'`, then the new wallet's status and accounts) keeps the
 current identity until the new accounts arrive. It is reported as one
 `party:changed`, with no `disconnected` status in between and no reconnect.
+When the new accounts are applied the store also emits
+`session:switched {previous, current}` once, also when both wallets use the same
+party: it is the only signal that session A ended and B began, and the
+framework `useAccountEffect` hooks use it to fire `onDisconnect` for A and
+`onConnect` for B.
 
 ### Network / synchronizer change
 
