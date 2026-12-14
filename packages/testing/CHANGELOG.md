@@ -4,6 +4,7 @@
 
 ### Patch Changes
 
+- The announced mock wallet answers only requests posted by the page itself (its own origin, or the empty origin jsdom uses).
 - a06116a: The mock wallet now plugs into `PartyLayerKit` and `createPartyLayer()` with no adapter code. `announceMockWallet(config?)` installs it as an in-page wallet that announces itself over CIP-0103 discovery and answers over the extension channel; the picker lists it as **Mock Wallet** (`browser:ext:mock`), with `ledgerApi`. `mockWalletInjectionScript()` now installs the same announcing wallet for a Playwright `addInitScript`, so it appears in the picker too.
 
   The mock models outcomes an app must handle:
