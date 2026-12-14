@@ -48,7 +48,7 @@ declare function truncatePartyId(id: string, chars?: number): string;
 declare function useAccount(): UseAccountReturn;
 declare function useAccountEffect(parameters?: UseAccountEffectParameters): void;
 declare function useAuthentication(): UseAuthenticationReturn;
-declare function useClearRecentTransactions(): () => void;
+declare function useClearRecentTransactions(): (options?: ClearRecentTransactionsOptions) => void;
 declare function useClientSession(): Session | null;
 declare function useConnect(): { connect: (options?: ConnectOptions) => Promise<Session | null>; isConnecting: boolean; error: Error | null; reset: () => void; };
 declare function useDisconnect(): { disconnect: () => Promise<void>; isDisconnecting: boolean; error: Error | null; };
@@ -62,7 +62,7 @@ declare function useRegistryStatus(): { status: RegistryStatus | null; refresh: 
 declare function useSession(): UseSessionReturn;
 declare function useSignMessage(): { signMessage: (params: SignMessageParams) => Promise<SignedMessage | null>; isSigning: boolean; error: Error | null; };
 declare function useSignTransaction(): { signTransaction: (params: SignTransactionParams) => Promise<SignedTransaction | null>; isSigning: boolean; error: Error | null; };
-declare function useSubmitTransaction(): { submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>; isSubmitting: boolean; error: Error | null; };
+declare function useSubmitTransaction(): { submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>; isSubmitting: boolean; error: Error | null; outcome: SubmissionErrorOutcome | null; };
 declare function useTheme(): PartyLayerTheme;
 declare function useWalletIcons(): WalletIconMap;
 declare function useWallets(): { wallets: _partylayer_core.WalletInfo[]; isLoading: boolean; error: Error | null; };
@@ -71,18 +71,19 @@ export { CookieAdapter, CookieSetOptions, CookieStorageOptions, createCookieStor
 export { RegistryStatus } from '@partylayer/registry-client';
 export { TransactionJournalOptions } from './journal.js';
 export { a as TransactionConfirmation, b as TransactionFlowMetadata, c as TransactionFlowStatus, d as UnresolvedTransactionError, U as UseTransactionFlowParameters, e as UseTransactionFlowReturn, u as useTransactionFlow } from './use-transaction-flow-CbUUFTG9.js';
-export { type AccountHoldings, type CallableTheme, PartyLayerProvider as CantonConnectProvider, ConnectButton, type ConnectButtonProps, CostPreview, type CostPreviewProps, type DynamicTheme, LanguageSelector, type LanguageSelectorProps, NativeCIP0103Adapter, PartyAvatar, type PartyAvatarProps, type PartyLayerAuthenticationAdapter, PartyLayerAuthenticationProvider, type PartyLayerAuthenticationProviderProps, type PartyLayerDirection, PartyLayerKit, type PartyLayerKitProps, type PartyLayerLocale, PartyLayerLocaleProvider, type PartyLayerLocaleProviderProps, PartyLayerProvider, type PartyLayerTheme, RecentTransactions, type SessionChain, type SynchronizerOption, SynchronizerSwitcher, type SynchronizerSwitcherProps, type ThemeInput, type ThemeOverrides, ThemeProvider, TokenBalances, type TokenBalancesProps, TransactionFlowRecord, TransactionJournal, TransactionToast, type TransactionToastProps, type TransactionToastStatus, type UseAccountEffectParameters, type UseAccountReturn, type UseAuthenticationReturn, type UsePartyStateReturn, type UseSessionReturn, type WalletIconMap, WalletModal, type WalletModalProps, accentPresets, createLocalStorage, createNativeAdapter, createSyntheticWalletInfo, createTheme, darkTheme, goldDarkTheme, goldLightTheme, lightTheme, midnightDarkTheme, midnightLightTheme, partyLayerLocales, resolveWalletIcon, slateDarkTheme, slateLightTheme, tealDarkTheme, tealLightTheme, themes, truncatePartyId, useAccount, useAccountEffect, useAuthentication, usePartyLayer as useCantonConnect, useClearRecentTransactions, useClientSession, useConnect, useDisconnect, useLedgerApi, usePartyLayer, usePartyLayerContext, useLocale as usePartyLayerLocale, usePartyState, useRecentTransactions, useRegistryStatus, useSession, useSignMessage, useSignTransaction, useSubmitTransaction, useTheme, useWalletIcons, useWallets, warmDarkTheme, warmLightTheme };
+export { type AccountHoldings, type CallableTheme, PartyLayerProvider as CantonConnectProvider, type ClearRecentTransactionsOptions, ConnectButton, type ConnectButtonProps, CostPreview, type CostPreviewProps, type DynamicTheme, LanguageSelector, type LanguageSelectorProps, NativeCIP0103Adapter, PartyAvatar, type PartyAvatarProps, type PartyLayerAuthenticationAdapter, PartyLayerAuthenticationProvider, type PartyLayerAuthenticationProviderProps, type PartyLayerDirection, PartyLayerKit, type PartyLayerKitProps, type PartyLayerLocale, PartyLayerLocaleProvider, type PartyLayerLocaleProviderProps, PartyLayerProvider, type PartyLayerTheme, RecentTransactions, type SessionChain, type SynchronizerOption, SynchronizerSwitcher, type SynchronizerSwitcherProps, type ThemeInput, type ThemeOverrides, ThemeProvider, TokenBalances, type TokenBalancesProps, TransactionFlowRecord, TransactionJournal, TransactionToast, type TransactionToastProps, type TransactionToastStatus, type UseAccountEffectParameters, type UseAccountReturn, type UseAuthenticationReturn, type UsePartyStateReturn, type UseSessionReturn, type WalletIconMap, WalletModal, type WalletModalProps, accentPresets, createLocalStorage, createNativeAdapter, createSyntheticWalletInfo, createTheme, darkTheme, goldDarkTheme, goldLightTheme, lightTheme, midnightDarkTheme, midnightLightTheme, partyLayerLocales, resolveWalletIcon, slateDarkTheme, slateLightTheme, tealDarkTheme, tealLightTheme, themes, truncatePartyId, useAccount, useAccountEffect, useAuthentication, usePartyLayer as useCantonConnect, useClearRecentTransactions, useClientSession, useConnect, useDisconnect, useLedgerApi, usePartyLayer, usePartyLayerContext, useLocale as usePartyLayerLocale, usePartyState, useRecentTransactions, useRegistryStatus, useSession, useSignMessage, useSignTransaction, useSubmitTransaction, useTheme, useWalletIcons, useWallets, warmDarkTheme, warmLightTheme };
 import * as _partylayer_core from '@partylayer/core';
 import * as _partylayer_sdk from '@partylayer/sdk';
 import * as react_jsx_runtime from 'react/jsx-runtime';
-import { AnyTokenHoldingRef, TokenInstrumentId, CostEstimation, PaidTrafficCost, TrafficCost, TxReceipt as TxReceipt$1 } from '@partylayer/core';
 import { AuthenticationIdentity, AuthenticationChallenge } from '@partylayer/core/authentication';
 import { PartyLayerClient, Session, WalletInfo, ConnectOptions, LedgerApiParams, LedgerApiResult, RegistryStatus, SignMessageParams, SignedMessage, SignTransactionParams, SignedTransaction, SubmitTransactionParams, TxReceipt, PartyLayerConfig, WalletAdapter, AdapterClass, OfficialProviderAdapter, OfficialAdapterFactory, WalletId, CIP0103Provider, CapabilityKey, AdapterDetectResult, AdapterContext, PartyId, AdapterConnectResult, DiscoveredProvider, Cip0103StatusForDetection } from '@partylayer/sdk';
 import { ReactNode, CSSProperties } from 'react';
 import { SessionStoreOptions, SessionStore, SessionAccount, SessionStatus, SessionState, SessionEvent, SessionStorage } from '@partylayer/session';
+import { SubmissionErrorOutcome, AnyTokenHoldingRef, TokenInstrumentId, CostEstimation, PaidTrafficCost, TrafficCost, TxReceipt as TxReceipt$1 } from '@partylayer/core';
 import { T as TransactionFlowRecord } from './use-transaction-flow-CbUUFTG9.js';
 import { TransactionJournal } from './journal.js';
 interface AccountHoldings { partyId: string; networkId: string; holdings: readonly AnyTokenHoldingRef[]; loading?: boolean; error?: Error | null; }
+interface ClearRecentTransactionsOptions { includeUnresolved?: boolean; }
 interface ConnectButtonProps { label?: string; connectedLabel?: 'address' | 'wallet' | 'custom'; accountStatus?: 'avatar' | 'address' | 'full'; formatAddress?: (partyId: string) => string; className?: string; style?: React.CSSProperties; showDisconnect?: boolean; holdings?: AccountHoldings; }
 interface CostPreviewProps { estimate?: CostEstimation | null; paid?: PaidTrafficCost | null; loading?: boolean; error?: Error | null; formatCost?: (cost: TrafficCost) => React.ReactNode; className?: string; style?: React.CSSProperties; }
 interface DynamicTheme { lightMode: PartyLayerTheme; darkMode: PartyLayerTheme; }
@@ -126,7 +127,7 @@ declare function createTransactionJournal(options: TransactionJournalOptions): T
 export { type TransactionJournal, type TransactionJournalOptions, createTransactionJournal };
 import '@partylayer/core';
 import { T as TransactionFlowRecord } from './use-transaction-flow-CbUUFTG9.js';
-interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; }
+interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; subscribe?(onChange: () => void): () => void; }
 interface TransactionJournalOptions { namespace: string; storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; onError?(error: Error): void; }
 
 // Local declaration: "use-transaction-flow-CbUUFTG9.d.ts"

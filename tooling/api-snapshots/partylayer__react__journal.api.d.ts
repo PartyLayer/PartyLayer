@@ -11,7 +11,7 @@ declare function createTransactionJournal(options: TransactionJournalOptions): T
 export { type TransactionJournal, type TransactionJournalOptions, createTransactionJournal };
 import '@partylayer/core';
 import { T as TransactionFlowRecord } from './use-transaction-flow-CbUUFTG9.js';
-interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; }
+interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; subscribe?(onChange: () => void): () => void; }
 interface TransactionJournalOptions { namespace: string; storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; onError?(error: Error): void; }
 
 // Local declaration: "use-transaction-flow-CbUUFTG9.d.ts"
