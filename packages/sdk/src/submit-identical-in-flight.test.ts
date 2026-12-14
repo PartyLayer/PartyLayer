@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
-import { toPartyId, toWalletId, WalletNotFoundError, type TransferResult, type TxReceipt, type WalletAdapter } from '@partylayer/core';
+import { SessionExpiredError, toPartyId, toWalletId, WalletNotFoundError, type TransferResult, type TxReceipt, type WalletAdapter } from '@partylayer/core';
 import { createPartyLayer } from './native';
 import type { TxStatusEvent } from './events';
 
@@ -131,7 +131,6 @@ describe('a wallet that no longer accepts the session', () => {
   it.each([
     ['submitTransaction', (client: ReturnType<typeof createPartyLayer>) => client.submitTransaction({ signedTx: { commandId: 'e1', commands: [] } }), 'SESSION_EXPIRED'],
     ['signMessage', (client: ReturnType<typeof createPartyLayer>) => client.signMessage({ message: 'hi' }), 'SESSION_EXPIRED'],
-    ['ledgerApi', (client: ReturnType<typeof createPartyLayer>) => client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }), 'SESSION_EXPIRED'],
   ])('ends the session once when %s is refused with 4100', async (_name, call, code) => {
     const { client } = await fixture({
       getCapabilities: () => ['connect', 'submitTransaction', 'signMessage', 'ledgerApi'],
@@ -146,6 +145,42 @@ describe('a wallet that no longer accepts the session', () => {
     // Later calls fail as "not connected", typed, not on a dead session.
     await expect(client.submitTransaction({ signedTx: { commandId: 'e2', commands: [] } }))
       .rejects.toMatchObject({ code: 'SESSION_EXPIRED', details: { reason: 'no_active_session' } });
+  });
+
+  it('keeps the session when a ledgerApi read is refused with 4100: a scope refusal, not a lost session', async () => {
+    const { client } = await fixture({
+      getCapabilities: () => ['connect', 'submitTransaction', 'ledgerApi'],
+      ledgerApi: async () => { throw Object.assign(new Error('Out of scope'), { code: 4100 }); },
+    });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    const error = await client.ledgerApi({ requestMethod: 'GET', resource: '/v2/out-of-scope' }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ details: expect.objectContaining({ walletRpcCode: 4100 }) });
+    expect(expired).not.toHaveBeenCalled();
+    expect(await client.getActiveSession()).not.toBeNull();
+  });
+
+  it('keeps the session when an adapter reports a ledgerApi 4100 already mapped to SESSION_EXPIRED', async () => {
+    const mapped = new SessionExpiredError(undefined, { details: { rpcCode: 4100 } });
+    const { client } = await fixture({
+      getCapabilities: () => ['connect', 'ledgerApi'],
+      ledgerApi: async () => { throw mapped; },
+    });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await expect(client.ledgerApi({ requestMethod: 'GET', resource: '/v2/x' })).rejects.toBe(mapped);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('ends the session when a ledgerApi call reports the session over without a 4100', async () => {
+    const { client } = await fixture({
+      getCapabilities: () => ['connect', 'ledgerApi'],
+      ledgerApi: async () => { throw new SessionExpiredError(); },
+    });
+    const expired = vi.fn();
+    client.on('session:expired', expired);
+    await expect(client.ledgerApi({ requestMethod: 'GET', resource: '/v2/x' })).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(expired).toHaveBeenCalledOnce();
   });
 
   it('keeps a 4100 after signing an unknown outcome for the call, and still ends the session', async () => {

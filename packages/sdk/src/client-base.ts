@@ -2739,7 +2739,13 @@ export class PartyLayerClientBase {
         (error as { details?: Record<string, unknown> }).details = { ...error.details, walletRpcCode };
       }
       this.emit('error', { type: 'error', error });
-      this.expireOnWalletRefusal(session, err, error);
+      // A ledgerApi 4100 is a scope refusal (the wallet's token cannot reach
+      // that resource), not the end of the session: only an explicit
+      // SESSION_EXPIRED without one ends it here. A 4100 on a sign, submit or
+      // transfer still ends the session.
+      const scopeRefusal = walletRpcCode === 4100 || jsonRpcError(err)?.code === 4100 ||
+        error.details?.rpcCode === 4100;
+      if (!scopeRefusal) this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2863,9 +2869,10 @@ export class PartyLayerClientBase {
   }
 
   /**
-   * The wallet answered a sign, submit, transfer or ledger call for `session`
-   * with "this session is no longer accepted" (SESSION_EXPIRED, or a 4100 the
-   * call reported otherwise, such as an unknown outcome after signing). End
+   * The wallet answered a sign, submit or transfer call for `session` with
+   * "this session is no longer accepted" (SESSION_EXPIRED, or a 4100 the call
+   * reported otherwise, such as an unknown outcome after signing), or a ledger
+   * call with SESSION_EXPIRED that is not a 4100 scope refusal. End
    * that session once, as a wallet-pushed expiry does, so later calls do not
    * keep failing on a dead session. The call's own error is unchanged.
    */
