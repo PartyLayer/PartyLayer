@@ -1,6 +1,11 @@
 import { PartyLayerKit, ConnectButton, useAccount, truncatePartyId } from '@partylayer/react';
 import './App.css';
 
+// WalletConnect needs your own project id (see .env.example). Without one the
+// WalletConnect row stays hidden and development builds log how to enable it.
+const walletConnectProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
+const walletConnect = walletConnectProjectId ? { projectId: walletConnectProjectId } : undefined;
+
 /**
  * <PartyLayerKit> is the zero-config wrapper: pass `network` + `appName` and it
  * creates the PartyLayer client, registers all built-in wallet adapters, and
@@ -9,7 +14,7 @@ import './App.css';
  */
 export default function App() {
   return (
-    <PartyLayerKit network="devnet" appName="{{PROJECT_NAME}}">
+    <PartyLayerKit network="devnet" appName="{{PROJECT_NAME}}" walletConnect={walletConnect}>
       <main className="app">
         <h1>{{PROJECT_NAME}}</h1>
         <p className="subtitle">A PartyLayer dApp on Canton: connect any verified wallet.</p>

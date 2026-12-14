@@ -53,13 +53,15 @@ Use one client for the lifetime of your application integration. Call `await cli
 ## Configuration
 
 ```ts
-const walletConnect = { projectId: 'YOUR_PROJECT_ID' };
+// Your own WalletConnect project id from https://dashboard.reown.com.
+// Without one, WalletConnect stays hidden and development builds say how to enable it.
+const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
 
 const client = createPartyLayer({
   network: 'devnet',
   app: { name: 'My dApp' },
   channel: 'stable',
-  walletConnect,
+  ...(projectId ? { walletConnect: { projectId } } : {}),
 });
 ```
 

@@ -2,9 +2,14 @@
  * Interactive prompt flow (project name → template → package manager → options).
  * Every field is prompted ONLY if it wasn't supplied via a CLI flag, so passing
  * all flags makes the CLI fully non-interactive (safe in CI / non-TTY).
+ *
+ * The WalletConnect project id is optional. It is asked only in a run that is
+ * already interactive (another field was prompted), so `--template` + `--pm` +
+ * a directory never wait for input; pass `--walletconnect-project-id` to set it.
  */
 import * as p from '@clack/prompts';
 import { TEMPLATES } from './templates.js';
+import { checkProjectIdInput, REOWN_DASHBOARD_URL } from './walletconnect.js';
 
 export type PackageManager = 'npm' | 'pnpm' | 'yarn';
 
@@ -17,6 +22,8 @@ export interface ScaffoldOptions {
   pm: PackageManager;
   install: boolean;
   git: boolean;
+  /** WalletConnect project id, or undefined to set it up later. */
+  walletConnectProjectId?: string;
 }
 
 export interface InitialOptions {
@@ -25,6 +32,8 @@ export interface InitialOptions {
   pm?: PackageManager;
   install: boolean;
   git: boolean;
+  /** Already validated `--walletconnect-project-id`; `''` skips WalletConnect without asking. */
+  walletConnectProjectId?: string;
 }
 
 const PM_VALUES: PackageManager[] = ['npm', 'pnpm', 'yarn'];
@@ -45,6 +54,7 @@ function bail(): never {
 }
 
 export async function runPrompts(initial: InitialOptions): Promise<ScaffoldOptions> {
+  const interactive = !initial.projectDir || !initial.template || !initial.pm;
   let projectDir = initial.projectDir;
   if (!projectDir) {
     const res = await p.text({
@@ -78,6 +88,22 @@ export async function runPrompts(initial: InitialOptions): Promise<ScaffoldOptio
     pm = res as PackageManager;
   }
 
+  let walletConnectProjectId = initial.walletConnectProjectId;
+  if (walletConnectProjectId === undefined && interactive) {
+    const res = await p.text({
+      message: `WalletConnect project id? (optional, Enter to skip; free at ${REOWN_DASHBOARD_URL})`,
+      placeholder: 'skip',
+      defaultValue: '',
+      validate: (value) => {
+        const checked = checkProjectIdInput(value);
+        return checked.ok ? undefined : checked.error;
+      },
+    });
+    if (p.isCancel(res)) bail();
+    const checked = checkProjectIdInput(res);
+    walletConnectProjectId = checked.ok ? checked.projectId : undefined;
+  }
+
   return {
     projectDir,
     projectName: sanitizeName(projectDir.split('/').pop() || projectDir),
@@ -85,5 +111,6 @@ export async function runPrompts(initial: InitialOptions): Promise<ScaffoldOptio
     pm,
     install: initial.install,
     git: initial.git,
+    walletConnectProjectId: walletConnectProjectId || undefined,
   };
 }

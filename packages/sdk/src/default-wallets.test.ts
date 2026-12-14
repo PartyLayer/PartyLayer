@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/registry-client';
 import { createPartyLayer } from './client';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
+import { resetWalletConnectSetupWarning } from './walletconnect-dev-warning';
 import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@partylayer/core';
 // Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
 const UPDATE_1 = '1220' + '1a'.repeat(32);
@@ -393,5 +394,60 @@ describe('public default wallet catalog', () => {
     const { c } = client();
     const wallets = await c.listWallets({ requiredCapabilities: ['signTransaction'] });
     expect(wallets.some(w => String(w.walletId) === 'cauri')).toBe(false);
+  });
+});
+
+describe('WalletConnect setup guidance', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); resetWalletConnectSetupWarning(); });
+  const warnings = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const listsWalletConnect = async (c: ReturnType<typeof createPartyLayer>) =>
+    (await c.listWallets()).some(w => String(w.walletId) === 'walletconnect');
+
+  it('prints one actionable warning in development when WalletConnect is not configured', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = warnings();
+    expect(await listsWalletConnect(client().c)).toBe(false);
+    // A second client (React StrictMode, a remount) does not repeat it.
+    await client().c.listWallets();
+    const lines = warn.mock.calls.map(([line]) => String(line)).filter(line => line.includes('WalletConnect'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[PartyLayer\] WalletConnect is off: no project id is configured/);
+    expect(lines[0]).toContain('https://dashboard.reown.com');
+    expect(lines[0]).toContain('walletConnect: { projectId }');
+  });
+
+  it.each([['   ', /is empty/], ['YOUR_PROJECT_ID', /"YOUR_PROJECT_ID" is a placeholder/]])(
+    'hides WalletConnect and explains the unusable id %j in development', async (projectId, reason) => {
+      vi.stubEnv('NODE_ENV', 'development');
+      const warn = warnings();
+      const { c } = client({ walletConnect: { projectId } });
+      expect(await listsWalletConnect(c)).toBe(false);
+      expect(c.getAdapter('walletconnect')).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toMatch(reason);
+    });
+
+  it.each(['production', 'test'])('stays silent when NODE_ENV is %s', async (mode) => {
+    vi.stubEnv('NODE_ENV', mode);
+    const warn = warnings();
+    expect(await listsWalletConnect(client({ walletConnect: { projectId: 'YOUR_PROJECT_ID' } }).c)).toBe(false);
+    expect(await listsWalletConnect(client().c)).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('stays silent when the app replaces the catalog with its own adapters', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = warnings();
+    await client({ adapters: [] }).c.listWallets();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('registers WalletConnect with a trimmed real id and does not warn', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = warnings();
+    const { c } = client({ walletConnect: { projectId: ' 0123456789abcdef0123456789abcdef ' } });
+    await c.listWallets();
+    expect(c.getAdapter('walletconnect')).toBeDefined();
+    expect(warn).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,27 @@ cd my-app
 npm run dev
 ```
 
+## Enable WalletConnect (1 minute)
+
+WalletConnect lets users connect a mobile Canton wallet by scanning a QR code. It needs
+your own free project id; PartyLayer does not ship a shared one.
+
+1. Sign in at [dashboard.reown.com](https://dashboard.reown.com), create a project and copy its **Project ID**.
+2. Copy `.env.example` to `.env.local` and set it:
+
+   ```bash
+   VITE_WALLETCONNECT_PROJECT_ID=<your project id>
+   ```
+
+3. Restart the dev server. **WalletConnect** now appears in Connect Wallet.
+4. Before you deploy, add your production domain to the project's allowed domains in the
+   Reown dashboard, and set `VITE_WALLETCONNECT_PROJECT_ID` in your host's environment.
+
+`.env.local` is git-ignored. You can also pass the id when scaffolding:
+`npm create partylayer-app@latest -- --walletconnect-project-id <id>`. Until an id is set the
+WalletConnect row stays hidden, and development builds log one console warning that explains
+how to enable it. `src/App.tsx` reads the variable.
+
 ## What is on screen
 
 A header with the connect UI, a demo-party switcher (venue / alice / bob), a
@@ -132,7 +153,7 @@ disclosed contract and choice context types (`TokenDisclosedContract`,
 `mergeDisclosedContracts` for combining the disclosures of several registry contexts
 into one submission.
 
-Wallet SDKs are included. Vala requires Devnet with `channel="beta"`. WalletConnect requires your project id through `walletConnect`; Bron requires OAuth/API configuration through `bron`. No separate wallet SDK installation or registration is needed.
+Wallet SDKs are included. Vala requires Devnet with `channel="beta"`. WalletConnect needs your project id (see [Enable WalletConnect](#enable-walletconnect-1-minute)); Bron requires OAuth/API configuration through `bron`. No separate wallet SDK installation or registration is needed.
 
 The CLI installs dependencies unless `--no-install` was selected. These demo
 backend outcomes do not prove connected-wallet signing or ledger settlement.

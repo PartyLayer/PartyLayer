@@ -19,6 +19,8 @@
 import {
   CapabilityNotSupportedError,
   TransportError,
+  WalletConnectSetupError,
+  getWalletConnectSetup,
   detectNetworkMismatch,
   fromCAIP2Network,
   isRecognizedNetwork,
@@ -90,7 +92,10 @@ export interface SignInWithCantonParams {
 }
 
 export interface WalletConnectAdapterConfig {
-  /** WalletConnect Cloud project id (required). */
+  /**
+   * Your application's WalletConnect (Reown) project id, from https://dashboard.reown.com (required).
+   * Empty or placeholder values throw `WalletConnectSetupError`.
+   */
   projectId: string;
   /** dApp metadata shown to the wallet during pairing. */
   metadata?: {
@@ -215,10 +220,11 @@ export class WalletConnectAdapter implements WalletAdapter {
   private disconnecting = false;
 
   constructor(config: WalletConnectAdapterConfig, options?: WalletConnectAdapterOptions) {
-    if (!config || typeof config.projectId !== 'string' || config.projectId.length === 0) {
-      throw new Error('WalletConnectAdapter requires a `projectId`.');
-    }
-    this.config = config;
+    // Empty, whitespace and example ids ("YOUR_PROJECT_ID") can never pair:
+    // fail here with the fix, not later at the relay.
+    const setup = getWalletConnectSetup(config);
+    if (setup.status !== 'ready') throw new WalletConnectSetupError(setup);
+    this.config = { ...config, projectId: setup.projectId };
     this.createOfficial = options?.createOfficialAdapter ?? defaultCreateOfficialAdapter;
   }
 

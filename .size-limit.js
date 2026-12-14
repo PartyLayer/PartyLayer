@@ -77,7 +77,9 @@ module.exports = [
     // The session store's switch, logout-broadcast and late-answer guards
     // (end-to-end session audit) add ~0.16 kB: measured 37.60 kB, ~0.1 kB headroom.
     // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
-    limit: '39.5 kB',
+    // The SDK's WalletConnect setup exports add ~10 B of re-export surface here
+    // (39.51 kB measured); the check itself is tree-shaken out. ~40 B headroom.
+    limit: '39.55 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -668,6 +670,12 @@ module.exports = [
     // between the id-bound and unbound paths was tried and saved nothing
     // after gzip. ~30 B headroom.
     //
+    // Then +0.65 kB (75.41 kB measured) for WalletConnect setup guidance: the
+    // client checks the app's project id (empty, whitespace and placeholder ids
+    // such as YOUR_PROJECT_ID never reach the relay) and a development build
+    // prints one warning naming the Reown dashboard. The messages are also
+    // the public getWalletConnectSetup() result. A RegExp literal instead of a
+    // constructed one keeps it out of bundles that never check an id. ~90 B headroom.
     // CAME BACK DOWN, as promised above, when Loop and Nightly moved onto the
     // generic CIP-0103 paths: the default client no longer registers
     // LoopAdapter or NightlyAdapter (default-wallets.ts), so neither class is
@@ -677,6 +685,7 @@ module.exports = [
     // hosts add a few bytes. Measured 74.82 kB before and 64.95 kB after
     // (-9.87 kB). 65.25 kB leaves ~0.3 kB of headroom. No other budget moved:
     // react-native and react never reached either adapter.
-    limit: '65.25 kB',
+    // COMBINED with the WalletConnect setup check: 65.61 kB measured.
+    limit: '65.9 kB',
   },
 ];

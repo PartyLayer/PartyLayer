@@ -45,12 +45,33 @@ Change the `createPartyLayer` options in `src/main.ts`:
 - `network: 'devnet'`, `'testnet'` or `'mainnet'` filters the catalog.
 - Vala requires `network: 'devnet', channel: 'beta'`.
 - Select the dApp network in Send Connect.
-- WalletConnect needs `walletConnect: { projectId: 'YOUR_PROJECT_ID' }`.
+- WalletConnect needs your project id in `VITE_WALLETCONNECT_PROJECT_ID` (see [Enable WalletConnect](#enable-walletconnect-1-minute)).
 - Bron needs application-owned OAuth/API configuration through `bron`.
 - `additionalAdapters` extends defaults; `adapters` replaces them.
 
 Wallet accounts, login/approval and test funding remain prerequisites. A returned
 message signature is not proof of a transfer, swap or authenticated backend login.
+
+## Enable WalletConnect (1 minute)
+
+WalletConnect lets users connect a mobile Canton wallet by scanning a QR code. It needs
+your own free project id; PartyLayer does not ship a shared one.
+
+1. Sign in at [dashboard.reown.com](https://dashboard.reown.com), create a project and copy its **Project ID**.
+2. Copy `.env.example` to `.env.local` and set it:
+
+   ```bash
+   VITE_WALLETCONNECT_PROJECT_ID=<your project id>
+   ```
+
+3. Restart the dev server. **WalletConnect** now appears in Connect Wallet.
+4. Before you deploy, add your production domain to the project's allowed domains in the
+   Reown dashboard, and set `VITE_WALLETCONNECT_PROJECT_ID` in your host's environment.
+
+`.env.local` is git-ignored. You can also pass the id when scaffolding:
+`npm create partylayer-app@latest -- --walletconnect-project-id <id>`. Until an id is set the
+WalletConnect row stays hidden, and development builds log one console warning that explains
+how to enable it. `src/main.ts` reads the variable.
 
 ## Build
 
