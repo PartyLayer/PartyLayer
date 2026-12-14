@@ -137,3 +137,18 @@ test('CLI Node support does not advertise runtimes excluded by its direct runtim
     if (dependency.engines?.node) assert.ok(semver.subset(manifest.engines.node, dependency.engines.node), `${name} excludes a runtime advertised by the CLI`);
   }
 });
+test('every version line names who declared the requirement, with no duplicate lines', () => fixture(root => {
+  app(root); installedReact(root, { version: '3.4.0' });
+  const report = JSON.parse(run(root).stdout);
+  const messages = report.checks.map(check => check.message);
+  assert.equal(new Set(messages).size, messages.length, `duplicate lines: ${messages.join(' | ')}`);
+  assert.match(report.checks.find(check => check.id === 'peer:@partylayer/react:react').message, /required by @partylayer\/react \(peerDependencies\)/);
+  assert.match(report.checks.find(check => check.id === 'application-peer:react').message, /required by the application/);
+}));
+test('a file: dependency is checked against the version it installed', () => fixture(root => {
+  app(root, { '@partylayer/react': 'file:../packed/partylayer-react-3.4.0.tgz', react: '^18.2.0', '@tanstack/react-query': '^5.0.0' });
+  installedReact(root, { version: '3.4.0' });
+  const check = JSON.parse(run(root).stdout).checks.find(check => check.id === 'installed:@partylayer/react');
+  assert.equal(check.severity, 'pass');
+  assert.match(check.message, /3\.4\.0 is installed from the local specification/);
+}));

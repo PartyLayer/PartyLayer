@@ -14,6 +14,8 @@ type Installed = { manifest: Manifest; path: string };
 type Check = { id: string; severity: 'pass' | 'warning' | 'error'; message: string; remediation?: string };
 const INTEGRATIONS = ['@partylayer/react', '@partylayer/sdk', '@partylayer/vue', '@partylayer/react-native', '@partylayer/provider', '@partylayer/session'];
 const SAFE_NAME = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/i;
+/** Local package specifications: the installed metadata is what they resolved to. */
+const LOCAL_SPEC = /^(?:file|link|portal|workspace):/;
 
 function readManifest(path: string): Manifest {
   const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
@@ -83,15 +85,24 @@ export function runDoctor(projectDir: string) {
   const declared = { ...project.peerDependencies, ...project.devDependencies, ...project.dependencies };
   const names = INTEGRATIONS.filter(name => name in declared);
   if (!names.length) add('integration', 'error', 'No supported PartyLayer entry package is declared.', 'For a React app: npm install @partylayer/react @tanstack/react-query. For other stacks, follow https://partylayer.xyz/docs/installation.');
-  const compare = (id: string, name: string, dependency: Installed, range: string) => {
+  // `declaredBy` names who asked for this version ("the application", or the
+  // package whose peerDependencies list it), so two checks of one package read
+  // differently and the reader knows which requirement to fix.
+  const compare = (id: string, name: string, dependency: Installed, range: string, declaredBy: string) => {
+    if (checks.some(check => check.id === id)) return;
     const version = dependency.manifest.version;
+    const requirement = `${declaredBy} requires ${range}`;
     if (!version || !semver.valid(version)) {
-      add(id, 'warning', `${name}: installed version metadata is not valid SemVer.`, 'Check local/workspace package metadata and build it before consuming it.');
+      add(id, 'warning', `${name}: installed version metadata is not valid SemVer (${requirement}).`, 'Check local/workspace package metadata and build it before consuming it.');
+    } else if (LOCAL_SPEC.test(range)) {
+      // A local package or tarball has no range to compare: the installed
+      // metadata is what that specification resolved to.
+      add(id, 'pass', `${name} ${version} is installed from the local specification ${declaredBy} declares (${range}).`);
     } else if (!semver.validRange(range)) {
-      add(id, 'warning', `${name}: local, tagged or non-SemVer dependency specification cannot be compared offline.`, 'Verify the resolved package and lockfile with your package manager.');
+      add(id, 'warning', `${name} ${version}: ${requirement}, a tagged or non-SemVer specification that cannot be compared offline.`, 'Verify the resolved package and lockfile with your package manager.');
     } else {
       const ok = semver.satisfies(version, range);
-      add(id, ok ? 'pass' : 'error', `${name} ${version} ${ok ? 'matches' : 'does not match'} its declared requirement.`, ok ? undefined : 'Reinstall using the existing lockfile; resolve the version mismatch before changing versions.');
+      add(id, ok ? 'pass' : 'error', `${name} ${version} ${ok ? 'matches' : 'does not match'} ${range}, required by ${declaredBy}.`, ok ? undefined : 'Reinstall using the existing lockfile; resolve the version mismatch before changing versions.');
     }
   };
   for (const name of names) {
@@ -100,7 +111,7 @@ export function runDoctor(projectDir: string) {
       add(`installed:${name}`, 'error', `${name} is declared but its installed metadata cannot be resolved.`, 'Run your package manager install in the application workspace, then retry.');
       continue;
     }
-    compare(`installed:${name}`, name, dependency, declared[name]!);
+    compare(`installed:${name}`, name, dependency, declared[name]!, 'the application');
     engine(name, dependency.manifest);
     for (const [peer, range] of Object.entries(dependency.manifest.peerDependencies ?? {})) {
       if (!SAFE_NAME.test(peer)) continue;
@@ -109,10 +120,10 @@ export function runDoctor(projectDir: string) {
         if (dependency.manifest.peerDependenciesMeta?.[peer]?.optional) continue;
         add(`peer:${name}:${peer}`, 'error', `${name}: required peer ${peer} is missing.`, `Install a compatible ${peer} version in the application workspace; check the package's peerDependencies.`);
       } else {
-        compare(`peer:${name}:${peer}`, peer, resolved, range);
+        compare(`peer:${name}:${peer}`, peer, resolved, range, `${name} (peerDependencies)`);
         if (peer === 'react' || peer === 'react-dom' || peer === '@tanstack/react-query') {
           const appPeer = installed(peer, manifestPath);
-          if (appPeer && declared[peer]) compare(`application-peer:${peer}`, peer, appPeer, declared[peer]!);
+          if (appPeer && declared[peer]) compare(`application-peer:${peer}`, peer, appPeer, declared[peer]!, 'the application');
           if (appPeer && appPeer.path !== resolved.path) add(`duplicate:${name}:${peer}`, 'error', `${name} and the application resolve different copies of ${peer}.`, 'Align workspace dependencies and deduplicate this context package with your package manager.');
         }
       }

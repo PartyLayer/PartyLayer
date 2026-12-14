@@ -14,6 +14,9 @@ import { createCookieStorage } from '@partylayer/session';
  * client-side here, so there is no SSR query state to dehydrate; the base session
  * composables work without it, but it is set up so the query composables are
  * ready when you reach for them. For SSR query prefetch, see the Nuxt SSR guide.
+ *
+ * The client is also provided as `$partylayer`, so the page can list the wallets
+ * (`listWallets()`) and connect the one the user picks.
  */
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.vueApp.use(VueQueryPlugin);
@@ -24,4 +27,5 @@ export default defineNuxtPlugin((nuxtApp) => {
       storage: createCookieStorage(),
     }),
   );
+  return { provide: { partylayer: client } };
 });
