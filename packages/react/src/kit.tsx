@@ -100,7 +100,10 @@ export interface PartyLayerKitProps {
   /** Application name shown to wallets during connection */
   appName: string;
   children: React.ReactNode;
-  /** Defaults to a supported browser language after hydration, otherwise English. Explicit tags override detection. */
+  /**
+   * Defaults to English. Pass a language tag (`'tr'`, `'de-DE'`) to choose one,
+   * or `'auto'` to use the first supported browser language, falling back to English.
+   */
   locale?: string;
   /** UI layout direction override. Arabic defaults to rtl; other languages use ltr. */
   direction?: PartyLayerDirection;
