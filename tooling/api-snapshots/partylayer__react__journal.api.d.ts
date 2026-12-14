@@ -10,11 +10,11 @@
 declare function createTransactionJournal(options: TransactionJournalOptions): TransactionJournal;
 export { type TransactionJournal, type TransactionJournalOptions, createTransactionJournal };
 import '@partylayer/core';
-import { T as TransactionFlowRecord } from './use-transaction-flow-CbUUFTG9.js';
+import { T as TransactionFlowRecord } from './use-transaction-flow-mSLIKAt_.js';
 interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; subscribe?(onChange: () => void): () => void; }
 interface TransactionJournalOptions { namespace: string; storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; onError?(error: Error): void; }
 
-// Local declaration: "use-transaction-flow-CbUUFTG9.d.ts"
+// Local declaration: "use-transaction-flow-mSLIKAt_.d.ts"
 declare class UnresolvedTransactionError extends Error { readonly transactionId: string; readonly code = "UNRESOLVED_TRANSACTION"; constructor(transactionId: string); }
 declare function useTransactionFlow(parameters?: UseTransactionFlowParameters): UseTransactionFlowReturn;
 export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowMetadata as b, type TransactionFlowStatus as c, UnresolvedTransactionError as d, type UseTransactionFlowReturn as e, useTransactionFlow as u };

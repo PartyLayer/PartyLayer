@@ -62,7 +62,7 @@ declare function useRegistryStatus(): { status: RegistryStatus | null; refresh: 
 declare function useSession(): UseSessionReturn;
 declare function useSignMessage(): { signMessage: (params: SignMessageParams) => Promise<SignedMessage | null>; isSigning: boolean; error: Error | null; };
 declare function useSignTransaction(): { signTransaction: (params: SignTransactionParams) => Promise<SignedTransaction | null>; isSigning: boolean; error: Error | null; };
-declare function useSubmitTransaction(): { submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>; isSubmitting: boolean; error: Error | null; outcome: SubmissionErrorOutcome | null; };
+declare function useSubmitTransaction(): { submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt | null>; isSubmitting: boolean; error: Error | null; outcome: SubmissionErrorOutcome | null; hasUnresolved: boolean; acknowledgeUnknown: () => void; };
 declare function useTheme(): PartyLayerTheme;
 declare function useWalletIcons(): WalletIconMap;
 declare function useWallets(): { wallets: _partylayer_core.WalletInfo[]; isLoading: boolean; error: Error | null; refetch: () => Promise<void>; };
@@ -70,7 +70,7 @@ export { AuthenticationChallenge, AuthenticationIdentity, CostEstimation, Traffi
 export { CookieAdapter, CookieSetOptions, CookieStorageOptions, createCookieStorage, documentCookieAdapter } from '@partylayer/session';
 export { RegistryStatus } from '@partylayer/registry-client';
 export { TransactionJournalOptions } from './journal.js';
-export { a as TransactionConfirmation, b as TransactionFlowMetadata, c as TransactionFlowStatus, d as UnresolvedTransactionError, U as UseTransactionFlowParameters, e as UseTransactionFlowReturn, u as useTransactionFlow } from './use-transaction-flow-CbUUFTG9.js';
+export { a as TransactionConfirmation, b as TransactionFlowMetadata, c as TransactionFlowStatus, d as UnresolvedTransactionError, U as UseTransactionFlowParameters, e as UseTransactionFlowReturn, u as useTransactionFlow } from './use-transaction-flow-mSLIKAt_.js';
 export { type AccountHoldings, type CallableTheme, PartyLayerProvider as CantonConnectProvider, type ClearRecentTransactionsOptions, ConnectButton, type ConnectButtonProps, CostPreview, type CostPreviewProps, type DynamicTheme, LanguageSelector, type LanguageSelectorProps, NativeCIP0103Adapter, PartyAvatar, type PartyAvatarProps, type PartyLayerAuthenticationAdapter, PartyLayerAuthenticationProvider, type PartyLayerAuthenticationProviderProps, type PartyLayerDirection, PartyLayerKit, type PartyLayerKitProps, type PartyLayerLocale, PartyLayerLocaleProvider, type PartyLayerLocaleProviderProps, PartyLayerProvider, type PartyLayerTheme, RecentTransactions, type SessionChain, type SynchronizerOption, SynchronizerSwitcher, type SynchronizerSwitcherProps, type ThemeInput, type ThemeOverrides, ThemeProvider, TokenBalances, type TokenBalancesProps, TransactionFlowRecord, TransactionJournal, TransactionToast, type TransactionToastProps, type TransactionToastStatus, type UseAccountEffectParameters, type UseAccountReturn, type UseAuthenticationReturn, type UsePartyStateReturn, type UseSessionReturn, type WalletIconMap, WalletModal, type WalletModalProps, accentPresets, createLocalStorage, createNativeAdapter, createSyntheticWalletInfo, createTheme, darkTheme, goldDarkTheme, goldLightTheme, lightTheme, midnightDarkTheme, midnightLightTheme, partyLayerLocales, resolveWalletIcon, slateDarkTheme, slateLightTheme, tealDarkTheme, tealLightTheme, themes, truncatePartyId, useAccount, useAccountEffect, useAuthentication, usePartyLayer as useCantonConnect, useClearRecentTransactions, useClientSession, useConnect, useDisconnect, useLedgerApi, usePartyLayer, usePartyLayerContext, useLocale as usePartyLayerLocale, usePartyState, useRecentTransactions, useRegistryStatus, useSession, useSignMessage, useSignTransaction, useSubmitTransaction, useTheme, useWalletIcons, useWallets, warmDarkTheme, warmLightTheme };
 import * as _partylayer_core from '@partylayer/core';
 import * as _partylayer_sdk from '@partylayer/sdk';
@@ -80,7 +80,7 @@ import { PartyLayerClient, Session, WalletInfo, ConnectOptions, LedgerApiParams,
 import { ReactNode, CSSProperties } from 'react';
 import { SessionStoreOptions, SessionStore, SessionAccount, SessionStatus, SessionState, SessionEvent, SessionStorage } from '@partylayer/session';
 import { SubmissionErrorOutcome, AnyTokenHoldingRef, TokenInstrumentId, CostEstimation, PaidTrafficCost, TrafficCost, TxReceipt as TxReceipt$1 } from '@partylayer/core';
-import { T as TransactionFlowRecord } from './use-transaction-flow-CbUUFTG9.js';
+import { T as TransactionFlowRecord } from './use-transaction-flow-mSLIKAt_.js';
 import { TransactionJournal } from './journal.js';
 interface AccountHoldings { partyId: string; networkId: string; holdings: readonly AnyTokenHoldingRef[]; loading?: boolean; error?: Error | null; }
 interface ClearRecentTransactionsOptions { includeUnresolved?: boolean; }
@@ -126,11 +126,11 @@ type WalletIconMap = Record<string, string>;
 declare function createTransactionJournal(options: TransactionJournalOptions): TransactionJournal;
 export { type TransactionJournal, type TransactionJournalOptions, createTransactionJournal };
 import '@partylayer/core';
-import { T as TransactionFlowRecord } from './use-transaction-flow-CbUUFTG9.js';
+import { T as TransactionFlowRecord } from './use-transaction-flow-mSLIKAt_.js';
 interface TransactionJournal { load(): TransactionFlowRecord[]; save(records: readonly TransactionFlowRecord[]): void; clear(): void; subscribe?(onChange: () => void): () => void; }
 interface TransactionJournalOptions { namespace: string; storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; onError?(error: Error): void; }
 
-// Local declaration: "use-transaction-flow-CbUUFTG9.d.ts"
+// Local declaration: "use-transaction-flow-mSLIKAt_.d.ts"
 declare class UnresolvedTransactionError extends Error { readonly transactionId: string; readonly code = "UNRESOLVED_TRANSACTION"; constructor(transactionId: string); }
 declare function useTransactionFlow(parameters?: UseTransactionFlowParameters): UseTransactionFlowReturn;
 export { type TransactionFlowRecord as T, type UseTransactionFlowParameters as U, type TransactionConfirmation as a, type TransactionFlowMetadata as b, type TransactionFlowStatus as c, UnresolvedTransactionError as d, type UseTransactionFlowReturn as e, useTransactionFlow as u };
