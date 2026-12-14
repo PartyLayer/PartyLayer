@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CapabilityNotSupportedError,
+  WalletConnectSetupError,
   detectNetworkMismatch,
   toPartyId,
   toSessionId,
@@ -163,6 +164,24 @@ afterEach(() => {
 describe('WalletConnectAdapter — identity & detection', () => {
   it('requires a projectId', () => {
     expect(() => new WalletConnectAdapter({ projectId: '' })).toThrow(/projectId/);
+  });
+
+  it.each([
+    ['   ', 'empty-project-id'],
+    ['YOUR_PROJECT_ID', 'placeholder-project-id'],
+    ['your-walletconnect-project-id', 'placeholder-project-id'],
+    ['undefined', 'placeholder-project-id'],
+  ])('rejects the unusable projectId %j with a typed, actionable error', (projectId, issue) => {
+    let thrown: unknown;
+    try { new WalletConnectAdapter({ projectId }); } catch (error) { thrown = error; }
+    expect(thrown).toBeInstanceOf(WalletConnectSetupError);
+    expect((thrown as WalletConnectSetupError).issue).toBe(issue);
+    expect((thrown as Error).message).toContain('https://dashboard.reown.com');
+  });
+
+  it('trims surrounding whitespace from a real projectId', () => {
+    const a = new WalletConnectAdapter({ projectId: '  0123456789abcdef0123456789abcdef\n' });
+    expect((a as unknown as { config: { projectId: string } }).config.projectId).toBe('0123456789abcdef0123456789abcdef');
   });
 
   it('has walletId "walletconnect" and name "WalletConnect"', () => {

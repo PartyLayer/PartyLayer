@@ -1,0 +1,7 @@
+# Copy to .env.local (git-ignored) and fill in. Everything here is optional.
+
+# WalletConnect: your own project id, free at https://dashboard.reown.com
+# (Project ID on the project page). Without it the WalletConnect row stays hidden
+# and development builds log one warning saying how to enable it. Before you
+# deploy, add your site's domain to the project's allowed domains.
+NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=

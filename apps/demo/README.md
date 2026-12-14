@@ -45,7 +45,7 @@ For WalletConnect, configure an application-owned project ID:
 
 ```dotenv
 # apps/demo/.env.local
-NEXT_PUBLIC_WC_PROJECT_ID=YOUR_PROJECT_ID
+NEXT_PUBLIC_WC_PROJECT_ID=<your project id from https://dashboard.reown.com>
 ```
 
 `src/lib/walletconnect-demo.ts` has a shared local-development fallback. Production

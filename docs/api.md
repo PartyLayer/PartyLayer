@@ -52,8 +52,34 @@ interface PartyLayerConfig {
   telemetry?: TelemetryConfig | TelemetryAdapter;
   /** Custom logger */
   logger?: LoggerAdapter;
+  /**
+   * WalletConnect with your own project id from https://dashboard.reown.com.
+   * Omitted, empty or placeholder ids keep WalletConnect hidden.
+   */
+  walletConnect?: WalletConnectAdapterConfig;
 }
 ```
+
+#### WalletConnect setup check
+
+WalletConnect needs the application's own project id; PartyLayer never ships a shared one.
+`getWalletConnectSetup(config.walletConnect)` reports whether an id can work:
+
+```typescript
+type WalletConnectSetup =
+  | { status: 'ready'; projectId: string } // trimmed
+  | {
+      status: 'needs-setup';
+      issue: 'not-configured' | 'empty-project-id' | 'placeholder-project-id';
+      message: string;  // what is wrong and how to fix it
+      setupUrl: string; // https://dashboard.reown.com
+    };
+```
+
+The client offers WalletConnect only when the result is `ready`. In a development build
+(`NODE_ENV=development`) it logs `message` once with `console.warn`; production builds print nothing.
+`new WalletConnectAdapter(config)` throws `WalletConnectSetupError` (with `issue` and `setupUrl`) for
+the same ids. See [Enable WalletConnect](./quick-start.md#enable-walletconnect).
 
 ### Session cryptography
 

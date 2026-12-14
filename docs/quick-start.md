@@ -136,15 +136,27 @@ For optional data hooks, wrap the kit in `QueryClientProvider`. In a Next.js cli
 | Replace the default catalog | `adapters={customAdapters}` |
 | Theme and language | `theme="auto"`; 14 wallet UI languages, browser-language detection in React 3.4+ with English fallback, automatic Arabic RTL and explicit locale/direction overrides |
 
-For example, enable WalletConnect without an extra wallet package:
+### Enable WalletConnect
+
+WalletConnect needs your application's own project id. PartyLayer never ships a shared id,
+because the relay meters usage and checks page origins per project.
+
+1. Create a free project at [dashboard.reown.com](https://dashboard.reown.com) and copy its Project ID.
+2. Put it in your environment: `VITE_WALLETCONNECT_PROJECT_ID` (Vite), `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (Next.js) or `NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (Nuxt). Apps made with `create-partylayer-app` read it already and ship a `.env.example`; `--walletconnect-project-id <id>` writes it for you.
+3. Pass it to the kit. No extra wallet package is needed:
 
 ```tsx
-const walletConnect = { projectId: 'YOUR_PROJECT_ID' };
+const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
+const walletConnect = projectId ? { projectId } : undefined;
 
 <PartyLayerKit network="devnet" appName="My dApp" walletConnect={walletConnect}>
   <ConnectButton />
 </PartyLayerKit>
 ```
+
+4. Before deploying, add your production domain to the project's allowed domains in the Reown dashboard.
+
+Without a usable id the WalletConnect row is hidden. In a development build (`NODE_ENV=development`) the SDK logs one console warning that says how to enable it; production builds stay silent. An empty or whitespace id (usually an unset variable) and example text such as `YOUR_PROJECT_ID` count as no id. `new WalletConnectAdapter()` throws `WalletConnectSetupError` for them, with an `issue` of `not-configured`, `empty-project-id` or `placeholder-project-id`. To check an id yourself, call `getWalletConnectSetup(config)` from `@partylayer/sdk`.
 
 Supported runtimes ship with the kit and load as needed. A registry listing or capability declaration is not proof of completed live testing. Check the [wallet matrix](./wallet-cip0103-matrix.md) and [release evidence](./releasing.md#default-wallet-release-validation).
 
