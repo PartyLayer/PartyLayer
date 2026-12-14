@@ -723,10 +723,13 @@ function createConnection(config: RemoteConfig) {
         }));
       }
       const event = await Promise.race(waits);
-      closeWindow(popup);
       // The shared receipt contract turns this into a receipt or a terminal failure.
       return { tx: event };
     } finally {
+      // However the wait ended (an outcome, a timeout, a lost stream, the
+      // connection ending), the approval window must not stay open: approving
+      // it after the app was told "unknown" would execute behind the app's back.
+      closeWindow(popup);
       attempt.abort();
       streamWaiters.delete(failStream);
       listeners.get('txChanged')?.delete(onTx);

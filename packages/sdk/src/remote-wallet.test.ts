@@ -721,6 +721,8 @@ describe('createRemoteWalletAdapter: transactions', () => {
       gw.liveStream()!.end();
       await vi.advanceTimersByTimeAsync(10_000);
       await check;
+      // Approving the still-open window now would execute behind the app's back.
+      expect(popup.closed).toBe(true);
     } finally {
       vi.useRealTimers();
     }
