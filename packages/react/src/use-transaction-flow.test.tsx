@@ -705,4 +705,34 @@ describe('refining from the wallet\'s tx:status', () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
   });
+
+  it('counts a submission still awaiting the wallet as unresolved, for another flow on the same account too', async () => {
+    const submission = deferred<TxReceipt>();
+    state.client.submitTransaction.mockReturnValueOnce(submission.promise);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <TransactionHistoryProvider client={state.client} session={state.session as unknown as Session}>{children}</TransactionHistoryProvider>);
+    const view = renderHook(() => ({ first: useTransactionFlow(), second: useTransactionFlow({ blockWhileUnknown: true }) }), { wrapper });
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.first.submitTransaction(input, { commandId: 'app-command' }); });
+    await waitFor(() => expect(view.result.current.first.transaction?.status).toBe('awaitingApproval'));
+    expect(view.result.current.first.hasUnresolved).toBe(true);
+    expect(view.result.current.second.hasUnresolved).toBe(true);
+    // Another flow (a remounted form, for example) cannot send a second transfer meanwhile.
+    await expect(view.result.current.second.submitTransaction(input)).rejects.toBeInstanceOf(UnresolvedTransactionError);
+    expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+    await act(async () => { submission.resolve(receipt); await result; });
+    expect(view.result.current.second.hasUnresolved).toBe(false);
+  });
+
+  it('with a confirm reader, counts a submitted transfer whose ledger check is still running as unresolved', async () => {
+    const confirmation = deferred<TransactionConfirmation>();
+    const confirm = vi.fn(() => confirmation.promise);
+    const view = renderHook(() => useTransactionFlow({ confirm }));
+    let result!: Promise<TransactionFlowRecord>;
+    act(() => { result = view.result.current.submitTransaction(input); });
+    await waitFor(() => expect(view.result.current.transaction?.status).toBe('submitted'));
+    expect(view.result.current.hasUnresolved).toBe(true);
+    await act(async () => { confirmation.resolve({ status: 'confirmed', updateId: LEDGER_UPDATE }); await result; });
+    expect(view.result.current.hasUnresolved).toBe(false);
+  });
 });

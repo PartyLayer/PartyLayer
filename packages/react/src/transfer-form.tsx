@@ -6,6 +6,7 @@ import { usePartyLayerContext } from './context';
 import { useTheme } from './theme';
 import { useOperationLocale } from './operation-messages';
 import { useReviewedTransaction, type UseReviewedTransactionParameters } from './use-reviewed-transaction';
+import { isOpenTransaction } from './use-transaction-flow';
 import { OperationStatus, type OperationOutcome } from './operation-status';
 import { operationUI, OperationIcon } from './operation-ui';
 
@@ -27,9 +28,11 @@ export function TransferForm({ instrumentId, tokenName, outcome, ...parameters }
   const [amount, setAmount] = useState('');
   const [invalid, setInvalid] = useState(false);
   const reviewed = operation.review?.input;
-  // The last transfer, or else an open one for this account restored from the
-  // journal or left by an earlier session: it blocks a new send until checked.
-  const transaction = operation.transaction ?? operation.transactions.find(record => record.status === 'unknown') ?? null;
+  // The last transfer, or else an open one for this account: still awaiting the
+  // wallet (sent before this form remounted), restored from the journal or left
+  // by an earlier session. It blocks a new send until it is answered or checked.
+  const transaction = operation.transaction ??
+    operation.transactions.find(record => isOpenTransaction(record, Boolean(parameters.confirm))) ?? null;
   const open = transaction && (['unknown', 'awaitingApproval'].includes(transaction.status) ||
     (transaction.status === 'submitted' && Boolean(parameters.confirm)));
   const unresolved = Boolean(open) || operation.hasUnresolved;

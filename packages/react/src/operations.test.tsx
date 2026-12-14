@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { TransactionHistoryProvider } from './transaction-history';
 import type { Session, TokenTransferInstructionV1Ref } from '@partylayer/core';
 import type { TokenTransferInstructionRef } from './token-transfer-instructions';
 import { TransferForm } from './transfer-form';
@@ -186,4 +188,22 @@ it('offers a new transfer after one the form cannot confirm, instead of locking 
   await screen.findByRole('button', { name: 'Review transfer' });
   await sendOnce('2');
   expect(state.client.submitTransaction).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a transfer still awaiting wallet approval blocking the form after it remounts', async () => {
+  let answer!: (receipt: unknown) => void;
+  state.client.submitTransaction.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+  const history = (children: ReactNode) =>
+    <TransactionHistoryProvider client={state.client} session={state.session}>{children}</TransactionHistoryProvider>;
+  const view = render(history(<TransferForm {...options} instrumentId={instrumentId} />));
+  await sendOnce();
+  // The user navigates away while the wallet prompt is open, then comes back.
+  view.rerender(history(null));
+  view.rerender(history(<TransferForm {...options} instrumentId={instrumentId} />));
+  expect(screen.queryByRole('button', { name: 'Review transfer' })).toBeNull();
+  expect(screen.getByRole('group').hasAttribute('disabled')).toBe(true);
+  expect(state.client.submitTransaction).toHaveBeenCalledOnce();
+  // The wallet answers: the form shows that transfer's outcome, not a fresh one.
+  await act(async () => { answer({ submittedAt: 1, commandId: 'c' }); });
+  expect(state.client.submitTransaction).toHaveBeenCalledOnce();
 });
