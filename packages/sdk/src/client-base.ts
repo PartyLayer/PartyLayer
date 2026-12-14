@@ -67,6 +67,7 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings, restoreFailureEndsSession } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
+import { readWalletNetwork } from './wallet-network';
 import { DispatchedCommands, UnboundCalls, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
@@ -812,6 +813,10 @@ export class PartyLayerClientBase {
       return;
     }
     const session = { ...active, partyId: identity.account.partyId as Session['partyId'], network: identity.network };
+    // Whether the wallet reported this network comes from the new identity,
+    // never from the session it replaces.
+    if (identity.networkReported === false) session.networkReported = false;
+    else delete session.networkReported;
     const mismatch = this.networkMismatch(session);
     if (mismatch) session.networkMismatch = mismatch;
     else delete session.networkMismatch;
@@ -1395,6 +1400,35 @@ export class PartyLayerClientBase {
     const mm = this.networkMismatch(session);
     if (mm && this.enforcement !== 'off') {
       throw new NetworkMismatchError(mm.expected, mm.actual);
+    }
+  }
+
+  /**
+   * Guard a write (submit, transfer, sign a transaction). On a session whose
+   * network was assumed because the wallet reported none, ask the wallet
+   * again, as the ledger reader does before a read, and refuse a write it now
+   * places on another network. Under 'strict' on mainnet a network that stays
+   * unreported refuses the write, as it refuses the connect.
+   */
+  private async assertWriteNetwork(session: Session): Promise<void> {
+    this.assertNetworkOk(session);
+    if (session.networkReported !== false || this.enforcement === 'off') return;
+    const adapter = this.adapters.get(session.walletId);
+    const provider = adapter && nativeOwnerBindings.has(adapter) && this.nativeOwner?.getSession()
+      ? this.nativeOwner.getProvider(String(session.walletId)) : null;
+    let reading: { network: string; reported: boolean } | undefined;
+    if (provider) {
+      let status: unknown;
+      try { status = await provider.request({ method: 'status' }); } catch { /* Read below as unreported. */ }
+      reading = await readWalletNetwork(provider, [record(record(status)?.network)?.networkId], String(this.config.network));
+    }
+    if (reading?.reported) {
+      const mm = detectNetworkMismatch(this.config.network, reading.network);
+      if (mm) throw new NetworkMismatchError(mm.expected, mm.actual);
+      return;
+    }
+    if (this.enforcement === 'strict' && !detectNetworkMismatch('mainnet', this.config.network)) {
+      throw new NetworkMismatchError(toCAIP2Network(this.config.network).networkId, 'unreported');
     }
   }
 
@@ -2402,7 +2436,7 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'signTransaction:start', 'signTransaction', {}, correlationId);
     try {
-      this.assertNetworkOk(session);
+      await this.assertWriteNetwork(session);
       const ctx = this.createAdapterContext();
       const result = await adapter.signTransaction(ctx, session, params);
 
@@ -2499,7 +2533,7 @@ export class PartyLayerClientBase {
     /** The adapter was asked: from here an error without a verdict is an unknown outcome. */
     let handedOver = false;
     try {
-      this.assertNetworkOk(session);
+      await this.assertWriteNetwork(session);
       const ctx = this.createAdapterContext();
       // Recorded just before the wallet is asked; refuses an id still in flight.
       dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId), String(session.sessionId));
@@ -2975,7 +3009,7 @@ export class PartyLayerClientBase {
       return this.settleTransfer(commandId, verdict, mayHaveCommitted);
     };
     try {
-      this.assertNetworkOk(session);
+      await this.assertWriteNetwork(session);
       const ctx = this.createAdapterContext();
       requested = true;
       unbound = this.unboundCalls.begin(String(session.sessionId));
@@ -3111,7 +3145,12 @@ export class PartyLayerClientBase {
         ensureSession: () => this.getActiveSession(),
         walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
         beginSubmission: (params) => this.beginNativeSubmission(params),
-        guardNetwork: () => { if (this.activeSession) this.assertNetworkOk(this.activeSession); },
+        guardNetwork: async (method) => {
+          const session = this.activeSession;
+          if (!session) return;
+          if (method === 'ledgerApi') this.assertNetworkOk(session);
+          else await this.assertWriteNetwork(session);
+        },
         subscribe: (changed) => {
           const connected = this.on('session:connected', changed);
           const disconnected = this.on('session:disconnected', changed);
