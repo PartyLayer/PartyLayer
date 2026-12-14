@@ -25,6 +25,16 @@ Reviewed wallet runtimes are dependencies of the kit and load as needed. Develop
 
 ### 1. Install
 
+One command per stack. Wallet runtimes come with it; there is no per-wallet package to install.
+
+| Stack | Command |
+| --- | --- |
+| New app (any template) | `npm create partylayer-app@latest my-dapp` |
+| React, Vite, Next.js | `npm install @partylayer/react @tanstack/react-query` |
+| Vue, Nuxt | `npm install @partylayer/vue @partylayer/session @tanstack/vue-query` |
+| React Native, Expo | `npm install @partylayer/react-native` (add `react-native-svg` for the `./ui` entrypoint) |
+| Any other framework | `npm install @partylayer/sdk` |
+
 In an existing React application:
 
 ```bash
