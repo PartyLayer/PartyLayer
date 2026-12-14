@@ -573,6 +573,40 @@ describe('createRemoteWalletAdapter: session storage and restore', () => {
       .resolves.toEqual({ response: '{"offset":7}' });
   });
 
+  it('a picker opened right after a deferred restore retries it, even if the list was read just before', async () => {
+    let mode: 'ok' | 'held' | 'offline' = 'ok';
+    let release!: () => void;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (mode === 'held') {
+          mode = 'offline';
+          return new Promise((_resolve, reject) => { release = () => reject(new TypeError('Failed to fetch')); });
+        }
+        if (mode === 'offline') throw new TypeError('Failed to fetch');
+        return auth === 'Bearer tok-login'
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await connectWithLogin(first, gw);
+    first.destroy();
+
+    mode = 'held';
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const connected = vi.fn();
+    second.on('session:connected', connected);
+    // The app lists wallets on mount while the restore still waits.
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    await second.listWallets();
+    release();
+    expect(await second.getActiveSession()).toBeNull();
+    // The gateway recovers (no online event); the user opens the picker.
+    mode = 'ok';
+    await second.listWallets();
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+  });
+
   it('keeps sessions of different URLs apart', async () => {
     const gw = gateway();
     const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);

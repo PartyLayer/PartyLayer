@@ -959,7 +959,7 @@ export class PartyLayerClientBase {
     if (!this.destroyed && revision !== this.registryRevision) return this.listWallets(filter);
     // Re-reading the list is not news about the wallet: at most one retry
     // every few seconds, however often the picker re-lists.
-    if (Date.now() - this.lastListRetry >= DEFERRED_RETRY_INTERVAL_MS) {
+    if (this.deferredRestore && Date.now() - this.lastListRetry >= DEFERRED_RETRY_INTERVAL_MS) {
       this.lastListRetry = Date.now();
       this.retryDeferredRestore();
     }

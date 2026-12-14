@@ -239,7 +239,7 @@ describe('native announced-wallet cache migration', () => {
     });
     announce(SEND_ANNOUNCE_ID);
     await client.listWallets({ includeExperimental: true });
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 200));
     calls.length = 0;
     for (let i = 0; i < 4; i++) { await client.listWallets({ includeExperimental: true }); await new Promise((r) => setTimeout(r, 30)); }
     await new Promise((r) => setTimeout(r, 50));
