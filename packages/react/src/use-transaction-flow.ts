@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { CANTON_NETWORKS, SubmissionOutcomeUnknownError, detectNetworkMismatch, isCantonUpdateId, toCAIP2Network, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
+import { CANTON_NETWORKS, SubmissionOutcomeUnknownError, detectNetworkMismatch, isCantonUpdateId, submissionErrorOutcome, toCAIP2Network, type SubmitTransactionParams, type TxReceipt } from '@partylayer/core';
 import type { TxStatusEvent } from '@partylayer/sdk';
 import { usePartyLayerContext } from './context';
 import { useTransactionHistoryStore } from './transaction-history';
@@ -41,13 +41,15 @@ export interface TransactionFlowRecord {
 
 /**
  * Thrown by `submitTransaction` when `blockWhileUnknown` is on and an earlier
- * submission for the same wallet/party/network still has an unknown outcome.
- * Resolve it with `reconcile(id)` or dismiss it with `acknowledgeUnknown(id)`.
+ * submission for the same wallet/party/network is still open: awaiting the
+ * wallet, being checked on the ledger, or with an unknown outcome. Wait for
+ * the wallet, resolve it with `reconcile(id)` or dismiss an unknown one with
+ * `acknowledgeUnknown(id)`.
  */
 export class UnresolvedTransactionError extends Error {
   readonly code = 'UNRESOLVED_TRANSACTION';
   constructor(readonly transactionId: string) {
-    super('An earlier transaction outcome is still unknown. Check its status (or confirm it did not commit) before sending another.');
+    super('An earlier transaction for this account is still open or its outcome is unknown. Wait for it, check its status (or confirm it did not commit) before sending another.');
     this.name = 'UnresolvedTransactionError';
   }
 }
@@ -71,7 +73,8 @@ export interface UseTransactionFlowParameters {
   submitTimeoutMs?: number;
   /**
    * Refuse a new `submitTransaction` while an earlier submission for the same
-   * wallet/party/network has an `unknown` outcome, including records restored
+   * wallet/party/network is still open (see `hasUnresolved`), including one
+   * started by another flow or a form that remounted, and records restored
    * from the transaction journal. Resolve it with `reconcile(id)` or dismiss it
    * with `acknowledgeUnknown(id)` first. Default: false (opt-in), because an
    * app without a `confirm` reader could otherwise only proceed through
@@ -110,8 +113,11 @@ export interface UseTransactionFlowReturn {
   /** Repeat only the read-only confirmation lookup. Never resubmits. */
   reconcile(id: string): Promise<TransactionFlowRecord>;
   /**
-   * True while a submission for the current wallet/party/network has an
-   * `unknown` outcome (also from the journal). Use it to disable a Send button.
+   * True while a submission for the current wallet/party/network is still
+   * open: `awaitingApproval` (the wallet has not answered, also when another
+   * flow or a remounted form sent it), `unknown` (also from the journal), or
+   * `submitted` while a `confirm` reader still has to check it. Use it to
+   * disable a Send button.
    */
   hasUnresolved: boolean;
   /**
@@ -137,18 +143,10 @@ const asError = (reason: unknown) => reason instanceof Error ? reason : new Erro
  * `unknown` and must never be re-sent.
  */
 function failedSubmissionStatus(reason: unknown): TransactionFlowStatus {
-  const error = reason as { code?: unknown; details?: { transactionStatus?: unknown; submitted?: unknown } } | null;
-  const code = error?.code;
-  if (code === 'SUBMISSION_OUTCOME_UNKNOWN') return 'unknown';
-  if ((code === 4001 || code === 'USER_REJECTED') && error?.details?.submitted !== true) return 'rejected';
-  const transactionStatus = typeof error?.details?.transactionStatus === 'string'
-    ? error.details.transactionStatus.toLowerCase() : undefined;
-  if (transactionStatus === 'failed' || transactionStatus === 'rejected') return 'failed';
-  // The approval window never opened, so the wallet received nothing to sign.
-  if (code === 'POPUP_BLOCKED') return 'failed';
-  // The wallet states nothing was submitted, so nothing can commit.
-  if (error?.details?.submitted === false) return 'failed';
-  return 'unknown';
+  // One classifier, shared with the toasts: `failed` only when the error proves
+  // nothing committed (a popup that never opened, nothing submitted, the
+  // wallet's own failed verdict).
+  return submissionErrorOutcome(reason);
 }
 /** The error recorded when the wallet itself reported the command ended. */
 const walletEnded = (status: 'failed' | 'rejected') =>
@@ -166,6 +164,12 @@ const validTimeout = (value: number | undefined, name: string) => {
     throw new Error(`${name} must be between 1 and 300000`);
   }
 };
+/**
+ * A submission whose outcome is still open: the wallet has not answered, nothing
+ * proves it ended, or (with a `confirm` reader) its ledger check is still due.
+ */
+export const isOpenTransaction = (record: TransactionFlowRecord, confirming: boolean) =>
+  record.status === 'unknown' || record.status === 'awaitingApproval' || (confirming && record.status === 'submitted');
 const EMPTY: readonly TransactionFlowRecord[] = [];
 const noop = () => () => {};
 const getEmpty = () => EMPTY;
@@ -246,7 +250,8 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
       // A wallet event may have refined the record during the lookup.
       const base = latest() ?? record;
       if (outcome.status === 'confirmed') {
-        if (typeof outcome.updateId !== 'string' || !outcome.updateId.trim() ||
+        // Only a Canton update id (1220 multihash) proves a commit.
+        if (!isCantonUpdateId(outcome.updateId) ||
           (base.receipt?.updateId && outcome.updateId !== base.receipt.updateId)) {
           throw new Error('Ledger confirmation returned an invalid or conflicting update id');
         }
@@ -349,7 +354,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     const captured = active.current;
     if (captured.parameters.blockWhileUnknown) {
       const unresolved = (history?.getSnapshot() ?? records.current)
-        .find(item => item.status === 'unknown' && recordKey(item) === captured.key);
+        .find(item => isOpenTransaction(item, Boolean(captured.parameters.confirm)) && recordKey(item) === captured.key);
       if (unresolved) throw new UnresolvedTransactionError(unresolved.id);
     }
     if (metadata && (typeof metadata.commandId !== 'string' || !metadata.commandId || metadata.commandId.length > 2048 || /\p{Cc}/u.test(metadata.commandId))) throw new Error('Invalid original command id');
@@ -417,6 +422,16 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
         ]);
         if ('timedOut' in outcome) {
           const pushedEarly = metadata ? pushedUpdates.current.get(metadata.commandId) : undefined;
+          if (pushedEarly && metadata) {
+            // The wallet already pushed a committed update id for this command:
+            // keep it, confirm it read-only, and let no late answer undo it.
+            const pushedRecord = write({ ...record, status: 'submitted', error: undefined, updatedAt: Date.now(),
+              receipt: { submittedAt: record.createdAt, commandId: metadata.commandId, updateId: pushedEarly } });
+            releaseLock();
+            request.catch(() => { /* the pushed update id outweighs any late error */ });
+            if (active.current.key !== captured.key || active.current.client !== captured.client || !mounted.current) return pushedRecord;
+            return await reconcile(pushedRecord.id).catch(() => pushedRecord);
+          }
           const endedEarly = keptEnd();
           // The wallet itself already reported this command failed or rejected:
           // that is the outcome, not an unknown one. A late receipt that
@@ -458,7 +473,8 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
           }, (lateReason: unknown) => {
             const current = latest();
             const status = failedSubmissionStatus(lateReason);
-            if (!refinable(current) || status === 'unknown') return;
+            // A committed update id the wallet pushed meanwhile outweighs a late error.
+            if (!refinable(current) || status === 'unknown' || current.receipt?.updateId) return;
             write({ ...current, status, error: asError(lateReason), updatedAt: Date.now() });
           });
           return timedOut;
@@ -478,10 +494,11 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
     } catch (reason) {
       const error = asError(reason);
       const status = !requestedWallet ? 'failed' : failedSubmissionStatus(reason);
-      if (status === 'unknown' && metadata && !walletAnswered) {
+      if (requestedWallet && metadata && !walletAnswered) {
         // What the wallet itself pushed for this command while its call was
-        // running is evidence the error lacks. A committed update id wins: the
-        // command may have committed, so it is confirmed read-only, never sent again.
+        // running is evidence the error lacks. A committed update id wins over
+        // any error, a definite-looking one included: the command may have
+        // committed, so it is confirmed read-only, never sent again.
         const pushed = pushedUpdates.current.get(metadata.commandId);
         if (pushed) {
           record = write({ ...record, status: 'submitted', error: undefined, updatedAt: Date.now(),
@@ -489,7 +506,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
           if (active.current.key !== captured.key || active.current.client !== captured.client || !mounted.current) return record;
           return await reconcile(record.id).catch(() => record);
         }
-        const ended = keptEnd();
+        const ended = status === 'unknown' ? keptEnd() : undefined;
         if (ended) return write({ ...record, status: ended, error: walletEnded(ended), updatedAt: Date.now() });
       }
       return write({ ...record, status, error, updatedAt: Date.now() });
@@ -502,6 +519,7 @@ export function useTransactionFlow(parameters: UseTransactionFlowParameters = {}
 
   const source = history ? shared : entries.client === client ? entries.records : EMPTY;
   const transactions = source.filter(record => recordKey(record) === key).slice(0, 20);
-  const hasUnresolved = Boolean(key) && source.some(record => record.status === 'unknown' && recordKey(record) === key);
+  const confirming = Boolean(parameters.confirm);
+  const hasUnresolved = Boolean(key) && source.some(record => isOpenTransaction(record, confirming) && recordKey(record) === key);
   return { transaction: transactions[0] ?? null, transactions, isPending, submitTransaction, reconcile, hasUnresolved, acknowledgeUnknown };
 }

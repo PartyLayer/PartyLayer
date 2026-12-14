@@ -2,6 +2,9 @@ import { PartyLayerError, type CIP0103Account, type CIP0103Provider, type Offici
 import { HostedPopupChannel, hostedRpcError, wasDelivered } from './hosted-popup';
 import { commandIdOf, outcomeUnknown } from './hosted-window';
 
+/** Default deadline of a hosted transaction request: the extension approval ceiling. */
+const TRANSACTION_TIMEOUT_MS = 600_000;
+
 export interface HostedWalletProfile {
   providerId: string;
   name: string;
@@ -46,6 +49,10 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
   if (!Number.isFinite(timeoutMs)) throw new Error('Hosted wallet timeout must be finite');
   // Signing in can take longer than any fixed limit (a passkey, an email code).
   const connectTimeoutMs = options.timeoutMs === undefined ? null : timeoutMs;
+  // Reading and approving a transaction can take minutes. Its deadline ends in
+  // an outcome no one can check (the wallet chooses the command id), so the
+  // default is the 10-minute approval ceiling extensions get, not 60 s.
+  const transactionTimeoutMs = options.timeoutMs === undefined ? TRANSACTION_TIMEOUT_MS : timeoutMs;
   const channel = new HostedPopupChannel({ walletId, walletUrl: options.walletUrl, connectPath: options.connectPath ?? profile.connectPath,
     timeoutMs, popupName: profile.popupName, readyType: profile.readyType, popupFeatures: options.popupFeatures ?? profile.popupFeatures });
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -109,11 +116,19 @@ export function createHostedWalletAdapter(profile: HostedWalletProfile, options:
             // The hosted protocol carries only the commands: the wallet chooses
             // the command id, so the app's commandId cannot find it on the ledger.
             try {
-              result = await channel.request(profile.methods.prepareExecute, { commands: params.commands }, 'prepareExecute');
+              result = await channel.request(profile.methods.prepareExecute, { commands: params.commands }, 'prepareExecute',
+                transactionTimeoutMs);
             } catch (error) {
               // The window had the command: a close, timeout or teardown says
-              // nothing about whether the wallet executed it.
-              if (wasDelivered(error)) throw outcomeUnknown(walletId, commandIdOf(params), error);
+              // nothing about whether the wallet executed it. The app's command
+              // id never reached the wallet, so it is not reported as the
+              // command's: the outcome cannot be looked up by it.
+              if (wasDelivered(error)) {
+                throw outcomeUnknown(walletId, undefined, error, {
+                  reason: 'wallet_assigned_command_id',
+                  ...(commandIdOf(params) ? { requestCommandId: commandIdOf(params) } : {}),
+                });
+              }
               throw error;
             }
             break;

@@ -7,8 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // Mock the client accessor so the hook gets a controllable mock client
 // (the QueryClient is still real, via QueryClientProvider).
 const mockConnect = vi.fn();
+const mockClient = { connect: (...args: unknown[]) => mockConnect(...args) };
 vi.mock('./hooks', () => ({
-  usePartyLayer: () => ({ connect: mockConnect }),
+  usePartyLayer: () => mockClient,
 }));
 
 import { useConnect } from './use-connect';
@@ -47,7 +48,7 @@ describe('useConnect (v2, TanStack mutation)', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockConnect).toHaveBeenCalledTimes(1);
-    expect(mockConnect).toHaveBeenCalledWith({ walletId: 'console' });
+    expect(mockConnect).toHaveBeenCalledWith(expect.objectContaining({ walletId: 'console', signal: expect.any(AbortSignal) }));
     expect(result.current.data).toEqual(session);
   });
 
@@ -99,5 +100,39 @@ describe('useConnect (v2, TanStack mutation)', () => {
         await result.current.connectAsync(undefined);
       }),
     ).rejects.toThrow('connect rejected');
+  });
+
+  it('a second connect aborts the first wallet request, and reset() aborts the pending one', async () => {
+    const signals: AbortSignal[] = [];
+    mockConnect.mockImplementation(({ signal }: { signal: AbortSignal }) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('cancelled'), { code: 'USER_REJECTED' })), { once: true });
+      });
+    });
+    const { result } = renderHook(() => useConnect(), { wrapper });
+    act(() => { result.current.connect({ walletId: 'loop' } as never); });
+    await waitFor(() => expect(signals).toHaveLength(1));
+    act(() => { result.current.connect({ walletId: 'vala' } as never); });
+    await waitFor(() => expect(signals).toHaveLength(2));
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+    act(() => { result.current.reset(); });
+    expect(signals[1].aborted).toBe(true);
+  });
+
+  it('unmount aborts the pending wallet request, and a caller signal still cancels', async () => {
+    const signals: AbortSignal[] = [];
+    mockConnect.mockImplementation(({ signal }: { signal: AbortSignal }) => { signals.push(signal); return new Promise(() => {}); });
+    const external = new AbortController();
+    const view = renderHook(() => useConnect(), { wrapper });
+    act(() => { view.result.current.connect({ walletId: 'loop', signal: external.signal } as never); });
+    await waitFor(() => expect(signals).toHaveLength(1));
+    external.abort();
+    expect(signals[0].aborted).toBe(true);
+    act(() => { view.result.current.connect({ walletId: 'vala' } as never); });
+    await waitFor(() => expect(signals).toHaveLength(2));
+    view.unmount();
+    expect(signals[1].aborted).toBe(true);
   });
 });

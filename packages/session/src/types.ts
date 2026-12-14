@@ -145,7 +145,15 @@ export type SessionEvent =
   | { readonly type: 'session:expired'; readonly expiredAt: number }
   // — multi-tab / party-switch / network-change.
   | { readonly type: 'party:changed'; readonly previous: string | null; readonly current: string | null }
-  | { readonly type: 'network:changed'; readonly previous: string | null; readonly current: string | null };
+  | { readonly type: 'network:changed'; readonly previous: string | null; readonly current: string | null }
+  /**
+   * The provider replaced one wallet session with another (a wallet switch).
+   * The store stays `connected` throughout, so there is no status edge: this
+   * is the one signal that session A ended and session B began. It fires once,
+   * when B's accounts are applied, also when both wallets use the same party.
+   * `previous` and `current` are the primary party ids.
+   */
+  | { readonly type: 'session:switched'; readonly previous: string | null; readonly current: string | null };
 
 /**
  * Framework-agnostic session manager. Subscribable for `useSyncExternalStore`

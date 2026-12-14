@@ -62,7 +62,22 @@ module.exports = [
     // Measured 37.02 kB gzip; retain ~0.23 kB of headroom.
     // Optional journal wiring and registry trust configuration add ~0.14 kB.
     // The persistence implementation itself stays in the opt-in /journal entry.
-    limit: '37.5 kB',
+    // The fund-safety fixes of the e2e transaction audit add ~0.23 kB here
+    // (37.44 -> 37.67 kB measured): the recent-activity store never evicts an
+    // open outcome for finished ones, merges another tab's journal records
+    // (storage event) and keeps open records on clear. That store is mounted
+    // by PartyLayerProvider itself, so it cannot move to a lazy entry. 37.9 kB
+    // keeps ~0.23 kB of headroom.
+    // Translated connect-error copy per code (en + tr, 15 keys), the wallet-list
+    // failure state with Try Again, screen-reader live regions, the restore state
+    // and content-keyed provider options add ~1.4 kB. Measured 38.83 kB gzip;
+    // retain ~0.17 kB of headroom.
+    // Combined with the transaction fixes above: limit set from the combined
+    // measurement (see the integration commit).
+    // The session store's switch, logout-broadcast and late-answer guards
+    // (end-to-end session audit) add ~0.16 kB: measured 37.60 kB, ~0.1 kB headroom.
+    // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
+    limit: '39.5 kB',
   },
   {
     name: 'react/query: useTokenHoldings',
@@ -303,7 +318,9 @@ module.exports = [
     // work: the screen reader affordances, the live region, the reduce-motion subscription,
     // the safe area inset, and resolving the client and theme from context instead of
     // props. Measured 5.07 kB, so this leaves headroom without hiding a regression.
-    limit: '5.5 kB',
+    // The empty-list state with Try again, the icon retry on a new URL and the caught
+    // disconnect failure add ~0.15 kB. Measured 5.58 kB.
+    limit: '5.7 kB',
   },
   {
     name: 'sdk: createPartyLayer client',
@@ -600,6 +617,56 @@ module.exports = [
     // after a pushed `signed` stays unknown, the stored-session marker for
     // ConsoleAdapter, giving the page back on a failed load): measured
     // 69.97 kB, ~0.13 kB headroom.
-    limit: '70.1 kB',
+    //
+    // The e2e transaction audit fixes add ~2.4 kB (69.97 -> 72.37 kB measured),
+    // all on paths that decide whether a payment may have committed and so
+    // cannot be lazy: the submit path's unknown-after-dispatch, pushed signed
+    // and pushed commit rules (dispatched-commands), the identical-request
+    // in-flight guard and monotonic tx:status, the session ending on a 4100,
+    // the hosted window rules (close on a failed transaction, the window's own
+    // verdict, the after-close outcome bound), and the ledger reader's paging to
+    // the ledger end, error-body detection and NDJSON completions. Error texts
+    // were kept short. 72.75 kB keeps ~0.38 kB of headroom.
+    // RAISED for the session-lifecycle correctness fixes of the end-to-end
+    // connect and session audit (~1.12 kB, 70.02 -> 71.14 kB measured). All of
+    // it runs on the connect and restore path, so none of it can be lazy:
+    //   - a saved session the wallet could not be asked about is kept and
+    //     retried (adapter registered, announce, re-list, online, visible)
+    //     instead of being deleted on every offline or slow reload;
+    //   - removal compares the stored session id, so one tab cannot delete
+    //     another tab's newer session;
+    //   - disconnect always ends locally, expiry is reported once;
+    //   - a refused switch is not announced as a switch, and session events
+    //     say why they fired;
+    //   - a superseded connect is a typed cancellation and aborts its prompt;
+    //   - an aborted native connect frees the owner inside the click;
+    //   - the extension channel checks liveness before connect.
+    // Shortening the new messages recovered ~90 B. ~60 B headroom remains.
+    //
+    // Then +0.14 kB (71.14 -> 71.28 kB measured) for three transaction-side
+    // safety fixes on the same path: a remote wallet's approval window closes
+    // however the outcome wait ends (no approving after "unknown"), a session
+    // records that its network was assumed (strict refuses it on mainnet), and
+    // a Ledger API refusal keeps the wallet's JSON-RPC code on the bridge.
+    // ~70 B headroom.
+    // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
+    //
+    // Then +0.55 kB (74.64 kB measured on fix wave 2) for fund-safety and
+    // session fixes on the submit and connect paths: a signed push for a
+    // wallet-chosen command id makes a later refusal unknown (anonymous
+    // submit, asProvider, requestTransfer); a write re-checks an assumed
+    // network as reads did; a ledgerApi 4100 no longer ends the session; a
+    // refused session releases the wallet side; a click cancels a silent
+    // restore probe; listWallets retries a deferred restore at most every 5 s.
+    // ~100 B headroom.
+    //
+    // Then +0.1 kB (74.82 kB measured) for the final-review fixes: a pushed
+    // commit is sticky for calls without a command id, strict refuses a write
+    // on an assumed network it cannot re-check, a click on the wallet being
+    // restored keeps its source, and the restore throttle starts only when a
+    // restore is deferred. Sharing the unknown-outcome messages and builder
+    // between the id-bound and unbound paths was tried and saved nothing
+    // after gzip. ~30 B headroom.
+    limit: '74.85 kB',
   },
 ];

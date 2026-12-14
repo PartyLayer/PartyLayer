@@ -179,10 +179,16 @@ const myTheme = {
 
       <Callout type="tip">
         The client is re-created when <Code>{'network'}</Code>, <Code>{'appName'}</Code>,
-        <Code>{'registryUrl'}</Code>, <Code>{'channel'}</Code>, <Code>additionalAdapters</Code>,
-        <Code>walletConnect</Code> or <Code>bron</Code> change. Keep configuration objects stable.
-        Configure the replacement <Code>adapters</Code> catalog at mount; changing that array alone
-        does not rebuild the client. Theme, locale and direction changes preserve the connection.
+        <Code>{'registryUrl'}</Code>, <Code>{'channel'}</Code> or the content of
+        <Code>walletConnect</Code>, <Code>bron</Code> or <Code>registryPublicKeys</Code> changes,
+        or when the wallet ids in <Code>adapters</Code> or <Code>additionalAdapters</Code> change.
+        Configuration objects written inline are compared by content, so a parent re-render never
+        rebuilds the client, and callbacks such as <Code>walletConnect.onUri</Code> always reach
+        the latest render. The same holds for <Code>sessionOptions</Code> and the session store.
+        Theme, locale and direction changes preserve the connection.
+        An adapter is keyed by its wallet id and, for a remote wallet, its <Code>configKey</Code> (URL and
+        networks), so a remote wallet whose URL the user edits under the same id
+        (<Code>{'createRemoteWalletAdapter({ id, url })'}</Code>) gets a new client automatically.
       </Callout>
 
       <PrevNext />

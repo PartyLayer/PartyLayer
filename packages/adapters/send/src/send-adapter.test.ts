@@ -878,6 +878,17 @@ describe('SendAdapter: events', () => {
     ]);
   });
 
+  it('drops a status without a command id and one it does not know', async () => {
+    const provider = installMockCanton();
+    await adapter.detectInstalled();
+    const handler = vi.fn();
+    adapter.on('txStatus', handler);
+    provider.emit('txChanged', { status: 'failed' });
+    provider.emit('txChanged', { status: 'queued', commandId: 'cmd-q' });
+    provider.emit('txChanged', { status: 'failed', commandId: 'cmd-f' });
+    expect(handler.mock.calls.map((c) => [c[0].status, c[0].commandId])).toEqual([['failed', 'cmd-f']]);
+  });
+
   it('returned unsubscribe function removes the listener', async () => {
     const provider = installMockCanton();
     await adapter.detectInstalled();

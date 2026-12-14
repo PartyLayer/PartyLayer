@@ -104,4 +104,16 @@ describe('client.submitTransaction tx:status correlation', () => {
     await expect(client.submitTransaction({ signedTx: { commandId: 'c1' } })).resolves.toMatchObject({ commandId: 'c1', updateId: UPDATE });
     expect(statuses(events)).toEqual([['committed', 'c1']]);
   });
+
+  // A pushed failure naming no command cannot be tied to any submission: it
+  // must not show a failure next to the command that committed.
+  it('never reports a wallet failure that names no command', async () => {
+    const { client, events } = await fixture(async (fire) => {
+      fire({ status: 'failed' });
+      fire({ status: 'committed', commandId: 'c2', updateId: UPDATE });
+      return { submittedAt: 1, commandId: 'c2', updateId: UPDATE };
+    });
+    await client.submitTransaction({ signedTx: { commandId: 'c2', commands: [] } });
+    expect(statuses(events)).toEqual([['committed', 'c2']]);
+  });
 });

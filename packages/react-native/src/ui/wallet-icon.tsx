@@ -67,6 +67,12 @@ export function WalletIcon({ url, format, size, theme: explicitTheme, testID }: 
   const theme = useResolvedTheme(explicitTheme);
   const [errored, setErrored] = useState(false);
   const [svgXml, setSvgXml] = useState<string | null>(null);
+  // A failed logo belongs to its URL: a new URL (another wallet) gets a fresh try.
+  const [erroredUrl, setErroredUrl] = useState(url);
+  if (erroredUrl !== url) {
+    setErroredUrl(url);
+    setErrored(false);
+  }
 
   const wantsSvg = !errored && !!url && format === 'svg';
 

@@ -51,9 +51,9 @@ const sameIdentity = (left: AuthenticationIdentity | null, right: Authentication
   !!left && !!right && left.partyId === right.partyId && left.networkId === right.networkId;
 
 export function PartyLayerAuthenticationProvider({ adapter, children }: PartyLayerAuthenticationProviderProps) {
-  const { client, session, isLoading } = usePartyLayerContext();
+  const { client, session, isLoading, isRestoring } = usePartyLayerContext();
   const account = useAccount();
-  const resolving = isLoading || account.isConnecting || account.isReconnecting ||
+  const resolving = isLoading || isRestoring || account.isConnecting || account.isReconnecting ||
     (!!session && (!account.party || !account.networkId));
   const identity = session && !session.networkMismatch && account.isConnected && account.party && account.networkId &&
     account.networkId === toCAIP2Network(session.network).networkId

@@ -262,6 +262,21 @@ describe('public SDK native-owner integration', () => {
     expect(f.request.mock.calls.filter(([args]) => args.method.startsWith('prepareExecute'))).toHaveLength(1);
   });
 
+  it('reports a network switch made inside the wallet once as session:networkMismatch', async () => {
+    const f = fixture();
+    const c = f.client();
+    await c.connect({ walletId: toWalletId('native-test') });
+    const mismatches: unknown[] = [];
+    c.on('session:networkMismatch', (event) => mismatches.push(event));
+    f.switchNetwork('canton:da-mainnet');
+    f.provider.emit('statusChanged', { network: { networkId: 'canton:da-mainnet' } });
+    await vi.waitFor(() => expect(mismatches).toHaveLength(1));
+    expect(mismatches[0]).toMatchObject({ actual: 'canton:da-mainnet', enforced: true });
+    f.provider.emit('statusChanged', { network: { networkId: 'canton:da-mainnet' } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mismatches).toHaveLength(1);
+  });
+
   it('blocks transactions after a live network change and releases the rejected strict connection', async () => {
     const f = fixture();
     const c = f.client();
@@ -294,7 +309,8 @@ describe('public SDK native-owner integration', () => {
     expect(disconnected).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: session.sessionId })
     );
-    expect(await f.sharedStorage.get('active_session')).toBeNull();
+    // Removal first checks that the stored session is still this one.
+    await vi.waitFor(async () => expect(await f.sharedStorage.get('active_session')).toBeNull());
   });
 
   it('also clears a disconnected native status observed by an explicit read without a push event', async () => {

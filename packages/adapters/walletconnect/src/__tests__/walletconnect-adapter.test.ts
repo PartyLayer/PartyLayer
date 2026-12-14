@@ -312,6 +312,8 @@ describe('WalletConnectAdapter — events (delegation + buffering)', () => {
     handler.mockClear(); // the buffered connect-time event
     official.__emit('txChanged', { status: 'rejected', commandId: 'cmd-r' });
     official.__emit('txChanged', { status: 'processing', commandId: 'cmd-p' });
+    // A status naming no command cannot be tied to a submission: dropped.
+    official.__emit('txChanged', { status: 'failed' });
     expect(handler.mock.calls.map(call => call[0])).toEqual([
       { status: 'rejected', commandId: 'cmd-r', raw: { status: 'rejected', commandId: 'cmd-r' } },
     ]);
@@ -880,5 +882,39 @@ describe('WalletConnectAdapter — submit errors use the generic CIP-0103 mappin
   it('keeps a user rejection a user rejection', async () => {
     const err = await adapterFailingWith(Object.assign(new Error('User rejected'), { code: 4001 }));
     expect(err).toMatchObject({ code: 'USER_REJECTED' });
+  });
+});
+
+describe('WalletConnectAdapter — connect abort', () => {
+  it('opens no pairing for a connect that was already canceled', async () => {
+    const official = makeMockOfficial({});
+    const factory = vi.fn(() => official);
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: factory });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(adapter.connect(createMockContext(), { signal: controller.signal })).rejects.toThrow(/canceled/);
+    expect(official.request).not.toHaveBeenCalledWith({ method: 'connect' });
+  });
+
+  it('stops waiting on abort, tears the pairing down, and disconnects a late approval', async () => {
+    const official = makeMockOfficial({});
+    let approve!: () => void;
+    const base = official.request.getMockImplementation()!;
+    official.request.mockImplementation(async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'connect') {
+        await new Promise<void>((resolve) => { approve = resolve; });
+        return { isConnected: true };
+      }
+      return base(args);
+    });
+    const adapter = new WalletConnectAdapter({ projectId: 'p' }, { createOfficialAdapter: () => official });
+    const controller = new AbortController();
+    const connecting = adapter.connect(createMockContext(), { signal: controller.signal });
+    await vi.waitFor(() => expect(official.request).toHaveBeenCalledWith({ method: 'connect' }));
+    controller.abort();
+    await expect(connecting).rejects.toThrow(/canceled/);
+    expect(official.teardown).toHaveBeenCalled();
+    approve();
+    await vi.waitFor(() => expect(official.request).toHaveBeenCalledWith({ method: 'disconnect' }));
   });
 });

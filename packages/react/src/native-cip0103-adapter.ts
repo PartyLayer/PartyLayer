@@ -42,9 +42,7 @@ import type {
 } from '@partylayer/sdk';
 import type {
   CIP0103Provider,
-  CIP0103ConnectResult,
   CIP0103StatusEvent,
-  CIP0103Account,
   DiscoveredProvider,
 } from '@partylayer/sdk';
 
@@ -69,6 +67,11 @@ export interface EnrichedProvider extends DiscoveredProvider {
 /**
  * A WalletAdapter that delegates to a native CIP-0103 Provider.
  * Used only for unknown CIP-0103 wallets. See file header.
+ *
+ * @deprecated The SDK reaches CIP-0103 wallets itself: announced extensions
+ * through the announce path, and others through `GenericAnnounceAdapter` or the
+ * discovery path. This class has no restore and no events; it is kept for
+ * compatibility and now connects with the same rules as those paths.
  */
 export class NativeCIP0103Adapter implements WalletAdapter {
   readonly walletId: WalletId;
@@ -115,48 +118,18 @@ export class NativeCIP0103Adapter implements WalletAdapter {
     return { installed: true };
   }
 
+  /**
+   * Connect through the SDK's generic CIP-0103 rules (the same as an announced
+   * wallet): an explicit `isConnected: false` is refused, a missing or empty
+   * primary party is refused instead of becoming the party "unknown", and the
+   * wallet's own network is reported so the client can detect a mismatch.
+   */
   async connect(
-    _ctx: AdapterContext,
-    _opts?: { timeoutMs?: number; partyId?: PartyId },
+    ctx: AdapterContext,
+    opts?: { timeoutMs?: number; partyId?: PartyId; signal?: AbortSignal },
   ): Promise<AdapterConnectResult> {
-    // 1. Connect
-    const connectResult = await this.provider.request<CIP0103ConnectResult>({
-      method: 'connect',
-    });
-
-    if (!connectResult.isConnected) {
-      throw new Error(connectResult.reason || 'Connection rejected by wallet');
-    }
-
-    // 2. Get primary account for partyId
-    let partyId = 'unknown';
-    try {
-      const account = await this.provider.request<CIP0103Account>({
-        method: 'getPrimaryAccount',
-      });
-      partyId = account.partyId;
-    } catch {
-      // Some providers may not implement getPrimaryAccount yet.
-      // Try to get it from status instead.
-      try {
-        const status = await this.provider.request<CIP0103StatusEvent>({
-          method: 'status',
-        });
-        if (status.session?.userId) {
-          partyId = status.session.userId;
-        }
-      } catch {
-        // Fallback: partyId stays 'unknown'
-      }
-    }
-
-    return {
-      partyId: partyId as PartyId,
-      session: {
-        expiresAt: Date.now() + 24 * 60 * 60 * 1000, // 24h default
-      },
-      capabilities: this.getCapabilities(),
-    };
+    const result = await this.submitter.connect(ctx, { signal: opts?.signal });
+    return { ...result, capabilities: this.getCapabilities() };
   }
 
   async disconnect(_ctx: AdapterContext, _session: Session): Promise<void> {

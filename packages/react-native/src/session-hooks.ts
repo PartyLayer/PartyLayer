@@ -184,11 +184,14 @@ export function useAccountEffect(parameters: UseAccountEffectParameters = {}): v
   useEffect(() => {
     if (!store) return;
 
-    let previous: SessionStatus = store.getSnapshot().status;
+    const initial = store.getSnapshot();
+    let previous: SessionStatus = initial.status;
     // The store reports `connected` before the accounts arrive, so the first connected
     // tick has no account yet. Fire onConnect once per session, on the tick where the
-    // account exists, and arm it again after a disconnect.
-    let firedConnect = false;
+    // account exists, and arm it again after a disconnect. A hook mounted while a
+    // session is already connected did not see that connect, so it starts armed off:
+    // a later network or error change must not fire onConnect.
+    let firedConnect = initial.status === 'connected' && !!initial.account;
 
     const unsubscribe = store.subscribe(() => {
       const next = store.getSnapshot();
@@ -217,9 +220,24 @@ export function useAccountEffect(parameters: UseAccountEffectParameters = {}): v
       }
     });
 
+    // A wallet switch keeps the store `connected`, so it has no status edge:
+    // the store's switch signal ends A and starts B (whose accounts it applied).
+    const unsubscribeSwitch = store.on('session:switched', () => {
+      if (firedConnect) {
+        firedConnect = false;
+        parametersRef.current.onDisconnect?.();
+      }
+      const next = store.getSnapshot();
+      if (next.status === 'connected' && next.account) {
+        firedConnect = true;
+        parametersRef.current.onConnect?.({ account: next.account, accounts: next.accounts, networkId: next.networkId });
+      }
+    });
+
     return () => {
       unsubscribe();
       unsubscribeParty();
+      unsubscribeSwitch();
     };
   }, [store]);
 }

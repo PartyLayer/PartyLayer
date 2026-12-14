@@ -54,7 +54,8 @@ to raw native account/ledger passthrough.
 | `ledgerApi` | Forwards the attached wallet's response | Existing SDK contract returns `{ response: string }` and supports its documented method/resource/body fields |
 
 Errors from the compatibility bridge are `ProviderRpcError`s with the PartyLayer
-code kept in `data.originalCode`. A submission whose outcome is unknown is
+code kept in `data.originalCode`. A `ledgerApi` error keeps the wallet's own
+numeric code (a `4100` scope refusal stays `4100`, a `-32602` stays `-32602`). A submission whose outcome is unknown is
 `-32002` with `originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'`: it may still commit,
 so confirm on the ledger and never send it again. A transaction the wallet or
 ledger reported failed (`details.transactionStatus: 'failed'`) is `-32003`

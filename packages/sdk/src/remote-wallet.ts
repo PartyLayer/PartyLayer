@@ -723,10 +723,13 @@ function createConnection(config: RemoteConfig) {
         }));
       }
       const event = await Promise.race(waits);
-      closeWindow(popup);
       // The shared receipt contract turns this into a receipt or a terminal failure.
       return { tx: event };
     } finally {
+      // However the wait ended (an outcome, a timeout, a lost stream, the
+      // connection ending), the approval window must not stay open: approving
+      // it after the app was told "unknown" would execute behind the app's back.
+      closeWindow(popup);
       attempt.abort();
       streamWaiters.delete(failStream);
       listeners.get('txChanged')?.delete(onTx);
@@ -770,7 +773,16 @@ function createConnection(config: RemoteConfig) {
     /** Silent: reuse this adapter's own stored session if the wallet still accepts it. */
     async restore(): Promise<boolean> {
       if (!token) return false;
-      const status = await authed('status').catch(() => undefined);
+      let status: unknown;
+      try {
+        status = await authed('status');
+      } catch (error) {
+        // The wallet refused the token: the session is over. A request that did
+        // not complete (offline, a timeout, a 5xx) proves nothing, so the
+        // restore fails and the saved session is checked again later.
+        if (error instanceof RemoteWalletRpcError && error.definite) return false;
+        throw error;
+      }
       if (!liveConnection(status)) return false;
       owned = true;
       openStream();
@@ -847,8 +859,9 @@ function createRemoteOfficialAdapter(options: RemoteWalletAdapterOptions, config
 class RemoteWalletAdapter extends GenericDiscoveryAdapter {
   private readonly networks?: readonly string[];
   private readonly remote: RemoteOfficialAdapter;
+  override readonly configKey: string;
 
-  constructor(official: RemoteOfficialAdapter, options: RemoteWalletAdapterOptions) {
+  constructor(official: RemoteOfficialAdapter, options: RemoteWalletAdapterOptions, url: string) {
     super({
       official,
       walletId: toWalletId(options.id),
@@ -859,6 +872,7 @@ class RemoteWalletAdapter extends GenericDiscoveryAdapter {
     });
     this.remote = official;
     this.networks = options.networks && [...options.networks];
+    this.configKey = JSON.stringify([url, this.networks ?? null]);
     // A copy for another client gets its own connection, never this one's.
     nativeAdapterCopies.set(this, () => createRemoteWalletAdapter(options));
   }
@@ -940,5 +954,5 @@ export function createRemoteWalletAdapter(options: RemoteWalletAdapterOptions): 
     origin: url.origin,
     storageKey: `partylayer:remote-wallet:${options.id}:${url.href}`,
   };
-  return new RemoteWalletAdapter(createRemoteOfficialAdapter(options, config), options);
+  return new RemoteWalletAdapter(createRemoteOfficialAdapter(options, config), options, url.href);
 }

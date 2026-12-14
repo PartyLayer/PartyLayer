@@ -127,7 +127,8 @@ function Account() {
 
 export default function App() {
   return (
-    // `asyncStorage` here is what makes the session survive an app restart. See below.
+    // The client's `asyncStorage` above restores the session after a restart; this prop
+    // keeps the hooks' session view in AsyncStorage too. See below.
     <PartyLayerProvider client={client} asyncStorage={AsyncStorage}>
       <ThemeProvider theme="auto">
         <SafeAreaView>
@@ -185,20 +186,20 @@ exercises the session lifecycle. The example certifies no wallet or network oper
 
 **On React Native a session does not survive an app restart unless you wire storage.**
 
-The shared session store defaults to encrypted IndexedDB where it exists and falls back to
-in-memory otherwise. React Native has no IndexedDB, so the fallback is what you get, and
-in-memory is gone the moment the app is killed. The user reconnects on every launch.
-
-Pass `asyncStorage` to `PartyLayerProvider` and the session persists:
+What restores a session after a restart is the client's storage: pass `asyncStorage` to
+`createReactNativeClient`. The client keeps its session record there and restores it from
+there on the next launch. Without it the client's storage is in-memory on React Native, so the
+user reconnects on every launch, whatever you pass to the provider.
 
 ```tsx
-<PartyLayerProvider client={client} asyncStorage={AsyncStorage}>
+const client = createReactNativeClient({ network: 'devnet', app: { name: 'My RN dApp' }, asyncStorage: AsyncStorage });
 ```
 
-Two notes. This is separate from the `asyncStorage` you pass to `createReactNativeClient`,
-which persists the sdk client's own session record; the provider's prop is what backs the
-session store the hooks read. Passing both is the normal setup, as in the example above. If
-you need full control, `sessionOptions.storage` overrides the prop:
+The provider's `asyncStorage` prop is separate. It backs the session store the hooks read,
+which keeps only a marker and a view of the client's session; on launch it reads the live
+client, so the prop alone does not bring a session back. Passing both is the normal setup,
+as in the example above. If you need full control of the store's storage,
+`sessionOptions.storage` overrides the prop:
 
 ```tsx
 import { createAsyncStorage } from '@partylayer/react-native/async-storage';
@@ -247,6 +248,8 @@ useAccountEffect({
 ```
 
 `onConnect` fires once per session, on the tick where the account is actually available.
+A wallet switch from A to B fires `onDisconnect` for A and then `onConnect` for B, even
+though the session status stays `connected`.
 
 ### useConnect
 
@@ -281,6 +284,12 @@ const { ledgerApi, isLoading } = useLedgerApi();
 ```
 
 These reject on failure and record the error, matching `useConnect` in this package.
+
+`useSubmitTransaction` also reports `outcome` (`rejected`, `failed` or `unknown`). After an
+`unknown` outcome the transaction may still commit: `hasUnresolved` is true and every later
+submit rejects with `UNRESOLVED_TRANSACTION` without reaching the wallet, until the app has
+checked the ledger and calls `acknowledgeUnknown()`. `reset()` does not release it. Disable
+your send button with `isSubmitting || hasUnresolved`.
 
 They add no capability checking of their own. The sdk client guards each of these methods
 and throws `CapabilityNotSupportedError` before reaching the adapter, so a wallet that does
@@ -456,10 +465,11 @@ So an upgrade is a version bump. Adopt the provider when you want to, file by fi
 
 Two things worth doing after the bump:
 
-1. **Wire session persistence.** Add `asyncStorage={AsyncStorage}` to `PartyLayerProvider`
-   once you adopt it. Without it, on React Native the session store is in-memory and the
-   user reconnects on every app launch. This was true in 0.2.2 as well; it is simply
-   documented and fixable now.
+1. **Wire session persistence.** Pass `asyncStorage: AsyncStorage` to
+   `createReactNativeClient`; that is what restores the session on the next launch. Without
+   it the client's storage is in-memory on React Native and the user reconnects on every app
+   launch. Add `asyncStorage={AsyncStorage}` to `PartyLayerProvider` as well once you adopt
+   it, so the hooks' session view is kept in the same place.
 2. **Hold the client still.** If you construct the client inside a component body, move it
    to module scope or a `useMemo`. A new client identity on each render is treated as a
    client swap and resets the hooks.

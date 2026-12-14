@@ -7,8 +7,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // Mock the client accessor so the hook gets a controllable mock client
 // (the QueryClient is still real, via QueryClientProvider).
 const mockListWallets = vi.fn();
+const handlers = new Map<string, Set<() => void>>();
+const stableClient = {
+  listWallets: (...args: unknown[]) => mockListWallets(...args),
+  on: (name: string, handler: () => void) => {
+    if (!handlers.has(name)) handlers.set(name, new Set());
+    handlers.get(name)!.add(handler);
+    return () => { handlers.get(name)!.delete(handler); };
+  },
+};
+const mockClient = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('./hooks', () => ({
-  usePartyLayer: () => ({ listWallets: mockListWallets }),
+  usePartyLayer: () => mockClient.current,
 }));
 
 import { useWallets } from './use-wallets';
@@ -31,6 +41,7 @@ function makeWrapper() {
 describe('useWallets (v2, TanStack query)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClient.current = stableClient;
   });
 
   it('exposes the TanStack query shape + wagmi alias (wallets === data)', async () => {
@@ -102,5 +113,28 @@ describe('useWallets (v2, TanStack query)', () => {
     expect(queryClient.getQueryData(partyLayerKeys.wallets({ filter }))).toEqual(wallets);
     // a different filter is a DIFFERENT cache entry (proves filter is part of the key)
     expect(queryClient.getQueryData(partyLayerKeys.wallets({ filter: { includeExperimental: false } }))).toBeUndefined();
+  });
+
+  it('refetches when the client reports wallets:changed or registry:updated', async () => {
+    mockListWallets.mockResolvedValueOnce([wallets[0]]).mockResolvedValue(wallets);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useWallets({ query: { staleTime: 60_000 } }), { wrapper });
+    await waitFor(() => expect(result.current.wallets).toHaveLength(1));
+    act(() => { for (const handler of handlers.get('wallets:changed') ?? []) handler(); });
+    await waitFor(() => expect(result.current.wallets).toHaveLength(2));
+    act(() => { for (const handler of handlers.get('registry:updated') ?? []) handler(); });
+    await waitFor(() => expect(mockListWallets).toHaveBeenCalledTimes(3));
+  });
+
+  it('drops the previous client list and loads from the new client after a swap', async () => {
+    mockListWallets.mockResolvedValue([wallets[0]]);
+    const mainnetList = vi.fn().mockResolvedValue([wallets[1]]);
+    const { wrapper } = makeWrapper();
+    const { result, rerender } = renderHook(() => useWallets({ query: { staleTime: 60_000 } }), { wrapper });
+    await waitFor(() => expect(result.current.wallets).toEqual([wallets[0]]));
+    mockClient.current = { listWallets: mainnetList, on: () => () => {} };
+    rerender();
+    await waitFor(() => expect(result.current.wallets).toEqual([wallets[1]]));
+    expect(mainnetList).toHaveBeenCalledTimes(1);
   });
 });

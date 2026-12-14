@@ -13,7 +13,8 @@ import type { PartyLayerClient } from '../client';
 import { PartyLayerProvider } from '../context';
 import { useAccount, useSession, useAccountEffect } from '../session-hooks';
 import { useDisconnect } from '../use-disconnect';
-import { makeClient, ACCOUNT, NETWORK_ID } from './doubles';
+import { makeClient, makeProvider, ACCOUNT, NETWORK_ID } from './doubles';
+import { useState } from 'react';
 
 vi.mock('react-native', () => ({
   Linking: { openURL: vi.fn(), addEventListener: vi.fn(() => ({ remove: vi.fn() })), getInitialURL: vi.fn(async () => null) },
@@ -116,6 +117,62 @@ describe('useAccountEffect', () => {
     expect(onConnect).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['party::b'], ['party::a']])('ends A and starts B across a wallet switch with no store status edge (B on %s)', async (party) => {
+    const provider = makeProvider();
+    const client = makeClient({ asProvider: vi.fn(() => provider) });
+    const log: string[] = [];
+    const { result } = renderHook(
+      () => {
+        useAccountEffect({
+          onConnect: ({ account }) => log.push(`connect:${account?.partyId}`),
+          onDisconnect: () => log.push('disconnect'),
+        });
+        return useSession();
+      },
+      { wrapper: wrapper(client) },
+    );
+    await act(async () => { await result.current.connect(); });
+    await waitFor(() => expect(log).toEqual(['connect:party::a']));
+    // The SDK ends A with reason `switched`, then reports B.
+    act(() => {
+      provider.emit('statusChanged', { connection: { isConnected: false }, reason: 'switched' });
+      provider.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: NETWORK_ID } });
+      provider.emit('accountsChanged', [{ partyId: party }]);
+    });
+    expect(result.current.status).toBe('connected');
+    expect(log).toEqual(['connect:party::a', 'disconnect', `connect:${party}`]);
+  });
+
+  it('mounted while already connected, does not fire onConnect on a later update', async () => {
+    const provider = makeProvider();
+    const client = makeClient({ asProvider: vi.fn(() => provider) });
+    const onConnect = vi.fn();
+    function Late() { useAccountEffect({ onConnect }); return null; }
+    let show!: () => void;
+    const { result } = renderHook(
+      () => {
+        const [mounted, setMounted] = useState(false);
+        show = () => setMounted(true);
+        return { session: useSession(), account: useAccount(), late: mounted ? <Late /> : null };
+      },
+      { wrapper: ({ children }: { children: React.ReactNode }) => (
+        <PartyLayerProvider client={client}><Slot>{children}</Slot></PartyLayerProvider>
+      ) },
+    );
+    await act(async () => { await result.current.session.connect(); });
+    await waitFor(() => expect(result.current.account.isConnected).toBe(true));
+    // A view that mounts after the session restored (a route change, a lazy view).
+    act(() => show());
+    slot.render(result.current.late);
+    await act(async () => { await Promise.resolve(); });
+    // The wallet reports its status again (a network change or an error update).
+    await act(async () => {
+      provider.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: NETWORK_ID } });
+      provider.emit('accountsChanged', [ACCOUNT]);
+    });
+    expect(onConnect).not.toHaveBeenCalled();
+  });
+
   it('throws outside a provider, naming the provider', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => renderHook(() => useAccountEffect({}))).toThrow(/PartyLayerProvider/);
@@ -212,3 +269,11 @@ describe('useDisconnect', () => {
     spy.mockRestore();
   });
 });
+
+// Renders an extra element inside the provider next to the hook under test.
+const slot = { render: (_node: React.ReactNode) => {} };
+function Slot({ children }: { children: React.ReactNode }) {
+  const [extra, setExtra] = useState<React.ReactNode>(null);
+  slot.render = (node) => { act(() => setExtra(node)); };
+  return <>{children}{extra}</>;
+}

@@ -537,6 +537,20 @@ describe('Vala transactions', () => {
     }
   });
 
+  it('closes the approval window when the request ends without an outcome', async () => {
+    const { owner, overrides, txPopup, provider, params, methods } = await connected();
+    try {
+      overrides.prepareExecute = () => ({ result: { userUrl: `${host}/approve/9`, commandId: 'cmd-app' } });
+      overrides.txChanged = () => ({ error: { code: -32603, message: 'poll failed' } });
+      const submitted = provider.request({ method: 'prepareExecuteAndWait', params }).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(methods()).toContain('txChanged'));
+      expect(await submitted).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+      expect(txPopup.closed).toBe(true);
+    } finally {
+      owner.destroy();
+    }
+  });
+
   it('keeps a refusal before the command exists, and a wallet-reported failure, as rejections', async () => {
     const { owner, overrides, provider, params, txPopup } = await connected();
     try {

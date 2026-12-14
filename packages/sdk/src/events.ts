@@ -41,6 +41,13 @@ export interface RegistryStatusEvent {
 export interface SessionConnectedEvent {
   type: 'session:connected';
   session: Session;
+  /**
+   * Why the session is (again) connected: `connect` for a new connection,
+   * `restore` for a saved session restored after a reload, `accountChanged` or
+   * `networkChanged` when the wallet moved the session to another party or
+   * network, `refreshed` when the wallet re-confirmed the same identity.
+   */
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
 }
 
 /**
@@ -49,6 +56,11 @@ export interface SessionConnectedEvent {
 export interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
+  /**
+   * `disconnect` when the application called `disconnect()`; `switched` when
+   * another wallet's connection replaced this session. Absent when the wallet
+   * ended it.
+   */
   reason?: string;
 }
 

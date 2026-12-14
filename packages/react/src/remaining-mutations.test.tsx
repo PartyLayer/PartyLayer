@@ -82,6 +82,16 @@ describe('useDisconnect (v2 mutation)', () => {
 describe('useSignMessage (v2 mutation)', () => {
   const params = { message: 'hello' } as never;
 
+  it('never retries a refused signature, even with a global mutation retry', async () => {
+    mockSignMessage.mockRejectedValueOnce(new Error('User rejected'));
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: 2, retryDelay: 0 } } });
+    const retrying = ({ children }: { children: React.ReactNode }) =>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useSignMessage(), { wrapper: retrying });
+    await expect(act(async () => { await result.current.signMessageAsync(params); })).rejects.toThrow('User rejected');
+    expect(mockSignMessage).toHaveBeenCalledTimes(1);
+  });
+
   it('signMessage(params) calls client.signMessage with params; data surfaces', async () => {
     mockSignMessage.mockResolvedValue(signed);
     const { result } = renderHook(() => useSignMessage(), { wrapper });

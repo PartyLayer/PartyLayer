@@ -621,6 +621,9 @@ useAccountEffect({
 });
 ```
 
+A wallet switch from A to B fires `onDisconnect` for A and then `onConnect` for
+B, even though the session status stays `connected`.
+
 Adopt the session layer via `PartyLayerKit`:
 ```tsx
 <PartyLayerKit … sessionOptions={{

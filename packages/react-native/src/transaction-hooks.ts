@@ -19,7 +19,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PartyLayerClient } from './client';
-import type { LedgerApiParams, LedgerApiResult, SignMessageParams, SignTransactionParams, SignedMessage, SignedTransaction, SubmitTransactionParams, TxReceipt } from '@partylayer/core';
+import { submissionErrorOutcome } from '@partylayer/core';
+import type { LedgerApiParams, LedgerApiResult, SignMessageParams, SignTransactionParams, SignedMessage, SignedTransaction, SubmissionErrorOutcome, SubmitTransactionParams, TxReceipt } from '@partylayer/core';
 import { useResolvedClient } from './party-layer-context';
 
 interface MutationState<TParams, TResult> {
@@ -51,8 +52,14 @@ function useClientMutation<TParams, TResult>(
     };
   }, [client]);
 
+  /** A call still running: a second tap is refused before it reaches the wallet. */
+  const inFlight = useRef(false);
   const run = useCallback(
     async (params: TParams): Promise<TResult> => {
+      if (inFlight.current) {
+        throw new Error('A wallet request is already pending; wait for its result before sending another');
+      }
+      inFlight.current = true;
       if (mounted.current) {
         setIsPending(true);
         setError(null);
@@ -64,6 +71,7 @@ function useClientMutation<TParams, TResult>(
         if (mounted.current) setError(normalized);
         throw normalized;
       } finally {
+        inFlight.current = false;
         if (mounted.current) setIsPending(false);
       }
     },
@@ -123,10 +131,27 @@ export function useSignTransaction(explicitClient?: PartyLayerClient): UseSignTr
 }
 
 export interface UseSubmitTransactionResult {
-  /** Submit a transaction. Rejects, and records `error`, on failure. */
+  /**
+   * Submit a transaction. Rejects, and records `error`, on failure. While
+   * `hasUnresolved` is true it rejects with `UNRESOLVED_TRANSACTION` without
+   * reaching the wallet.
+   */
   submitTransaction: (params: SubmitTransactionParams) => Promise<TxReceipt>;
   isSubmitting: boolean;
   error: Error | null;
+  /**
+   * What the last failure proves: `rejected` or `failed` did not commit;
+   * `unknown` may still commit and must never be resent. Null after a success.
+   */
+  outcome: SubmissionErrorOutcome | null;
+  /**
+   * True after an `unknown` outcome. Every later submit is refused until
+   * `acknowledgeUnknown()`. `reset()` does not release it.
+   */
+  hasUnresolved: boolean;
+  /** Release the block once the app verified on the ledger that the transaction did not commit. */
+  acknowledgeUnknown: () => void;
+  /** Clear the recorded error. An unknown outcome stays until `acknowledgeUnknown()`. */
   reset: () => void;
 }
 
@@ -140,7 +165,54 @@ export function useSubmitTransaction(explicitClient?: PartyLayerClient): UseSubm
     client,
     submitTransactionCall,
   );
-  return { submitTransaction: run, isSubmitting: isPending, error, reset };
+  const [outcome, setOutcome] = useState<SubmissionErrorOutcome | null>(null);
+  const [hasUnresolved, setHasUnresolved] = useState(false);
+  // Kept across a client swap on purpose: the earlier submission may still commit.
+  const unresolved = useRef(false);
+  const submitting = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const submitTransaction = useCallback(
+    async (params: SubmitTransactionParams): Promise<TxReceipt> => {
+      if (unresolved.current) {
+        throw Object.assign(new Error(
+          'An earlier transaction outcome is still unknown. Check it on the ledger, then call acknowledgeUnknown() before sending another.',
+        ), { code: 'UNRESOLVED_TRANSACTION' });
+      }
+      // A second tap: `run` refuses it, and it says nothing about the running one.
+      if (submitting.current) return run(params);
+      submitting.current = true;
+      if (mounted.current) setOutcome(null);
+      try {
+        return await run(params);
+      } catch (err) {
+        const result = submissionErrorOutcome(err);
+        if (result === 'unknown') {
+          unresolved.current = true;
+          if (mounted.current) setHasUnresolved(true);
+        }
+        if (mounted.current) setOutcome(result);
+        throw err;
+      } finally {
+        submitting.current = false;
+      }
+    },
+    [run],
+  );
+
+  const acknowledgeUnknown = useCallback(() => {
+    unresolved.current = false;
+    if (!mounted.current) return;
+    setHasUnresolved(false);
+    setOutcome(null);
+    reset();
+  }, [reset]);
+
+  return { submitTransaction, isSubmitting: isPending, error, outcome, hasUnresolved, acknowledgeUnknown, reset };
 }
 
 export interface UseLedgerApiResult {

@@ -327,6 +327,21 @@ describe('generic hosted transport cancellation safeguards', () => {
     expect(fixture.windows[0].closed).toBe(true);
   });
 
+  it('does not end a transaction approval at 60 s by default', async () => {
+    vi.useFakeTimers(); const fixture = popupFixture();
+    const source = createOneSwapHostedAdapter({ walletUrl: origin, networkId: 'canton:da-devnet' }); adapters.push(source);
+    const provider = source.provider() as CIP0103Provider;
+    const connecting = provider.request({ method: 'connect' }); fixture.ready(); await connecting;
+    fixture.setAutomatic(false);
+    const commands = [{ ExerciseCommand: { templateId: 'pkg:Module:Token', contractId: 'contract', choice: 'Transfer', choiceArgument: {} } }];
+    let outcome: unknown = 'pending';
+    provider.request({ method: 'prepareExecute', params: { commands } }).then(value => { outcome = value; }, (error: unknown) => { outcome = error; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(outcome).toBe('pending');
+    expect(fixture.windows.at(-1)!.closed).toBe(false);
+  });
+
   // At the submit deadline the app is told "unknown". The approval window must
   // not stay open: an approval there would execute a command the app has
   // already given up on, and the hosted protocol's command id is the wallet's.
@@ -343,7 +358,11 @@ describe('generic hosted transport cancellation safeguards', () => {
     const popup = fixture.windows.at(-1)!;
     expect(popup.closed).toBe(false);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(await outcome).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'late-command' } });
+    // The app's id never reached the wallet, so it is not reported as the command's.
+    const error = await outcome as { details?: Record<string, unknown> };
+    expect(error).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN',
+      details: { reason: 'wallet_assigned_command_id', requestCommandId: 'late-command' } });
+    expect(error.details?.commandId).toBeUndefined();
     expect(popup.close).toHaveBeenCalled();
     expect(popup.closed).toBe(true);
     // The session itself is kept: a closed window is not a logout.

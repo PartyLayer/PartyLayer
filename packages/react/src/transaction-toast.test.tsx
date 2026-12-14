@@ -158,4 +158,17 @@ describe('TransactionToast', () => {
     expect(root.textContent).toContain('Check the wallet or ledger before submitting again');
     expect(root.textContent).not.toContain('Transaction failed');
   });
+
+  it.each(['TIMEOUT', 'TRANSPORT_ERROR', 'SESSION_EXPIRED', 'INTERNAL_ERROR'])('never shows a %s error as a failure', code => {
+    const error = Object.assign(new Error('lost'), { code });
+    const { container } = renderToast(<TransactionToast status="error" error={error} />);
+    expect((container.firstElementChild as HTMLElement).getAttribute('data-status')).toBe('unknown');
+    expect(container.textContent).not.toContain('Transaction failed');
+  });
+
+  it('still shows a proven failure or a refusal as such', () => {
+    const failed = Object.assign(new Error('ledger'), { code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } });
+    const { container } = renderToast(<TransactionToast status="failed" error={failed} />);
+    expect((container.firstElementChild as HTMLElement).getAttribute('data-status')).toBe('failed');
+  });
 });

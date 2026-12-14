@@ -432,6 +432,20 @@ describe('createRemoteWalletAdapter: a URL the user saves during the session', (
   });
 });
 
+describe('createRemoteWalletAdapter: configKey', () => {
+  it('names the URL and networks the adapter reaches, so an edited saved URL is a different adapter', () => {
+    const a = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://a.example/api' });
+    const same = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://a.example/api' });
+    const b = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://b.example/api' });
+    const otherNetworks = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://a.example/api', networks: ['mainnet'] });
+    expect(a.configKey).toContain('https://a.example/api');
+    expect(same.configKey).toBe(a.configKey);
+    expect(b.configKey).not.toBe(a.configKey);
+    expect(otherNetworks.configKey).not.toBe(a.configKey);
+    expect(String(b.walletId)).toBe(String(a.walletId));
+  });
+});
+
 describe('createRemoteWalletAdapter: session storage and restore', () => {
   it('restores after a reload from its own scoped session, and never clears the page-global discovery key', async () => {
     const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
@@ -474,6 +488,123 @@ describe('createRemoteWalletAdapter: session storage and restore', () => {
     expect(session.sessionId).toBeTruthy();
     expect(localStorage.getItem(SCOPED_KEY)).toBeNull();
     expect(localStorage.getItem(HINT)).toBe(foreign);
+  });
+
+  it('restores a saved session when the app registers the adapter after an await at boot', async () => {
+    const gw = gateway();
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const session = await connectWithLogin(first, gw);
+    first.destroy();
+
+    // Reload: the saved URLs are read from async storage, so the adapter is
+    // registered only after the client's own restore found no wallet.
+    const second = makeClient([]);
+    const expired = vi.fn();
+    const connected = vi.fn();
+    second.on('session:expired', expired);
+    second.on('session:connected', connected);
+    expect(await second.getActiveSession()).toBeNull();
+    expect(expired).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+
+    second.registerAdapter(createRemoteWalletAdapter(OPTIONS));
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
+    expect(expired).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1); // silent: no new login window
+  });
+
+  it('keeps a saved session while the wallet cannot be reached at reload, and restores it once back online', async () => {
+    let offline = false;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (offline) throw new TypeError('Failed to fetch');
+        return auth === 'Bearer tok-login'
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const session = await connectWithLogin(first, gw);
+    first.destroy();
+
+    offline = true;
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const expired = vi.fn();
+    const connected = vi.fn();
+    second.on('session:expired', expired);
+    second.on('session:connected', connected);
+    expect(await second.getActiveSession()).toBeNull();
+    expect(expired).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+
+    offline = false;
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('a click on the wallet being restored connects it, even while the silent probe still waits on the gateway', async () => {
+    let slow = false;
+    let probes = 0;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (slow && probes++ === 0) return new Promise(() => { /* the slow gateway never answers the probe */ });
+        return auth && /tok-/.test(auth)
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await connectWithLogin(first, gw);
+    first.destroy();
+
+    slow = true;
+    popup = fakeWindow();
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    void second.getActiveSession();
+    await vi.waitFor(() => expect(probes).toBe(1));
+    // The user clicks the same wallet while its restore probe is running.
+    const session = await connectWithLogin(second, gw, 'tok-again');
+    expect(session).toMatchObject({ walletId: 'gateway', partyId: PARTY });
+    // The connection the click made is live: the probe did not tear it down.
+    await expect(second.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))
+      .resolves.toEqual({ response: '{"offset":7}' });
+  });
+
+  it('a picker opened right after a deferred restore retries it, even if the list was read just before', async () => {
+    let mode: 'ok' | 'held' | 'offline' = 'ok';
+    let release!: () => void;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (mode === 'held') {
+          mode = 'offline';
+          return new Promise((_resolve, reject) => { release = () => reject(new TypeError('Failed to fetch')); });
+        }
+        if (mode === 'offline') throw new TypeError('Failed to fetch');
+        return auth === 'Bearer tok-login'
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await connectWithLogin(first, gw);
+    first.destroy();
+
+    mode = 'held';
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const connected = vi.fn();
+    second.on('session:connected', connected);
+    // The app lists wallets on mount while the restore still waits.
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    await second.listWallets();
+    release();
+    expect(await second.getActiveSession()).toBeNull();
+    // The gateway recovers (no online event); the user opens the picker.
+    mode = 'ok';
+    await second.listWallets();
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
   });
 
   it('keeps sessions of different URLs apart', async () => {
@@ -666,6 +797,8 @@ describe('createRemoteWalletAdapter: transactions', () => {
       gw.liveStream()!.end();
       await vi.advanceTimersByTimeAsync(10_000);
       await check;
+      // Approving the still-open window now would execute behind the app's back.
+      expect(popup.closed).toBe(true);
     } finally {
       vi.useRealTimers();
     }

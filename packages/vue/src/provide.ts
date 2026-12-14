@@ -32,12 +32,19 @@ function isStore(config: ProvideSessionConfig): config is SessionStore {
 function resolveStore(config: ProvideSessionConfig): { store: SessionStore; owned: boolean } {
   if (isStore(config)) return { store: config, owned: false };
   const { provider, ...options } = config;
-  return { store: createSessionStore(provider, options), owned: true };
+  // Subscribe to the provider only in init(), which runs on the client: during
+  // SSR (one shared provider, many requests) an owned store is never torn down,
+  // so a store that subscribed at construction leaked its listeners per request.
+  return { store: createSessionStore(provider, { ...options, deferInitialization: true }), owned: true };
 }
 
 /**
  * Provide a session store to descendant composables. Call in a component
  * `setup()` (e.g. your root). Returns the store for direct use if needed.
+ *
+ * The store is resolved once, in setup. To swap clients (for example a
+ * devnet/mainnet switcher), key the providing component on the client
+ * (`<Root :key="network" />`) so it sets up again with the new provider.
  *
  * When built from config, lifecycle is owned here (client-only `init()` on
  * mount, `destroy()` on scope teardown). A pre-built store is left untouched.

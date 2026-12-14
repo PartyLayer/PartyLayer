@@ -127,7 +127,7 @@ export async function submitViaPrepareExecute(
   // Accept a direct payload from legacy untyped callers as well.
   const payload = Object.prototype.hasOwnProperty.call(params, 'signedTx') ? params.signedTx : params;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    throw new TransportError('CIP-0103 submission requires a command payload object as signedTx');
+    throw new TransportError('CIP-0103 submission requires a command payload object as signedTx', undefined, { submitted: false });
   }
   const rpcParams = payload as Record<string, unknown>;
   const { walletId, state, logger } = opts;

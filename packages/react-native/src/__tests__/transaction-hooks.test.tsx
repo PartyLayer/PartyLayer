@@ -170,6 +170,47 @@ describe('useSubmitTransaction', () => {
   });
 });
 
+describe('useSubmitTransaction after an unknown outcome', () => {
+  const unknown = () => Object.assign(new Error('Lost response'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+
+  it('refuses every later submit, also after reset(), until acknowledgeUnknown()', async () => {
+    const submitTransaction = vi.fn().mockRejectedValueOnce(unknown()).mockResolvedValue({ submittedAt: 1 });
+    const { result } = renderHook(() => useSubmitTransaction(makeClient({ submitTransaction })));
+    await act(async () => {
+      await expect(result.current.submitTransaction({ signedTx: {} } as never)).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    });
+    expect(result.current.outcome).toBe('unknown');
+    expect(result.current.hasUnresolved).toBe(true);
+
+    act(() => result.current.reset());
+    await act(async () => {
+      await expect(result.current.submitTransaction({ signedTx: {} } as never)).rejects.toMatchObject({ code: 'UNRESOLVED_TRANSACTION' });
+    });
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    expect(result.current.hasUnresolved).toBe(true);
+    expect(result.current.outcome).toBe('unknown');
+
+    // Only after the app checked that it did not commit.
+    act(() => result.current.acknowledgeUnknown());
+    expect(result.current.hasUnresolved).toBe(false);
+    await act(async () => { await result.current.submitTransaction({ signedTx: {} } as never); });
+    expect(submitTransaction).toHaveBeenCalledTimes(2);
+    expect(result.current.outcome).toBeNull();
+  });
+
+  it('does not block after a rejection that proves nothing was sent', async () => {
+    const submitTransaction = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('Declined'), { code: 'USER_REJECTED' }))
+      .mockResolvedValue({ submittedAt: 1 });
+    const { result } = renderHook(() => useSubmitTransaction(makeClient({ submitTransaction })));
+    await act(async () => { await result.current.submitTransaction({ signedTx: {} } as never).catch(() => {}); });
+    expect(result.current.outcome).toBe('rejected');
+    expect(result.current.hasUnresolved).toBe(false);
+    await act(async () => { await result.current.submitTransaction({ signedTx: {} } as never); });
+    expect(submitTransaction).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('useSignTransaction and useLedgerApi', () => {
   it('sign transaction succeeds and surfaces the capability error', async () => {
     const client = makeClient();
@@ -212,5 +253,23 @@ describe('useSignTransaction and useLedgerApi', () => {
     expect(() => renderHook(() => useSignTransaction())).toThrow(/PartyLayerProvider/);
     expect(() => renderHook(() => useLedgerApi())).toThrow(/PartyLayerProvider/);
     spy.mockRestore();
+  });
+});
+
+describe('a second tap while a wallet request runs', () => {
+  it('is refused before it reaches the wallet', async () => {
+    let finish!: (value: unknown) => void;
+    const submitTransaction = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const client = makeClient({ submitTransaction });
+    const { result } = renderHook(() => useSubmitTransaction(client));
+    let first!: Promise<unknown>;
+    act(() => { first = result.current.submitTransaction({ signedTx: { commands: [] } } as never); });
+    await expect(result.current.submitTransaction({ signedTx: { commands: [] } } as never)).rejects.toThrow(/already pending/);
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    await act(async () => { finish({ submittedAt: 1 }); await first; });
+    // Once it answered, the next tap is sent.
+    submitTransaction.mockResolvedValueOnce({ submittedAt: 2 } as never);
+    await act(async () => { await result.current.submitTransaction({ signedTx: { commands: [] } } as never); });
+    expect(submitTransaction).toHaveBeenCalledTimes(2);
   });
 });

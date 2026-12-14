@@ -130,6 +130,18 @@ describe('GenericDiscoveryAdapter', () => {
     expect(declinedByRegistry.getCapabilities()).not.toContain('transfer');
   });
 
+  it('keeps the command id a wallet names on a typed transfer it rejects or loses', async () => {
+    const rejected = vi.fn(async () => { throw Object.assign(new Error('Transaction rejected'), { code: -32003, data: { commandId: 'built-cmd' } }); });
+    const adapter = new GenericDiscoveryAdapter({ official: makeOfficial({ requestTransfer: rejected }).official });
+    const intent = { receiver: 'party::bob', amount: '1', instrumentId: { admin: 'party::admin', id: 'Amulet' } } as never;
+    await expect(adapter.requestTransfer!(ctx, { partyId: 'party::alice', network: 'devnet' } as never, intent))
+      .rejects.toMatchObject({ details: { transactionStatus: 'failed', commandId: 'built-cmd' } });
+    const lost = vi.fn(async () => { throw Object.assign(new Error('timeout'), { code: -32000, data: { commandId: 'built-cmd' } }); });
+    const lostAdapter = new GenericDiscoveryAdapter({ official: makeOfficial({ requestTransfer: lost }).official });
+    await expect(lostAdapter.requestTransfer!(ctx, { partyId: 'party::alice', network: 'devnet' } as never, intent))
+      .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'built-cmd' } });
+  });
+
   it('copies the wallet-reported payout preapproval at connect, only when present', async () => {
     const reported = makeOfficial({}, { getPrimaryAccount: {
       partyId: 'party::demo-1', networkId: 'canton:da-devnet', hasPreapproval: true, utilityPreapprovalAdmins: ['party::admin'],

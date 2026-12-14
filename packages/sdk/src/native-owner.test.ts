@@ -669,3 +669,43 @@ describe('waiting for the owner to settle', () => {
     expect(owner.getSession()).toBeNull();
   });
 });
+
+describe('loading the official discovery client', () => {
+  it('retries the load after one failed attempt instead of failing every later connect', async () => {
+    const discovery = await import('@canton-network/core-wallet-discovery');
+    const create = vi
+      .spyOn(discovery.DiscoveryClient, 'create')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    try {
+      const { owner, source } = fixture();
+      await expect(owner.prepare('native-fixture', source, 'devnet')).rejects.toThrow(
+        /Failed to fetch/
+      );
+      await owner.prepare('native-fixture', source, 'devnet');
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(await owner.connect('native-fixture')).toMatchObject({
+        account: { partyId: 'party::alice' },
+      });
+    } finally {
+      create.mockRestore();
+    }
+  });
+});
+
+describe('an aborted connect followed at once by another', () => {
+  it('frees the owner synchronously, and the aborted attempt never tears down the retry of the same wallet', async () => {
+    const { owner, source, request } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    request.mockReturnValueOnce(new Promise(() => {}));
+    const pick = new AbortController();
+    const first = owner.connect('native-fixture', pick.signal).catch((error: unknown) => error);
+    pick.abort();
+    expect(owner.busy).toBe(false);
+    const teardowns = vi.mocked(source.teardown!).mock.calls.length;
+    const second = owner.connect('native-fixture');
+    expect(await first).toBeInstanceOf(Error);
+    expect(vi.mocked(source.teardown!).mock.calls.length).toBe(teardowns);
+    expect(await second).toMatchObject({ account: { partyId: 'party::alice' } });
+    expect(owner.getSession()?.id).toBe('native-fixture');
+  });
+});

@@ -9,6 +9,24 @@ import type { TransactionJournal } from './transaction-journal';
 
 const EMPTY: readonly TransactionFlowRecord[] = [];
 const noop = () => () => {};
+const HISTORY_LIMIT = 100;
+const unresolved = (record: TransactionFlowRecord) =>
+  record.status === 'awaitingApproval' || record.status === 'submitted' || record.status === 'unknown';
+/**
+ * Keep at most {@link HISTORY_LIMIT} records, newest first. Finished records
+ * are dropped first: a submission whose outcome is still open is never
+ * evicted by newer finished ones.
+ */
+const bounded = (records: readonly TransactionFlowRecord[]): readonly TransactionFlowRecord[] => {
+  if (records.length <= HISTORY_LIMIT) return records;
+  let excess = records.length - HISTORY_LIMIT;
+  const drop = new Set<TransactionFlowRecord>();
+  for (let i = records.length - 1; i >= 0 && excess > 0; i--) {
+    if (!unresolved(records[i])) { drop.add(records[i]); excess--; }
+  }
+  const kept = records.filter(record => !drop.has(record));
+  return kept.length > HISTORY_LIMIT ? kept.slice(0, HISTORY_LIMIT) : kept;
+};
 const getEmpty = () => EMPTY;
 interface TransactionHistoryStore {
   getSnapshot(): readonly TransactionFlowRecord[];
@@ -16,7 +34,18 @@ interface TransactionHistoryStore {
   write(record: TransactionFlowRecord, epoch?: number): void;
   getEpoch(): number;
   restore(): void;
-  clear(): void;
+  clear(options?: ClearRecentTransactionsOptions): void;
+  /** Follow the journal's changes from outside this page; returns the unsubscribe. */
+  watchJournal(): () => void;
+}
+
+export interface ClearRecentTransactionsOptions {
+  /**
+   * Also drop submissions whose outcome is still open (`awaitingApproval`,
+   * `submitted`, `unknown`). Default false: those may still commit, and
+   * forgetting them would let the app send the same payment again.
+   */
+  includeUnresolved?: boolean;
 }
 const Context = createContext<{ store: TransactionHistoryStore; session: Session | null } | null>(null);
 export const useTransactionHistoryStore = () => useContext(Context)?.store ?? null;
@@ -32,9 +61,15 @@ export function TransactionHistoryProvider({ children, client, session, journal 
     const restore = () => {
       if (restored) return;
       restored = true;
+      merge();
+    };
+    /** Add the journal's records this store does not hold (a reload, another tab). */
+    const merge = () => {
       let loaded: TransactionFlowRecord[] = [];
       try { loaded = persistence?.load() ?? []; } catch { /* Persistence cannot break wallet activity. */ }
-      records = [...records, ...loaded.filter(r => !records.some(item => item.id === r.id))].slice(0, 100);
+      const added = loaded.filter(r => !records.some(item => item.id === r.id));
+      if (!added.length && records !== EMPTY) return;
+      records = bounded([...records, ...added]);
       listeners.forEach(listener => listener());
     };
     return {
@@ -46,21 +81,39 @@ export function TransactionHistoryProvider({ children, client, session, journal 
         restore();
         records = records.some(item => item.id === record.id)
           ? records.map(item => item.id === record.id ? record : item)
-          : [record, ...records].slice(0, 100);
+          : bounded([record, ...records]);
         try { persistence?.save(records); } catch { /* A quota/backend failure must never repeat a wallet write. */ }
         listeners.forEach(listener => listener());
       },
       restore,
-      clear: () => { epoch++; records = EMPTY; try { persistence?.clear(); } catch { /* Best-effort persistence cleanup. */ } listeners.forEach(listener => listener()); },
+      clear: (options) => {
+        if (options?.includeUnresolved) {
+          epoch++;
+          records = EMPTY;
+          try { persistence?.clear(); } catch { /* Best-effort persistence cleanup. */ }
+        } else {
+          // Open outcomes stay, in memory and in the journal, and their late
+          // answers still apply.
+          records = records.filter(unresolved);
+          try { persistence?.save(records); } catch { /* Best-effort persistence cleanup. */ }
+        }
+        listeners.forEach(listener => listener());
+      },
+      watchJournal: () => persistence?.subscribe?.(() => merge()) ?? (() => {}),
     };
   }, [client, journal]);
   useEffect(() => { store.restore(); }, [store]);
+  useEffect(() => store.watchJournal(), [store]);
   const value = useMemo(() => ({ store, session }), [store, session]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-/** Clear all activity in this provider and its optional journal (for example at app sign-out). */
-export function useClearRecentTransactions(): () => void {
+/**
+ * Clear the activity in this provider and its optional journal (for example
+ * at app sign-out). Submissions whose outcome is still open are kept unless
+ * `{ includeUnresolved: true }` is passed.
+ */
+export function useClearRecentTransactions(): (options?: ClearRecentTransactionsOptions) => void {
   return useTransactionHistoryStore()?.clear ?? (() => {});
 }
 

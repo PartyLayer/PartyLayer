@@ -191,6 +191,14 @@ export interface HostedGuardOptions {
    * have executed, so it is never reported as failed and never resubmitted.
    */
   transactionApproval?: { approved(data: unknown): boolean; timeoutMs: number };
+  /**
+   * For a vendor whose transaction window posts no approval message and that
+   * waits for a pushed outcome with no deadline of its own: once the
+   * transaction window is closed, the request must settle within this many
+   * ms. Otherwise it ends as SUBMISSION_OUTCOME_UNKNOWN (the user may have
+   * approved before closing), never as a failure, and is never resubmitted.
+   */
+  outcomeAfterCloseMs?: number;
 }
 
 /** A transaction approved in its window whose outcome never arrived. */
@@ -199,6 +207,31 @@ export class OutcomeNotReportedError extends Error {
     super(`The wallet approved the transaction but reported no outcome within ${timeoutMs} ms`);
     this.name = 'OutcomeNotReportedError';
   }
+}
+
+function closeQuietly(popup: Window): void {
+  try { if (!popup.closed) popup.close(); } catch { /* The window may already be gone. */ }
+}
+
+/** Definite answers a transaction window can send for its own request. */
+const WINDOW_VERDICT_CODES = new Set([4001, -32003]);
+
+/**
+ * The definite JSON-RPC error the transaction window itself posted, if its
+ * last error message carries one: the user's refusal (4001) or a ledger
+ * rejection (-32003). Any other code, or none, proves nothing.
+ */
+function windowVerdict(messages: readonly unknown[]): Error | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const data = messages[i] as { jsonrpc?: unknown; error?: { code?: unknown; message?: unknown } } | null;
+    if (!data || typeof data !== 'object' || data.jsonrpc !== '2.0' || !data.error || typeof data.error !== 'object') continue;
+    const code = data.error.code;
+    if (typeof code !== 'number' || !WINDOW_VERDICT_CODES.has(code)) return undefined;
+    const message = typeof data.error.message === 'string' && data.error.message
+      ? data.error.message : code === 4001 ? 'User rejected the request' : 'Transaction rejected';
+    return Object.assign(new Error(message), { code });
+  }
+  return undefined;
 }
 
 /**
@@ -228,6 +261,8 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
     const approval = new Promise<void>((resolve) => { markApproved = resolve; });
     const txApproval = TRANSACTION_METHODS.has(args.method) ? options.transactionApproval : undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    /** The window posted its transaction-approval message: the user approved. */
+    let txApproved = false;
     let expire!: (error: unknown) => void;
     const expired = new Promise<never>((_resolve, reject) => { expire = reject; });
     expired.catch(() => {});
@@ -237,6 +272,7 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
         approved = true;
         markApproved();
       }
+      if (txApproval && !txApproved && txApproval.approved(data)) txApproved = true;
       if (txApproval && deadline === undefined && txApproval.approved(data)) {
         deadline = setTimeout(() => {
           unwatch();
@@ -258,6 +294,22 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
       });
     }
 
+    // A closed transaction window starts the outcome deadline.
+    let closedWatch: ReturnType<typeof setInterval> | undefined;
+    const afterClose = TRANSACTION_METHODS.has(args.method) ? options.outcomeAfterCloseMs : undefined;
+    if (afterClose !== undefined) {
+      let closedAt: number | undefined;
+      closedWatch = setInterval(() => {
+        let closed = false;
+        try { closed = popup.closed; } catch { /* Treat an unreadable window as open. */ }
+        if (!closed) return;
+        closedAt ??= Date.now();
+        if (Date.now() - closedAt < afterClose) return;
+        clearInterval(closedWatch);
+        const cause = new OutcomeNotReportedError(afterClose);
+        expire(outcomeUnknown(options.walletId, commandIdOf(args.params), cause, { reason: 'outcome_not_reported' }));
+      }, CLOSE_POLL_MS);
+    }
     const settled = response.then(
       (result) => {
         unwatch();
@@ -265,14 +317,33 @@ export function guardHostedProvider(official: OfficialProvider, options: HostedG
       },
       (error: unknown) => {
         unwatch();
-        if (TRANSACTION_METHODS.has(args.method) && options.maySubmit?.(error, messages)) {
+        if (!TRANSACTION_METHODS.has(args.method)) throw error;
+        // The app is done with this request. A window left open could still be
+        // approved after the app reported the outcome.
+        closeQuietly(popup);
+        // The window's own JSON-RPC answer is the wallet's verdict, which a
+        // vendor may replace with a generic error (-32603): a refusal (4001)
+        // or a ledger rejection (-32003) the window itself sent stays definite.
+        const answered = windowVerdict(messages);
+        // After the window approved the transaction, a refusal (the window's
+        // own 4001, or the vendor's) proves nothing about the ledger: signed,
+        // then refused, is unknown. Only a -32003 stays definite.
+        const refusal = (answered ?? error) as { code?: unknown } | null;
+        if (txApproved && refusal?.code === 4001) {
+          throw outcomeUnknown(options.walletId, commandIdOf(args.params), answered ?? error, { reason: 'window_approved' });
+        }
+        if (answered) throw answered;
+        if (options.maySubmit?.(error, messages)) {
           throw outcomeUnknown(options.walletId, commandIdOf(args.params), error);
         }
         throw error;
       },
     );
-    if (!txApproval) return settled;
-    return Promise.race([settled, expired]).finally(() => clearTimeout(deadline));
+    if (!txApproval && afterClose === undefined) return settled;
+    return Promise.race([settled, expired]).finally(() => {
+      clearTimeout(deadline);
+      clearInterval(closedWatch);
+    });
   };
   return {
     request,

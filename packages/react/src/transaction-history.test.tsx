@@ -7,6 +7,7 @@ import { TransactionHistoryProvider, RecentTransactions, useRecentTransactions, 
 import { useTransactionFlow } from './use-transaction-flow';
 import { PartyLayerLocaleProvider } from './localization';
 import { createTransactionJournal } from './transaction-journal';
+const LEDGER_ID = `1220${'ef'.repeat(32)}`;
 
 const state = vi.hoisted(() => ({ session: null as Session | null,
   client: { getActiveSession: vi.fn(), submitTransaction: vi.fn() } }));
@@ -62,7 +63,7 @@ it('restores pending activity after remount and reconciles it without another wa
   await act(async () => { await first.result.current.submitTransaction({ signedTx: {} }, { commandId: 'original-command' }); });
   const id = first.result.current.transaction!.id;
   first.unmount();
-  const confirm = vi.fn(async () => ({ status: 'confirmed' as const, updateId: 'ledger-update' }));
+  const confirm = vi.fn(async () => ({ status: 'confirmed' as const, updateId: LEDGER_ID }));
   const restored = renderHook(() => useTransactionFlow({ confirm }), { wrapper });
   expect(restored.result.current.transaction).toMatchObject({ id, status: 'unknown', restored: true, commandId: 'original-command' });
   expect(confirm).not.toHaveBeenCalled();
@@ -82,7 +83,7 @@ it('restores pending activity after remount and reconciles it without another wa
 it('lets another mounted flow reconcile the same shared record', async () => {
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     <TransactionHistoryProvider client={state.client} session={state.session}>{children}</TransactionHistoryProvider>;
-  const view = renderHook(() => ({ a: useTransactionFlow(), b: useTransactionFlow({ confirm: async () => ({ status: 'confirmed', updateId: 'ledger-id' }) }) }), { wrapper });
+  const view = renderHook(() => ({ a: useTransactionFlow(), b: useTransactionFlow({ confirm: async () => ({ status: 'confirmed', updateId: LEDGER_ID }) }) }), { wrapper });
   await act(async () => { await view.result.current.a.submitTransaction({ signedTx: {} }); });
   expect(view.result.current.b.transactions).toHaveLength(1);
   await act(async () => { await view.result.current.b.reconcile(view.result.current.a.transaction!.id); });
@@ -99,8 +100,20 @@ it('does not resurrect cleared history when a wallet response arrives late', asy
   let pending!: Promise<unknown>;
   act(() => { pending = view.result.current.flow.submitTransaction({ signedTx: {} }); });
   await act(async () => { await Promise.resolve(); });
-  act(() => { view.result.current.clear(); });
+  act(() => { view.result.current.clear({ includeUnresolved: true }); });
   await act(async () => { finish({ submittedAt: 1 }); await pending; });
   expect(view.result.current.flow.transactions).toEqual([]);
   expect(state.client.submitTransaction).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an unresolved submission when recent activity is cleared without includeUnresolved', async () => {
+  state.client.submitTransaction.mockRejectedValueOnce(Object.assign(new Error('lost'), { code: 'SUBMISSION_OUTCOME_UNKNOWN' }));
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    <TransactionHistoryProvider client={state.client} session={state.session}>{children}</TransactionHistoryProvider>;
+  const view = renderHook(() => ({ flow: useTransactionFlow(), clear: useClearRecentTransactions() }), { wrapper });
+  await act(async () => { await view.result.current.flow.submitTransaction({ signedTx: {} }); });
+  expect(view.result.current.flow.transaction?.status).toBe('unknown');
+  act(() => { view.result.current.clear(); });
+  expect(view.result.current.flow.transactions.map(record => record.status)).toEqual(['unknown']);
+  expect(view.result.current.flow.hasUnresolved).toBe(true);
 });

@@ -243,6 +243,27 @@ export function ConnectModal({
         <Spinner color={theme.colors.primary} size="large" />
       </View>
     );
+  } else if ((wallets ?? []).length === 0) {
+    // Nothing to offer on this network (no wallet supports it, or the app
+    // registered no wallet transport). Say so, instead of a blank sheet.
+    liveMessage = 'No wallets available';
+    body = (
+      <View testID="state-empty" style={{ alignItems: 'center', paddingVertical: 24 }}>
+        <Text style={[textStyle, { fontWeight: '600' }]}>No wallets available</Text>
+        <Text style={[mutedStyle, { marginTop: 4, textAlign: 'center' }]}>
+          No wallet can connect to this app on this network right now.
+        </Text>
+        <Pressable
+          testID="reload"
+          accessibilityRole="button"
+          accessibilityLabel="Look for wallets again"
+          onPress={() => refetch()}
+          style={{ marginTop: 20, padding: 10 }}
+        >
+          <Text style={{ color: theme.colors.primary, fontFamily: theme.fontFamily }}>Try again</Text>
+        </Pressable>
+      </View>
+    );
   } else {
     body = (
       <FlatList

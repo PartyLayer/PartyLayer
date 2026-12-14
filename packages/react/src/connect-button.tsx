@@ -11,7 +11,8 @@
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo, useId } from 'react';
-import { useClientSession, useConnect, useDisconnect, useWallets } from './hooks';
+import { useClientSession, useDisconnect, useWallets } from './hooks';
+import { usePartyLayerContext } from './context';
 import { useTheme } from './theme';
 import { useLocale } from './localization';
 import { WalletModal } from './modal';
@@ -57,6 +58,9 @@ export function truncatePartyId(id: string, chars = 6): string {
 }
 
 /** Normalize a wallet id for matching against the registry (same rule as the modal). */
+/** How long a restore runs before the button says "Connecting...". */
+const RESTORE_LABEL_DELAY_MS = 300;
+
 function normalizeWalletId(id: string): string {
   return id.replace(/^cip0103:/, '').toLowerCase();
 }
@@ -247,7 +251,24 @@ export function ConnectButton({
   holdings,
 }: ConnectButtonProps) {
   const session = useClientSession();
-  const { isConnecting } = useConnect();
+  // While the saved session is being restored the button is neither
+  // "Connect Wallet" (a click would open a picker the restore then closes) nor
+  // the account: it shows a disabled "Connecting...". The picker's own connect
+  // runs in the modal, so this is the only connecting state the button sees.
+  let isRestoring = false;
+  try { isRestoring = usePartyLayerContext().isRestoring === true; } catch { /* no provider */ }
+  // Most restores answer at once (a first visit has nothing saved), so the
+  // server render and the first paint show the plain "Connect Wallet", inert
+  // until the restore answers; "Connecting..." appears only for a restore that
+  // is really waiting on a wallet.
+  const [restoreShown, setRestoreShown] = useState(false);
+  useEffect(() => {
+    if (!isRestoring) { setRestoreShown(false); return; }
+    const timer = setTimeout(() => setRestoreShown(true), RESTORE_LABEL_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isRestoring]);
+  const isConnecting = isRestoring && restoreShown;
+  const restorePending = isRestoring && !restoreShown;
   const { disconnect } = useDisconnect();
   const { wallets } = useWallets();
   const walletIcons = useWalletIcons();
@@ -281,13 +302,27 @@ export function ConnectButton({
   // established externally, rather than waiting for the modal's success timer.
   // A session on the wrong network (guard/off policy) keeps the picker open so
   // its network-mismatch view can tell the user what to switch.
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
+  const focusAccountRef = useRef(false);
   useEffect(() => {
     if (session) {
-      if (!session.networkMismatch) setModalOpen(false);
+      if (!session.networkMismatch) {
+        // The picker's trigger unmounts with the disconnected branch, so the
+        // dialog cannot return focus to it: move focus to the account button.
+        if (modalOpenRef.current) focusAccountRef.current = true;
+        setModalOpen(false);
+      }
       setDropdownOpen(false);
       setCopied(false);
     }
   }, [session]);
+  useEffect(() => {
+    if (focusAccountRef.current && session && !modalOpen) {
+      focusAccountRef.current = false;
+      triggerRef.current?.focus();
+    }
+  });
 
   useEffect(() => {
     if (dropdownOpen && showDisconnect) {
@@ -402,7 +437,7 @@ export function ConnectButton({
     <WalletModal
       isOpen={modalOpen}
       onClose={() => setModalOpen(false)}
-      onConnect={() => setModalOpen(false)}
+      onConnect={() => { focusAccountRef.current = true; setModalOpen(false); }}
     />
   );
 
@@ -418,6 +453,8 @@ export function ConnectButton({
           dir={direction}
           ref={triggerRef}
           aria-haspopup="dialog"
+          disabled={restorePending}
+          aria-busy={restorePending || undefined}
           onClick={() => setModalOpen(true)}
           className={className}
           style={{
@@ -427,7 +464,7 @@ export function ConnectButton({
             padding: '10px 20px',
             border: 'none',
             borderRadius: theme.borderRadius,
-            cursor: 'pointer',
+            cursor: restorePending ? 'default' : 'pointer',
             fontSize: '14px',
             fontWeight: 600,
             fontFamily: theme.fontFamily,
@@ -438,6 +475,7 @@ export function ConnectButton({
             ...style,
           }}
           onMouseEnter={(e) => {
+            if (restorePending) return;
             const btn = e.currentTarget as HTMLButtonElement;
             btn.style.backgroundColor = brandHover;
             btn.style.boxShadow = `0 2px 8px rgba(15, 23, 42, 0.08), 0 0 0 3px ${brandYellow}33`;

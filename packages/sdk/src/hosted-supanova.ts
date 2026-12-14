@@ -69,6 +69,9 @@ function boundedApproval(wallet: SupaWallet) {
     });
 }
 
+/** How long a Supanova transaction may wait for its outcome after its window closed. */
+export const SUPANOVA_OUTCOME_TIMEOUT_MS = 60_000;
+
 export function createSupanovaHostedAdapter(network: NetworkId, projectId?: string): OfficialAdapterFactory {
   const service = serviceFor(network);
   if (!service) throw new Error('Supanova supports Canton Devnet and Mainnet');
@@ -97,6 +100,10 @@ export function createSupanovaHostedAdapter(network: NetworkId, projectId?: stri
           approved: isAuthSuccess,
           // The vendor settles transactions from the gateway's own outcome.
           afterApproval: boundedApproval(wallet),
+          // ...and waits for it with no deadline. Its event stream reopens
+          // without a Last-Event-ID, so an outcome pushed in the gap is lost:
+          // bound the wait once the transaction window is closed.
+          outcomeAfterCloseMs: SUPANOVA_OUTCOME_TIMEOUT_MS,
           onOpen: (popup) => {
             for (const previous of windows) if (previous.closed) windows.delete(previous);
             windows.add(popup);

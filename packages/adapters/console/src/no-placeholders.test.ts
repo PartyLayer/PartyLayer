@@ -128,10 +128,27 @@ describe('ConsoleAdapter invents nothing', () => {
       'rejects unsuccessful or missing acknowledgements: %j',
       async (reply) => {
         mockConsoleWallet.submitCommands.mockResolvedValue(reply);
-        await expect(
-          new ConsoleAdapter().submitTransaction(ctx(), session(), { signedTx: { commands: [] } })
-        ).rejects.toThrow(/no successful submission acknowledgement/i);
+        const error = await new ConsoleAdapter().submitTransaction(ctx(), session(), { signedTx: { commands: [], commandId: 'c-ack' } })
+          .catch((caught: unknown) => caught);
+        expect(error).toMatchObject({ message: expect.stringMatching(/no successful submission acknowledgement/i) });
+        // The wallet had the commands: never a definite failure.
+        expect(error).toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'c-ack' } });
       }
     );
+
+    it.each([
+      ['a refusal worded as text', () => new Error('Request rejected by wallet')],
+      ['a network drop', () => new TypeError('Failed to fetch')],
+    ])('keeps %s after the commands were sent as an unknown outcome', async (_name, failure) => {
+      mockConsoleWallet.submitCommands.mockRejectedValue(failure());
+      await expect(new ConsoleAdapter().submitTransaction(ctx(), session(), { signedTx: { commands: [] } }))
+        .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    });
+
+    it('keeps the user\'s explicit 4001 refusal definite', async () => {
+      mockConsoleWallet.submitCommands.mockRejectedValue(Object.assign(new Error('User rejected the request'), { code: 4001 }));
+      await expect(new ConsoleAdapter().submitTransaction(ctx(), session(), { signedTx: { commands: [] } }))
+        .rejects.toMatchObject({ code: 'USER_REJECTED' });
+    });
   });
 });

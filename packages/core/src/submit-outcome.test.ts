@@ -4,6 +4,7 @@ import {
   mapSubmitError,
   mapUnknownErrorToPartyLayerError,
   SubmissionOutcomeUnknownError,
+  submissionErrorOutcome,
   TransportError,
 } from './index';
 
@@ -49,5 +50,26 @@ describe('mapSubmitError', () => {
 describe('mapUnknownErrorToPartyLayerError reads err.error', () => {
   it('maps a nested 4001 to USER_REJECTED', () => {
     expect(mapUnknownErrorToPartyLayerError(wrapped(4001), { phase: 'submitTransaction' }).code).toBe('USER_REJECTED');
+  });
+});
+
+describe('submissionErrorOutcome', () => {
+  it('calls an error failed only when it proves nothing committed', () => {
+    expect(submissionErrorOutcome({ code: 'USER_REJECTED' })).toBe('rejected');
+    expect(submissionErrorOutcome({ code: 4001 })).toBe('rejected');
+    expect(submissionErrorOutcome({ code: 'USER_REJECTED', details: { submitted: true } })).toBe('unknown');
+    expect(submissionErrorOutcome({ code: 'TRANSPORT_ERROR', details: { transactionStatus: 'failed' } })).toBe('failed');
+    expect(submissionErrorOutcome({ code: -32003 })).toBe('failed');
+    expect(submissionErrorOutcome({ code: 'TRANSPORT_ERROR', details: { submitted: false } })).toBe('failed');
+    expect(submissionErrorOutcome({ code: 'POPUP_BLOCKED' })).toBe('failed');
+    expect(submissionErrorOutcome({ code: 'CAPABILITY_NOT_SUPPORTED' })).toBe('failed');
+  });
+  it.each(['SUBMISSION_OUTCOME_UNKNOWN', 'TIMEOUT', 'TRANSPORT_ERROR', 'SESSION_EXPIRED', 'INTERNAL_ERROR', -32002, -32603])(
+    'keeps %s unknown', (code) => {
+      expect(submissionErrorOutcome({ code })).toBe('unknown');
+    });
+  it('keeps a plain error or nothing unknown', () => {
+    expect(submissionErrorOutcome(new Error('Failed to fetch'))).toBe('unknown');
+    expect(submissionErrorOutcome(null)).toBe('unknown');
   });
 });
