@@ -41,6 +41,7 @@ async function fixture() {
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   const push = (event: Record<string, unknown>) => { for (const listener of listeners.get('txChanged') ?? []) listener(event); };
   const submit = vi.fn<[Record<string, unknown>], Promise<unknown>>();
+  const other = vi.fn<[string], void>();
   const provider: CIP0103Provider = {
     request: (async ({ method, params }: { method: string; params?: Record<string, unknown> }) => {
       if (method === 'connect') return { isConnected: true };
@@ -48,6 +49,7 @@ async function fixture() {
       if (method === 'getPrimaryAccount') return { partyId: 'party::alice', networkId: 'canton:da-devnet', primary: true };
       if (method === 'getActiveNetwork') return { networkId: 'canton:da-devnet' };
       if (method === 'prepareExecuteAndWait') return submit(params ?? {});
+      other(method);
       return null;
     }) as CIP0103Provider['request'],
     on: (event, listener) => {
@@ -79,7 +81,7 @@ async function fixture() {
   client.on('tx:status', (event) => { events.push(event as TxStatusEvent); });
   const terminal = () => events.filter((event) => ['committed', 'failed', 'rejected'].includes(event.status))
     .map((event) => [event.status, event.commandId]);
-  return { client, submit, push, terminal };
+  return { client, submit, push, terminal, other };
 }
 
 const tx = (commandId: string) => ({ signedTx: { commandId, commands: [] } });
@@ -203,5 +205,13 @@ describe('an error without a verdict after dispatch', () => {
     const error = await client.submitTransaction({ signedTx: 'not an object' } as never).catch((caught) => caught);
     expect(error.code).not.toBe('SUBMISSION_OUTCOME_UNKNOWN');
     expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe('writes outside CIP-0103 on asProvider()', () => {
+  it.each(['executeTransaction', 'signTransaction', 'prepareTransaction'])('refuses %s before it reaches a native wallet', async (method) => {
+    const { client, other } = await fixture();
+    await expect(client.asProvider().request({ method, params: { commandId: 'x' } })).rejects.toMatchObject({ code: 4200 });
+    expect(other).not.toHaveBeenCalledWith(method);
   });
 });
