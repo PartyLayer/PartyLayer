@@ -109,10 +109,16 @@ export default function WalletsPage() {
         <LI><Strong>Send:</Strong> the default catalog uses the native announce path.
           Select Devnet, Testnet or Mainnet in the extension to match the dApp.
           Send Connect handles login and passkey approval. See <A href="/docs/wallets/send">the Send guide</A>.</LI>
-        <LI><Strong>Loop, ledgerApi (limited):</Strong> Supports <Code>{'POST /v2/state/acs'}</Code>,{' '}
-          <Code>{'GET /v2/state/acs/active-contracts'}</Code>, <Code>{'POST /v2/commands/submit'}</Code>,{' '}
-          and <Code>{'POST /v2/commands/submit-and-wait'}</Code>. Other endpoints are not available,
-          for broader Ledger API access, check the active capabilities of Nightly or Bron.</LI>
+        <LI><Strong>Loop:</Strong> the default catalog connects Loop through Loop&apos;s own CIP-0103
+          provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its{' '}
+          <Code>{'ledgerApi'}</Code> goes through Loop&apos;s proxy, and <Code>{'requestTransfer'}</Code> through
+          the profile&apos;s typed-transfer hook. A session saved by the deprecated <Code>{'LoopAdapter'}</Code>{' '}
+          signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.</LI>
+        <LI><Strong>Nightly:</Strong> the default catalog connects the Nightly extension (1.51.54 and later)
+          through official CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer
+          method, so build transfers as Ledger commands and use <Code>{'submitTransaction'}</Code>. Nightly
+          starts disconnected after a reload, so a saved session expires and the user approves a new
+          connect in Nightly.</LI>
         <LI><Strong>Cantor8:</Strong> hosted popup integration. Use <Code>{'submitTransaction'}</Code>
           for its combined sign-and-execute flow. Separate message signing, transaction signing and
           Ledger API access are not exposed by this integration.</LI>
@@ -178,12 +184,22 @@ const providers = discoverInjectedProviders();
 
       <H2 id="builtin-adapters-function">getBuiltinAdapters</H2>
       <P>
-        Returns the synchronous legacy subset (Loop, Cantor8, Nightly), not the complete default catalog:
+        Returns the synchronous legacy subset (Loop, Cantor8), not the complete default catalog. It is for a
+        client that passes its own <Code>{'adapters'}</Code> list, which does not run the registry loaders:
       </P>
       <CodeBlock language="typescript">{`import { getBuiltinAdapters } from '@partylayer/sdk';
 
 const adapters = getBuiltinAdapters();
-// → [LoopAdapter, Cantor8Adapter, NightlyAdapter]`}</CodeBlock>
+// → [LoopAdapter, Cantor8Adapter]`}</CodeBlock>
+      <P>
+        The default client registers neither <Code>{'LoopAdapter'}</Code> nor <Code>{'NightlyAdapter'}</Code>.
+        It connects Loop through Loop&apos;s own CIP-0103 provider and Nightly through the generic announce path.
+        Both classes are still exported from <Code>{'@partylayer/sdk'}</Code> but are deprecated. To keep the old
+        Loop path during the deprecation window, pass <Code>{'new LoopAdapter()'}</Code> in{' '}
+        <Code>{'adapters'}</Code> or <Code>{'additionalAdapters'}</Code>: it shadows the default path, and the two
+        never both initialize Loop on one page. Remove <Code>{'NightlyAdapter'}</Code>: Nightly 1.51.54 no longer
+        has the methods it submits and transfers with.
+      </P>
       <P>
         The default client loads Cantor8&apos;s adapter on demand, the first time it lists wallets or restores a
         session and the registry offers Cantor8 on the client&apos;s network. Until then{' '}

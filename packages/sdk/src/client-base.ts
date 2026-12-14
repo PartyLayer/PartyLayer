@@ -24,6 +24,7 @@ import type {
   OfficialAdapterFactory,
   AdapterContext,
   NetworkId,
+  NetworkHosts,
 } from '@partylayer/core';
 import {
   toWalletId,
@@ -389,6 +390,8 @@ export const DEFAULT_CONNECT_TIMEOUT_MS = 120_000;
 
 export interface DefaultWalletFactory extends OfficialAdapterFactory {
   defaultCapabilities?: Partial<Record<CapabilityKey, boolean>>;
+  /** Hosts used while the registry entry names no `networkHosts`; a registry host map wins whole. */
+  defaultNetworkHosts?: NetworkHosts;
 }
 
 /** Platform-specific integrations are supplied by the browser/native entrypoint. */
@@ -537,10 +540,10 @@ export class PartyLayerClientBase {
     const telemetryAdapter = createTelemetryAdapter(config.telemetry);
     this.telemetry = telemetryAdapter || new DefaultTelemetry();
 
-    // Register wallet adapters
-    // If no adapters provided, use the no-config built-in adapters
-    // (Loop, Nightly; Cantor8 loads on demand in ensureDefaultWallets;
-    // Console/Send arrive via announce)
+    // Register wallet adapters. Without `adapters`, the runtime's built-ins
+    // (none for the browser client: Loop, Cantor8 and the hosted wallets load
+    // on demand in ensureDefaultWallets; Console, Send and Nightly arrive via
+    // announce).
     this.builtinAdapters = config.adapters ? [] : runtime.getBuiltinAdapters?.() ?? [];
     for (const adapter of this.builtinAdapters) this.ownedAdapters.add(adapter);
     const defaults = config.adapters ?? this.builtinAdapters;
@@ -901,7 +904,7 @@ export class PartyLayerClientBase {
     await this.ensureDefaultWallets();
 
     // Merge: include registered adapters that are NOT in the registry
-    // (e.g. NightlyAdapter is builtin but may not have a registry entry yet)
+    // (e.g. an app's own adapter for a wallet the catalog does not list)
     const registryIds = new Set(registryWallets.map((w) => String(w.walletId)));
     for (const [, adapter] of this.adapters) {
       if (registryIds.has(String(adapter.walletId)) || this.registryManagedIds.has(adapter.walletId)) continue;
@@ -990,6 +993,7 @@ export class PartyLayerClientBase {
             const adapter = isOfficialAdapterFactory(entryAdapter)
               ? new GenericDiscoveryAdapter({
                 factory: entryAdapter, name: entry.name, networkHosts: entry.adapter?.networkHosts,
+                defaultNetworkHosts: entryAdapter.defaultNetworkHosts,
                 capabilities: {
                   ...entryAdapter.defaultCapabilities,
                   // Older SDKs ignore discovery transport options. Keep wire-format
@@ -3601,6 +3605,17 @@ export class PartyLayerClientBase {
       }
 
       if (this.nativeOwner && !adapter) {
+        // A catalog entry that does not list this network never yields an
+        // adapter here (a session saved before the entry dropped the network):
+        // end it once instead of retrying it forever.
+        const entry = (await this.registryClient.getRegistry().catch(() => null))
+          ?.wallets.find((wallet) => wallet.id === String(session.walletId));
+        if (!current()) return this.activeSession;
+        if (entry && !this.listsNetwork(entry.supportedNetworks) && !this.listsNetwork(entry.additionalNetworks)) {
+          await this.removeSession(session.sessionId);
+          this.emit('session:expired', { type: 'session:expired', sessionId: session.sessionId }, correlationId);
+          return null;
+        }
         // The wallet is not available yet: an extension that has not announced,
         // an adapter the app registers after an await, a catalog that could not
         // be fetched. Keep the saved session and restore it once it appears.

@@ -15,6 +15,9 @@ import { describe, it, expect } from 'vitest';
 import { NightlyAdapter } from '@partylayer/adapter-nightly';
 
 describe('Adapter conformance: installed means probed', () => {
+  // The deprecated NightlyAdapter, which an app may still pass explicitly. The
+  // default client's Nightly adapter exists only once the extension announced,
+  // so it has no probe to withdraw (see connect-shape-conformance.test.ts).
   it('Nightly changes its answer when the evidence is withdrawn', async () => {
     const adapter = new NightlyAdapter();
 

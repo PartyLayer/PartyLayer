@@ -154,8 +154,9 @@ export type {
   ProviderMatcher,
 } from '@partylayer/registry-client';
 
-// Re-export built-in adapters (for advanced usage)
-// dApps don't need to use these directly - they're auto-registered
+// Re-export adapter classes (for advanced usage). dApps don't need them: the
+// default client reaches every default wallet through the registry. LoopAdapter,
+// NightlyAdapter, ConsoleAdapter and SendAdapter are deprecated.
 export {
   ConsoleAdapter,
   LoopAdapter,

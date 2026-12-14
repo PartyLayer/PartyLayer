@@ -5,11 +5,11 @@
  * `createLoopCip103Provider` and `createTransactionHandlers` are the vendor's
  * real code (the unbundled dist/cip103 modules of `@fivenorth/loop-sdk` 0.18).
  * Only the bridge beneath them, which talks to Loop's servers and WebSocket, is
- * faked, as in the bespoke adapter's own vendor harness. The client's runtime
- * leaves out the bundled `LoopAdapter`, and the registry stub carries Loop as a
- * discovery-adapter entry, so these tests drive the hosted profile, the
- * generic bridge and the native owner that the default client will use once
- * Loop moves off the bundled adapter.
+ * faked, as in the bespoke adapter's own vendor harness. The client is the
+ * default `createPartyLayer` client, which registers no LoopAdapter, and the
+ * registry stub carries Loop as a discovery-adapter entry, so these tests drive
+ * the hosted profile, the generic bridge and the native owner the default
+ * client uses for Loop.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
@@ -28,11 +28,6 @@ vi.mock('@fivenorth/loop-sdk', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('@fivenorth/loop-sdk');
   return { ...actual, ...(await fromVendor('errors.js')), loop: vendor };
 });
-// The runtime the default client will have once LoopAdapter leaves the eager list.
-vi.mock('./default-wallets', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./default-wallets')>()),
-  getEagerDefaultAdapters: () => [],
-}));
 vi.mock('#partylayer-hosted-loop', () => import('./hosted-loop'));
 
 const { createPartyLayer } = await import('./client');
@@ -108,12 +103,15 @@ function newPage(): void {
   vendor.getCip103Provider.mockReturnValue(createLoopCip103Provider({ walletUrl: LOOP_WALLET_HOSTS.devnet, ...bridge }));
 }
 
-function client(network: 'devnet' | 'testnet' | 'mainnet' = 'devnet') {
-  const entry = loopEntry();
+function client(
+  network: 'devnet' | 'testnet' | 'mainnet' = 'devnet',
+  { entry = loopEntry(), ...options }: { entry?: RegistryWalletEntry } & Partial<Parameters<typeof createPartyLayer>[0]> = {},
+) {
   const c = createPartyLayer({
     network, app: { name: 'Loop parity', origin: 'https://dapp.example' }, storage,
     crypto: { encrypt: async (value) => value, decrypt: async (value) => value, generateKey: async () => 'fixture-key' },
     discovery: { announce: false },
+    ...options,
   });
   const registry = { metadata: { channel: 'stable' }, wallets: [entry] } as unknown as WalletRegistryV1;
   vi.spyOn(c.registryClient, 'getRegistry').mockResolvedValue(registry);
@@ -523,6 +521,75 @@ describe('Loop through the hosted profile and the generic discovery path', () =>
     expect(vendor.init).toHaveBeenCalledTimes(1);
   });
 
+  it('an app that passes the deprecated LoopAdapter keeps it: the loader is shadowed and Loop is initialized once', async () => {
+    const { LoopAdapter } = await import('@partylayer/adapter-loop');
+    const legacyAdapter = new LoopAdapter();
+    const connect = vi.spyOn(legacyAdapter, 'connect').mockResolvedValue({
+      partyId: 'alice::ns' as never, session: { network: 'devnet' }, capabilities: legacyAdapter.getCapabilities(),
+    } as never);
+    const c = client('devnet', { additionalAdapters: [legacyAdapter] });
+    expect(await c.listWallets()).toContainEqual(expect.objectContaining({ walletId }));
+    expect(c.getAdapter('loop')).toBe(legacyAdapter);
+    await c.connect({ walletId });
+    expect(connect).toHaveBeenCalledTimes(1);
+    // The hosted profile never claimed the page, so it never initialized Loop.
+    expect((globalThis as Record<symbol, WeakMap<object, unknown> | undefined>)[PAGE_KEY]?.has(vendor)).toBeFalsy();
+    expect(vendor.init).not.toHaveBeenCalled();
+    expect(bridge.connect).not.toHaveBeenCalled();
+  });
+
+  // ── Upgrading from the bundled LoopAdapter ──
+
+  it('the registry entry published before this path (no transport, no hosts) connects on the vendor hosts', async () => {
+    const published = readRegistry('stable').wallets.find((wallet) => wallet.id === 'loop')!;
+    const entry = published.adapter?.transport === 'discovery-adapter'
+      ? { ...published, adapter: { type: '@partylayer/adapter-loop' } } as RegistryWalletEntry
+      : published;
+    const c = client('devnet', { entry });
+    expect(await c.listWallets()).toContainEqual(expect.objectContaining({ walletId }));
+    await expect(c.connect({ walletId })).resolves.toMatchObject({ partyId: 'alice::ns' });
+    expect(vendor.init.mock.calls[0][0]).toMatchObject({ walletUrl: LOOP_WALLET_HOSTS.devnet });
+  });
+
+  it('a session the bundled LoopAdapter saved signs out once, keeps Loop\'s authorization, and the reconnect shows no QR', async () => {
+    const { session } = await connected();
+    clients.splice(0).forEach((c) => c.destroy());
+    // What LoopAdapter saved: the same session without the native-owner marker.
+    const saved = JSON.parse((await storage.get('active_session'))!) as Record<string, unknown>;
+    expect(saved.partylayerNativeConnection).toBe(true);
+    delete saved.partylayerNativeConnection;
+    await storage.set('active_session', JSON.stringify(saved));
+    // Nor did LoopAdapter ever run the official discovery client, whose page hint names the wallet.
+    expect(JSON.parse(localStorage.getItem('splice_discovery_client_session')!)).toMatchObject({ providerId: 'loop' });
+    localStorage.removeItem('splice_discovery_client_session');
+    const loopSession = localStorage.getItem('loop_connect');
+    // Loop's own connect() runs its silent autoConnect first and shows a QR only
+    // without an authorized stored session (@fivenorth/loop-sdk 0.18 dist/index.js:4632-4660).
+    let qr = 0;
+    bridge.connect.mockImplementation(async () => {
+      await bridge.restore();
+      if (!authorized) { qr++; authorized = true; localStorage.setItem('loop_connect', storedSession); }
+      vendor.init.mock.calls.at(-1)?.[0].onAccept?.(legacy);
+    });
+    newPage();
+    authorized = false;
+    const reloaded = client();
+    const expired = vi.fn();
+    reloaded.on('session:expired', expired);
+    await reloaded.listWallets();
+    await vi.waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(await reloaded.getActiveSession()).toBeNull();
+    // PartyLayer's sign-out leaves Loop's own authorization in place.
+    expect(vendor.logout).not.toHaveBeenCalled();
+    expect(bridge.disconnect).not.toHaveBeenCalled();
+    expect(localStorage.getItem('loop_connect')).toBe(loopSession);
+    const reconnected = await reloaded.connect({ walletId });
+    expect(reconnected).toMatchObject({ walletId, partyId: session.partyId });
+    expect(qr).toBe(0);
+    // Saved with the marker now: the next reload restores without a click.
+    expect(JSON.parse((await storage.get('active_session'))!).partylayerNativeConnection).toBe(true);
+  });
+
   // ── Typed transfer through the profile hook ──
 
   describe('typed transfer', () => {
@@ -684,14 +751,22 @@ describe('Loop wallet hosts', () => {
     expect(new Connection({ network }).walletUrl).toBe(LOOP_WALLET_HOSTS[network]);
   });
 
-  it.each(['stable', 'beta'])('a %s registry entry that routes Loop through discovery uses the vendor hosts', (channel) => {
+  it.each(['stable', 'beta'])('a %s registry entry for Loop names the vendor hosts, or none (the loader then uses them)', (channel) => {
     const registry = readRegistry(channel);
     const entry = registry.wallets.find((wallet) => wallet.id === 'loop')!;
-    // Until Loop's entry moves to the discovery path it stays on the bundled adapter.
-    if (entry.adapter?.transport !== 'discovery-adapter') {
-      expect(entry.adapter?.type).toBe('@partylayer/adapter-loop');
+    if (entry.adapter?.networkHosts === undefined) {
+      expect(entry.adapter?.transport).toBeUndefined();
       return;
     }
+    expect(entry.adapter.transport).toBe('discovery-adapter');
     expect(entry.adapter.networkHosts).toEqual(LOOP_WALLET_HOSTS);
+  });
+
+  it('the loader hands the vendor hosts to the bridge as its defaults', async () => {
+    const { loadDefaultWallet } = await import('./default-wallets');
+    const factory = await loadDefaultWallet('loop', {
+      network: 'devnet', app: { name: 'Loop parity' },
+    } as Parameters<typeof loadDefaultWallet>[1], 'https://dapp.example');
+    expect(factory).toMatchObject({ providerId: 'loop', defaultNetworkHosts: LOOP_WALLET_HOSTS });
   });
 });

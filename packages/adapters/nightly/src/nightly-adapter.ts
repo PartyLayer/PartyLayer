@@ -1,9 +1,11 @@
 /**
  * Nightly Wallet adapter implementation
  *
- * Nightly is a multichain wallet with Canton Network support.
- * The wallet injects at window.nightly.canton and uses a custom
- * (non-CIP-0103) interface with callback-based signing.
+ * Nightly is a multichain wallet with Canton Network support. This adapter
+ * drives the callback interface the wallet injected at window.nightly.canton
+ * before it served CIP-0103; extension 1.51.54 serves CIP-0103 through
+ * announce discovery and no longer has the methods this adapter submits and
+ * transfers with.
  *
  * Reference: https://docs.nightly.app/docs/canton/canton/connect/
  * Template:  https://github.com/nightly-labs/canton-web3-template
@@ -164,6 +166,12 @@ declare global {
 
 /**
  * Nightly Wallet adapter
+ *
+ * @deprecated `@partylayer/sdk`'s default client connects Nightly through the
+ * generic CIP-0103 announce path (Canton Mainnet). Extension 1.51.54 no longer
+ * has `createTransferCommand` or `submitTransactionCommand`, so this adapter's
+ * submit and transfer do not work against it. Remove `NightlyAdapter` from
+ * `adapters`/`additionalAdapters`.
  *
  * Implements WalletAdapter interface for Nightly Wallet's Canton support.
  * The wallet injects at window.nightly.canton and provides:

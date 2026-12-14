@@ -18,9 +18,31 @@ export function WalletUI() {
 }
 ```
 
-PartyLayer opens Loop's popup or QR flow using the official
-`@fivenorth/loop-sdk`. The reviewed runtime is recorded in the
+PartyLayer opens Loop's popup or QR flow through Loop's own CIP-0103 provider
+from the official `@fivenorth/loop-sdk`, on the generic discovery path. The SDK
+loads on demand, the first time the user connects or a saved session is restored.
+The reviewed runtime is recorded in the
 [wallet matrix](../wallet-cip0103-matrix.md).
+
+## Upgrading from LoopAdapter
+
+`@partylayer/sdk` used to register the bundled `LoopAdapter`
+(`@partylayer/adapter-loop`). The default client no longer does, and the class
+is deprecated.
+
+- A session saved by `LoopAdapter` is signed out once on the first load after the
+  upgrade (`session:expired`). Loop keeps its own stored authorization, so the
+  user's next connect shows no QR, and the new session restores on later reloads.
+- To keep the old path during the deprecation window, pass `new LoopAdapter()` in
+  `adapters` or `additionalAdapters`. It shadows the default path. Loop can be
+  initialized once per page, so the two paths never both initialize it: the one
+  that initializes Loop first owns it until the page reloads.
+- `LoopAdapter.on('txStatus' | 'sessionExpired')` is replaced by the client's
+  `tx:status` and `session:expired` events. A `signed` status is reported as
+  `submitted`, with the signature in `raw`. The `popup` capability is gone; the
+  picker still shows Loop as a QR or popup wallet.
+- Payout preapproval fields are absent: Loop's CIP-0103 account does not report
+  them, and PartyLayer does not guess them.
 
 ## Supported behavior
 
@@ -44,17 +66,21 @@ Canton network identifiers such as `canton:devnet` and
 [registry directory](https://partylayer.xyz/wallets/loop) to check which networks
 the deployed catalog offers.
 
-The updated kit and Loop adapter support Devnet, Testnet and Mainnet. Testnet
-appears when the installed SDK understands the registry's network declaration and
-the installed adapter reports Testnet support. Existing SDK releases through
-0.22.1 and legacy Loop adapters through 0.6.3 retain Devnet and Mainnet.
+The kit supports Loop on Devnet, Testnet and Mainnet, at Loop's own wallet hosts
+for each network. A registry entry that names `adapter.networkHosts` replaces
+those hosts. Existing SDK releases through 0.22.1 and legacy Loop adapters
+through 0.6.3 retain Devnet and Mainnet.
 
 Five North also offers a [CIP-0103 provider](https://docs.fivenorth.io/loop-sdk/cip103/).
 In Loop SDK 0.18.0 the provider is cached by the exported singleton. Initializing
 that singleton for another network leaves the cached provider attached to the
-previous initialization. PartyLayer initializes it once per page so reconnecting
-or replacing a client on the same network can reuse it. Reload before connecting
-Loop on a different network.
+previous initialization. PartyLayer initializes it once per page, lazily on the
+first connect or restore, so reconnecting or replacing a client on the same
+network can reuse it. Reload before connecting Loop on a different network.
+
+Loop approves over its own WebSocket and posts no window messages, so a closed
+Loop window is never read as a refusal; closing Loop's own QR dialog is
+`USER_REJECTED`.
 
 ## Submission outcomes
 

@@ -745,6 +745,16 @@ module.exports = [
     // prints one warning naming the Reown dashboard. The messages are also
     // the public getWalletConnectSetup() result. A RegExp literal instead of a
     // constructed one keeps it out of bundles that never check an id. ~90 B headroom.
-    limit: '75.5 kB',
+    // CAME BACK DOWN, as promised above, when Loop and Nightly moved onto the
+    // generic CIP-0103 paths: the default client no longer registers
+    // LoopAdapter or NightlyAdapter (default-wallets.ts), so neither class is
+    // reachable from createPartyLayer any more; the deprecated re-exports are
+    // tree-shaken from this import. Loop now loads through the lazily loaded
+    // hosted Loop chunk this entry already counted. The loader's default Loop
+    // hosts add a few bytes. Measured 74.82 kB before and 64.95 kB after
+    // (-9.87 kB). 65.25 kB leaves ~0.3 kB of headroom. No other budget moved:
+    // react-native and react never reached either adapter.
+    // COMBINED with the WalletConnect setup check: 65.61 kB measured.
+    limit: '65.9 kB',
   },
 ];

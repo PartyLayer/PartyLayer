@@ -1,11 +1,16 @@
 # @partylayer/adapter-loop
 
-> **Default application integration:** The React kit already includes this compatibility
-> runtime where applicable. Install `@partylayer/react @tanstack/react-query` in one
-> command and use `PartyLayerKit` with `ConnectButton`; no per-wallet package
-> installation is required. See [the quick start](https://partylayer.xyz/docs/quick-start).
-> The instructions below are for explicitly using this standalone compatibility package.
+> **Default application integration:** `PartyLayerKit` and `ConnectButton` connect Loop
+> through Loop's own CIP-0103 provider on Devnet, Testnet and Mainnet. Install
+> `@partylayer/react @tanstack/react-query` and follow the
+> [quick start](https://partylayer.xyz/docs/quick-start).
 > Native provider paths and limits are recorded in the [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md).
+
+> **Deprecated.** `@partylayer/sdk`'s default client connects Loop through Loop's own
+> CIP-0103 provider (`@fivenorth/loop-sdk`) on the generic discovery path, without this
+> package. Remove `LoopAdapter` from `adapters`/`additionalAdapters`. Passing
+> `new LoopAdapter()` keeps the old path during the deprecation window: it shadows the
+> default path, and the two never both initialize Loop on one page.
 
 > **Legacy integration.** This package predates the generic bridge and is kept for
 > compatibility; a new wallet should not copy this pattern. New wallets integrate
@@ -27,7 +32,7 @@
 
 Adapter for the [5N Loop Wallet](https://github.com/fivenorth-io/loop-sdk). Uses the official `@fivenorth/loop-sdk` package which communicates via QR code / popup flow over WebSocket.
 
-> **Note**: This adapter is included in `@partylayer/sdk` by default. You only need to install it separately if building a custom setup.
+> **Note**: `@partylayer/sdk` no longer registers this adapter by default. `getBuiltinAdapters()` still returns it, for a client that passes its own `adapters` list.
 
 ---
 

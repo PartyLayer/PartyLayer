@@ -18,7 +18,7 @@ value cannot be trusted by looking at it.
 
 | Wallet | Install | Point it at devnet |
 |---|---|---|
-| **Nightly** | Extension from <https://nightly.app/download> | In the extension's own network setting. **PartyLayer cannot detect a wrong network for Nightly** — the wallet does not report which network it is on, so nothing will warn you. Check it yourself. |
+| **Nightly** | Extension from <https://nightly.app/download> | Not possible: Nightly 1.51.54 reports only Canton Mainnet, so on devnet PartyLayer reports a network mismatch and blocks signing and submission. Nightly also has no transfer method on its CIP-0103 surface, so it is out of this devnet transfer run. |
 | **Loop** | Nothing to install — QR code / popup | Automatic. The page runs on `devnet`, and Loop is told `devnet`. |
 | **Console** | Extension from <https://consolewallet.io> | In the extension. Console does report its network, so a mismatch is detected. |
 
@@ -261,13 +261,12 @@ matches — weaker because it is the same vendor on both sides.
 
 Approve slowly and read the screen before pressing the button.
 
-**All three wallets — a problem if:** nothing appears at all; the amount or payee
+**Each wallet — a problem if:** nothing appears at all; the amount or payee
 differs from what you typed; or declining does not produce an error in the panel
 (it must say `ERROR`, not sit there or quietly succeed).
 
 | Wallet | Should show | Watch for |
 |---|---|---|
-| **Nightly** | payee, amount, instrument **including its admin**, memo, expiry | The issuer/admin is passed through. Record what the approval screen actually shows. |
 | **Loop** | recipient, amount, instrument including its admin, memo and expiry, in the popup | Both instrument ID and admin are passed to the SDK. Record the display and reject any silent approval. |
 | **Console** | payee, amount, token, memo | Console's send request has no admin field (`@console-wallet/dapp-sdk@2.2.8`), so PartyLayer does not pass one. Record whether the screen names the issuer anyway — the wallet may resolve it from its own registry. |
 
@@ -280,7 +279,7 @@ which one you are sending. Record what it actually displays.
 
 ## 8. What to write down
 
-For each of the three wallets:
+For each wallet:
 
 - the exact `updateId` returned, separately from any command ID;
 - whether it resolved on the ledger;
