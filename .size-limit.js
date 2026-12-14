@@ -659,6 +659,14 @@ module.exports = [
     // refused session releases the wallet side; a click cancels a silent
     // restore probe; listWallets retries a deferred restore at most every 5 s.
     // ~100 B headroom.
-    limit: '74.75 kB',
+    //
+    // Then +0.1 kB (74.82 kB measured) for the final-review fixes: a pushed
+    // commit is sticky for calls without a command id, strict refuses a write
+    // on an assumed network it cannot re-check, a click on the wallet being
+    // restored keeps its source, and the restore throttle starts only when a
+    // restore is deferred. Sharing the unknown-outcome messages and builder
+    // between the id-bound and unbound paths was tried and saved nothing
+    // after gzip. ~30 B headroom.
+    limit: '74.85 kB',
   },
 ];
