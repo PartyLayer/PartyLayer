@@ -1,5 +1,51 @@
 # @partylayer/testing
 
+## 1.1.14
+
+### Patch Changes
+
+- a06116a: The mock wallet now plugs into `PartyLayerKit` and `createPartyLayer()` with no adapter code. `announceMockWallet(config?)` installs it as an in-page wallet that announces itself over CIP-0103 discovery and answers over the extension channel; the picker lists it as **Mock Wallet** (`browser:ext:mock`), with `ledgerApi`. `mockWalletInjectionScript()` now installs the same announcing wallet for a Playwright `addInitScript`, so it appears in the picker too.
+
+  The mock models outcomes an app must handle:
+  - by default a submission commits with a well-formed Canton update id (`1220…`, see `mockUpdateId(commandId)`), so `submitTransaction` resolves with `updateId` and a flow reaches `confirmed`;
+  - `submitTransaction: 'userRejected'` is raised at the wallet's approval, before signing, so the app sees a definite `USER_REJECTED`;
+  - new `ledgerRejected` (`-32003`, `TRANSACTION_REJECTED`) and `outcomeUnknown` (`-32002`, `SUBMISSION_OUTCOME_UNKNOWN`) scenarios;
+  - `insufficientTraffic` is now a `-32003` naming traffic, so it surfaces as `INSUFFICIENT_TRAFFIC`.
+
+  The README's scenario table says what the SDK reports for each scenario. `createSessionHarness({ advanceTimers })` accepts `vi.advanceTimersByTimeAsync` directly under strict TypeScript.
+
+- Updated dependencies [8f4e619]
+- Updated dependencies [24f4e2d]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [f5600c8]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [199197c]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [f7f3b56]
+- Updated dependencies [54d8274]
+- Updated dependencies [4390a53]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [7a44e16]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [952f878]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [0ac3527]
+- Updated dependencies [8a78056]
+  - @partylayer/session@1.1.13
+  - @partylayer/provider@0.7.1
+  - @partylayer/core@0.18.0
+
 ## 1.1.13
 
 ### Patch Changes

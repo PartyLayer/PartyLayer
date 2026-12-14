@@ -1,5 +1,26 @@
 # @partylayer/registry-client
 
+## 0.8.1
+
+### Patch Changes
+
+- dd4bd97: A registry revalidation answered with `304 Not Modified` (and a failed or missing registry or signature response) now reads the response body before dropping it. Browsers logged every such unread response as a failed request (`net::ERR_ABORTED` on `registry.json` in devtools on each page load), which looked like a registry outage although the wallet list loaded.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.8.0
 
 ### Minor Changes

@@ -1,5 +1,36 @@
 # @partylayer/adapter-walletconnect
 
+## 0.5.4
+
+### Patch Changes
+
+- 0147710: The WalletConnect and Nightly adapters honour the connect abort signal (the client's connect deadline, or a newer connect). An already-canceled connect opens nothing; an aborted one stops waiting at once, WalletConnect tears its pairing and modal down, and an approval that still arrives afterwards is disconnected instead of being left half-connected.
+- 4bdcda1: A wallet `txChanged` that names no command id is no longer reported as a `tx:status`: it cannot be tied to any submission, and a pushed `failed` without a command id showed a failure next to the payment that committed. The announced-extension bridge, the WalletConnect and Send adapters drop it, as the discovery bridge already did, and the client never reports a failure that names no command. Send no longer turns a status it does not know into `failed`.
+- 92fe73e: `client.disconnect()` with WalletConnect emits `session:disconnected` again, not `session:expired`. The official adapter reports the same `statusChanged` with `isConnected: false` during the app's own disconnect as it does when the wallet ends the session, and the adapter now ignores it while its own disconnect runs. A disconnect done in the wallet is still reported as `session:expired`.
+- 8a78056: WalletConnect setup is easier to get right. WalletConnect still needs your application's own project id from https://dashboard.reown.com; PartyLayer does not ship a shared one.
+  - In a development build (`NODE_ENV=development`), the SDK now logs one console warning when the wallet catalog offers WalletConnect but no usable project id is configured. The warning says how to enable it. Production builds stay silent, and so does an app that passes its own `adapters`.
+  - An empty or whitespace project id, or example text such as `YOUR_PROJECT_ID`, now counts as no project id. WalletConnect stays hidden instead of contacting the relay with an id that cannot work. A real id is trimmed before use.
+  - `new WalletConnectAdapter()` now throws `WalletConnectSetupError` for such ids. Its `issue` is `not-configured`, `empty-project-id` or `placeholder-project-id`, and its message explains the fix. Before, it threw a plain `Error`, and only for an empty string.
+  - New `getWalletConnectSetup(config)` returns `{ status: 'ready', projectId }` or `{ status: 'needs-setup', issue, message, setupUrl }`, so a custom picker can show the same guidance.
+
+- 578f2af: A disconnect done in the wallet now ends the PartyLayer session. When the user removes the dApp session in the mobile wallet, the official CIP-0103 adapter reports `statusChanged` with `connection.isConnected: false`; the adapter now maps that to `sessionExpired`, so the client emits `session:expired` instead of staying connected while every call fails.
+- 3f2734d: WalletConnect and Send now report a failed submit the same way as every other CIP-0103 wallet. A -32003 from the wallet is a definite failure (`transactionStatus: 'failed'`, a `tx:status failed`, and -32003 on `asProvider()`) instead of a transport error, and an ambiguous error after the request was sent is SUBMISSION_OUTCOME_UNKNOWN, so it is never shown as a failure that invites a resend.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.5.3
 
 ### Patch Changes

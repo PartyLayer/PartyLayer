@@ -1,5 +1,160 @@
 # @partylayer/react
 
+## 3.6.0
+
+### Minor Changes
+
+- 286c1cf: Connect UI: two layouts, an identicon account panel and a development-only WalletConnect hint.
+  - New `layout` prop on `ConnectButton`, `WalletModal` and `PartyLayerKit`: `'compact'` (default) is one column with your app's icon and name above large wallet cards with status chips and a height that morphs between views; `'wide'` puts the grouped wallet list (Last used, Detected, CIP-0103 Native, Available) beside a pane that explains what a Canton wallet is and then shows the QR code, the connecting state or the error. Both become a bottom sheet on phones.
+  - The connecting view shows a ring orbiting the wallet's logo that takes the outcome's colour; the QR code is drawn as dots with the wallet's logo in its centre.
+  - The connected button and account panel show a party identicon; the panel has a banner, the party's short form with copy, the network, recent activity with outcome states, and an optional "View on explorer" link (`explorerUrl` prop, https only). The panel opens toward the other side when it would cross the edge of the viewport.
+  - `WalletModal` takes `appName` and `appIcon` for its brand header (`PartyLayerKit` passes `appName` and a new `appIcon`).
+  - In development builds only, when the default catalog runs without a usable WalletConnect project id, the wallet list ends with a "WalletConnect: setup needed" row linking to the project dashboard. Production and test builds never show it.
+  - "Powered by PartyLayer" in the modal footer is now off by default; pass `showAttribution` to show it.
+  - A new "What is a Canton wallet?" explainer (your party ID, approving transactions, privacy by design) with "Get a Wallet", which lists each wallet's install page for this device first, and "Learn More".
+  - The connected button takes an optional `balance`; the account panel adds Switch Wallet, the wallet's logo, activity timestamps and calmer callouts. A restoring session shows a skeleton pill.
+  - Keyboard and search: arrow keys move between wallets; search appears with more than six wallets and matches letters in order or the wallet id. When exactly one wallet is detected it gets the emphasis.
+  - Hovering or focusing Connect Wallet warms the picker, the wallet icons and the client's connect plans. Offline, the modal says so and reloads the list when the browser is back online.
+  - Copy rewritten in all 14 languages to be shorter and more specific ("Connect a Wallet", "Copy Link", "Get a Wallet").
+
+- bedeae9: Redesigned connect button, wallet modal and account menu.
+  - **Party ids** show as `hint::abcd…wxyz`: the hint plus fingerprint characters, never the hint alone, without the `1220` prefix every party shares. The new `formatPartyId` export (in `@partylayer/core`, re-exported by `@partylayer/react`) gives this short form, a screen-reader label and the full id. `truncatePartyId` is unchanged and now deprecated.
+  - **Visible keyboard focus** on every control, and hover and press styles in one stylesheet instead of JavaScript handlers. The theme gains optional tokens (`focusRing`, network chip colours, badge colours, QR colours, `shadows`, `motion`, `modalWidth`, `zIndex`, `fontFamilyMono`); existing themes work unchanged.
+  - **Primary buttons in the modal use the theme's `primaryForeground`**, so dark accents get readable labels.
+  - **Mobile**: at 560px and below (or a touch screen up to 768px) the modal and the account menu become bottom sheets, with no backdrop blur and safe-area padding.
+  - **Wallet list**: the last wallet used on this network is listed first, marked "Last used" (wallet id and network only, in `localStorage`; turn off with `rememberLastWallet={false}` on `PartyLayerKit` or `WalletModal`). Loading shows skeleton rows. A wallet that answers within 150 ms goes straight to its result without a connecting flash, and after 8 seconds a hint says where the request may be.
+  - **QR pairing**: a Copy link button (only for a WalletConnect `wc:` link or an allowlisted wallet page). Custom-scheme links open in the same tab.
+  - **Connected button**: a network chip on Devnet and Testnet (`showNetwork`), "Wrong network" in the normal font, the wallet's registry name for `connectedLabel="wallet"`, and a ring on the avatar while a transaction is waiting for approval or its outcome is unknown.
+  - **Account menu**: Copy party ID (copies the full id), a callout when a transaction's outcome is unknown, and Disconnect asks for confirmation while a transaction is open, with "Stay connected" as the default.
+  - **Screen readers**: the dialog is labelled by each view's heading, focus moves to that heading on every view change, and one polite live region announces loading, search results and copy feedback.
+  - **Smaller initial bundle**: the wallet picker loads on demand (prefetched on hover, focus and idle). The initial connect surface drops from 29.9 kB to 23.2 kB gzip.
+  - 25 new strings in all 14 languages.
+  - **React Native**: pressing the connected `ConnectButton` opens an account sheet (network, Copy party ID through the new `onCopy` prop, Disconnect, Cancel) instead of disconnecting at once. Both sheets have top-only corners and a handle. Every chrome string can be translated with the new `messages` prop (`defaultMessages` holds the English), connect errors show per-code copy instead of the adapter's raw message, native wallets get a CIP-0103 badge, and `lastWalletStorage` lists the last connected wallet first.
+
+- 3979588: The wallet UI is English by default. It no longer switches to the browser's language on its own; pass `locale="auto"` to keep that behaviour, or a language tag such as `locale="tr"` to choose one.
+
+### Patch Changes
+
+- 8f4e619: `useAccountEffect` fires `onDisconnect` for wallet A and then `onConnect` for wallet B again when the user switches wallets. Since the session store stays `connected` through a switch, the hooks had no status change to react to, so per-account work (sign-in, data loads) never ran for the new wallet, and nothing fired at all when both wallets used the same party. The session store now emits `session:switched { previous, current }` once the new wallet's accounts are applied, and the React, Vue and React Native hooks use it.
+- 11e2c8a: `useTransactionFlow` no longer loses what a wallet reports while its submit call is still running. A `failed` or `rejected` the wallet itself pushes for the command now ends the record when the call settles with only an acknowledgement, an unknown outcome or an error without a verdict (or at `submitTimeoutMs`), instead of leaving it `unknown`. A committed update id the wallet pushed is kept when the call then fails with an unknown outcome: the record moves to `submitted` with that update id and is confirmed read-only, never sent again.
+- 1a12bd0: `useTransactionFlow` no longer lets a wallet's pushed `failed` or `rejected` for a command end a different attempt with the same command id. Such a push names only the command, so after an earlier attempt (for example one that passed `submitTimeoutMs` and was acknowledged) it may be that attempt's outcome. A record now ends on a pushed failure only while it is the only record with its command id, and only for the call it was received during; otherwise a resent command keeps `submitted` (acknowledgement) or `unknown`. A pushed committed update id is handled as before.
+- d6b090b: - The v1 React `useSubmitTransaction` refuses a second call while one is running (it returns `null` without reaching the wallet) and exposes `outcome` (`unknown`, `failed` or `rejected`) so an app can tell a payment that may still commit from one that did not. React Native's sign, submit and ledger hooks refuse a second call while one is running too.
+  - `optimisticMutationOptions` keeps the optimistic value when the write's outcome is unknown instead of rolling back as if it failed; the `onSettled` refetch shows the truth.
+- 2b4d02d: The pending transaction journal now checks each stored record on its own. One expired, damaged or duplicate record is skipped and the rest are restored, so `blockWhileUnknown` keeps blocking a resend while an earlier submission is still unresolved. A record dated in the future (the device clock moved back) is kept, dated now, instead of being thrown away.
+- f5600c8: Tabs of one origin now show the same session. When another tab connects a different session, switches wallet or logs out, the client follows it through its default browser storage: its own session ends locally (`session:disconnected` with `reason: 'other_tab'`, and no wallet disconnect, since the wallet connection may be the one the other tab now uses), then the other tab's session is restored without a wallet prompt, even after a logout in this tab. A tab never writes or clears the stored session while following, so a tab that is behind cannot delete a newer tab's session, and a session it cannot restore stays stored for the tab that owns it. The provider bridge forwards `other_tab`, and the session store ends the session without reconnecting, clearing or broadcasting. `PartyLayerKit`'s other tab no longer shows a stale account after a disconnect or a switch.
+- f95ece9: Vue `useChoice` never retries an exercise, whatever the query client's mutation `retry` default, matching React: a lost response can follow a ledger write. React `useSignMessage` no longer retries either, so a refusal does not reopen the wallet prompt.
+- 20073bc: `ConnectButton` no longer renders a disabled "Connecting..." on the server and at first paint for every visitor. While a saved session is being restored it now shows the plain "Connect Wallet" button, disabled and `aria-busy`, and switches to "Connecting..." only when the restore takes longer than 300 ms, so a first visit never shows it.
+- f6a6455: A custom wallet picker built on `useConnect` can now switch wallets while the first one is still opening. Before, picking a second wallet was refused with "Another wallet connection is still in progress", and neither wallet connected. The hook now waits for the cancelled attempt to settle and asks again, so the user ends up connected to the wallet they picked last. The TanStack `useConnect` from `@partylayer/react/query` can now cancel: a new connect, `reset()`, unmount or a client change aborts the pending wallet request, and a `signal` you pass is honoured.
+- 7be252c: The wallet picker no longer gets stuck on "Generating QR code…" when a wallet that has both a browser extension and a mobile app is clicked without its extension. The picker now starts a real connect on the wallet's other transport. If that transport is not available here either, it shows the install view with Try Again.
+- e275a64: `PartyLayerKit` and `PartyLayerProvider` no longer rebuild the client or the session store when a parent re-renders with inline configuration, such as `walletConnect={{ projectId }}` or `sessionOptions={{ storage }}`. Before, each render destroyed the live client, aborted an open wallet approval, dropped the session and fired `onConnect` again. Configuration is now compared by content, and callbacks such as `walletConnect.onUri` and `onInvalidate` always reach the latest render. A change to the wallet ids in the `adapters` prop now rebuilds the client; before, it was ignored.
+- ccdb348: Documents that `PartyLayerKit` keys `additionalAdapters` by wallet id, so a remote wallet whose saved URL the user edits under the same id needs a React `key` that includes the URL (`<PartyLayerKit key={savedUrl} …>`) to get a client for the new URL.
+- 54ede40: The exported `NativeCIP0103Adapter` now connects with the same CIP-0103 rules as the SDK's announce path. A wallet that returns no primary party is refused; before, it connected as the party "unknown". The wallet's own network is now reported, so the client can detect a network mismatch. The class is deprecated: the SDK reaches CIP-0103 wallets through the announce and discovery paths, or through `GenericAnnounceAdapter`.
+- e98fa3b: `TransferForm` no longer offers a second transfer while the first one is still waiting for approval in the wallet. Before, navigating away and back while the wallet prompt was open showed "Review transfer" again, and a second payment could go out. `hasUnresolved` and `blockWhileUnknown` now count every open submission for the account: one awaiting the wallet (also when another flow or a remounted form sent it), one with an unknown outcome, and, with a `confirm` reader, one whose ledger check is still due.
+- ba2c5bb: Connect picker and button fixes:
+  - Connect errors now show translated, user-facing copy per error code. The SDK's own English message, which is sometimes meant for developers, moves under a "Details" toggle. A cancelled request gets the neutral title "Request cancelled". A strict network refusal opens the wrong-network view with readable network names.
+  - Error, wrong-network, not-installed and unavailable views are announced to screen readers. Loading and connecting progress are polite status updates.
+  - If the wallet list fails to load, the picker says so and offers Try Again, instead of "No wallets found. Install a wallet". `useWallets()` gains `refetch()`. Its `error` now clears once a list loads, and it no longer picks up failed signatures or transactions.
+  - The wallet list loads independently of the saved session, so a slow restore no longer holds the picker on "Loading wallets...". While the session restores, `ConnectButton` shows a disabled "Connecting..." instead of a clickable "Connect Wallet". After a connect, focus moves to the account button.
+  - The Beta badge and the CIP-0103 tooltip are translated, and the not-installed copy no longer says to refresh the page.
+
+- dd4bd97: `Session`, `WalletInfo`, `WalletId`, `PartyId` and `ConnectOptions` are exported as types from `@partylayer/react`, as the README shows, and `TransferIntent` and `TokenInstrumentId` from `@partylayer/react/operations`, so a `TransferForm` `prepare` callback can be typed without installing `@partylayer/core`. README examples are fixed: wallet icons are `wallet.icons`, `useSignMessage` results may be `null`, `useRegistryStatus()` returns `{ status, refresh }`, and the session options example names the `@partylayer/session` install.
+- d9c718b: The TanStack `useWallets` and `useSuspenseWallets` from `@partylayer/react/query` now follow the client. They refetch when the client reports `wallets:changed` (for example a browser extension that announces late) or `registry:updated`. When the app swaps the client, for example from devnet to mainnet, they drop the previous list and load the new client's list. Before, a custom picker kept the old network's wallets until a window-focus refetch.
+- 292e0d1: `useConnect().connect({ walletId })` for a different wallet while another connect is pending now cancels the pending attempt and starts the new wallet's connect inside the same click. Before, it returned the first wallet's pending promise, so the second wallet never opened. A repeated click on the same wallet still returns the attempt that is already running.
+- 237a401: Adapters from `createRemoteWalletAdapter` now expose a read-only `configKey` naming the URL and networks they reach. `PartyLayerKit` includes it when it decides whether `adapters` or `additionalAdapters` changed, so editing a saved remote wallet URL under the same `id` builds a client that talks to the new URL. Before, the kit kept the client for the old URL.
+- 6fef3ae: `useSubmitTransaction` (the React v1 hook and the React Native hook) no longer lets an app send again after an `unknown` outcome, which may still commit. It now exposes `hasUnresolved` and `acknowledgeUnknown()`: while `hasUnresolved` is true every later submit is refused without reaching the wallet (React returns `null` with an `UNRESOLVED_TRANSACTION` error, React Native rejects with that code), until the app has checked the ledger and acknowledges. The React Native hook also reports `outcome`, and its `reset()` no longer clears an unknown outcome.
+- b10757a: `TransactionToast` (React and Vue) no longer shows "Transaction failed" for a timeout, transport, session or internal error: those prove nothing about the ledger, so the toast shows the unknown outcome and asks the user to check before sending again. Core exports the classifier it uses, `submissionErrorOutcome(error)`, which returns `rejected`, `failed` (proven not committed) or `unknown`.
+- 4480531: Transaction flow and journal fixes that keep a payment that may have committed from being forgotten or resent:
+  - `useTransactionFlow`: a committed update id the wallet pushed before the submit deadline is kept at the deadline and confirmed read-only, and a committed update id pushed before any error (a refusal or a ledger failure included) wins over that error. `reconcile` accepts only a Canton update id (`1220…`) as confirmation.
+  - The transaction journal merges the pending records stored by another tab instead of overwriting them, keeps the records of a journal it could not load, stores only Canton update ids, and follows other tabs' changes through the `storage` event (optional `TransactionJournal.subscribe`).
+  - Recent activity never evicts an unresolved record to make room for finished ones, and `useClearRecentTransactions()` keeps unresolved records unless called with `{ includeUnresolved: true }`.
+
+- b7253ac: `TransferForm` and `TransferInbox` no longer forget a transfer whose outcome is unknown after a reconnect of the same account or a reload: they block a new send while any outcome for the current wallet, party and network is open, and show "Check status" and "I checked: it did not go through" to resolve it. Without a `confirm` reader, `TransferForm` offers "New transfer" after a submitted transfer instead of locking for good. `useReviewedTransaction` keeps its last transaction across a reconnect of the same account and adds `clearResult()`.
+- dd4bd97: The unknown-outcome message no longer suggests sending the transaction again. `TransactionToast`, the transaction history and the submit-deadline error now say "Transaction outcome unknown: it may still go through. Check its status in the wallet or on the ledger." (translated in every bundled locale). No action ever resends an unknown outcome; the wording now matches. The React README also documents that tabs are not kept in step unless `sessionOptions.broadcast` is on.
+- Updated dependencies [8f4e619]
+- Updated dependencies [7c29035]
+- Updated dependencies [765997d]
+- Updated dependencies [24f4e2d]
+- Updated dependencies [3fb3bee]
+- Updated dependencies [c834058]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [74fc545]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [342fc14]
+- Updated dependencies [4bdcda1]
+- Updated dependencies [e9aa893]
+- Updated dependencies [9d75806]
+- Updated dependencies [03fdd4d]
+- Updated dependencies [eb45852]
+- Updated dependencies [083271a]
+- Updated dependencies [4aa71d7]
+- Updated dependencies [474388d]
+- Updated dependencies [7388d5a]
+- Updated dependencies [a970155]
+- Updated dependencies [db1de80]
+- Updated dependencies [42feecd]
+- Updated dependencies [f5600c8]
+- Updated dependencies [adfcfa1]
+- Updated dependencies [1e8336b]
+- Updated dependencies [4184ebf]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [7fb9482]
+- Updated dependencies [4d2a197]
+- Updated dependencies [8433fe8]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [ff7c827]
+- Updated dependencies [237a401]
+- Updated dependencies [861678b]
+- Updated dependencies [fe871ad]
+- Updated dependencies [8d876ee]
+- Updated dependencies [64f1519]
+- Updated dependencies [c9a1007]
+- Updated dependencies [b2a04b8]
+- Updated dependencies [5ce72cc]
+- Updated dependencies [5ce72cc]
+- Updated dependencies [aa579b0]
+- Updated dependencies [ea0e116]
+- Updated dependencies [f91be92]
+- Updated dependencies [fa3af77]
+- Updated dependencies [d02605b]
+- Updated dependencies [4117c7f]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [22af733]
+- Updated dependencies [4fa887f]
+- Updated dependencies [b93f45c]
+- Updated dependencies [15cf41c]
+- Updated dependencies [f7f3b56]
+- Updated dependencies [54d8274]
+- Updated dependencies [4390a53]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [7a44e16]
+- Updated dependencies [dd4bd97]
+- Updated dependencies [ae60c63]
+- Updated dependencies [b7e173b]
+- Updated dependencies [89c42b9]
+- Updated dependencies [952f878]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [311bb3e]
+- Updated dependencies [1ee22f1]
+- Updated dependencies [3a2e43a]
+- Updated dependencies [e382bb0]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [0ac3527]
+- Updated dependencies [c278775]
+- Updated dependencies [8a78056]
+- Updated dependencies [b2116d1]
+  - @partylayer/session@1.1.13
+  - @partylayer/sdk@0.24.0
+  - @partylayer/core@0.18.0
+  - @partylayer/registry-client@0.8.1
+
 ## 3.5.0
 
 ### Minor Changes

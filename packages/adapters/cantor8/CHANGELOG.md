@@ -1,5 +1,32 @@
 # @partylayer/adapter-cantor8
 
+## 0.6.2
+
+### Patch Changes
+
+- bd458aa: Cantor8 connect now ends when the user closes the wallet window, with `USER_REJECTED`, instead of waiting for the connect timeout, and the connect deadline's abort signal closes the window and releases the connection. A window the browser blocks is reported as `POPUP_BLOCKED` (for connect, message signing and submission) instead of `TRANSPORT_ERROR`, and a window closed before it loads is reported as `USER_REJECTED`.
+- bd458aa: Cantor8 sessions now survive a reload only when they still work. After a reload the adapter re-checks the wallet's stored login (same party, not expired, still accepted by the wallet backend) without opening a window; otherwise the session is not restored, instead of showing connected while every call fails. Disconnect now also removes the wallet's stored login after a reload. Connect no longer silently reuses an expired or refused stored login: it opens the wallet window so the user can sign in and choose an account.
+- b61c2cc: Cantor8 now reports the end of its session and a closed wallet window instead of waiting forever.
+  - When the Cantor8 SDK ends a live session on its own (the stored login expires, or the wallet reports a disconnect), the adapter emits `sessionExpired`, so the client emits `session:expired`. The app's own `disconnect()` does not.
+  - Closing the wallet window during `signMessage` ends the call with `USER_REJECTED`. Closing it during `submitTransaction` ends the call with `SUBMISSION_OUTCOME_UNKNOWN` and the command id: the wallet may already have executed the transaction, so confirm it on the ledger before retrying. Before, both calls stayed pending, because the SDK does not watch its window after it loads.
+
+- bd458aa: Cantor8 transaction status events now carry the command id, so `tx:status` listeners and the transaction flow can match them to the submission. A transfer the wallet reports confirmed is reported `committed` with its ledger update id when the adapter finds the command in the party's ledger updates, and `submitted` otherwise; it is never reported committed without an update id. A `failed` status is forwarded only when the wallet backend reports the failure: the wallet SDK also reports `failed` when the status lookup answers "not found", which does not mean the transfer failed.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.6.1
 
 ### Patch Changes

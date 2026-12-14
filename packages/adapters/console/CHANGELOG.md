@@ -1,5 +1,33 @@
 # @partylayer/adapter-console
 
+## 0.5.5
+
+### Patch Changes
+
+- a357766: `ConsoleAdapter` now refuses to load Console's SDK, with a clear error, when PartyLayer's generic Console mobile path has already loaded Console's newer SDK on the same page. The two SDK versions keep their mobile relay session in the same browser storage and draw their QR code in the same element, so they cannot run on one page. Nothing changes for an app that does not use the generic Console mobile path, which no registry channel offers yet; use one Console integration per page, or reload before switching.
+
+  The mobile relay session also outlives the page. While PartyLayer's generic Console mobile path may have one stored on the site, it keeps the `partylayer:console-mobile:relay-session` localStorage marker, and `ConsoleAdapter` refuses to load Console's SDK while that marker is set, because the older SDK would pick the stored session up and send every call, extension calls included, to the phone. Disconnecting Console mobile clears the marker. The adapter does not delete the stored session itself, since the user may still want it.
+
+- c3f92ca: `ConsoleAdapter.submitTransaction` reports an answer that does not prove the outcome as `SUBMISSION_OUTCOME_UNKNOWN` instead of a definite `TRANSPORT_ERROR` or `WALLET_REFUSED`: a `status: false` or missing acknowledgement, a network drop, or an error whose text reads like a refusal, once the commands reached the wallet. Only the wallet's explicit 4001 stays a definite refusal.
+- 0e27d78: The `ConsoleAdapter` (the opt-in Console integration; the default Console path is not affected) no longer restores a saved session when the wallet is now on another account or reports another network. Before, a signature the wallet made as the new account could be returned under the saved party.
+- 1280896: `ConsoleAdapter.requestTransfer` reports Console's definite answers as definite again, so the client no longer turns them into `SUBMISSION_OUTCOME_UNKNOWN`. A transfer the user declines (the wallet answers `status: false` and signs nothing) rejects with `USER_REJECTED` and `submitted: false`. A failure the wallet reports for the command this call signed rejects with `TRANSPORT_ERROR` carrying `transactionStatus: 'failed'` and the command id, and emits one `tx:status` `failed`. A failure that can only be matched by command id, not by this call's signature, and a missing answer stay `SUBMISSION_OUTCOME_UNKNOWN`: they may belong to another attempt or the transfer may still have been sent.
+- 12bdfca: `ConsoleAdapter.requestTransfer` now reports a transfer the wallet approved but that cannot be tied to a Canton update id as `SUBMISSION_OUTCOME_UNKNOWN` instead of `TRANSPORT_ERROR`: when the wallet reports no command id, reports no execution in time, or reports execution without a `1220…` update id. Such a transfer may have committed and must not be resent. A reported update id that is not a Canton update id is no longer returned as one.
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [8a78056]
+  - @partylayer/core@0.18.0
+
 ## 0.5.4
 
 ### Patch Changes

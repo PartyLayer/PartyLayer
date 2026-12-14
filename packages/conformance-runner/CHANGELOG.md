@@ -1,5 +1,34 @@
 # @partylayer/conformance-runner
 
+## 0.2.15
+
+### Patch Changes
+
+- Updated dependencies [24f4e2d]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [bedeae9]
+- Updated dependencies [e0a3c60]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [3a3aca0]
+- Updated dependencies [2aaa828]
+- Updated dependencies [d2b4bb2]
+- Updated dependencies [7388d5a]
+- Updated dependencies [f5600c8]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [a51c5c5]
+- Updated dependencies [199197c]
+- Updated dependencies [bcb50f5]
+- Updated dependencies [7a44e16]
+- Updated dependencies [952f878]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [b10757a]
+- Updated dependencies [9ec83a5]
+- Updated dependencies [0ac3527]
+- Updated dependencies [8a78056]
+  - @partylayer/provider@0.7.1
+  - @partylayer/core@0.18.0
+
 ## 0.2.14
 
 ### Patch Changes
