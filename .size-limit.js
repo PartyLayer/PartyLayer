@@ -667,6 +667,17 @@ module.exports = [
     // restore is deferred. Sharing the unknown-outcome messages and builder
     // between the id-bound and unbound paths was tried and saved nothing
     // after gzip. ~30 B headroom.
-    limit: '74.85 kB',
+    //
+    // Then +0.47 kB (75.32 kB measured) for the fresh-developer fixes: a
+    // connect() without a walletId probes for an installed wallet and explains
+    // how to pick one instead of connecting an uninstalled catalog entry; a
+    // definite -32003 is its own TransactionRejectedError (and a traffic
+    // rejection InsufficientTrafficError) rather than a "try again" transport
+    // error; a malformed transfer intent is InvalidRequestError; a wallet
+    // error that is a plain JSON-RPC object is mapped by its code (a closed
+    // connect window is USER_REJECTED, not "Unknown error"); and the registry
+    // client reads a 304 body so browsers stop logging an aborted request.
+    // ~80 B headroom.
+    limit: '75.4 kB',
   },
 ];
