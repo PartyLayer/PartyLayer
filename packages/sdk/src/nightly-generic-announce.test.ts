@@ -77,7 +77,7 @@ const PROPOSED_NIGHTLY: RegistryWalletEntry = {
   adapter: {
     type: 'nightly-announce',
     transport: 'announce',
-    config: { restore: true, metadata: true, ledgerApi: true, announceChannel: true },
+    config: { restore: true, metadata: true, ledgerApi: true, announceChannel: true, pushedFailureNotFinal: true },
   },
   installation: { windowProperty: 'nightly', extensionId: 'fiikommddbeccaoicoejoniammnalkfa' },
   sdkVersion: '>=0.1.0',
@@ -682,10 +682,10 @@ describe('Nightly 1.51.54 on the generic announce path (NightlyAdapter not regis
 
     // Nightly answers any error after signing as -32603 (here a failed
     // /executeSubmission, which the ledger may still have) and also pushes
-    // txChanged `failed` from a catch-all. The call itself stays unknown; the
-    // push is the wallet's own verdict and is forwarded once, as for every
-    // CIP-0103 wallet (the official dApp SDK turns the same push into -32003).
-    it('an ambiguous error after signing (-32603): the call is SUBMISSION_OUTCOME_UNKNOWN', async () => {
+    // txChanged `failed` from a catch-all. That push is not proof
+    // (`pushedFailureNotFinal`): the call stays unknown, no terminal status is
+    // reported, and the command id is still recorded as possibly committed.
+    it('an ambiguous error after signing (-32603): SUBMISSION_OUTCOME_UNKNOWN, never a terminal failed', async () => {
       nightly.background.execute = () => ({ error: 'Ledger API request failed (504)' });
       const { client } = await connectedClient(nightly);
       const statuses = txStatuses(client);
@@ -694,19 +694,25 @@ describe('Nightly 1.51.54 on the generic announce path (NightlyAdapter not regis
       await settle();
       expect(nightly.txEvents.map((event) => event.status)).toEqual(['pending', 'signed', 'failed']);
       const terminal = statuses.filter((entry) => ['committed', 'failed', 'rejected'].includes(entry.status));
-      expect(terminal).toEqual([{ status: 'failed', commandId: 'cmd-ambiguous' }]);
+      expect(terminal).toEqual([]);
+      // The same command id again, refused by the user: the first dispatch may
+      // have committed, so the refusal is not a definite answer either.
+      nightly.background.sign = 'reject';
+      await expect(client.submitTransaction({ signedTx: signedTx('cmd-ambiguous') }))
+        .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
       client.destroy();
     });
 
-    it('a closed signing window (-32603 "Request failed"): the call is SUBMISSION_OUTCOME_UNKNOWN', async () => {
+    it('a closed signing window (-32603 "Request failed"): SUBMISSION_OUTCOME_UNKNOWN, never a terminal failed', async () => {
       nightly.background.sign = 'close';
       const { client } = await connectedClient(nightly);
       const statuses = txStatuses(client);
       await expect(client.submitTransaction({ signedTx: signedTx('cmd-closed') }))
         .rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
       await settle();
+      expect(nightly.txEvents.map((event) => event.status)).toContain('failed');
       const terminal = statuses.filter((entry) => ['committed', 'failed', 'rejected'].includes(entry.status));
-      expect(terminal).toEqual([{ status: 'failed', commandId: 'cmd-closed' }]);
+      expect(terminal).toEqual([]);
       client.destroy();
     });
 

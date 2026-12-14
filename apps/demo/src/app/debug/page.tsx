@@ -588,7 +588,7 @@ const PROPOSED_NIGHTLY_ENTRY = {
   adapter: {
     type: 'nightly-announce',
     transport: 'announce',
-    config: { restore: true, metadata: true, ledgerApi: true, announceChannel: true },
+    config: { restore: true, metadata: true, ledgerApi: true, announceChannel: true, pushedFailureNotFinal: true },
   },
   installation: { windowProperty: 'nightly', extensionId: 'fiikommddbeccaoicoejoniammnalkfa' },
   sdkVersion: '>=0.1.0',

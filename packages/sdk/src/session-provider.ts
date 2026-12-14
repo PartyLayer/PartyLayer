@@ -25,7 +25,8 @@ interface SessionProviderOptions {
   bridge: CIP0103Provider;
   native: () => CIP0103Provider | null;
   ensureSession: () => Promise<unknown>;
-  guardNetwork: () => void;
+  /** Refuse a call on the wrong network; a write may first ask the wallet again. */
+  guardNetwork: (method: string) => void | Promise<void>;
   subscribe: (changed: () => void) => () => void;
   /** Active wallet id, for error details only. */
   walletId?: () => string | undefined;
@@ -97,7 +98,7 @@ export function createSessionProvider(options: SessionProviderOptions): {
             'ledgerApi',
           ].includes(args.method)
         )
-          options.guardNetwork();
+          await options.guardNetwork(args.method);
         // Not CIP-0103 methods. Sent straight to a native wallet they would
         // bypass the submission report (in-flight guard, tx:status, unknown
         // outcome), so they are refused here; nothing is sent.

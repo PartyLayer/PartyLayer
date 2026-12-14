@@ -97,7 +97,7 @@ interface SessionExpiredEvent {
 
 **Triggered by:**
 - Session expiration check in `getActiveSession()`: emitted once, and with no `session:disconnected`
-- A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that could not be reached does not expire the saved session.
+- A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports `isConnected: false` (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session.
 
 **Metrics mapping:**
 - No direct metric (tracked as session lifecycle)
@@ -212,7 +212,7 @@ interface SessionNetworkMismatchEvent {
 - The user switching a generic CIP-0103 wallet to another network while connected (once per change)
 - Under `strict` on mainnet, a wallet that did not report its network at all (`actual: 'unreported'`); the connect is refused
 
-A wallet that reports no network (nothing, or `canton:unknown`) and is not tied to one by its host gets a session with `networkReported: false`: its `network` is the dApp's, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read. A confirmation read through the wallet is not a settlement check; use `createApplicationLedgerReader` or your own participant for that.
+A wallet that reports no network (nothing, or `canton:unknown`) and is not tied to one by its host gets a session with `networkReported: false`: its `network` is the dApp's, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read, and so does the client before every write (`submitTransaction`, `requestTransfer`, `signTransaction`, and `prepareExecute` / `prepareExecuteAndWait` on `asProvider()`): a write the wallet now places on another network is refused with `NETWORK_MISMATCH` before anything is sent, and under `networkEnforcement: 'strict'` on mainnet a write is refused while the wallet still names no network. The flag follows the wallet's latest identity report. A confirmation read through the wallet is not a settlement check; use `createApplicationLedgerReader` or your own participant for that.
 
 **Metrics mapping:**
 - No direct metric

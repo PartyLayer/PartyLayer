@@ -650,6 +650,15 @@ module.exports = [
     // a Ledger API refusal keeps the wallet's JSON-RPC code on the bridge.
     // ~70 B headroom.
     // COMBINED: all fix-wave branches together measured react 39.22 kB, sdk 73.8 kB.
-    limit: '74.2 kB',
+    //
+    // Then +0.55 kB (74.64 kB measured on fix wave 2) for fund-safety and
+    // session fixes on the submit and connect paths: a signed push for a
+    // wallet-chosen command id makes a later refusal unknown (anonymous
+    // submit, asProvider, requestTransfer); a write re-checks an assumed
+    // network as reads did; a ledgerApi 4100 no longer ends the session; a
+    // refused session releases the wallet side; a click cancels a silent
+    // restore probe; listWallets retries a deferred restore at most every 5 s.
+    // ~100 B headroom.
+    limit: '74.75 kB',
   },
 ];

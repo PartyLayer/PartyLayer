@@ -67,7 +67,8 @@ import { GenericDiscoveryAdapter } from './discovery-adapter';
 import type { NativeConnectionOwner, NativeIdentity } from './native-owner';
 import { nativeAdapterCopies, nativeOwnerBindings, restoreFailureEndsSession } from './native-owner-bindings';
 import { createSessionProvider, type NativeSubmissionReport } from './session-provider';
-import { DispatchedCommands, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
+import { readWalletNetwork } from './wallet-network';
+import { DispatchedCommands, UnboundCalls, unknownAfterDispatch, type CommandDispatch } from './dispatched-commands';
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
@@ -130,6 +131,8 @@ const NATIVE_SESSION_MARKER = 'partylayerNativeConnection';
 // storm — into ONE emit, bounding the consumer's re-list (and its discovery
 // handshake) to once per burst.
 const WALLETS_CHANGED_DEBOUNCE_MS = 50;
+/** At most one deferred-restore retry per this many ms from re-reading the wallet list. */
+const DEFERRED_RETRY_INTERVAL_MS = 5_000;
 
 /**
  * Registry fields that only change how a wallet is displayed. A registry
@@ -476,6 +479,10 @@ export class PartyLayerClientBase {
   private activeSessionNeedsProbe = false;
   /** Wallet of a saved session kept for a later restore (see {@link deferRestore}). */
   private deferredRestore: WalletId | null = null;
+  /** Calls to `connect()`, to tell a cancellation followed by a newer connect. */
+  private connectCalls = 0;
+  /** When `listWallets` last retried a deferred restore. */
+  private lastListRetry = 0;
   /** Removes the online / visibility listeners that retry a deferred restore. */
   private wakeUnsubscribe: (() => void) | null = null;
   public readonly registryClient: RegistryClient; // Expose for React hooks
@@ -812,6 +819,10 @@ export class PartyLayerClientBase {
       return;
     }
     const session = { ...active, partyId: identity.account.partyId as Session['partyId'], network: identity.network };
+    // Whether the wallet reported this network comes from the new identity,
+    // never from the session it replaces.
+    if (identity.networkReported === false) session.networkReported = false;
+    else delete session.networkReported;
     const mismatch = this.networkMismatch(session);
     if (mismatch) session.networkMismatch = mismatch;
     else delete session.networkMismatch;
@@ -946,7 +957,12 @@ export class PartyLayerClientBase {
       await this.warmDiscoveryPlans(registryWallets, revision);
     }
     if (!this.destroyed && revision !== this.registryRevision) return this.listWallets(filter);
-    this.retryDeferredRestore();
+    // Re-reading the list is not news about the wallet: at most one retry
+    // every few seconds, however often the picker re-lists.
+    if (Date.now() - this.lastListRetry >= DEFERRED_RETRY_INTERVAL_MS) {
+      this.lastListRetry = Date.now();
+      this.retryDeferredRestore();
+    }
     return registryWallets;
   }
 
@@ -1399,6 +1415,35 @@ export class PartyLayerClientBase {
   }
 
   /**
+   * Guard a write (submit, transfer, sign a transaction). On a session whose
+   * network was assumed because the wallet reported none, ask the wallet
+   * again, as the ledger reader does before a read, and refuse a write it now
+   * places on another network. Under 'strict' on mainnet a network that stays
+   * unreported refuses the write, as it refuses the connect.
+   */
+  private async assertWriteNetwork(session: Session): Promise<void> {
+    this.assertNetworkOk(session);
+    if (session.networkReported !== false || this.enforcement === 'off') return;
+    const adapter = this.adapters.get(session.walletId);
+    const provider = adapter && nativeOwnerBindings.has(adapter) && this.nativeOwner?.getSession()
+      ? this.nativeOwner.getProvider(String(session.walletId)) : null;
+    let reading: { network: string; reported: boolean } | undefined;
+    if (provider) {
+      let status: unknown;
+      try { status = await provider.request({ method: 'status' }); } catch { /* Read below as unreported. */ }
+      reading = await readWalletNetwork(provider, [record(record(status)?.network)?.networkId], String(this.config.network));
+    }
+    if (reading?.reported) {
+      const mm = detectNetworkMismatch(this.config.network, reading.network);
+      if (mm) throw new NetworkMismatchError(mm.expected, mm.actual);
+      return;
+    }
+    if (this.enforcement === 'strict' && !detectNetworkMismatch('mainnet', this.config.network)) {
+      throw new NetworkMismatchError(toCAIP2Network(this.config.network).networkId, 'unreported');
+    }
+  }
+
+  /**
    * Connect to a wallet
    */
   async connect(options?: ConnectOptions): Promise<Session> {
@@ -1415,6 +1460,7 @@ export class PartyLayerClientBase {
     }
     this.restorationBlocked = true;
     const attempt = ++this.connectionAttempt;
+    const call = ++this.connectCalls;
     ++this.sessionRevision;
     // Track connect attempt
     this.telemetry?.increment?.(METRICS.WALLET_CONNECT_ATTEMPTS);
@@ -1424,6 +1470,9 @@ export class PartyLayerClientBase {
     this.log('debug', 'connect:start', 'connect', {}, correlationId);
 
     try {
+      // A silent restore probe (a saved session checked again when the picker
+      // opened) yields to the click: its result would be discarded anyway.
+      this.nativeOwner?.cancelRestore();
       if (this.nativeOwner?.busy) await this.waitForNativeOwner(options);
       this.nativeOwner?.assertAvailable();
       // Popup-safe fast-path: a pre-warmed plan for a popup/remote
@@ -1454,7 +1503,10 @@ export class PartyLayerClientBase {
         timeoutMs,
       });
       // A superseded attempt is not a failure to show: the newer one decides.
-      if (!isSuperseded(error)) this.emit('error', { type: 'error', error }, correlationId);
+      // Neither is a cancellation followed at once by a newer connect (a hook
+      // switching wallets aborts its pending connect, then starts the next).
+      const switched = error.code === 'USER_REJECTED' && call !== this.connectCalls;
+      if (!isSuperseded(error) && !switched) this.emit('error', { type: 'error', error }, correlationId);
       throw error;
     }
   }
@@ -2402,7 +2454,7 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'signTransaction:start', 'signTransaction', {}, correlationId);
     try {
-      this.assertNetworkOk(session);
+      await this.assertWriteNetwork(session);
       const ctx = this.createAdapterContext();
       const result = await adapter.signTransaction(ctx, session, params);
 
@@ -2494,13 +2546,16 @@ export class PartyLayerClientBase {
     const correlationId = newCorrelationId();
     this.log('debug', 'submitTransaction:start', 'submitTransaction', {}, correlationId);
     let dispatch: CommandDispatch | undefined;
+    /** Set when the wallet chooses the command id (see UnboundCalls). */
+    let unbound: ReturnType<UnboundCalls['begin']> | undefined;
     /** The adapter was asked: from here an error without a verdict is an unknown outcome. */
     let handedOver = false;
     try {
-      this.assertNetworkOk(session);
+      await this.assertWriteNetwork(session);
       const ctx = this.createAdapterContext();
       // Recorded just before the wallet is asked; refuses an id still in flight.
       dispatch = this.dispatchedCommands.begin(dispatchId, String(session.walletId), String(session.sessionId));
+      if (!submittedCommandId) unbound = this.unboundCalls.begin(String(session.sessionId));
       handedOver = true;
       // The receipt is checked against the command id this call submitted, so
       // a receipt for another command is never reported as this one's.
@@ -2524,11 +2579,14 @@ export class PartyLayerClientBase {
       // A definite refusal of a command id this client already submitted, or
       // one after the wallet reported the command signed or committed, says
       // nothing about the ledger: unknown, never a failure.
+      if (unbound) error = unbound.failed(error, err, String(session.walletId));
       if (dispatch) error = dispatch.failed(error, err);
       this.reportSubmitFailure(session.sessionId, error, err, { submittedCommandId, requestCommandId }, correlationId);
       this.emit('error', { type: 'error', error }, correlationId);
       if (handedOver) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
+    } finally {
+      unbound?.end();
     }
   }
 
@@ -2586,7 +2644,8 @@ export class PartyLayerClientBase {
     this.assertNotAnonymousInFlight(anonymous);
     const dispatch = this.dispatchedCommands.begin(submittedCommandId, walletId, String(sessionId));
     if (anonymous) this.anonymousInflight.add(anonymous);
-    const releaseAnonymous = () => { if (anonymous) this.anonymousInflight.delete(anonymous); };
+    const unbound = submittedCommandId ? undefined : this.unboundCalls.begin(String(sessionId));
+    const releaseAnonymous = () => { if (anonymous) this.anonymousInflight.delete(anonymous); unbound?.end(); };
     this.forgetTx(submittedCommandId);
     // The bridge holds a failure the wallet pushes for this command until the
     // call answers, exactly as for its own submit calls (see InflightCommands).
@@ -2612,6 +2671,7 @@ export class PartyLayerClientBase {
       // refusal of a command id this client already submitted, or one after
       // the wallet reported the command signed or committed, is unknown too.
       let surfaced = unknownAfterDispatch(error, err, walletId, submittedCommandId);
+      if (unbound) surfaced = unbound.failed(surfaced, err, walletId);
       if (dispatch) surfaced = dispatch.failed(surfaced, err);
       const converted = surfaced !== error;
       error = surfaced;
@@ -2731,7 +2791,13 @@ export class PartyLayerClientBase {
         (error as { details?: Record<string, unknown> }).details = { ...error.details, walletRpcCode };
       }
       this.emit('error', { type: 'error', error });
-      this.expireOnWalletRefusal(session, err, error);
+      // A ledgerApi 4100 is a scope refusal (the wallet's token cannot reach
+      // that resource), not the end of the session: only an explicit
+      // SESSION_EXPIRED without one ends it here. A 4100 on a sign, submit or
+      // transfer still ends the session.
+      const scopeRefusal = walletRpcCode === 4100 || jsonRpcError(err)?.code === 4100 ||
+        error.details?.rpcCode === 4100;
+      if (!scopeRefusal) this.expireOnWalletRefusal(session, err, error);
       throw error;
     }
   }
@@ -2789,6 +2855,8 @@ export class PartyLayerClientBase {
   private readonly anonymousInflight = new Set<string>();
   /** Command ids this client handed to a wallet (see DispatchedCommands). */
   private readonly dispatchedCommands = new DispatchedCommands();
+  /** Calls whose command id the wallet chooses (see UnboundCalls). */
+  private readonly unboundCalls = new UnboundCalls();
   /** Typed transfers awaiting their answer, and the statuses held for them. */
   private runningTransfers = 0;
   private readonly transferHeld = new HeldStatuses();
@@ -2853,9 +2921,10 @@ export class PartyLayerClientBase {
   }
 
   /**
-   * The wallet answered a sign, submit, transfer or ledger call for `session`
-   * with "this session is no longer accepted" (SESSION_EXPIRED, or a 4100 the
-   * call reported otherwise, such as an unknown outcome after signing). End
+   * The wallet answered a sign, submit or transfer call for `session` with
+   * "this session is no longer accepted" (SESSION_EXPIRED, or a 4100 the call
+   * reported otherwise, such as an unknown outcome after signing), or a ledger
+   * call with SESSION_EXPIRED that is not a 4100 scope refusal. End
    * that session once, as a wallet-pushed expiry does, so later calls do not
    * keep failing on a dead session. The call's own error is unchanged.
    */
@@ -2870,6 +2939,18 @@ export class PartyLayerClientBase {
     this.setActiveSession(null);
     void this.removeSession(active.sessionId, true);
     this.emit('session:expired', { type: 'session:expired', sessionId: active.sessionId });
+    // Release the wallet's side too (a WalletConnect pairing, the native
+    // owner's connection), best effort: the wallet already refused the session.
+    const adapter = this.adapters.get(active.walletId);
+    if (adapter && !this.disconnecting.has(active)) {
+      this.disconnecting.add(active);
+      const failed = (error: unknown) => this.log('warn', 'wallet:revoke_failed', 'The wallet could not release a session it refused', {
+        walletId: String(active.walletId), error: error instanceof Error ? error.message : String(error),
+      });
+      // Called now, not later: a native owner starts closing at once, so a
+      // click that follows waits for it instead of being torn down by it.
+      try { void adapter.disconnect(this.createAdapterContext(), active).catch(failed); } catch (error) { failed(error); }
+    }
     this.scheduleRewarm();
   }
 
@@ -2950,15 +3031,18 @@ export class PartyLayerClientBase {
     this.log('debug', 'requestTransfer:start', 'requestTransfer', {}, correlationId);
     let requested = false;
     let settled = false;
+    /** The wallet chooses the transfer's command id (see UnboundCalls). */
+    let unbound: ReturnType<UnboundCalls['begin']> | undefined;
     const settle = (commandId: string | undefined, verdict: boolean, mayHaveCommitted: boolean) => {
       if (!requested || settled) return commandId;
       settled = true;
       return this.settleTransfer(commandId, verdict, mayHaveCommitted);
     };
     try {
-      this.assertNetworkOk(session);
+      await this.assertWriteNetwork(session);
       const ctx = this.createAdapterContext();
       requested = true;
+      unbound = this.unboundCalls.begin(String(session.sessionId));
       this.runningTransfers += 1;
       const result = await adapter.requestTransfer(ctx, session, safeIntent);
 
@@ -3005,6 +3089,8 @@ export class PartyLayerClientBase {
           { walletId: String(session.walletId), ...(commandId ? { commandId } : {}) }, err,
         );
       }
+      // A refusal or lost session after the wallet reported the transfer signed is unknown.
+      if (unbound) error = unbound.failed(error, err, String(session.walletId));
       // Exactly one terminal tx:status for a definite failure; none for an
       // unknown outcome.
       const verdict = errorIsVerdict(error);
@@ -3013,6 +3099,8 @@ export class PartyLayerClientBase {
       this.emit('error', { type: 'error', error }, correlationId);
       if (requested) this.expireOnWalletRefusal(session, err, walletAnswer);
       throw error;
+    } finally {
+      unbound?.end();
     }
   }
 
@@ -3087,7 +3175,12 @@ export class PartyLayerClientBase {
         ensureSession: () => this.getActiveSession(),
         walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
         beginSubmission: (params) => this.beginNativeSubmission(params),
-        guardNetwork: () => { if (this.activeSession) this.assertNetworkOk(this.activeSession); },
+        guardNetwork: async (method) => {
+          const session = this.activeSession;
+          if (!session) return;
+          if (method === 'ledgerApi') this.assertNetworkOk(session);
+          else await this.assertWriteNetwork(session);
+        },
         subscribe: (changed) => {
           const connected = this.on('session:connected', changed);
           const disconnected = this.on('session:disconnected', changed);
@@ -3185,6 +3278,12 @@ export class PartyLayerClientBase {
       } else if (update.commandId && update.status === 'submitted') {
         // Signed or executed (without an update id): the wallet has the command.
         this.dispatchedCommands.pushedSigned(update.commandId);
+      }
+      // An id this client never dispatched may be the one the wallet chose for
+      // a call it is running without one (see UnboundCalls).
+      if (update.commandId && (update.updateId || update.status === 'submitted') &&
+        !this.dispatchedCommands.knows(update.commandId)) {
+        this.unboundCalls.pushedSigned(String(sessionId), update.commandId);
       }
       if (!live()) {
         // A status the bridge held for a submit call arrives when that call

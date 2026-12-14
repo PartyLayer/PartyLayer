@@ -56,7 +56,11 @@ export function adapterListKey(list: readonly unknown[] | undefined): string {
   return list.map((item) => {
     if (item && typeof item === 'object') {
       const walletId = (item as { walletId?: unknown }).walletId;
-      if (walletId !== undefined) return `w:${String(walletId)}`;
+      if (walletId !== undefined) {
+        // A remote wallet's saved URL is part of what it reaches (configKey).
+        const configKey = (item as { configKey?: unknown }).configKey;
+        return typeof configKey === 'string' ? `w:${String(walletId)}@${configKey}` : `w:${String(walletId)}`;
+      }
       const providerId = (item as { providerId?: unknown }).providerId;
       if (providerId !== undefined) return `p:${String(providerId)}`;
       return identity(item);

@@ -432,6 +432,20 @@ describe('createRemoteWalletAdapter: a URL the user saves during the session', (
   });
 });
 
+describe('createRemoteWalletAdapter: configKey', () => {
+  it('names the URL and networks the adapter reaches, so an edited saved URL is a different adapter', () => {
+    const a = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://a.example/api' });
+    const same = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://a.example/api' });
+    const b = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://b.example/api' });
+    const otherNetworks = createRemoteWalletAdapter({ ...OPTIONS, url: 'https://a.example/api', networks: ['mainnet'] });
+    expect(a.configKey).toContain('https://a.example/api');
+    expect(same.configKey).toBe(a.configKey);
+    expect(b.configKey).not.toBe(a.configKey);
+    expect(otherNetworks.configKey).not.toBe(a.configKey);
+    expect(String(b.walletId)).toBe(String(a.walletId));
+  });
+});
+
 describe('createRemoteWalletAdapter: session storage and restore', () => {
   it('restores after a reload from its own scoped session, and never clears the page-global discovery key', async () => {
     const removeItem = vi.spyOn(Storage.prototype, 'removeItem');

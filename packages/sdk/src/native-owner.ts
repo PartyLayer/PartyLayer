@@ -42,6 +42,8 @@ interface Operation {
   abort: AbortController;
   id?: string;
   identity?: NativeIdentity;
+  /** A silent restore probe, which a user's connect may cancel. */
+  restore?: true;
 }
 
 /** The live native connection: the official client's session, or one restored by PartyLayer. */
@@ -156,10 +158,27 @@ async function readIdentity(
   registration: Registration,
   signal: AbortSignal
 ): Promise<NativeIdentity> {
-  const account = await abortable(
-    provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
-    signal
-  );
+  let account: CIP0103Account;
+  try {
+    account = await abortable(
+      provider.request<CIP0103Account>({ method: 'getPrimaryAccount' }),
+      signal
+    );
+  } catch (error) {
+    if (signal.aborted || hasErrorCode(error, IDENTITY_LOSS_CODES)) throw error;
+    // The wallet answered but gave no account (a reloaded extension answers
+    // "No authorized account"). Only its own "not connected" ends the session:
+    // a wallet that answers status with isConnected:false is reachable and
+    // says the session is over. One that cannot answer keeps it for a retry.
+    let status: unknown;
+    try {
+      status = await abortable(provider.request({ method: 'status' }), signal);
+    } catch {
+      throw error;
+    }
+    if (explicitlyDisconnected(status)) throw ended(disconnected());
+    throw error;
+  }
   try {
     assertPrimaryParty(account);
   } catch (error) {
@@ -247,6 +266,19 @@ export class NativeConnectionOwner {
       if (running.length) await Promise.allSettled(running);
       else await new Promise((resolve) => setTimeout(resolve, 0));
     }
+  }
+
+  /**
+   * Abandon a silent restore probe that is still running, so a user's connect
+   * reaches its wallet inside the click's gesture instead of waiting for the
+   * probe. The restore then fails as "could not be reached": the saved
+   * session is kept, never ended. Nothing else is cancelled.
+   */
+  cancelRestore(): void {
+    const operation = this.operation;
+    if (!operation?.restore) return;
+    operation.abort.abort();
+    this.operation = null;
   }
 
   assertAvailable(): void {
@@ -576,7 +608,7 @@ export class NativeConnectionOwner {
     const registration = expected && this.registrations.get(expected.id);
     if (!registration) return null;
     registration.expected = expected;
-    const operation: Operation = { abort: new AbortController() };
+    const operation: Operation = { abort: new AbortController(), restore: true };
     this.operation = operation;
     const timeout = setTimeout(() => operation.abort.abort(), SILENT_PROBE_TIMEOUT_MS);
     const adapter = this.wrap(registration);

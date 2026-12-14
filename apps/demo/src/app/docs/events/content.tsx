@@ -89,7 +89,7 @@ interface Session {
       <P><Strong>Triggered by:</Strong></P>
       <UL>
         <LI>Session expiration check in <Code>{'getActiveSession()'}</Code>: emitted once, and with no <Code>{'session:disconnected'}</Code></LI>
-        <LI>A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that could not be reached does not expire the saved session.</LI>
+        <LI>A restore the wallet refused: it reports no session, another party or network, or an unauthorized refusal. A wallet that answers without an account and reports <Code>{'isConnected: false'}</Code> (an extension that starts disconnected after a reload) refused it too. A wallet that could not be reached does not expire the saved session.</LI>
       </UL>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
@@ -199,7 +199,7 @@ interface PartyLayerError extends Error {
         <LI>The user switching a generic CIP-0103 wallet to another network while connected (once per change)</LI>
         <LI>Under <Code>{'strict'}</Code> on mainnet, a wallet that did not report its network at all (<Code>{"actual: 'unreported'"}</Code>); the connect is refused</LI>
       </UL>
-      <P>A wallet that reports no network (nothing, or <Code>{'canton:unknown'}</Code>) and is not tied to one by its host gets a session with <Code>{'networkReported: false'}</Code>: its <Code>{'network'}</Code> is the dApp&apos;s, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read. A confirmation read through the wallet is not a settlement check; use <Code>{'createApplicationLedgerReader'}</Code> or your own participant for that.</P>
+      <P>A wallet that reports no network (nothing, or <Code>{'canton:unknown'}</Code>) and is not tied to one by its host gets a session with <Code>{'networkReported: false'}</Code>: its <Code>{'network'}</Code> is the dApp&apos;s, assumed rather than verified. The wallet ledger reader asks such a wallet for its network again before every read, and so does the client before every write (<Code>{'submitTransaction'}</Code>, <Code>{'requestTransfer'}</Code>, <Code>{'signTransaction'}</Code>, and <Code>{'prepareExecute'}</Code> / <Code>{'prepareExecuteAndWait'}</Code> on <Code>{'asProvider()'}</Code>): a write the wallet now places on another network is refused with <Code>{'NETWORK_MISMATCH'}</Code> before anything is sent, and under <Code>{"networkEnforcement: 'strict'"}</Code> on mainnet a write is refused while the wallet still names no network. The flag follows the wallet&apos;s latest identity report. A confirmation read through the wallet is not a settlement check; use <Code>{'createApplicationLedgerReader'}</Code> or your own participant for that.</P>
       <P><Strong>Metrics mapping:</Strong></P>
       <UL>
         <LI>No direct metric</LI>

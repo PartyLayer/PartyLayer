@@ -42,6 +42,7 @@ async function fixture() {
   const push = (event: Record<string, unknown>) => { for (const listener of listeners.get('txChanged') ?? []) listener(event); };
   const submit = vi.fn<[Record<string, unknown>], Promise<unknown>>();
   const other = vi.fn<[string], void>();
+  const transfer = vi.fn<[unknown], Promise<unknown>>();
   const provider: CIP0103Provider = {
     request: (async ({ method, params }: { method: string; params?: Record<string, unknown> }) => {
       if (method === 'connect') return { isConnected: true };
@@ -65,6 +66,7 @@ async function fixture() {
     providerId: 'progress-test', name: 'Progress Test', type: 'browser',
     detect: async () => true, provider: () => provider, restore: async () => provider,
   };
+  (source as unknown as { requestTransfer: unknown }).requestTransfer = transfer;
   const client = createPartyLayer({
     network: 'devnet',
     app: { name: 'Progress fixture', origin: 'https://dapp.test' },
@@ -81,7 +83,7 @@ async function fixture() {
   client.on('tx:status', (event) => { events.push(event as TxStatusEvent); });
   const terminal = () => events.filter((event) => ['committed', 'failed', 'rejected'].includes(event.status))
     .map((event) => [event.status, event.commandId]);
-  return { client, submit, push, terminal, other };
+  return { client, submit, push, terminal, other, transfer };
 }
 
 const tx = (commandId: string) => ({ signedTx: { commandId, commands: [] } });
@@ -171,6 +173,85 @@ describe('a wallet answer after it pushed signed', () => {
     });
     await expect(client.submitTransaction(tx('s4'))).rejects.toMatchObject({ code: 'USER_REJECTED' });
     expect(terminal()).toEqual([['rejected', 's4']]);
+  });
+});
+
+describe('a wallet that chooses the command id pushed signed', () => {
+  const anonymous = { signedTx: { commands: [] } };
+  const signedThen = (code: number) => async () => {
+    pushRef.push!({ status: 'pending', commandId: 'wallet-cmd-1' });
+    pushRef.push!({ status: 'signed', commandId: 'wallet-cmd-1' });
+    throw rpcError(code, 'ended after signing');
+  };
+  const pushRef: { push?: (event: Record<string, unknown>) => void } = {};
+
+  it.each([
+    ['a refusal (4001)', 4001],
+    ['an unauthorized session (4100)', 4100],
+  ])('keeps %s after signing unknown for a submit without a command id', async (_name, code) => {
+    const { client, submit, push, terminal } = await fixture();
+    pushRef.push = push;
+    submit.mockImplementationOnce(signedThen(code));
+    await expect(client.submitTransaction(anonymous)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'wallet-cmd-1', reason: 'wallet_signed' },
+    });
+    expect(terminal()).toEqual([]);
+  });
+
+  it('keeps a refusal after signing unknown when only the app\'s requestCommandId is known', async () => {
+    const { client, submit, push, terminal } = await fixture();
+    pushRef.push = push;
+    submit.mockImplementationOnce(signedThen(4001));
+    await expect(client.submitTransaction(anonymous, { requestCommandId: 'app-1' })).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'wallet-cmd-1' },
+    });
+    expect(terminal()).toEqual([]);
+  });
+
+  it('keeps a refusal after signing unknown on asProvider() without a command id', async () => {
+    const { client, submit, push, terminal } = await fixture();
+    pushRef.push = push;
+    submit.mockImplementationOnce(signedThen(4001));
+    await expect(client.asProvider().request({ method: 'prepareExecuteAndWait', params: { commands: [] } }))
+      .rejects.toMatchObject({ code: -32002 });
+    expect(terminal()).toEqual([]);
+  });
+
+  it('keeps a refusal before signing definite, and a later call is not marked by an earlier push', async () => {
+    const { client, submit, push, terminal } = await fixture();
+    submit.mockImplementationOnce(async () => {
+      push({ status: 'pending', commandId: 'wallet-cmd-2' });
+      throw rpcError(4001, 'User rejected');
+    });
+    await expect(client.submitTransaction(anonymous)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    // A signed push while no call runs is attributed to nothing.
+    push({ status: 'signed', commandId: 'wallet-cmd-3' });
+    submit.mockRejectedValueOnce(rpcError(4001, 'User rejected'));
+    await expect(client.submitTransaction(anonymous)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+    expect(terminal().map(([status]) => status)).toEqual(['rejected', 'rejected']);
+  });
+
+  it('keeps a typed transfer refused after the wallet pushed it signed unknown', async () => {
+    const { client, transfer, push, terminal } = await fixture();
+    const intent = { receiver: 'party::bob', amount: '1', instrumentId: { admin: 'party::registry', id: 'CC' } };
+    transfer.mockImplementationOnce(async () => {
+      push({ status: 'signed', commandId: 'wallet-xfer-1' });
+      throw rpcError(4001, 'User rejected');
+    });
+    await expect(client.requestTransfer(intent)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN', details: { commandId: 'wallet-xfer-1', reason: 'wallet_signed' },
+    });
+    expect(terminal()).toEqual([]);
+    // Without a signed push the refusal stays definite.
+    transfer.mockRejectedValueOnce(rpcError(4001, 'User rejected'));
+    await expect(client.requestTransfer(intent)).rejects.toMatchObject({ code: 'USER_REJECTED' });
+  });
+
+  it('still reports the wallet\'s own -32003 after signing as failed', async () => {
+    const { client, submit, push } = await fixture();
+    pushRef.push = push;
+    submit.mockImplementationOnce(signedThen(-32003));
+    await expect(client.submitTransaction(anonymous)).rejects.toMatchObject({ details: { transactionStatus: 'failed' } });
   });
 });
 

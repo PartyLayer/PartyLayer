@@ -67,7 +67,7 @@ export interface ExtensionChannelOptions {
 }
 
 /** Default time in ms an extension has to answer the liveness read before `connect`. */
-export const EXTENSION_LIVENESS_TIMEOUT_MS = 3_000;
+export const EXTENSION_LIVENESS_TIMEOUT_MS = 5_000;
 
 /**
  * Ceiling in ms for a user-approval request (`signMessage`, `prepareExecute`,

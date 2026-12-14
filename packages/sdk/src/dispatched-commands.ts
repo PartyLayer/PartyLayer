@@ -280,3 +280,58 @@ export class DispatchedCommands {
     if (victim !== undefined) this.entries.delete(victim);
   }
 }
+
+/** A call whose command id the wallet chooses, so it is unknown while the call runs. */
+export interface UnboundCall {
+  /**
+   * The error the caller surfaces for this call's failure: an unknown outcome
+   * when the wallet reported a command signed or committed while the call ran
+   * and the failure is not the wallet's own failed verdict, otherwise `error`.
+   */
+  failed(error: PartyLayerError, raw: unknown, walletId: string | undefined): PartyLayerError;
+  /** The call answered; stop attributing pushes to it. */
+  end(): void;
+}
+
+/**
+ * Submissions without a command id, and typed transfers, still waiting for
+ * the wallet. A wallet that assigns its own command id reports it signed
+ * (`txChanged` `signed`) under an id this client never dispatched, so the
+ * id-based rule ("signed, then a refusal, is unknown") cannot see it. While
+ * such calls run on a session, a signed or committed push for an id this
+ * client does not know is taken as theirs: a later refusal, lost session or
+ * disconnect of any of them becomes an unknown outcome. With several in
+ * flight the push cannot be attributed, so every one of them is marked; an
+ * unknown outcome never invites a resubmit, a wrong definite answer would.
+ */
+export class UnboundCalls {
+  private readonly calls = new Set<{ session: string; ids: Set<string> | null }>();
+
+  begin(session: string): UnboundCall {
+    const call = { session, ids: null as Set<string> | null };
+    this.calls.add(call);
+    return {
+      end: () => { this.calls.delete(call); },
+      failed: (error, raw, walletId) => {
+        this.calls.delete(call);
+        if (!call.ids || error.code === 'SUBMISSION_OUTCOME_UNKNOWN' ||
+          error.details?.transactionStatus === 'failed') return error;
+        const [commandId] = call.ids.size === 1 ? [...call.ids] : [];
+        return new SubmissionOutcomeUnknownError(
+          'The wallet signed this request before it ended; it may commit. Confirm on the ledger and never resubmit.',
+          { ...(walletId ? { walletId } : {}), ...(commandId ? { commandId } : {}), reason: 'wallet_signed' },
+          raw instanceof Error ? raw : error,
+        );
+      },
+    };
+  }
+
+  /** The wallet reported `commandId`, which this client never dispatched, signed or committed on `session`. */
+  pushedSigned(session: string, commandId: string): void {
+    for (const call of this.calls) {
+      if (call.session !== session) continue;
+      call.ids ??= new Set();
+      if (call.ids.size < 8) call.ids.add(commandId);
+    }
+  }
+}
