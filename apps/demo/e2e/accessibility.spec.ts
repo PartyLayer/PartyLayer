@@ -34,6 +34,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function scan(page: Page, testInfo: TestInfo, selector: string) {
+  // Reduced motion keeps a short fade on open and between views; measure
+  // contrast on the settled frame, not mid-fade.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .map((animation) => animation.finished.catch(() => undefined))));
   const results = await new AxeBuilder({ page })
     .include(selector)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
