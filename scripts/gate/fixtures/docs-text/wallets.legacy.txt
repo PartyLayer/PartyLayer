@@ -1,0 +1,338 @@
+Wallets & Adapters
+PartyLayer includes built-in wallet adapters and supports custom adapters for any Canton wallet. Wallets are discovered through the registry and CIP-0103 native provider detection.
+The default catalog is included with the kit; no per-wallet installation is required. Custom adapters are an advanced extension point. For transports and a page per integration, see the Canton wallet directory.
+Built-in Wallets
+Wallet
+Networks
+Opt-in
+Additional setup
+Console Wallet
+devnet, testnet, mainnet
+No
+Included
+5N Loop
+devnet, mainnet, testnet (additional)
+No
+Included
+Cantor8
+devnet, mainnet
+No
+Included
+Bron
+devnet, testnet, mainnet
+Yes
+Your OAuth/API configuration
+Nightly
+mainnet
+No
+Included
+Cauri Wallet
+devnet, mainnet
+No
+Included
+OneSwap V2 Wallet
+devnet, mainnet
+No
+Included
+Send
+mainnet, testnet, devnet
+No
+Included
+Walley
+mainnet, testnet, devnet
+No
+Included
+WalletConnect
+devnet, testnet, mainnet
+Yes
+Your project ID
+Vala Wallet
+devnet
+No
+Included
+Ekiden Wallet
+testnet, mainnet
+No
+Included
+Supanova Wallet
+devnet, mainnet
+No
+Included
+Grofty Wallet
+mainnet
+No
+Included
+ℹ️ Note
+Wallets marked Opt-in (Bron, WalletConnect) require explicit configuration: pass bron for OAuth/API access and walletConnectwith your Cloud project id. Their runtime dependencies are included. The default catalog supplies the other supported wallets for the configured network and channel.
+A network marked (additional) comes from the registry entry's additionalNetworks: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only supportedNetworks do not list it.
+Capability Matrix
+Not every wallet supports every operation. This matrix is generated from the active SDK integrations. Check it before building features that depend on specific capabilities.
+Wallet
+connect
+signMessage
+signTransaction
+submitTransaction
+ledgerApi
+restore
+Console Wallet
+supported
+supported
+none
+supported
+supported
+supported
+5N Loop
+supported
+supported
+none
+supported
+supported
+supported
+Cantor8
+supported
+supported
+none
+supported
+none
+supported
+Bron
+supported
+supported
+supported
+none
+supported
+supported
+Nightly
+supported
+supported
+none
+supported
+supported
+supported
+Cauri Wallet
+supported
+supported
+none
+supported
+supported
+supported
+OneSwap V2 Wallet
+supported
+supported
+none
+supported
+none
+supported
+Send
+supported
+supported
+none
+supported
+supported
+supported
+Walley
+supported
+supported
+none
+supported
+supported
+supported
+WalletConnect
+supported
+supported
+none
+supported
+supported
+supported
+Vala Wallet
+supported
+supported
+none
+supported
+supported
+supported
+Ekiden Wallet
+supported
+supported
+none
+supported
+none
+supported
+Supanova Wallet
+supported
+supported
+none
+supported
+supported
+supported
+Grofty Wallet
+supported
+supported
+none
+supported
+none
+supported
+Capability Notes
+Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError pointing you at this fix.
+Send: the default catalog uses the native announce path. Select Devnet, Testnet or Mainnet in the extension to match the dApp. Send Connect handles login and passkey approval. See the Send guide.
+Loop: the default catalog connects Loop through Loop's own CIP-0103 provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its ledgerApi goes through Loop's proxy, and requestTransfer through the profile's typed-transfer hook. A session saved by the deprecated LoopAdapter signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.
+Nightly: the default catalog connects the Nightly extension (1.51.54 and later) through official CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer method, so build transfers as Ledger commands and use submitTransaction. Nightly starts disconnected after a reload, so a saved session expires and the user approves a new connect in Nightly.
+Cantor8: hosted popup integration. Use submitTransactionfor its combined sign-and-execute flow. Separate message signing, transaction signing and Ledger API access are not exposed by this integration.
+Bron, submitTransaction: Bron is a remote signer (OAuth), it signs commands but does not submit them directly to the ledger. Pair signTransaction with your own participant submission, or call ledgerApi against /v2/commands/submit-and-wait and let Bron sign the pre-built command. Requires the bron configuration with auth and api.
+Session restore: support depends on the wallet and its live authentication. A stored PartyLayer session alone does not establish a wallet connection. Official popup providers are probed before restoration; OneSwap requires a fresh explicit connection. See Advanced → Session Persistence for per-wallet behavior.
+Adding Bron (Enterprise)
+code: import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+code: 
+code: // Your own project id from https://dashboard.reown.com (see Quick start: Enable WalletConnect).
+code: const walletConnect = { projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID! };
+code: const bron = {
+code:   auth: {
+code:     clientId: 'your-client-id',
+code:     redirectUri: 'https://your-app.com/auth/callback',
+code:     authorizationUrl: 'https://auth.bron.example/authorize',
+code:     tokenUrl: 'https://auth.bron.example/token',
+code:   },
+code:   api: { baseUrl: 'https://api.bron.example' },
+code: };
+code: 
+code: <PartyLayerKit network="mainnet" appName="My dApp" walletConnect={walletConnect} bron={bron}>
+code:   <ConnectButton />
+code: </PartyLayerKit>
+Wallet Discovery
+PartyLayer discovers wallets through two mechanisms:
+1. Registry Discovery
+On initialization, the SDK fetches the wallet registry from registry.partylayer.xyz. The registry contains wallet metadata, names, icons, capabilities, install hints, and supported networks. Entries are validated against the registry schema on every build; they are not signed today.
+If the registry is unreachable, the SDK gracefully falls back to adapter-only discovery, which can preserve known wallet entries. Hosted-wallet login and ledger access still require their services.
+2. CIP-0103 Native Detection
+The SDK scans window.canton.* for CIP-0103 compliant providers injected by wallet extensions. Native wallets appear first in the wallet list with a "Native" badge.
+code: // What the SDK does internally:
+code: import { discoverInjectedProviders } from '@partylayer/provider';
+code: 
+code: const providers = discoverInjectedProviders();
+code: // → [{ id: 'console', provider: CIP0103Provider }, ...]
+getBuiltinAdapters
+Returns the synchronous legacy subset (Loop, Cantor8), not the complete default catalog. It is for a client that passes its own adapters list, which does not run the registry loaders:
+code: import { getBuiltinAdapters } from '@partylayer/sdk';
+code: 
+code: const adapters = getBuiltinAdapters();
+code: // → [LoopAdapter, Cantor8Adapter]
+The default client registers neither LoopAdapter nor NightlyAdapter. It connects Loop through Loop's own CIP-0103 provider and Nightly through the generic announce path. Both classes are still exported from @partylayer/sdk but are deprecated. To keep the old Loop path during the deprecation window, pass new LoopAdapter() in adapters or additionalAdapters: it shadows the default path, and the two never both initialize Loop on one page. Remove NightlyAdapter: Nightly 1.51.54 no longer has the methods it submits and transfers with.
+The default client loads Cantor8's adapter on demand, the first time it lists wallets or restores a session and the registry offers Cantor8 on the client's network. Until then client.getAdapter('cantor8') returns undefined.
+ConsoleAdapter is still exported from @partylayer/sdk but is deprecated: the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR mode, import it from @partylayer/adapter-console and pass it in adapters.
+SendAdapter is deprecated the same way: Send Connect speaks CIP-0103 natively, and the default client connects it through the generic announce path. Remove it from adapters or additionalAdapters.
+Creating a Custom Adapter
+New wallets should follow CIP-0103 Path A or B. The following advanced example documents the existing WalletAdapter contract for application-owned integrations and test fixtures:
+code: import type {
+code:   WalletAdapter, AdapterContext, AdapterDetectResult,
+code:   AdapterConnectResult, Session, SignMessageParams,
+code:   SignTransactionParams, SubmitTransactionParams,
+code: } from '@partylayer/core';
+code: 
+code: class MyWalletAdapter implements WalletAdapter {
+code:   readonly walletId = 'my-wallet' as WalletId;
+code:   readonly name = 'My Custom Wallet';
+code: 
+code:   getCapabilities() {
+code:     return ['connect', 'disconnect', 'signMessage', 'signTransaction'];
+code:   }
+code: 
+code:   async detectInstalled(): Promise<AdapterDetectResult> {
+code:     const installed = typeof window !== 'undefined' && !!window.myWallet;
+code:     return { installed, reason: installed ? undefined : 'Extension not found' };
+code:   }
+code: 
+code:   async connect(ctx: AdapterContext, opts?: { timeoutMs?: number }): Promise<AdapterConnectResult> {
+code:     const result = await window.myWallet.connect({
+code:       appName: ctx.appName,
+code:       network: ctx.network,
+code:     });
+code:     return {
+code:       partyId: result.partyId,
+code:       session: { metadata: result.metadata },
+code:       capabilities: this.getCapabilities(),
+code:     };
+code:   }
+code: 
+code:   async disconnect(ctx: AdapterContext, session: Session): Promise<void> {
+code:     await window.myWallet.disconnect();
+code:   }
+code: 
+code:   async signMessage(ctx: AdapterContext, session: Session, params: SignMessageParams) {
+code:     const sig = await window.myWallet.sign(params.message);
+code:     return {
+code:       signature: sig,
+code:       partyId: session.partyId,
+code:       message: params.message,
+code:     };
+code:   }
+code: 
+code:   async signTransaction(ctx: AdapterContext, session: Session, params: SignTransactionParams) {
+code:     const result = await window.myWallet.signTx(params.tx);
+code:     return {
+code:       signedTx: result.signedPayload,
+code:       transactionHash: result.txHash,
+code:       partyId: session.partyId,
+code:     };
+code:   }
+code: }
+Registering at Runtime
+Register adapters at runtime using the client's registerAdapter method:
+code: import { createPartyLayer } from '@partylayer/sdk';
+code: 
+code: const client = createPartyLayer({ network: 'mainnet', app: { name: 'My dApp' } });
+code: 
+code: // Register your custom adapter
+code: client.registerAdapter(new MyWalletAdapter());
+code: 
+code: // Now it appears in listWallets(); the client emits 'wallets:changed'
+code: const wallets = await client.listWallets();
+It accepts the same forms as the adapters option, including a remote wallet from createRemoteWalletAdapter for a URL the user saved. The client emits wallets:changed, so the React provider re-lists without a new client.
+WalletAdapter Interface
+Prop
+Type
+Default
+Description
+walletId
+readonly WalletId
+—
+Unique wallet identifier.
+name
+readonly string
+—
+Human-readable wallet name.
+getCapabilities()
+() => CapabilityKey[]
+—
+Return supported capabilities.
+detectInstalled()
+() => Promise<AdapterDetectResult>
+—
+Check if wallet is installed. Returns { installed, reason? }.
+connect()
+(ctx, opts?) => Promise<AdapterConnectResult>
+—
+Establish wallet connection. Returns { partyId, session, capabilities }.
+disconnect()
+(ctx, session) => Promise<void>
+—
+Close connection. Required.
+restore?()
+(ctx, persisted) => Promise<Session | null>
+optional
+Restore a persisted session.
+signMessage?()
+(ctx, session, params) => Promise<SignedMessage>
+optional
+Sign arbitrary message.
+signTransaction?()
+(ctx, session, params) => Promise<SignedTransaction>
+optional
+Sign transaction.
+submitTransaction?()
+(ctx, session, params) => Promise<TxReceipt>
+optional
+Sign and submit transaction.
+ledgerApi?()
+(ctx, session, params) => Promise<LedgerApiResult>
+optional
+Proxy a JSON Ledger API request.

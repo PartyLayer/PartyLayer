@@ -1,0 +1,273 @@
+Vanilla JS
+Use PartyLayer without React by working directly with the PartyLayerClient. This is the foundation the React hooks are built on.
+Creating a Client
+code: import { createPartyLayer } from '@partylayer/sdk';
+code: 
+code: const client = createPartyLayer({
+code:   network: 'mainnet',
+code:   app: {
+code:     name: 'My dApp',
+code:     origin: window.location.origin,
+code:   },
+code: });
+Configuration Options
+Prop
+Type
+Default
+Description
+network
+"devnet" | "testnet" | "mainnet"
+—
+Canton network to connect to. A CAIP-2 id of a known Canton network (canton:da-devnet, canton:devnet) is accepted and read as its short name.
+app.name
+string
+—
+Your application name, shown during wallet connection.
+app.origin
+string
+window.location.origin
+Origin URL for session binding.
+registryUrl
+string
+"https://registry.partylayer.xyz"
+Wallet registry URL.
+channel
+"stable" | "beta"
+"stable"
+Registry channel.
+storage
+StorageAdapter
+Browser localStorage
+Custom SDK cache storage; cached state is not wallet authorization. This differs from standalone session-store defaults.
+crypto
+CryptoAdapter
+—
+Custom crypto adapter.
+registryPublicKeys
+string[]
+—
+Public keys for registry signature verification.
+adapters
+(WalletAdapter | AdapterClass)[]
+Built-in adapters
+Custom adapter list.
+telemetry
+TelemetryConfig | TelemetryAdapter
+—
+Telemetry configuration (opt-in).
+logger
+LoggerAdapter
+—
+Custom logger adapter.
+Wallet Management
+listWallets
+List all available wallets from the registry and registered adapters. Resilient, falls back to adapter-only list if the registry is unreachable.
+code: const wallets = await client.listWallets();
+code: 
+code: for (const wallet of wallets) {
+code:   console.log(wallet.name, wallet.walletId);
+code:   console.log('  Capabilities:', wallet.capabilities);
+code:   console.log('  Networks:', wallet.networks);
+code: }
+code: 
+code: // With filter
+code: const signingWallets = await client.listWallets({
+code:   requiredCapabilities: ['signTransaction'],
+code:   includeExperimental: false,
+code: });
+registerAdapter
+Advanced: register an application-owned adapter at runtime. For Bron, prefercreatePartyLayer({ ..., bron: config }); its dependencies are included.
+code: import { BronAdapter } from '@partylayer/sdk';
+code: 
+code: client.registerAdapter(
+code:   new BronAdapter({
+code:     auth: {
+code:       clientId: 'your-client-id',
+code:       redirectUri: 'https://your-app.com/auth/callback',
+code:       authorizationUrl: 'https://auth.bron.example/authorize',
+code:       tokenUrl: 'https://auth.bron.example/token',
+code:     },
+code:     api: {
+code:       baseUrl: 'https://api.bron.example',
+code:       getAccessToken: async () => getStoredAccessToken(),
+code:     },
+code:   }),
+code: );
+Session Management
+connect
+Connect to a wallet. Returns a Session on success.
+code: // Connect to a specific wallet
+code: const session = await client.connect({ walletId: 'console' });
+code: console.log('Connected:', session.partyId);
+code: console.log('Session ID:', session.sessionId);
+code: 
+code: // Let the user choose (when using with a UI)
+code: const session = await client.connect();
+disconnect
+Disconnect the active session.
+code: await client.disconnect();
+getActiveSession
+Get the current active session, if any.
+code: const session = await client.getActiveSession();
+code: 
+code: if (session) {
+code:   console.log('Active session:', session.walletId, session.partyId);
+code: } else {
+code:   console.log('No active session');
+code: }
+Signing Operations
+signMessage
+code: const signed = await client.signMessage({
+code:   message: 'Hello Canton!',
+code:   nonce: crypto.randomUUID(),
+code:   domain: 'my-dapp.example.com',
+code: });
+code: 
+code: console.log('Signature:', signed.signature);
+code: console.log('Signed by:', signed.partyId);
+signTransaction
+code: const signed = await client.signTransaction({
+code:   tx: {
+code:     templateId: 'MyModule:MyTemplate',
+code:     choiceId: 'MyChoice',
+code:     argument: { amount: '100', recipient: 'party::...' },
+code:   },
+code: });
+code: 
+code: console.log('TX Hash:', signed.transactionHash);
+code: console.log('Signed TX:', signed.signedTx);
+submitTransaction
+code: const receipt = await client.submitTransaction({
+code:   signedTx: signedPayload,  // Pass the signed transaction from signTransaction()
+code: });
+code: 
+code: console.log('TX Hash:', receipt.transactionHash);
+code: console.log('Command ID:', receipt.commandId);
+code: console.log('Submitted at:', new Date(receipt.submittedAt));
+Ledger API
+Proxy requests to the Canton Ledger API through the connected wallet. Returns raw JSON responses that must be parsed with JSON.parse().
+code: // Query active contracts (wallet balances)
+code: const result = await client.ledgerApi({
+code:   requestMethod: 'POST',
+code:   resource: '/v2/state/active-contracts',
+code:   body: JSON.stringify({
+code:     filter: {
+code:       filtersByParty: {
+code:         [session.partyId]: {
+code:           inclusive: {
+code:             templateFilters: [{ templateId: 'Splice.Amulet:Amulet' }],
+code:           },
+code:         },
+code:       },
+code:     },
+code:   }),
+code: });
+code: 
+code: const { activeContracts = [] } = JSON.parse(result.response);
+code: console.log('Contracts found:', activeContracts.length);
+code: 
+code: // Submit a command directly
+code: const submitResult = await client.ledgerApi({
+code:   requestMethod: 'POST',
+code:   resource: '/v2/commands/submit-and-wait',
+code:   body: JSON.stringify(commandPayload),
+code: });
+Params: { requestMethod: "GET" | "POST" | "PUT" | "DELETE", resource: string, body?: string }
+Returns: { response: string }, raw JSON from the Canton Ledger API.
+ℹ️ Note
+Not all wallets support ledgerApi. Cantor8 does not support it at all. Loop supports a limited set of endpoints (ACS queries and command submission). See Capability Matrix and Wallet Balances for details.
+Events
+Subscribe to SDK events with on. The method returns an unsubscribe function.
+code: // Session events
+code: const unsub1 = client.on('session:connected', (event) => {
+code:   console.log('Connected:', event.session.partyId);
+code: });
+code: 
+code: const unsub2 = client.on('session:disconnected', (event) => {
+code:   console.log('Disconnected:', event.sessionId);
+code: });
+code: 
+code: const unsub3 = client.on('session:expired', (event) => {
+code:   console.log('Session expired:', event.sessionId);
+code: });
+code: 
+code: // Transaction status
+code: const unsub4 = client.on('tx:status', (event) => {
+code:   console.log('TX', event.txId, '→', event.status);
+code:   // status: 'pending' | 'submitted' | 'committed' | 'rejected' | 'failed'
+code: });
+code: 
+code: // Registry updates
+code: const unsub5 = client.on('registry:status', (event) => {
+code:   console.log('Registry:', event.status.source, event.status.verified);
+code: });
+code: 
+code: // Errors
+code: const unsub6 = client.on('error', (event) => {
+code:   console.error('SDK error:', event.error.message);
+code: });
+code: 
+code: // Unsubscribe when done
+code: unsub1();
+code: unsub2();
+CIP-0103 Provider Bridge
+Get a CIP-0103 compliant provider wrapping the client:
+code: const provider = client.asProvider();
+code: 
+code: // Use CIP-0103 standard methods
+code: const result = await provider.request({ method: 'connect' });
+code: const accounts = await provider.request({ method: 'listAccounts' });
+code: 
+code: // Subscribe to CIP-0103 events
+code: provider.on('statusChanged', (status) => {
+code:   console.log('Provider status:', status);
+code: });
+See CIP-0103 Provider for the complete provider API.
+Cleanup
+code: // Always destroy the client when done
+code: // Flushes telemetry, removes event listeners, cleans up resources
+code: client.destroy();
+⚠️ Warning
+Always call client.destroy() when your application unmounts or the client is no longer needed. This prevents memory leaks and ensures telemetry data is flushed.
+Complete Example
+code: import { createPartyLayer } from '@partylayer/sdk';
+code: 
+code: async function main() {
+code:   // 1. Create client
+code:   const client = createPartyLayer({
+code:     network: 'mainnet',
+code:     app: { name: 'My Vanilla dApp' },
+code:   });
+code: 
+code:   // 2. Listen for events
+code:   client.on('session:connected', (e) => {
+code:     console.log('Connected to', e.session.walletId);
+code:   });
+code: 
+code:   client.on('error', (e) => {
+code:     console.error('Error:', e.error.message);
+code:   });
+code: 
+code:   // 3. List available wallets
+code:   const wallets = await client.listWallets();
+code:   console.log('Available wallets:', wallets.map(w => w.name));
+code: 
+code:   // 4. Connect
+code:   const session = await client.connect({ walletId: 'console' });
+code:   console.log('Party ID:', session.partyId);
+code: 
+code:   // 5. Sign a message
+code:   const signed = await client.signMessage({
+code:     message: 'Verify ownership',
+code:     nonce: crypto.randomUUID(),
+code:   });
+code:   console.log('Signature:', signed.signature);
+code: 
+code:   // 6. Disconnect
+code:   await client.disconnect();
+code: 
+code:   // 7. Cleanup
+code:   client.destroy();
+code: }
+code: 
+code: main().catch(console.error);
