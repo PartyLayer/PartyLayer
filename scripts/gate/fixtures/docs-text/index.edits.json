@@ -1,0 +1,11 @@
+{
+  "page": "/docs",
+  "legacy": "index.legacy.txt",
+  "edits": [
+    {
+      "reason": "The install command became npm/pnpm/yarn tabs, like every other install command; only the tab labels are new.",
+      "remove": [],
+      "add": ["npm", "pnpm", "yarn"]
+    }
+  ]
+}

@@ -44,7 +44,6 @@ const groups = [
   ...['docs/wallet-ledger-reader.md', 'docs/transaction-lifecycle.md'].map(file => [file,completeMarkdown(file)]),
   ...['migration', 'ai-integration'].map(slug => { const file = `apps/demo/src/app/docs/${slug}/content.tsx`; return [file,website(file)]; }),
   ['docs/react-cookie-ssr.md',markdown('docs/react-cookie-ssr.md')],
-  ['apps/demo/src/app/docs/introduction/content.tsx',website('apps/demo/src/app/docs/introduction/content.tsx')],
   ['apps/demo/src/app/docs/installation/content.tsx',website('apps/demo/src/app/docs/installation/content.tsx')],
   ['apps/demo/src/app/content.tsx',website('apps/demo/src/app/content.tsx')],
   ['apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',website('apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx')],

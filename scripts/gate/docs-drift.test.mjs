@@ -268,7 +268,7 @@ test('docs state the kit defaults: attribution off, English unless locale="auto"
   // READMEs once claimed the opposite.
   const files = ['README.md', 'packages/react/README.md', 'packages/create-partylayer-app/README.md',
     'apps/demo/content/docs/quick-start.mdx', 'docs/migration.md', 'docs/platform-roadmap.md',
-    'apps/demo/src/app/docs/introduction/content.tsx', 'apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',
+    'apps/demo/content/docs/index.mdx', 'apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',
     ...['react-vite', 'next-ssr', 'react-tokenization', 'react-dvp'].map((t) => `packages/create-partylayer-app/templates/${t}/README.md`)];
   for (const file of files) {
     const source = readFileSync(join(ROOT, file), 'utf8').replace(/\s+/g, ' ');

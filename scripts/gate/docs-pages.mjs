@@ -41,7 +41,7 @@ export function legacyPages() {
       walk(sub);
     }
   };
-  out.push({ slug: '', url: '/docs', ...literals(readFileSync(join(LEGACY, 'page.tsx'), 'utf8')) });
+  if (existsSync(join(LEGACY, 'page.tsx'))) out.push({ slug: '', url: '/docs', ...literals(readFileSync(join(LEGACY, 'page.tsx'), 'utf8')) });
   walk(LEGACY);
   return out;
 }
