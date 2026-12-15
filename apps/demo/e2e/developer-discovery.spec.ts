@@ -55,10 +55,11 @@ test('playground exposes useful initial HTML and hydrates into the working conne
   const sitemap = await request.get('/sitemap.xml');
   const xml = await sitemap.text();
   expect(xml).not.toMatch(/<priority>|<changefreq>/);
-  // lastmod appears only on docs pages written in MDX, dated from git (never the
-  // build time), and only when git can tell (not on a shallow clone).
+  // lastmod appears only on docs pages (all MDX, the /docs home included), dated
+  // from git (never the build time), and only when git can tell (not on a
+  // shallow clone).
   for (const [, loc] of xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>[^<]+<\/lastmod>/g)) {
-    expect(loc).toMatch(/^https:\/\/partylayer\.xyz\/docs\//);
+    expect(loc).toMatch(/^https:\/\/partylayer\.xyz\/docs(\/|$)/);
   }
 });
 
