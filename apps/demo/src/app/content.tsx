@@ -810,7 +810,7 @@ const archNodes: { id: ArchNodeId; label: string; sub: string; title: string }[]
   { id: 'hooks', label: 'React Hooks', sub: 'useConnect, useSession', title: 'Available Hooks' },
   { id: 'sdk', label: 'PartyLayer SDK', sub: 'CIP-0103 Compliant', title: 'Core Capabilities' },
   { id: 'adapters', label: 'Adapter Layer', sub: 'Auto-detected', title: 'Transport Types' },
-  { id: 'wallets', label: 'Wallets', sub: '1 integration', title: 'Supported Wallets' },
+  { id: 'wallets', label: 'Wallets', sub: `${DEMO_REGISTRY_WALLETS.length} in the registry`, title: 'Supported Wallets' },
 ];
 
 /**
@@ -1323,7 +1323,7 @@ function ProofBar() {
           </a>
           <a href={NPM_URL} target="_blank" rel="noopener noreferrer" className={sx.pill}>
             <NpmIcon size={17} />
-            <span>@partylayer/sdk</span>
+            <span>@partylayer/react</span>
           </a>
         </div>
       </div>
