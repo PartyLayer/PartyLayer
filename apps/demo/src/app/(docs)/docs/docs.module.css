@@ -925,10 +925,6 @@
   padding: 0 44px 0 16px;
 }
 
-.code pre :global(.line) span {
-  color: var(--shiki-dark, inherit);
-}
-
 .code pre :global(.line.highlighted) {
   background: rgba(255, 204, 0, 0.08);
   box-shadow: inset 2px 0 0 #ffcc00;

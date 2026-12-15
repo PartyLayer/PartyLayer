@@ -68,8 +68,11 @@ export default defineConfig({
   mdxOptions: {
     rehypeCodeOptions: {
       // One theme: code windows are ink in both site themes, like the
-      // landing's quickstart window.
-      themes: { light: 'github-dark-default', dark: 'github-dark-default' },
+      // landing's quickstart window. A single theme also halves the markup:
+      // each token carries one inline colour instead of two CSS variables.
+      // (Shiki rejects `themes: undefined`, so: one theme, used as the default colour.)
+      themes: { dark: 'github-dark-default' },
+      defaultColor: 'dark',
       transformers: [...(rehypeCodeDefaultOptions.transformers ?? []), metaLineHighlight()],
       fallbackLanguage: 'plaintext',
       // The language icon is decoration we do not render.
