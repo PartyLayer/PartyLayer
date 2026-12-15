@@ -67,8 +67,8 @@ const layoutCss = (): string => `@N{--pl-m-fast:150ms;--pl-m-base:220ms;--pl-m-s
 @N .pl-row-chips{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
 @N .pl-status-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:11px;font:600 11px/14px var(--pl-font);white-space:nowrap}
 @N .pl-status-chip[data-kind=last]{border:0;text-transform:none;letter-spacing:0;background:color-mix(in srgb,var(--pl-primary) 16%,var(--pl-bg));color:var(--pl-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pl-primary) 35%,transparent)}
-@N .pl-status-chip[data-kind=detected]{background:var(--pl-success-bg);color:var(--pl-success)}
-@N .pl-status-chip[data-kind=detected]::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}
+@N .pl-status-chip[data-kind=detected]{background:none;padding:0;height:auto;color:var(--pl-success);letter-spacing:.01em}
+@N 
 @N .pl-badge{height:19px;border-radius:6px}
 @N .pl-guide{justify-content:space-between;margin-top:6px;padding:14px 16px;border:1px dashed color-mix(in srgb,var(--pl-text) 16%,transparent);border-radius:16px;font-size:14px}
 @N .pl-guide>bdi{flex:1;text-align:start}
@@ -153,6 +153,7 @@ const layoutCss = (): string => `@N{--pl-m-fast:150ms;--pl-m-base:220ms;--pl-m-s
 @W .pl-pane-l .pl-row-arrow{display:none}
 @W .pl-pane-l .pl-row-icon .pl-wicon{border-radius:10px}
 @W .pl-pane-l .pl-status-chip{height:20px;padding:0 7px;font-size:10.5px}
+@W .pl-pane-l .pl-status-chip[data-kind=detected]{height:auto;padding:0}
 @W .pl-pane-l .pl-skel{height:54px;background:transparent}
 @W .pl-pane-l .pl-skel i{width:36px;height:36px}
 @W .pl-pane-l .pl-guide{display:none}
