@@ -2098,17 +2098,12 @@ function Footer() {
         </div>
       </div>
 
-      {/* The closing graphic: the wordmark at the width of the page, cut by
-          the page's edge. Drawn from the logo's own outline, not set in a font. */}
+      {/* The closing graphic: the whole wordmark at the width of the page,
+          descender included, in one quiet tone. Drawn from the logo's own
+          outline, not set in a font. */}
       <div className={sx.giant} aria-hidden="true">
         <svg viewBox={WORDMARK_VIEWBOX} preserveAspectRatio="xMidYMin meet">
-          <defs>
-            <linearGradient id="pl-foot-wordmark" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.13" />
-              <stop offset="0.85" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={WORDMARK_PATH} fill="url(#pl-foot-wordmark)" />
+          <path d={WORDMARK_PATH} fill="currentColor" />
         </svg>
       </div>
     </footer>
