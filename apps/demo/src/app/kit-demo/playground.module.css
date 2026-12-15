@@ -485,6 +485,10 @@
 }
 
 .reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   height: 32px;
   padding: 0 12px;
   border: 0;
@@ -494,6 +498,10 @@
   color: var(--kd-fg);
   font: 500 13px/1 var(--kd-font);
   cursor: pointer;
+}
+
+.reset:not(:disabled):hover {
+  background: var(--kd-muted);
 }
 
 .reset:disabled {
@@ -641,6 +649,12 @@
 .picker[data-layout="wide"] :global(.pl-panel) {
   width: 100% !important;
   max-width: 100% !important;
+}
+
+/* A short stage: the wide picker's detail pane starts at its top rather
+   than overflowing both ends. */
+.picker[data-layout="wide"] :global(.pl-pane-r .pl-center) {
+  justify-content: safe center !important;
 }
 
 .picker :global(.pl-body) {
@@ -1076,4 +1090,18 @@
 :global(html):has(.root),
 :global(body):has(.root) {
   overflow-x: clip;
+}
+
+/* Option changes cross-fade the page (a view transition, opacity only). */
+:global(html):has(.root)::view-transition-old(root),
+:global(html):has(.root)::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html):has(.root)::view-transition-old(root),
+  :global(html):has(.root)::view-transition-new(root) {
+    animation: none;
+  }
 }

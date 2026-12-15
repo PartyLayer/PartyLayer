@@ -13,12 +13,14 @@
  *   so a visitor sees every option applied without connecting first.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ConnectButton,
   LanguageSelector,
   PartyAvatar,
   WalletModal,
   accentPresets,
+  partyLayerLocales,
   themes,
   useAccount,
   useClientSession,
@@ -30,7 +32,6 @@ import {
 } from '@partylayer/react';
 import { isCip0103Native } from '@partylayer/sdk';
 import { ShowcaseKit } from '../hero-showcase';
-import { useConnectLayoutParam } from '../../lib/connect-layout-param';
 import { sortByCanonicalOrder } from '../../lib/wallet-order';
 import { registryIconUrl } from '../../lib/registry-icon';
 import type { DemoNetwork, DemoNetworkControl } from '../components/DemoNetworkSelector';
@@ -83,18 +84,91 @@ export const FONTS: ReadonlyArray<{ key: Font; label: string; stack: string }> =
 export const ACCOUNT_STATUSES: readonly AccountStatus[] = ['full', 'avatar', 'address'];
 export const SAMPLE_PARTIES = ['party-alice::1220ab', 'party-bob::99f7c2', 'party-carol::5e3d10', 'party-dave::77aa01'];
 
+/** The URL parameter each option is shared under; defaults are left out. */
+const PARAMS = {
+  mode: 'theme', family: 'family', accent: 'accent', radius: 'radius', font: 'font',
+  footer: 'footer', locale: 'locale', direction: 'dir', account: 'account', layout: 'layout',
+} as const;
+
+const LOCALES = new Set<string>(partyLayerLocales.map((l) => l.locale));
+const oneOf = <T extends string>(list: readonly T[], value: string | null): T | null =>
+  value !== null && (list as readonly string[]).includes(value) ? (value as T) : null;
+
+/**
+ * Runs an option change as a short cross-fade of the page (a view transition:
+ * opacity only, 180ms), so a theme change reads as one move rather than a
+ * flash. Without the API, or with reduced motion, the change is immediate.
+ */
+function animated<T>(set: (v: T) => void): (v: T) => void {
+  return (v: T) => {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (!doc.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      set(v);
+      return;
+    }
+    doc.startViewTransition(() => flushSync(() => set(v)));
+  };
+}
+
 export function usePlayground() {
-  const [mode, setMode] = useState<Mode>('light');
-  const [family, setFamily] = useState<Family>('default');
-  const [accent, setAccent] = useState<Accent>('default');
-  const [radius, setRadius] = useState<Radius>('default');
-  const [font, setFont] = useState<Font>('system');
-  const [showAttribution, setShowAttribution] = useState(true);
+  const [mode, setModeRaw] = useState<Mode>('light');
+  const [family, setFamilyRaw] = useState<Family>('default');
+  const [accent, setAccentRaw] = useState<Accent>('default');
+  const [radius, setRadiusRaw] = useState<Radius>('default');
+  const [font, setFontRaw] = useState<Font>('system');
+  const [showAttribution, setShowAttributionRaw] = useState(true);
   const [locale, setLocale] = useState<PartyLayerLocale>('en');
   const [direction, setDirection] = useState<'ltr' | 'rtl' | undefined>(undefined);
-  const [accountStatus, setAccountStatus] = useState<AccountStatus>('full');
-  const [layout, setLayout] = useConnectLayoutParam();
+  const [accountStatus, setAccountStatusRaw] = useState<AccountStatus>('full');
+  const [layout, setLayoutRaw] = useState<ConnectLayout>('compact');
   const [systemDark, setSystemDark] = useState(false);
+  const [fromUrl, setFromUrl] = useState(false);
+
+  // Every option lives in the URL, so a configuration can be shared. Read
+  // after mount, so the server render and the first client render agree.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const m = oneOf(MODES, q.get(PARAMS.mode));
+    if (m) setModeRaw(m);
+    const f = oneOf(FAMILIES.map((x) => x.key), q.get(PARAMS.family));
+    if (f) setFamilyRaw(f);
+    const a = oneOf(ACCENTS.map((x) => x.key), q.get(PARAMS.accent));
+    if (a) setAccentRaw(a);
+    const r = oneOf(RADII.map((x) => x.key), q.get(PARAMS.radius));
+    if (r) setRadiusRaw(r);
+    const fo = oneOf(FONTS.map((x) => x.key), q.get(PARAMS.font));
+    if (fo) setFontRaw(fo);
+    if (q.get(PARAMS.footer) === 'off') setShowAttributionRaw(false);
+    const l = q.get(PARAMS.locale);
+    if (l && LOCALES.has(l)) setLocale(l as PartyLayerLocale);
+    const d = oneOf(['ltr', 'rtl'] as const, q.get(PARAMS.direction));
+    if (d) setDirection(d);
+    const ac = oneOf(ACCOUNT_STATUSES, q.get(PARAMS.account));
+    if (ac) setAccountStatusRaw(ac);
+    const ly = oneOf(['compact', 'wide'] as const, q.get(PARAMS.layout));
+    if (ly) setLayoutRaw(ly);
+    setFromUrl(true);
+  }, []);
+
+  useEffect(() => {
+    if (!fromUrl) return;
+    const url = new URL(window.location.href);
+    const put = (key: string, value: string | null) => {
+      if (value === null) url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
+    };
+    put(PARAMS.mode, mode === 'light' ? null : mode);
+    put(PARAMS.family, family === 'default' ? null : family);
+    put(PARAMS.accent, accent === 'default' ? null : accent);
+    put(PARAMS.radius, radius === 'default' ? null : radius);
+    put(PARAMS.font, font === 'system' ? null : font);
+    put(PARAMS.footer, showAttribution ? null : 'off');
+    put(PARAMS.locale, locale === 'en' ? null : locale);
+    put(PARAMS.direction, direction ?? null);
+    put(PARAMS.account, accountStatus === 'full' ? null : accountStatus);
+    put(PARAMS.layout, layout === 'compact' ? null : layout);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  }, [fromUrl, mode, family, accent, radius, font, showAttribution, locale, direction, accountStatus, layout]);
 
   useEffect(() => {
     if (mode !== 'auto') return;
@@ -123,15 +197,28 @@ export function usePlayground() {
 
   const effectiveDirection = direction ?? (locale === 'ar' ? 'rtl' : 'ltr');
 
+  const setters = useMemo(() => ({
+    setMode: animated(setModeRaw),
+    setFamily: animated(setFamilyRaw),
+    setAccent: animated(setAccentRaw),
+    setRadius: animated(setRadiusRaw),
+    setFont: animated(setFontRaw),
+    setShowAttribution: animated(setShowAttributionRaw),
+    setAccountStatus: animated(setAccountStatusRaw),
+    setLayout: animated(setLayoutRaw),
+  }), []);
+
   const reset = useCallback(() => {
-    setMode('light'); setFamily('default'); setAccent('default'); setRadius('default'); setFont('system');
-    setShowAttribution(true); setLocale('en'); setDirection(undefined); setAccountStatus('full'); setLayout('compact');
-  }, [setLayout]);
+    animated<void>(() => {
+      setModeRaw('light'); setFamilyRaw('default'); setAccentRaw('default'); setRadiusRaw('default');
+      setFontRaw('system'); setShowAttributionRaw(true); setLocale('en'); setDirection(undefined);
+      setAccountStatusRaw('full'); setLayoutRaw('compact');
+    })(undefined);
+  }, []);
 
   return {
-    mode, setMode, family, setFamily, accent, setAccent, radius, setRadius, font, setFont,
-    showAttribution, setShowAttribution, locale, setLocale, direction, setDirection, effectiveDirection,
-    accountStatus, setAccountStatus, layout, setLayout, isDark, kitTheme, reset,
+    mode, family, accent, radius, font, showAttribution, locale, setLocale, direction, setDirection,
+    effectiveDirection, accountStatus, layout, isDark, kitTheme, reset, ...setters,
   };
 }
 
@@ -435,6 +522,41 @@ export function ResetButton({ p }: { p: Playground }) {
     <button type="button" className={s.reset} onClick={p.reset} disabled={n === 0}>
       Reset{n > 0 ? ` (${n})` : ''}
     </button>
+  );
+}
+
+/** Copies the page URL, which carries every option, network included. */
+export function ShareButton({ className }: { className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number>(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className={`${s.reset} ${className ?? ''}`} onClick={copy}>
+        <LinkIcon />
+        <span>{copied ? 'Link copied' : 'Copy link'}</span>
+      </button>
+      <span className={s.srOnly} role="status">{copied ? 'Link to this configuration copied' : ''}</span>
+    </>
+  );
+}
+
+function LinkIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2.5-2.5a2.5 2.5 0 0 0-3.54-3.54l-.75.75M9.25 6.75a2.5 2.5 0 0 0-3.54 0l-2.5 2.5a2.5 2.5 0 0 0 3.54 3.54l.75-.75"
+        stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
