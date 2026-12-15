@@ -19,8 +19,20 @@
     "useQuery": "TanStack Query",
     "useMutation": "TanStack Query",
     "useQueryClient": "TanStack Query",
-    "useSuspenseQuery": "TanStack Query"
+    "useSuspenseQuery": "TanStack Query",
+    "useConnection": "wagmi hook, named on the wagmi comparison page",
+    "useReadContract": "wagmi hook, named on the wagmi comparison page",
+    "useWriteContract": "wagmi hook, named on the wagmi comparison page",
+    "useEstimateFeesPerGas": "wagmi hook, named on the wagmi comparison page",
+    "useSwitchChain": "wagmi hook, named on the wagmi comparison page",
+    "useConnectors": "wagmi hook, named on the wagmi comparison page",
+    "useSendTransaction": "wagmi hook, named on the wagmi comparison page",
+    "useWaitForTransactionReceipt": "wagmi hook, named on the wagmi comparison page",
+    "useBalance": "wagmi hook, named on the wagmi comparison page",
+    "useChainId": "wagmi hook, named on the wagmi comparison page"
   },
-  "importPaths": {},
+  "importPaths": {
+    "@partylayer/conformance-runner/dist/cip0103-tests": "The conformance runner has no exports map; its CIP-0103 suite is a second build entry imported by path (see the CIP-0103 page)."
+  },
   "undocumentedExports": {}
 }

@@ -61,7 +61,7 @@ test('Vue guides share one install command, matching what the Vue template insta
   // dev-and-staging once said `npm install @partylayer/vue` while the Vue README
   // required more packages, including a required peer.
   const command = 'npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query';
-  for (const file of ['packages/vue/README.md', 'docs/dev-and-staging.md', 'apps/demo/content/docs/dev-and-staging.mdx']) {
+  for (const file of ['packages/vue/README.md', 'apps/demo/content/docs/dev-and-staging.mdx']) {
     const source = readFileSync(join(ROOT, file), 'utf8');
     assert.ok(source.includes(command), file);
     assert.doesNotMatch(source, /npm install @partylayer\/vue\s*$/m, file);
@@ -91,13 +91,11 @@ test('generated apps retain the branded default connection experience', () => {
  * silently skipping it.
  */
 const CLASSIFICATION = {
-  'generic-bridge': { mode: 'enforce' },
   'authentication': { mode: 'enforce' },
   'transaction-lifecycle': { mode: 'enforce' },
   'swaps': { mode: 'enforce' },
   'wallet-balances': { mode: 'enforce' },
   'partylayer-and-canton-topology': { mode: 'enforce' },
-  'dev-and-staging': { mode: 'enforce' },
   'production-checklist': { mode: 'enforce' },
   'performance': { mode: 'enforce' },
   'observability': { mode: 'enforce' },

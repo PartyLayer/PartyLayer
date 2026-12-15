@@ -218,3 +218,30 @@ test('(c) version floors in prose are current, or "since" notes', () => {
   }
   assert.deepEqual(stale, [], 'Drop the floor (current versions come from <PackageVersions />), or phrase it as a "since x.y" note where the version matters.');
 });
+
+/**
+ * (d) PartyLayer connects wallets through CIP-0103 generic paths; a dedicated
+ * integration exists only where a wallet has no CIP-0103 support. The docs
+ * describe that in plain words, so "adapter" appears only as a literal API
+ * identifier in inline or fenced code (`adapters`, `additionalAdapters`,
+ * `NativeCIP0103Adapter`, the registry's `discovery-adapter` transport, a
+ * wallet SDK's `ProviderAdapter` ...), never in prose, headings, link text,
+ * titles or descriptions.
+ */
+test('(d) "adapter" appears only inside code', () => {
+  const offenders = [];
+  for (const page of pages) {
+    const { prose } = split(page.body);
+    // Heading ids ([#custom-adapter]) and link targets are not read as prose.
+    const text = prose.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (m) => m.replace(/[^\n]/g, ' '))
+      .replace(/ \[#[^\]]+\]$/gm, (m) => m.replace(/[^\n]/g, ' '))
+      .replace(/\]\([^)]*\)/g, (m) => m.replace(/[^\n]/g, ' '));
+    for (const m of text.matchAll(/[A-Za-z-]*adapter[A-Za-z-]*/gi)) {
+      offenders.push(`${page.file}:${lineOf(text, m.index) + bodyOffset(page)}: "${m[0]}"`);
+    }
+    for (const field of ['title', 'metaTitle', 'navTitle', 'heading', 'description']) {
+      if (/adapter/i.test(page.frontmatter?.[field] ?? '')) offenders.push(`${page.file}: frontmatter ${field}`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'Say "wallet integration", "custom wallet integration" or "official provider SDK" in prose; keep "adapter" only in code identifiers.');
+});

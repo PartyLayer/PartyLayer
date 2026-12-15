@@ -7,23 +7,439 @@
     "canonical": "https://partylayer.xyz/docs/partylayer-kit",
     "ogUrl": "https://partylayer.xyz/docs/partylayer-kit"
   },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "PartyLayerKit is the one React provider for PartyLayer on Canton: set the network, app name, wallets, layout, theme, language and session options.",
+      "reason": "The description led with 'adapters'; it now names what the provider configures."
+    }
+  ],
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton; 'registers adapters' is no longer presented as the core concept (CIP-0103 detection is). Heading as a question; the example is a complete component that compiles.",
       "remove": [
-        "⚠️ Warning"
+        "PartyLayerKit is the zero-config wrapper component that sets up everything your dApp needs for wallet connectivity. It creates the SDK client, registers adapters, fetches the wallet registry, and provides theme and session context to all child components.",
+        "Basic Usage"
       ],
       "add": [
-        "Warning"
+        "PartyLayerKit is the single React provider for PartyLayer on the Canton Network. It creates the SDK client, detects CIP-0103 wallets, loads the wallet registry for your network, and gives every child component theme, language and session context.",
+        "How do I use it?",
+        "code: import type { ReactNode } from 'react';"
       ]
     },
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "The examples are complete components that compile (the earlier JSX was left unclosed).",
       "remove": [
-        "💡 Tip"
+        "code: function App() {"
       ],
       "add": [
-        "Tip"
+        "code: export function App({ children }: { children: ReactNode }) {"
+      ]
+    },
+    {
+      "reason": "The examples are complete components that compile (the earlier JSX was left unclosed).",
+      "remove": [
+        "code:       {/* Your app components */}"
+      ],
+      "add": [
+        "code:       {children}"
+      ]
+    },
+    {
+      "reason": "The props table is generated from PartyLayerKitProps at build time. The hand-written table missed supanova, registryPublicKeys, transactionJournal and rememberLastWallet, gave additionalAdapters and theme the wrong types, and described the beta channel inaccurately.",
+      "remove": [
+        "Props"
+      ],
+      "add": [
+        "Which props does it take?"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "\"devnet\" | \"testnet\" | \"mainnet\"",
+        "—",
+        "Canton network to connect to. Determines which wallets and registry entries are available."
+      ],
+      "add": [
+        "'devnet' | 'testnet' | 'mainnet'",
+        "required",
+        "Canton network to connect to"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "—",
+        "Your application name, shown to wallets during connection requests."
+      ],
+      "add": [
+        "required",
+        "Application name shown to wallets during connection",
+        "children",
+        "React.ReactNode",
+        "required",
+        "Your application."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "\"en\"",
+        "English by default. Pass a language tag to choose one, or \"auto\" to use the first supported browser language after hydration, with English fallback. Supports 14 languages and regional tags."
+      ],
+      "add": [
+        "—",
+        "Defaults to English. Pass a language tag ('tr', 'de-DE') to choose one, or 'auto' to use the first supported browser language, falling back to English."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "\"ltr\" | \"rtl\"",
+        "Automatic",
+        "Override layout direction. Arabic defaults to RTL; other languages use LTR."
+      ],
+      "add": [
+        "PartyLayerDirection",
+        "—",
+        "UI layout direction override. Arabic defaults to rtl; other languages use ltr."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Application backend integration for server-verified sign-in. Omitted means wallet connection only.",
+        "showAttribution",
+        "boolean",
+        "false",
+        "Show Powered by PartyLayer in the connection modal footer.",
+        "layout",
+        "\"compact\" | \"wide\"",
+        "\"compact\"",
+        "Layout of the connect modal and account panel. See Quick start, Choose a layout.",
+        "appIcon"
+      ],
+      "add": [
+        "Optional application-backend authentication; wallet connection alone is not sign-in.",
+        "registryUrl"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [],
+      "add": [
+        "https://registry.partylayer.xyz",
+        "Registry URL override (default: https://registry.partylayer.xyz)",
+        "registryPublicKeys",
+        "PartyLayerConfig['registryPublicKeys']"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "URL of your app icon, shown with appName in the connect modal header.",
+        "disclaimer",
+        "ReactNode",
+        "—",
+        "Optional application terms/privacy content in the modal footer.",
+        "children",
+        "ReactNode",
+        "—",
+        "Your application component tree.",
+        "registryUrl",
+        "string",
+        "\"https://registry.partylayer.xyz\"",
+        "Override the wallet registry URL. Useful for self-hosted registries."
+      ],
+      "add": [
+        "Optional trust roots for a signed registry. No production trust key is implied.",
+        "transactionJournal",
+        "TransactionJournal",
+        "memory only",
+        "Optional pending-only journal. Supply a stable options object. Default: memory only."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "\"stable\" | \"beta\"",
+        "\"stable\"",
+        "Registry channel. Use \"beta\" to include wallets in beta testing."
+      ],
+      "add": [
+        "'stable' | 'beta'",
+        "'stable'",
+        "Registry channel (default: 'stable')"
+      ]
+    },
+    {
+      "reason": "Wording tightened.",
+      "remove": [
+        "Default wallet catalog",
+        "Custom wallet adapter list. Overrides the default built-in adapters if provided. Also accepts official provider adapters and adapter factories."
+      ],
+      "add": [
+        "—",
+        "Replace the default wallet catalog. Omit to enable all supported wallets. The client is rebuilt when the list's wallet ids change; a new instance of an wallet integration whose wallet id is already listed is not picked up.",
+        "additionalAdapters",
+        "PartyLayerConfig['additionalAdapters']",
+        "—",
+        "Extend the default catalog without replacing it. Keyed like adapters: the client is rebuilt when the list's wallet ids change, or when a remote wallet's configKey (URL and networks) changes under the same wallet id."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "WalletConnectAdapterConfig"
+      ],
+      "add": [
+        "PartyLayerConfig['walletConnect']"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Your Cloud project id and optional pairing metadata. No separate wallet package needed."
+      ],
+      "add": [
+        "WalletConnect Cloud project id and optional pairing metadata."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "BronAdapterConfig"
+      ],
+      "add": [
+        "PartyLayerConfig['bron']"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Your Bron OAuth/API configuration. Hidden when omitted.",
+        "additionalAdapters",
+        "PartyLayerConfig[\"adapters\"]"
+      ],
+      "add": [
+        "Bron OAuth/API configuration; omitted means Bron is hidden.",
+        "supanova",
+        "PartyLayerConfig['supanova']"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Extend the default catalog with custom adapters."
+      ],
+      "add": [
+        "Optional public Supanova project ID for the dApp identity shown during approval."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "\"light\" | \"dark\" | \"auto\" | PartyLayerTheme",
+        "\"light\"",
+        "Theme preset or a custom theme object. \"auto\" follows system preference."
+      ],
+      "add": [
+        "ThemeInput",
+        "'light'",
+        "Theme: a preset ('light' | 'dark' | 'auto'), a custom PartyLayerTheme object, a callable theme result (darkTheme({ accentColor, borderRadius, ... })), or a dynamic { lightMode, darkMode } that follows the OS preference. Default: 'light'."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Record<string, string>",
+        "{}",
+        "Custom wallet icon URLs keyed by walletId. Overrides registry icons."
+      ],
+      "add": [
+        "WalletIconMap",
+        "—",
+        "Custom wallet icon URLs by walletId"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Wallet ids in display order for the connect modal. Unlisted wallets fall to the end; sorting applies within the CIP-0103 Native and Available sections."
+      ],
+      "add": [
+        "Wallet ids in display order for the connect modal; wallets not listed fall to the end. Sorts within the CIP-0103 Native / Available sections."
+      ]
+    },
+    {
+      "reason": "Says where the generated table comes from. Heading as a question; the snippet had unclosed JSX tags and now compiles. The examples are complete components that compile (the earlier JSX was left unclosed).",
+      "remove": [
+        "Session-store options forwarded to PartyLayerProvider (reconnect, expiry, broadcast, persistSnapshot, storage, onInvalidate) for explicit persistence, reconnect and multi-tab behavior. The kit uses an in-memory live session view by default. A provided storage holds the session snapshot (party, network, timestamps) unless persistSnapshot is false, so a server can read it as a display hint (cookie SSR; React 3.6.1+).",
+        "UI Language and Direction",
+        "code: <PartyLayerKit network=\"devnet\" appName=\"My dApp\" locale=\"tr-TR\" direction=\"rtl\">",
+        "code:   <ConnectButton />"
+      ],
+      "add": [
+        "session-store options forwarded to PartyLayerProvider (reconnect, expiry, broadcast, persistSnapshot, storage, onInvalidate). Lets the app opt into encrypted persistence, auto-reconnect, and multi-tab sync. Omitted ⇒ today's defaults. A provided storage holds the session snapshot (party, network, timestamps) unless persistSnapshot: false, so a server can read it (cookie SSR).",
+        "showAttribution",
+        "boolean",
+        "false",
+        "Show the muted \"Powered by PartyLayer\" line in the connect modal footer. Default: false. Set true to show the attribution.",
+        "disclaimer",
+        "React.ReactNode",
+        "—",
+        "Optional legal disclaimer (Terms / Privacy) shown as a small muted line in the connect modal footer. Accepts any node, so you can include links.",
+        "rememberLastWallet",
+        "boolean",
+        "true",
+        "List the wallet of the last successful connection first in the connect modal, marked \"Last used\". Stores only the wallet id and network in localStorage (partylayer:last-wallet:v1). Default: true.",
+        "layout",
+        "ConnectLayout",
+        "'compact'",
+        "Layout of the connect modal and account panel: 'compact' (default), one column with large wallet cards, or 'wide', the wallet list beside a contextual pane on desktop. Both are a bottom sheet on phones.",
+        "appIcon",
+        "string",
+        "—",
+        "URL of the app's icon, shown in the connect modal's header beside appName.",
+        "This table is generated from PartyLayerKitProps in the @partylayer/react source each time the site is built.",
+        "How do I set the network?",
+        "The network prop selects the Canton network, and the wallet list follows each wallet's networks.",
+        "code: const network = process.env.NODE_ENV === 'production' ? 'mainnet' : 'devnet';",
+        "code: ",
+        "code: <PartyLayerKit network={network} appName=\"My dApp\">",
+        "code:   {children}"
+      ]
+    },
+    {
+      "reason": "The H2 'Custom Adapters' covered WalletConnect and Bron configuration; the project ID no longer uses a non-null assertion, which hid an unset variable (the quick start guards it).",
+      "remove": [
+        "English is the fallback. Supported languages are English, Turkish, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Indonesian, Japanese, Korean and Simplified Chinese. Regional tags share a catalog; unsupported languages and Traditional Chinese scripts fall back to English. Arabic automatically uses RTL; direction overrides that choice. Changing language preserves the client and wallet connection. English and Turkish render synchronously. Other catalogs load on demand; initial server and hydration output uses English, then updates when ready. When locale is omitted the UI is English. locale=\"auto\" selects the first supported browser preference after hydration, with English fallback. The application document is not mutated. Use usePartyLayerLocale() inside the provider to read the resolved language for a controlled picker.",
+        "locale=\"auto\" requires React 3.6.0 or later; React 3.4 and 3.5 used the browser language when no locale was set. usePartyLayerLocale requires React 3.4.0 or later.",
+        "This translates PartyLayer connection, account, cost and transaction UI, including accessible labels. Your application content, custom labels, wallet names, identifiers, provider error details and vendor approval screens retain their own language settings. Advanced provider compositions can use PartyLayerLocaleProvider with the same locale and direction props.",
+        "Network Configuration",
+        "The network prop determines which Canton network your dApp connects to. Wallets and registry entries are filtered by network.",
+        "code: // Development",
+        "code: <PartyLayerKit network=\"devnet\" appName=\"My dApp\">",
+        "code: ",
+        "code: // Staging / testing",
+        "code: <PartyLayerKit network=\"testnet\" appName=\"My dApp\">",
+        "code: ",
+        "code: // Production",
+        "code: <PartyLayerKit network=\"mainnet\" appName=\"My dApp\">",
+        "Custom Adapters",
+        "By default, PartyLayerKit supplies the supported wallet catalog for your network and channel. Configure WalletConnect and Bron through application options:"
+      ],
+      "add": [
+        "How do I configure WalletConnect and Bron?",
+        "The kit supplies the wallet list for your network and registry channel. WalletConnect and Bron need your own settings:"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "code: const walletConnect = { projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID! };"
+      ],
+      "add": [
+        "code: const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;",
+        "code: const walletConnect = projectId ? { projectId } : undefined;"
+      ]
+    },
+    {
+      "reason": "The adapters/additionalAdapters warning got its own question, with walletOrder. Heading as a question; the snippet is closed. The examples are complete components that compile (the earlier JSX was left unclosed).",
+      "remove": [
+        "code: <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect} bron={bron}>",
+        "code:   <ConnectButton />",
+        "code: </PartyLayerKit>",
+        "⚠️ Warning",
+        "When you provide the adapters prop, it replaces the default catalog entirely. Use additionalAdapters to extend it while retaining the official SDKs and CIP-0103 discovery.",
+        "Custom Wallet Icons"
+      ],
+      "add": [
+        "code: export function App() {",
+        "code:   return (",
+        "code:     <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect} bron={bron}>",
+        "code:       <ConnectButton />",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }",
+        "How do I change the wallet list?",
+        "Use additionalAdapters to add wallets, for example a remote wallet from createRemoteWalletAdapter, and walletOrder to sort them. The adapters prop replaces the default list entirely, so the default wallets and CIP-0103 detection are gone unless you list them yourself.",
+        "How do I set wallet icons?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; leads with the callable theme lightTheme({ accentColor }), which derives hover and label colours, instead of spreading the theme object. The examples are complete components that compile (the earlier JSX was left unclosed).",
+      "remove": [
+        "Icons are resolved with this priority: walletIcons prop (exact match) → walletIcons (fuzzy match) → registry icon URL → fallback.",
+        "Theming",
+        "Pass a theme preset or a custom PartyLayerTheme object:",
+        "code: // Preset themes",
+        "code: <PartyLayerKit theme=\"light\" ...>",
+        "code: <PartyLayerKit theme=\"dark\" ...>",
+        "code: <PartyLayerKit theme=\"auto\" ...>  {/* Follows system preference */}"
+      ],
+      "add": [
+        "code:   {children}",
+        "code: </PartyLayerKit>",
+        "Icons resolve in this order: an exact walletIcons match, a fuzzy walletIcons match, the registry icon, then a fallback.",
+        "How do I theme it?",
+        "Pass a preset (\"light\", \"dark\" or \"auto\", which follows the system setting) or call a theme with your brand colour:",
+        "code: import { PartyLayerKit, lightTheme } from '@partylayer/react';"
+      ]
+    },
+    {
+      "reason": "Leads with the callable theme, which derives hover and label colours, instead of spreading the theme object.",
+      "remove": [
+        "code: // Custom theme",
+        "code: import { lightTheme } from '@partylayer/react';"
+      ],
+      "add": [
+        "code: const myTheme = lightTheme({ accentColor: '#7C3AED', borderRadius: 'medium' });"
+      ]
+    },
+    {
+      "reason": "The localization section duplicated the Localization page word for word; it now links there. Its version notes ('requires React 3.4.0 or later') were stale. Heading as a question. WalletIconsContext is not exported and PartyLayerLocaleProvider was missing from the list (kit.tsx). Wording tightened. The examples are complete components that compile (the earlier JSX was left unclosed).",
+      "remove": [
+        "code: const myTheme = {",
+        "code:   ...lightTheme,",
+        "code:   colors: {",
+        "code:     ...lightTheme.colors,",
+        "code:     primary: '#7C3AED',",
+        "code:     primaryHover: '#6D28D9',",
+        "code:   },",
+        "code: };",
+        "code: ",
+        "code: <PartyLayerKit theme={myTheme} ...>",
+        "See Theming for full theme customization details.",
+        "How It Works",
+        "PartyLayerKit internally:",
+        "Creates a PartyLayerClient via createPartyLayer()",
+        "Wraps children in PartyLayerProvider (React context for the SDK client)",
+        "Wraps in ThemeProvider (theme context for styled components)",
+        "Wraps in WalletIconsContext (icon override context)",
+        "Handles client cleanup on unmount via client.destroy()",
+        "💡 Tip",
+        "The client is re-created when network, appName,registryUrl, channel or the content ofwalletConnect, bron or registryPublicKeys changes, or when the wallet ids in adapters or additionalAdapters change. Configuration objects written inline are compared by content, so a parent re-render never rebuilds the client, and callbacks such as walletConnect.onUri always reach the latest render. The same holds for sessionOptions and the session store. Theme, locale and direction changes preserve the connection. An adapter is keyed by its wallet id and, for a remote wallet, its configKey (URL and networks), so a remote wallet whose URL the user edits under the same id (createRemoteWalletAdapter({ id, url })) gets a new client automatically."
+      ],
+      "add": [
+        "code: export function App() {",
+        "code:   return (",
+        "code:     <PartyLayerKit theme={myTheme} network=\"devnet\" appName=\"My dApp\">",
+        "code:       {children}",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }",
+        "See Theming for theme families, accent presets and custom tokens.",
+        "How do I set the language?",
+        "Set locale and direction on the kit; the UI is English by default. See UI language and direction.",
+        "What does the kit do internally?",
+        "Creates a PartyLayerClient with createPartyLayer().",
+        "Wraps children in PartyLayerLocaleProvider (language and direction), ThemeProvider and PartyLayerProvider (client and session context).",
+        "Provides your walletIcons to the picker.",
+        "Calls client.destroy() on unmount.",
+        "Tip",
+        "The client is rebuilt when network, appName, registryUrl or channel change, when the content of walletConnect, bron or registryPublicKeys changes, or when the wallet ids in adapters or additionalAdapters change. Inline configuration objects are compared by content, so a parent re-render never rebuilds the client, and callbacks such as walletConnect.onUri always reach the latest render. The same holds for sessionOptions. Theme, locale and direction changes keep the connection. A remote wallet is also keyed by its configKey (URL and networks), so editing its URL under the same id (createRemoteWalletAdapter({ id, url })) gets a new client automatically."
       ]
     }
   ]

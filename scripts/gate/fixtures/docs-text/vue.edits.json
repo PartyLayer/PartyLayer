@@ -16,12 +16,99 @@
   ],
   "edits": [
     {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton. 'API parity' overstated it: Vue has no connect modal, no networkMismatch and no transaction-flow or token hooks. Heading phrased as a question (writing rule).",
+      "remove": [
+        "@partylayer/vue provides Vue 3 composables and components for PartyLayer, with API parity to @partylayer/react. Session state comes from the framework-agnostic @partylayer/session store. The cost and DAML composables use a TanStack vue-query cache, mirroring how the React package uses react-query.",
+        "Install"
+      ],
+      "add": [
+        "@partylayer/vue connects a Vue 3 or Nuxt 3 app to Canton wallets with PartyLayer. It provides session composables over the shared @partylayer/session store, TanStack vue-query composables for cost and Daml reads and writes, and a few presentational components. It mirrors the session and data API of @partylayer/react, but has no connect modal: your app renders the wallet list.",
+        "How do I install it?"
+      ]
+    },
+    {
+      "reason": "Explains why @partylayer/sdk is installed although it is not a peer. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Peers: vue (>=3.4), @tanstack/vue-query (>=5), and pinia (>=2, optional). @partylayer/sdk supplies the wallet provider (createPartyLayer().asProvider()) and the wallet list. @partylayer/session is installed with @partylayer/vue; list it yourself because you import from it (createCookieStorage, storage options), and a strict package manager such as pnpm only lets an app import what it declares.",
+        "Setup"
+      ],
+      "add": [
+        "Peers: vue (>=3.4), @tanstack/vue-query (>=5), and pinia (>=2, optional). @partylayer/sdk is not a peer of @partylayer/vue, but the setup below uses it to create the client that lists and connects wallets (createPartyLayer().asProvider()). @partylayer/session is installed with @partylayer/vue; list it yourself because you import from it (createCookieStorage, storage options), and a strict package manager such as pnpm only lets an app import what it declares.",
+        "How do I set it up?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Connect a wallet"
+      ],
+      "add": [
+        "How do I connect a wallet?"
+      ]
+    },
+    {
       "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
       "remove": [
         "ℹ️ connect() never rejects"
       ],
       "add": [
         "connect() never rejects"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Composables"
+      ],
+      "add": [
+        "Which composables are there?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Components"
+      ],
+      "add": [
+        "Which components are there?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Nuxt SSR, Suspense and Pinia"
+      ],
+      "add": [
+        "How do I use it with Nuxt SSR, Suspense and Pinia?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Store lifecycle"
+      ],
+      "add": [
+        "How long does the store live?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; names the missing connect UI and networkMismatch so readers do not assume parity.",
+      "remove": [
+        "Differences from @partylayer/react"
+      ],
+      "add": [
+        "How does it differ from @partylayer/react?"
+      ]
+    },
+    {
+      "reason": "Names the missing connect UI and networkMismatch so readers do not assume parity (packages/vue exports). Heading phrased as a question (writing rule).",
+      "remove": [
+        "Full reference"
+      ],
+      "add": [
+        "There is no connect UI (PartyLayerKit, ConnectButton, WalletModal): render the list from client.listWallets().",
+        "The session composables have no networkMismatch field: compare networkId with your app's network yourself.",
+        "Where is the full reference?"
       ]
     }
   ]

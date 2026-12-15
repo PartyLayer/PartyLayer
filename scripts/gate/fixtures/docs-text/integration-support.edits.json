@@ -9,12 +9,42 @@
   },
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton and says what the page is for.",
       "remove": [
-        "⚠️ Warning"
+        "Start with the ready-made React kit or a generated application. If an integration gets stuck, a small reproduction helps maintainers isolate application configuration, PartyLayer behavior and wallet-provider responses."
       ],
       "add": [
-        "Warning"
+        "Get help integrating PartyLayer into a Canton dApp, or bring a CIP-0103 wallet to PartyLayer. A small public reproduction helps maintainers tell your app's configuration, PartyLayer's behavior and the wallet's responses apart."
+      ]
+    },
+    {
+      "reason": "Wording: the CLI link is to its diagnostics, not 'release notes'. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Before reporting setup errors, review the migration guide and the CLI offline diagnostics and release notes.",
+        "Application teams"
+      ],
+      "add": [
+        "Before you report a setup error, review the migration guide and run the CLI's offline diagnostics.",
+        "How do I ask for help with my app?"
+      ]
+    },
+    {
+      "reason": "The security link pointed to a production-hardening guide; the reporting policy is SECURITY.md. Heading as a question. 'Announce or official provider-adapter path' mixed terms; the two CIP-0103 paths are named, and internal 'acceptance' and 'automated conformance' wording became a plain testing request. Heading phrased as a question (writing rule).",
+      "remove": [
+        "⚠️ Warning",
+        "Never include seed phrases, private keys, access tokens, session cookies, API credentials or private ledger data. For a security vulnerability, follow the repository's security reporting guide instead of posting a public reproduction.",
+        "Wallet providers",
+        "Use the shared CIP-0103 announce or official provider-adapter path described in the generic provider guide. Submit registry metadata and evidence through a pull request. New wallets do not need a new PartyLayer-specific package.",
+        "Provide supported networks, capabilities, current SDK versions, setup requirements and a usable test flow. Registry inclusion and automated conformance do not replace live connect, rejection, signing, restoration, disconnection and ledger acceptance.",
+        "Share a verified integration"
+      ],
+      "add": [
+        "Warning",
+        "Never include seed phrases, private keys, access tokens, session cookies, API credentials or private ledger data. For a security vulnerability, follow the security policy instead of posting a public reproduction.",
+        "How does a wallet join PartyLayer?",
+        "Implement CIP-0103. An in-page wallet announces itself and PartyLayer detects it through its generic path; a popup or remote wallet ships an official provider SDK. The generic bridge guide covers both paths. Submit registry metadata through a pull request. A wallet that supports CIP-0103 needs no PartyLayer-specific package.",
+        "Include supported networks, capabilities, SDK versions, setup steps and a test flow maintainers can run. A listing does not replace testing the live flows: connect, rejection, signing, restore, disconnect and a ledger transaction.",
+        "How do I share an integration that uses PartyLayer?"
       ]
     }
   ]

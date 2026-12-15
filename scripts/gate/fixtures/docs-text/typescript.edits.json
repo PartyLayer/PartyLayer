@@ -7,14 +7,304 @@
     "canonical": "https://partylayer.xyz/docs/typescript",
     "ogUrl": "https://partylayer.xyz/docs/typescript"
   },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "TypeScript types for PartyLayer on Canton: branded ids, Session, WalletInfo, signing results, receipts, capability keys, error codes and event payloads.",
+      "reason": "The description said 'Full ... reference' while the page lists the common types; it now names them."
+    }
+  ],
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton. Not every type on the page is re-exported by @partylayer/sdk (sdk index.ts); the tip says which package exports what, including @partylayer/react. Heading phrased as a question (writing rule).",
       "remove": [
-        "💡 Tip"
+        "PartyLayer is built with TypeScript strict mode and exports comprehensive types for all APIs. This page documents the core types you'll work with most frequently.",
+        "💡 Tip",
+        "All types are exported from @partylayer/core and re-exported from @partylayer/sdk. You can import from either package.",
+        "Branded Types"
       ],
       "add": [
-        "Tip"
+        "PartyLayer is written in strict TypeScript and exports types for every public API of its Canton wallet kit. This page lists the types you use most.",
+        "Tip",
+        "The types on this page come from @partylayer/core. The common ones (ids, Session, WalletInfo, signing results, events and errors) are also exported by @partylayer/sdk, and Session, WalletInfo, WalletId, PartyId and ConnectOptions by @partylayer/react.",
+        "Why are ids branded types?"
+      ]
+    },
+    {
+      "reason": "ConnectOptions accepts plain strings (config-base.ts), so the cast advice was outdated. Heading as a question; Session was missing networkMismatch, networkReported, hasPreapproval and utilityPreapprovalAdmins (core types.ts).",
+      "remove": [
+        "In practice, you can cast regular strings to these types:",
+        "code: import type { WalletId, PartyId } from '@partylayer/core';",
+        "code: ",
+        "code: const walletId = 'console' as WalletId;",
+        "code: const partyId = 'party::abc123' as PartyId;",
+        "Session"
+      ],
+      "add": [
+        "You rarely need a cast: options such as connect({ walletId: 'console' }) accept plain strings. React apps can import these types from @partylayer/react and need no SDK import.",
+        "What is in a Session?"
+      ]
+    },
+    {
+      "reason": "Session was missing networkMismatch, networkReported, hasPreapproval and utilityPreapprovalAdmins (core types.ts).",
+      "remove": [],
+      "add": [
+        "code:   networkMismatch?: { expected: string; actual: string };  // CAIP-2 ids, when the wallet is on another network",
+        "code:   networkReported?: boolean;      // false when the network was assumed, not reported by the wallet",
+        "code:   hasPreapproval?: boolean;       // wallet-reported payout preapproval, when the wallet reports it",
+        "code:   utilityPreapprovalAdmins?: string[];"
+      ]
+    },
+    {
+      "reason": "Heading as a question; WalletInfo was missing providerDetection and cip0103 (core types.ts).",
+      "remove": [
+        "WalletInfo",
+        "Wallet metadata from the registry or adapter:"
+      ],
+      "add": [
+        "What is in a WalletInfo?",
+        "Wallet metadata from the registry or the wallet's integration:"
+      ]
+    },
+    {
+      "reason": "WalletInfo was missing providerDetection and cip0103 (core types.ts).",
+      "remove": [],
+      "add": [
+        "code:   providerDetection?: ProviderDetection;  // rules that recognize the wallet's injected or announced provider",
+        "code:   cip0103?: { native: boolean; evidence?: string; since?: string };  // CIP-0103 support marker from the registry"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Signing Types"
+      ],
+      "add": [
+        "What do signing and submission return?"
+      ]
+    },
+    {
+      "reason": "transactionHash is optional on SignedTransaction and TxReceipt, and TxReceipt has completionOffset (core types.ts).",
+      "remove": [
+        "code:   signedTx: unknown;                 // Wallet-specific signed payload",
+        "code:   transactionHash: TransactionHash;"
+      ],
+      "add": [
+        "code:   signedTx: unknown;                  // wallet-specific signed payload",
+        "code:   transactionHash?: TransactionHash;  // only when the wallet reports one"
+      ]
+    },
+    {
+      "reason": "TxReceipt: updateId is preferred, transactionHash is optional, completionOffset exists (core types.ts).",
+      "remove": [
+        "code:   transactionHash: TransactionHash;",
+        "code:   submittedAt: number;       // Unix timestamp (ms)",
+        "code:   commandId?: string;        // Daml command ID",
+        "code:   updateId?: string;         // Daml update ID"
+      ],
+      "add": [
+        "code:   updateId?: string;            // the ledger's id for the committed update; prefer this",
+        "code:   commandId?: string;           // Daml command ID",
+        "code:   completionOffset?: number;    // ledger-reported, never synthesized",
+        "code:   transactionHash?: TransactionHash;",
+        "code:   submittedAt: number;          // Unix timestamp (ms)"
+      ]
+    },
+    {
+      "reason": "A receipt is not proof of commitment; links the transaction lifecycle. Heading phrased as a question (writing rule).",
+      "remove": [
+        "RegistryStatus"
+      ],
+      "add": [
+        "A receipt says the wallet accepted the submission. It is not proof that the transaction committed: see Transaction lifecycle.",
+        "What does RegistryStatus report?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; CapabilityKey was missing 'transfer' (core types.ts).",
+      "remove": [
+        "Capability Keys",
+        "Capabilities describe what a wallet adapter can do:"
+      ],
+      "add": [
+        "Which capability keys are there?",
+        "Capabilities describe what a wallet integration can do:"
+      ]
+    },
+    {
+      "reason": "CapabilityKey was missing 'transfer' (core types.ts).",
+      "remove": [],
+      "add": [
+        "code:   | 'transfer'          // Builds, shows, approves and executes a typed transfer, and returns the real update id"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "TransactionStatus"
+      ],
+      "add": [
+        "Which transaction statuses are there?"
+      ]
+    },
+    {
+      "reason": "The ErrorCode union missed REGISTRY_SIGNATURE_MISSING; the table is now generated from packages/core/src/errors.ts (<ErrorCodes />), with each code's class. Names the hook-level UNRESOLVED_TRANSACTION code, which is not an ErrorCode. Heading as a question; the event types follow events.ts: txId optional, commandId/updateId, reason on session:connected, and the network-mismatch and wallets-changed events.",
+      "remove": [
+        "ErrorCode",
+        "code: type ErrorCode =",
+        "code:   | 'WALLET_NOT_FOUND'",
+        "code:   | 'ADAPTER_NOT_REGISTERED'",
+        "code:   | 'WALLET_NOT_INSTALLED'",
+        "code:   | 'USER_REJECTED'",
+        "code:   | 'ORIGIN_NOT_ALLOWED'",
+        "code:   | 'SESSION_EXPIRED'",
+        "code:   | 'CAPABILITY_NOT_SUPPORTED'",
+        "code:   | 'TRANSPORT_ERROR'",
+        "code:   | 'REGISTRY_FETCH_FAILED'",
+        "code:   | 'REGISTRY_VERIFICATION_FAILED'",
+        "code:   | 'REGISTRY_SCHEMA_INVALID'",
+        "code:   | 'INTERNAL_ERROR'",
+        "code:   | 'NETWORK_MISMATCH'",
+        "code:   | 'TIMEOUT'",
+        "code:   | 'INSUFFICIENT_TRAFFIC'",
+        "code:   | 'SYNCHRONIZER_ERROR'",
+        "code:   | 'WALLET_REFUSED'",
+        "code:   | 'POPUP_BLOCKED'",
+        "code:   | 'SUBMISSION_OUTCOME_UNKNOWN'",
+        "code:   | 'TRANSACTION_REJECTED'",
+        "code:   | 'INVALID_REQUEST';",
+        "Event Types"
+      ],
+      "add": [
+        "Which error codes are there?",
+        "ErrorCode is the union of these stable codes, each with its error class:",
+        "Code",
+        "Error class",
+        "What it means",
+        "WALLET_NOT_FOUND",
+        "WalletNotFoundError",
+        "No wallet with this id is in the catalog for the current network and channel.",
+        "ADAPTER_NOT_REGISTERED",
+        "AdapterNotRegisteredError",
+        "The wallet is a known registry entry, but the official provider SDK it connects through was not registered with the client.",
+        "WALLET_NOT_INSTALLED",
+        "WalletNotInstalledError",
+        "The wallet is not installed or not detected on this page.",
+        "USER_REJECTED",
+        "UserRejectedError",
+        "The user declined the request in the wallet.",
+        "ORIGIN_NOT_ALLOWED",
+        "OriginNotAllowedError",
+        "The wallet does not allow this website's origin.",
+        "SESSION_EXPIRED",
+        "SessionExpiredError",
+        "The wallet session ended. Connect again.",
+        "CAPABILITY_NOT_SUPPORTED",
+        "CapabilityNotSupportedError",
+        "The connected wallet does not support this operation. Check its capabilities first.",
+        "TRANSPORT_ERROR",
+        "TransportError",
+        "The wallet could not be reached, or the connection to it failed.",
+        "REGISTRY_FETCH_FAILED",
+        "RegistryFetchFailedError",
+        "The wallet registry could not be fetched.",
+        "REGISTRY_VERIFICATION_FAILED",
+        "RegistryVerificationFailedError",
+        "A signed registry did not match the trust keys you configured.",
+        "REGISTRY_SIGNATURE_MISSING",
+        "RegistrySignatureMissingError",
+        "A client that requires a registry signature found none at the registry.",
+        "REGISTRY_SCHEMA_INVALID",
+        "RegistrySchemaInvalidError",
+        "The registry document does not match the registry schema.",
+        "INTERNAL_ERROR",
+        "InternalError",
+        "An unexpected error inside PartyLayer. Please report it.",
+        "NETWORK_MISMATCH",
+        "NetworkMismatchError",
+        "The wallet is on a different Canton network than the app.",
+        "TIMEOUT",
+        "TimeoutError",
+        "The wallet did not answer in time.",
+        "INSUFFICIENT_TRAFFIC",
+        "InsufficientTrafficError",
+        "The submission was rejected because the member's traffic allowance on the synchronizer is used up. Top up traffic to continue.",
+        "SYNCHRONIZER_ERROR",
+        "SynchronizerError",
+        "A synchronizer-level problem, for example disclosed contracts that do not share one synchronizer, or a synchronizer that is unavailable.",
+        "WALLET_REFUSED",
+        "WalletRefusedError",
+        "The wallet refused the request for a reason of its own, without asking the user. The wallet's message is kept in details.originalMessage.",
+        "POPUP_BLOCKED",
+        "PopupBlockedError",
+        "The browser blocked the wallet's approval window. Retry from a new click.",
+        "SUBMISSION_OUTCOME_UNKNOWN",
+        "SubmissionOutcomeUnknownError",
+        "The transaction reached the wallet but its outcome is unknown; it may still commit. Never resubmit; confirm on the ledger.",
+        "TRANSACTION_REJECTED",
+        "TransactionRejectedError",
+        "The wallet or the ledger definitively rejected the transaction. It did not commit.",
+        "INVALID_REQUEST",
+        "InvalidRequestError",
+        "The request was invalid (for example a transfer amount given as a number) and was refused before anything reached a wallet. Nothing can commit.",
+        "useSubmitTransaction in @partylayer/react can also set an error whose code is 'UNRESOLVED_TRANSACTION'. It is a hook-level guard, not an ErrorCode.",
+        "Which event payloads are there?"
+      ]
+    },
+    {
+      "reason": "SessionConnectedEvent has a reason field (events.ts).",
+      "remove": [],
+      "add": [
+        "code:   reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';"
+      ]
+    },
+    {
+      "reason": "TxStatusEvent: txId is optional and commandId/updateId exist; session:networkMismatch and wallets:changed were missing (events.ts).",
+      "remove": [
+        "code:   txId: TransactionHash;"
+      ],
+      "add": [
+        "code:   txId?: TransactionHash;"
+      ]
+    },
+    {
+      "reason": "Event types follow packages/sdk/src/events.ts: TxStatusEvent carries commandId and updateId, and session:networkMismatch and wallets:changed were missing.",
+      "remove": [],
+      "add": [
+        "code:   commandId?: string;",
+        "code:   updateId?: string;"
+      ]
+    },
+    {
+      "reason": "Event types follow packages/sdk/src/events.ts: TxStatusEvent carries commandId and updateId, and session:networkMismatch and wallets:changed were missing.",
+      "remove": [],
+      "add": [
+        "code: // Network and wallet-list events",
+        "code: interface SessionNetworkMismatchEvent {",
+        "code:   type: 'session:networkMismatch';",
+        "code:   sessionId: SessionId;",
+        "code:   expected: string;",
+        "code:   actual: string;",
+        "code:   enforced: boolean;",
+        "code: }",
+        "code: ",
+        "code: interface WalletsChangedEvent {",
+        "code:   type: 'wallets:changed';",
+        "code:   reason: 'announced' | 'registered';",
+        "code: }",
+        "code: "
+      ]
+    },
+    {
+      "reason": "Points to the event payload helper type and the Events page. Heading as a question; the type count (23) would drift.",
+      "remove": [
+        "CIP-0103 Types",
+        "For the full CIP-0103 type definitions (23 types including CIP0103Provider, CIP0103Account, CIP0103StatusEvent, CIP0103TxChangedEvent, etc.), see the CIP-0103 Provider documentation."
+      ],
+      "add": [
+        "Use PartyLayerEventOf<'tx:status'> to get any event's payload type by name. See Events for every event.",
+        "Where are the CIP-0103 types?",
+        "For the full CIP-0103 type definitions (including CIP0103Provider, CIP0103Account, CIP0103StatusEvent, CIP0103TxChangedEvent, etc.), see the CIP-0103 Provider documentation."
       ]
     }
   ]

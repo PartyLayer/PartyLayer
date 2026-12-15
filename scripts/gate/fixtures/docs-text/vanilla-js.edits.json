@@ -7,23 +7,345 @@
     "canonical": "https://partylayer.xyz/docs/vanilla-js",
     "ogUrl": "https://partylayer.xyz/docs/vanilla-js"
   },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Use PartyLayer without React: create the TypeScript client, list Canton wallets, connect, sign, submit, call the Ledger API and subscribe to events.",
+      "reason": "The description now names Canton."
+    }
+  ],
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton and says who the page is for. Heading phrased as a question (writing rule).",
       "remove": [
-        "ℹ️ Note"
+        "Use PartyLayer without React by working directly with the PartyLayerClient. This is the foundation the React hooks are built on.",
+        "Creating a Client"
       ],
       "add": [
-        "Note"
+        "Use PartyLayer without React. The @partylayer/sdk client lists Canton wallets, connects one through CIP-0103, and signs, submits and reads through it. The React, Vue and React Native packages are built on it.",
+        "How do I create a client?"
       ]
     },
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "The options table was behind PartyLayerConfig: it lacked networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel and deferInitialization, missed the 'local' network, and described the default wallet list as 'built-in adapters' (config-base.ts, config.ts).",
       "remove": [
-        "⚠️ Warning"
+        "Configuration Options",
+        "Prop"
       ],
       "add": [
-        "Warning"
+        "Which options does createPartyLayer take?",
+        "Option"
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "\"devnet\" | \"testnet\" | \"mainnet\"",
+        "—"
+      ],
+      "add": [
+        "\"devnet\" | \"testnet\" | \"mainnet\" | \"local\"",
+        "required"
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "—"
+      ],
+      "add": [
+        "required"
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "Origin URL for session binding."
+      ],
+      "add": [
+        "Origin used for session binding checks.",
+        "networkEnforcement",
+        "\"off\" | \"guard\" | \"strict\"",
+        "\"guard\"",
+        "What happens when the wallet is on another network: guard refuses wallet operations, strict also refuses the connection, off only reports it."
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [],
+      "add": [
+        "adapters",
+        "(WalletAdapter | AdapterClass | OfficialProviderAdapter | OfficialAdapterFactory)[]",
+        "the default wallet list",
+        "Replaces the default wallet list. Omit it to offer every registry wallet.",
+        "additionalAdapters",
+        "same as adapters",
+        "—",
+        "Adds wallets (for example a remote CIP-0103 wallet or a test wallet) without replacing the list.",
+        "walletConnect",
+        "WalletConnectAdapterConfig",
+        "—",
+        "{ projectId } from your WalletConnect Cloud project. Without it, WalletConnect is hidden.",
+        "bron",
+        "BronAdapterConfig",
+        "—",
+        "Bron OAuth and API settings. Without it, Bron is hidden.",
+        "supanova",
+        "{ projectId: string }",
+        "—",
+        "Optional public Supanova project ID, for the dApp identity shown during approval.",
+        "discovery",
+        "{ announce?: boolean; announceTimeoutMs?: number }",
+        "announce on in the browser",
+        "CIP-0103 announce discovery (canton:requestProvider / canton:announceProvider)."
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "Browser localStorage",
+        "Custom SDK cache storage; cached state is not wallet authorization. This differs from standalone session-store defaults."
+      ],
+      "add": [
+        "encrypted browser storage",
+        "Storage for the SDK's session cache; cached state is not wallet authorization."
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "—",
+        "Custom crypto adapter."
+      ],
+      "add": [
+        "WebCrypto",
+        "Custom crypto implementation."
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "Public keys for registry signature verification.",
+        "adapters",
+        "(WalletAdapter | AdapterClass)[]",
+        "Built-in adapters",
+        "Custom adapter list."
+      ],
+      "add": [
+        "Trust roots for a signed registry."
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "—",
+        "Telemetry configuration (opt-in)."
+      ],
+      "add": [
+        "off",
+        "Opt-in telemetry. See Observability."
+      ]
+    },
+    {
+      "reason": "Heading as a question; the H3s get ids so they can be linked.",
+      "remove": [
+        "Custom logger adapter.",
+        "Wallet Management"
+      ],
+      "add": [
+        "Custom logger.",
+        "logLevel",
+        "\"debug\" | \"info\" | \"warn\" | \"error\" | \"silent\"",
+        "\"info\" with a logger",
+        "Log verbosity, filtered before the logger is called.",
+        "deferInitialization",
+        "boolean",
+        "false",
+        "Delay browser subscriptions and session restore until initialize() or the first client call (for render safety).",
+        "How do I list and add wallets?"
+      ]
+    },
+    {
+      "reason": "Announced CIP-0103 wallets are listed too.",
+      "remove": [
+        "List all available wallets from the registry and registered adapters. Resilient, falls back to adapter-only list if the registry is unreachable."
+      ],
+      "add": [
+        "List the wallets the app can offer: registry wallets, CIP-0103 wallets announced on the page, and any wallets you added. If the registry cannot be reached, the list falls back to the wallets the client already knows."
+      ]
+    },
+    {
+      "reason": "The Bron registerAdapter example did not compile (BronAdapterConfig['api'] takes only baseUrl) and led with a non-CIP-0103 wallet; registerAdapter is shown with a remote CIP-0103 wallet, and Bron with its config option.",
+      "remove": [
+        "Advanced: register an application-owned adapter at runtime. For Bron, prefercreatePartyLayer({ ..., bron: config }); its dependencies are included.",
+        "code: import { BronAdapter } from '@partylayer/sdk';"
+      ],
+      "add": [
+        "Add a wallet at runtime, for example a remote CIP-0103 wallet whose URL the user saved. registerAdapter accepts the same forms as the adapters option, replaces a wallet with the same id, and emits wallets:changed, so a picker that listens lists it again without a new client.",
+        "code: import { createRemoteWalletAdapter } from '@partylayer/sdk';"
+      ]
+    },
+    {
+      "reason": "The Bron registerAdapter example did not compile (BronAdapterConfig['api'] takes only baseUrl) and led with a non-CIP-0103 wallet; registerAdapter is shown with a remote CIP-0103 wallet, and Bron with its config option.",
+      "remove": [
+        "code:   new BronAdapter({",
+        "code:     auth: {",
+        "code:       clientId: 'your-client-id',",
+        "code:       redirectUri: 'https://your-app.com/auth/callback',",
+        "code:       authorizationUrl: 'https://auth.bron.example/authorize',",
+        "code:       tokenUrl: 'https://auth.bron.example/token',",
+        "code:     },",
+        "code:     api: {",
+        "code:       baseUrl: 'https://api.bron.example',",
+        "code:       getAccessToken: async () => getStoredAccessToken(),",
+        "code:     },",
+        "code:   }),"
+      ],
+      "add": [
+        "code:   createRemoteWalletAdapter({ id: 'my-gateway', name: 'My Wallet Gateway', url: 'https://gateway.example.com/api/v0/dapp' }),"
+      ]
+    },
+    {
+      "reason": "Bron is enabled with the bron option, not registerAdapter. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Session Management"
+      ],
+      "add": [
+        "Bron has no CIP-0103 provider. Enable it with the bron option of createPartyLayer ({ auth: { clientId, redirectUri, authorizationUrl, tokenUrl }, api: { baseUrl } }); without that option, Bron stays hidden.",
+        "How do I connect and disconnect?"
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "code: // Connect to a specific wallet"
+      ],
+      "add": []
+    },
+    {
+      "reason": "The connect snippet declared session twice (a compile error), and connect() without a walletId does not let the user choose: it connects an installed wallet or fails with WALLET_NOT_INSTALLED.",
+      "remove": [
+        "code: ",
+        "code: // Let the user choose (when using with a UI)",
+        "code: const session = await client.connect();"
+      ],
+      "add": [
+        "Without walletId, connect() connects a wallet that is already installed on the page, and rejects with WALLET_NOT_INSTALLED when there is none. To let the user choose, render your own list from listWallets() and pass the chosen walletId."
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Signing Operations"
+      ],
+      "add": [
+        "How do I sign and submit?"
+      ]
+    },
+    {
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "remove": [
+        "signTransaction",
+        "code: const signed = await client.signTransaction({",
+        "code:   tx: {",
+        "code:     templateId: 'MyModule:MyTemplate',",
+        "code:     choiceId: 'MyChoice',",
+        "code:     argument: { amount: '100', recipient: 'party::...' },",
+        "code:   },",
+        "code: });",
+        "code: ",
+        "code: console.log('TX Hash:', signed.transactionHash);",
+        "code: console.log('Signed TX:', signed.signedTx);"
+      ],
+      "add": []
+    },
+    {
+      "reason": "Submission is one approval with the command payload, not sign-then-submit with an undeclared signedPayload; logs updateId (transactionHash is optional); points to requestTransfer for token transfers.",
+      "remove": [
+        "code:   signedTx: signedPayload,  // Pass the signed transaction from signTransaction()"
+      ],
+      "add": [
+        "code:   signedTx: { commands: [/* ExerciseCommand or CreateCommand */] },"
+      ]
+    },
+    {
+      "reason": "Submission is one approval; a receipt is not ledger confirmation; requestTransfer is the typed transfer API. Only some wallets declare signTransaction; the invented tx shape and optional transactionHash logging are removed. Heading as a question; ledgerApiJson is mentioned. Names ledgerApiJson, which returns parsed JSON.",
+      "remove": [
+        "code: ",
+        "code: console.log('TX Hash:', receipt.transactionHash);",
+        "code: console.log('Command ID:', receipt.commandId);",
+        "code: console.log('Submitted at:', new Date(receipt.submittedAt));",
+        "Ledger API",
+        "Proxy requests to the Canton Ledger API through the connected wallet. Returns raw JSON responses that must be parsed with JSON.parse()."
+      ],
+      "add": [
+        "code: console.log('Update id:', receipt.updateId ?? 'not reported');",
+        "The wallet signs and executes the command in one approval. A receipt is the wallet's acknowledgement, not ledger confirmation: see Transaction lifecycle. For token transfers, prefer client.requestTransfer(intent) on wallets that declare transfer; see Token transfers.",
+        "signTransaction",
+        "Sign without submitting. Only some wallets declare signTransaction, and the payload format is wallet-specific.",
+        "How do I call the Ledger API?",
+        "Send a Canton JSON Ledger API request through the connected wallet. The result's response is the raw JSON as a string; client.ledgerApiJson(params) returns it parsed."
+      ]
+    },
+    {
+      "reason": "The direct /v2/commands/submit-and-wait example bypassed PartyLayer's submission guards (duplicate and unknown-outcome handling) and is not proven against any wallet proxy. The Ledger API params were incomplete: PATCH, query and path were missing, and body may be an object (core adapters.ts).",
+      "remove": [
+        "code: ",
+        "code: // Submit a command directly",
+        "code: const submitResult = await client.ledgerApi({",
+        "code:   requestMethod: 'POST',",
+        "code:   resource: '/v2/commands/submit-and-wait',",
+        "code:   body: JSON.stringify(commandPayload),",
+        "code: });",
+        "Params: { requestMethod: \"GET\" | \"POST\" | \"PUT\" | \"DELETE\", resource: string, body?: string }"
+      ],
+      "add": [
+        "Params: { requestMethod: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', resource: string, query?: object, path?: object, body?: string | object }. The method case and the body form are normalized for each wallet."
+      ]
+    },
+    {
+      "reason": "'Loop supports a limited set of endpoints' is not provable from the code or the registry (ledgerApi: true, no endpoint list); the note now states only what is known. Heading phrased as a question (writing rule).",
+      "remove": [
+        "ℹ️ Note",
+        "Not all wallets support ledgerApi. Cantor8 does not support it at all. Loop supports a limited set of endpoints (ACS queries and command submission). See Capability Matrix and Wallet Balances for details.",
+        "Events"
+      ],
+      "add": [
+        "Note",
+        "Not every wallet declares ledgerApi; check wallet.capabilities or the capability matrix. Cantor8 does not declare it, and a wallet may limit which endpoints it proxies. Submit transactions with submitTransaction, which guards against duplicate and unknown outcomes. See Wallet balances for a read example.",
+        "How do I subscribe to events?"
+      ]
+    },
+    {
+      "reason": "The events list omitted session:networkMismatch, wallets:changed and registry:updated, and tx:status fields (events.ts). Heading phrased as a question (writing rule).",
+      "remove": [
+        "CIP-0103 Provider Bridge"
+      ],
+      "add": [
+        "Other events: session:networkMismatch (expected, actual, enforced), wallets:changed (a wallet was announced or registered) and registry:updated. tx:status also carries commandId and updateId when the wallet reports them, and txId is optional. See Events for every payload.",
+        "How do I get a CIP-0103 provider?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Cleanup"
+      ],
+      "add": [
+        "How do I clean up?"
+      ]
+    },
+    {
+      "reason": "Says when destroy() matters (tests, micro-frontends) instead of 'always'. Heading phrased as a question (writing rule).",
+      "remove": [
+        "⚠️ Warning",
+        "Always call client.destroy() when your application unmounts or the client is no longer needed. This prevents memory leaks and ensures telemetry data is flushed.",
+        "Complete Example"
+      ],
+      "add": [
+        "Warning",
+        "Call client.destroy() when the client is no longer needed, for example in tests or when a micro-frontend unmounts. It removes listeners and flushes telemetry.",
+        "What does a complete app look like?"
       ]
     }
   ]
