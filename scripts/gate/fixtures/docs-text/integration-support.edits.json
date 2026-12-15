@@ -1,0 +1,21 @@
+{
+  "page": "/docs/integration-support",
+  "legacy": "integration-support.legacy.txt",
+  "head": {
+    "title": "Canton wallet integration support | PartyLayer",
+    "description": "Get help integrating PartyLayer into a Canton dApp, report a reproducible wallet issue, or contribute a CIP-0103 wallet through the shared provider path.",
+    "canonical": "https://partylayer.xyz/docs/integration-support",
+    "ogUrl": "https://partylayer.xyz/docs/integration-support"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@
  *
  * Every link in an MDX docs page must resolve:
  *
- * - /docs/<slug>#anchor: the page exists (an MDX page or a legacy route) and,
+ * - /docs/<slug>#anchor: the MDX page exists and,
  *   with an anchor, so does the heading id on that page;
  * - #anchor: a heading id on the same page;
  * - other site paths (/wallets, /kit-demo, /llms.txt ...): a route or a public
@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GithubSlugger from 'github-slugger';
-import { legacyPages, mdxPages } from './docs-pages.mjs';
+import { mdxPages } from './docs-pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP = join(ROOT, 'apps/demo/src/app');
@@ -43,11 +43,6 @@ function mdxAnchors(body) {
   return ids;
 }
 
-function legacyAnchors(slug) {
-  const file = join(APP, 'docs', slug || 'introduction', 'content.tsx');
-  return new Set([...readFileSync(file, 'utf8').matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-}
-
 function markdownAnchors(file) {
   const slugger = new GithubSlugger();
   const text = readFileSync(file, 'utf8').replace(/^```[\s\S]*?^```/gm, '');
@@ -55,7 +50,6 @@ function markdownAnchors(file) {
 }
 
 const pages = mdxPages();
-const legacy = legacyPages();
 
 function siteRouteExists(path) {
   const clean = path.replace(/\/$/, '') || '/';
@@ -71,11 +65,10 @@ export function checkInternal(page, href) {
   }
   if (href.startsWith('/docs')) {
     const [path, anchor] = href.split('#');
-    const slug = path.replace(/^\/docs\/?/, '').replace(/\/$/, '');
-    const mdx = pages.find((p) => p.slug === slug);
-    const old = legacy.find((p) => p.slug === slug);
-    if (!mdx && !old) return `no docs page at ${path}`;
-    if (anchor && !(mdx ? mdxAnchors(mdx.body) : legacyAnchors(slug)).has(anchor)) return `${path} has no heading with id "${anchor}"`;
+    const url = path.replace(/\/$/, '') || '/docs';
+    const mdx = pages.find((p) => p.url === url);
+    if (!mdx) return `no docs page at ${path}`;
+    if (anchor && !mdxAnchors(mdx.body).has(anchor)) return `${path} has no heading with id "${anchor}"`;
     return null;
   }
   if (href.startsWith('/')) return siteRouteExists(href.split('#')[0]) ? null : `no route or public file at ${href}`;

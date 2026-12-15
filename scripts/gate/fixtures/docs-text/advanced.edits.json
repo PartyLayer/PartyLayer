@@ -1,0 +1,30 @@
+{
+  "page": "/docs/advanced",
+  "legacy": "advanced.legacy.txt",
+  "head": {
+    "title": "Advanced Guide | PartyLayer",
+    "description": "Production deployment checklist, session persistence, custom storage adapters, registry internals, and security best practices for Canton dApps.",
+    "canonical": "https://partylayer.xyz/docs/advanced",
+    "ogUrl": "https://partylayer.xyz/docs/advanced"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Privacy"
+      ],
+      "add": [
+        "Privacy"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

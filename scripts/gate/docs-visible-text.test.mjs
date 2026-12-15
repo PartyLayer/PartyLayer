@@ -11,6 +11,11 @@
  * unlisted difference fails, and so does a listed edit that no longer
  * happens, so the record of intended edits stays exact.
  *
+ * The same file can pin the page's head: `head` holds the legacy <title>,
+ * meta description, canonical URL and og:url, and `headEdits` lists each
+ * intended change ({ field, to, reason }). The new page must match the legacy
+ * head apart from those, so a migration keeps every URL, title and canonical.
+ *
  * The new page is read from the production build (.next/server/app/docs/
  * <slug>.html, so this runs after `pnpm build`), or from a running server
  * when DOCS_TEXT_BASE_URL is set (e.g. http://localhost:3491).
@@ -39,11 +44,26 @@ async function newPageHtml(url) {
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+const decode = (value) => value?.replace(/&amp;/g, '&').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+/** The head fields a migration must keep, read from a rendered page. */
+function headOf(html) {
+  const head = html.slice(0, html.indexOf('</head>'));
+  const get = (pattern) => decode(pattern.exec(head)?.[1]);
+  return {
+    title: get(/<title>([^<]*)<\/title>/),
+    description: get(/<meta name="description" content="([^"]*)"/),
+    canonical: get(/<link rel="canonical" href="([^"]*)"/),
+    ogUrl: get(/<meta property="og:url" content="([^"]*)"/),
+  };
+}
+
 for (const name of readdirSync(FIXTURES).filter((f) => f.endsWith('.edits.json'))) {
   const spec = JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
   test(`${spec.page}: the MDX page keeps every word of the legacy page, apart from the listed edits`, async () => {
     const before = readFileSync(join(FIXTURES, spec.legacy), 'utf8').trimEnd().split('\n');
-    const after = visibleTextBlocks(await newPageHtml(spec.page));
+    const html = await newPageHtml(spec.page);
+    const after = visibleTextBlocks(html);
     const hunks = diffBlocks(before, after);
     const unused = [...spec.edits];
     const unexpected = [];
@@ -54,5 +74,13 @@ for (const name of readdirSync(FIXTURES).filter((f) => f.endsWith('.edits.json')
     }
     assert.deepEqual(unexpected, [], `Unlisted text differences on ${spec.page}. If intended, add each to scripts/gate/fixtures/docs-text/${name} with a reason.`);
     assert.deepEqual(unused.map((e) => e.reason), [], `Listed edits that no longer happen on ${spec.page}; remove them from ${name}.`);
+    if (spec.head) {
+      const expected = { ...spec.head };
+      for (const edit of spec.headEdits ?? []) {
+        assert.ok(edit.field in expected && edit.reason, `${name}: a head edit names a known field and gives a reason`);
+        expected[edit.field] = edit.to;
+      }
+      assert.deepEqual(headOf(html), expected, `The head of ${spec.page} differs from the legacy page. If intended, list the change under headEdits in ${name} with a reason.`);
+    }
   });
 }

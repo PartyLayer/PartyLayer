@@ -1,0 +1,11 @@
+{
+  "page": "/docs/performance",
+  "legacy": "performance.legacy.txt",
+  "head": {
+    "title": "Performance | PartyLayer",
+    "description": "Measured bundle sizes per package, size-limit budgets, tree shaking requirements, registry caching, and lazy loading for PartyLayer.",
+    "canonical": "https://partylayer.xyz/docs/performance",
+    "ogUrl": "https://partylayer.xyz/docs/performance"
+  },
+  "edits": []
+}

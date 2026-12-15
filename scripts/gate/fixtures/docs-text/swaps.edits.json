@@ -1,0 +1,21 @@
+{
+  "page": "/docs/swaps",
+  "legacy": "swaps.legacy.txt",
+  "head": {
+    "title": "Canton swap integration and settlement | PartyLayer",
+    "description": "Integrate Canton swaps with PartyLayer wallet approvals, protocol quotes, transaction confirmation and output or refund tracking.",
+    "canonical": "https://partylayer.xyz/docs/swaps",
+    "ogUrl": "https://partylayer.xyz/docs/swaps"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

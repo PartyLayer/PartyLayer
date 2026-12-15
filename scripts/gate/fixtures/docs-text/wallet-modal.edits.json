@@ -1,0 +1,37 @@
+{
+  "page": "/docs/wallet-modal",
+  "legacy": "wallet-modal.legacy.txt",
+  "head": {
+    "title": "WalletModal Component | PartyLayer",
+    "description": "Wallet selection modal with automatic discovery, connection flow states, and error handling for Canton Network wallets.",
+    "canonical": "https://partylayer.xyz/docs/wallet-modal",
+    "ogUrl": "https://partylayer.xyz/docs/wallet-modal"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "WalletModal is the PartyLayer wallet picker for Canton: CIP-0103 wallets first, compact or wide layout, QR pairing, connection states and keyboard support.",
+      "reason": "The description was 119 characters; search results show 120-160, so it is rewritten to 155."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

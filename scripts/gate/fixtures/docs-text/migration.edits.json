@@ -1,0 +1,21 @@
+{
+  "page": "/docs/migration",
+  "legacy": "migration.legacy.txt",
+  "head": {
+    "title": "Upgrade an existing PartyLayer app | PartyLayer",
+    "description": "Migrate PartyLayer React providers, hooks and native CIP-0103 sessions with current setup examples, offline diagnostics and a production verification checklist.",
+    "canonical": "https://partylayer.xyz/docs/migration",
+    "ogUrl": "https://partylayer.xyz/docs/migration"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "page": "/docs/token-transfers",
+  "legacy": "token-transfers.legacy.txt",
+  "head": {
+    "title": "Token Transfers | PartyLayer",
+    "description": "Build Canton Token Standard transfers with PartyLayer, supported wallet approvals, registry context, disclosures and independent ledger confirmation.",
+    "canonical": "https://partylayer.xyz/docs/token-transfers",
+    "ogUrl": "https://partylayer.xyz/docs/token-transfers"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

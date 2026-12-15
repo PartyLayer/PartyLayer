@@ -1,0 +1,28 @@
+{
+  "page": "/docs/dev-and-staging",
+  "legacy": "dev-and-staging.legacy.txt",
+  "head": {
+    "title": "Dev and Staging | PartyLayer",
+    "description": "The practical path for integrating PartyLayer, from a zero-install look in Studio, through local development against a mock wallet, to a real connection on devnet, and on to staging and production.",
+    "canonical": "https://partylayer.xyz/docs/dev-and-staging",
+    "ogUrl": "https://partylayer.xyz/docs/dev-and-staging"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Take a PartyLayer integration from a zero-install look in Studio to a mock wallet, a devnet connection and a mainnet release on the Canton Network.",
+      "reason": "The description was 197 characters; search results show 120-160, so it is rewritten to 147."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ What PartyLayer is here"
+      ],
+      "add": [
+        "What PartyLayer is here"
+      ]
+    }
+  ]
+}

@@ -1,17 +1,18 @@
 /**
  * Docs drift guard (gate:docs-drift).
  *
- * Four topics are documented in two independent places that no codegen keeps in
- * sync: a markdown file under `docs/<slug>.md` (read on GitHub) and a hand-authored
- * site page under `apps/demo/src/app/docs/<slug>/content.tsx` (served at
- * partylayer.xyz/docs/<slug>). Because the site page is written by hand rather than
- * rendered from the markdown, the two can drift silently, and they have: the
+ * Some topics are documented in two independent places that no codegen keeps in
+ * sync: a markdown file under `docs/<slug>.md` (read on GitHub) and the site page
+ * `apps/demo/content/docs/<slug>.mdx` (served at partylayer.xyz/docs/<slug>; until
+ * the docs moved to MDX it was a hand-authored `content.tsx`). Because the site
+ * page is written by hand rather than rendered from the markdown, the two can
+ * drift silently, and they have: the
  * generic-bridge guide was rewritten in markdown while the published page kept the
  * old announce-only version, so an external reader saw stale docs.
  *
  * This test is the thing that stops that recurring. For every slug that exists in
  * BOTH places it compares the set of section headings (the `##` / `###` skeleton of
- * the markdown against the `<H2>` / `<H3>` skeleton of the page) and fails naming the
+ * the markdown against the `##` / `###` skeleton of the MDX page) and fails naming the
  * pair and exactly which side is missing which heading. Headings are the right signal
  * here: they are the structural contract a reader navigates by (and the in-page anchor
  * targets), they are cheap to keep aligned, and a section added or removed on one side
@@ -23,14 +24,13 @@
  * both places is caught automatically and must be classified here, so the guard cannot
  * silently miss a fifth pair.
  *
- * Pages written in MDX (apps/demo/content/docs) are out of scope by design. An MDX
- * page is the single source of its text: the site renders it, /docs/<slug>.md and
- * llms-full.txt are generated from it, and gate:docs-snippets compiles its code. A
- * docs/<slug>.md beside it may only be a pointer to the site, which the last test
- * here enforces, so there is no second copy left to drift. quick-start was the first
- * page to move (docs redesign, milestone 1); its pair was removed from the
- * classification below for that reason, and each page that moves next leaves the
- * same way.
+ * The end state is one copy: the MDX page is the single source of its text (the
+ * site renders it, /docs/<slug>.md and llms-full.txt are generated from it, and
+ * gate:docs-snippets compiles its code), and a docs/<slug>.md beside it is only
+ * a pointer to the site, which the last test here enforces for every slug that
+ * is not classified below. quick-start left first (docs redesign, milestone 1).
+ * A classified pair leaves the same way once its markdown-only content has been
+ * moved into the MDX page and the markdown has become a pointer.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,15 +40,14 @@ import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DOCS_DIR = join(ROOT, 'docs');
-const PAGES_DIR = join(ROOT, 'apps', 'demo', 'src', 'app', 'docs');
 
 const MDX_DIR = join(ROOT, 'apps', 'demo', 'content', 'docs');
 const mdPath = (slug) => join(DOCS_DIR, `${slug}.md`);
-const pagePath = (slug) => join(PAGES_DIR, slug, 'content.tsx');
+const pagePath = (slug) => [join(MDX_DIR, `${slug}.mdx`), join(MDX_DIR, slug, 'index.mdx')].find((file) => existsSync(file)) ?? join(MDX_DIR, `${slug}.mdx`);
 
 test('public React entry guides share the one-command wallet installation contract', () => {
   for (const file of ['README.md', 'packages/sdk/README.md', 'packages/react/README.md',
-    'apps/demo/content/docs/quick-start.mdx', 'apps/demo/src/app/content.tsx', 'apps/demo/src/app/docs/installation/content.tsx']) {
+    'apps/demo/content/docs/quick-start.mdx', 'apps/demo/src/app/content.tsx', 'apps/demo/content/docs/installation.mdx']) {
     // llms-full.txt is generated from the MDX page above at build time, so the
     // MDX file is the one to check; the e2e suite reads the served file.
     const source = readFileSync(join(ROOT, file), 'utf8');
@@ -62,7 +61,7 @@ test('Vue guides share one install command, matching what the Vue template insta
   // dev-and-staging once said `npm install @partylayer/vue` while the Vue README
   // required more packages, including a required peer.
   const command = 'npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query';
-  for (const file of ['packages/vue/README.md', 'docs/dev-and-staging.md', 'apps/demo/src/app/docs/dev-and-staging/content.tsx']) {
+  for (const file of ['packages/vue/README.md', 'docs/dev-and-staging.md', 'apps/demo/content/docs/dev-and-staging.mdx']) {
     const source = readFileSync(join(ROOT, file), 'utf8');
     assert.ok(source.includes(command), file);
     assert.doesNotMatch(source, /npm install @partylayer\/vue\s*$/m, file);
@@ -109,21 +108,13 @@ const CLASSIFICATION = {
 };
 
 const FIX = (slug) =>
-  `Bring docs/${slug}.md and apps/demo/src/app/docs/${slug}/content.tsx back into agreement ` +
+  `Bring docs/${slug}.md and apps/demo/content/docs/${slug}.mdx back into agreement ` +
   `(the markdown is the source of truth), or, if they are meant to differ, classify the pair in ` +
   `scripts/gate/docs-drift.test.mjs.`;
 
 /** Every slug that has both a markdown file and a site page. Derived, not hardcoded. */
 function discoverPairs() {
-  const mdSlugs = new Set(
-    readdirSync(DOCS_DIR)
-      .filter((f) => f.endsWith('.md'))
-      .map((f) => f.slice(0, -3)),
-  );
-  return readdirSync(PAGES_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(pagePath(d.name)) && mdSlugs.has(d.name))
-    .map((d) => d.name)
-    .sort();
+  return Object.keys(CLASSIFICATION).filter((slug) => existsSync(mdPath(slug)) && existsSync(pagePath(slug))).sort();
 }
 
 /** Collapse the trivia that differs between markdown and JSX but carries no meaning. */
@@ -150,16 +141,13 @@ function markdownHeadings(slug) {
   return out;
 }
 
-/** The `<H2>` and `<H3>` heading text of a site page (matching markdownHeadings' levels). */
+/** The `##` and `###` headings of an MDX page (matching markdownHeadings' levels), without their `[#id]`. */
 function pageHeadings(slug) {
-  const text = readFileSync(pagePath(slug), 'utf8');
+  const text = readFileSync(pagePath(slug), 'utf8').replace(/^(`{3,})[^\n]*\n[\s\S]*?^\1\s*$/gm, '');
   const out = [];
-  for (const m of text.matchAll(/<H([23])[^>]*>([\s\S]*?)<\/H\1>/g)) {
-    const inner = m[2]
-      .replace(/<[^>]+>/g, '') // strip nested JSX tags (e.g. <Code>, <Strong>)
-      .replace(/\{'([^']*)'\}/g, '$1') // unwrap {'literal'} expressions, including {' '} spacers
-      .replace(/\{`([^`]*)`\}/g, '$1');
-    out.push(normalizeHeading(inner));
+  for (const line of text.split('\n')) {
+    const m = /^(#{2,3})\s+(.*?)(?:\s+\[#[^\]]+\])?$/.exec(line);
+    if (m) out.push(normalizeHeading(m[2].replace(/\\([\\`*_[\]<>{}~&|])/g, '$1')));
   }
   return out;
 }
@@ -172,16 +160,8 @@ function missingFrom(a, b) {
 
 const PAIRS = discoverPairs();
 
-test('every doc that lives in two places is classified in this guard', () => {
-  const unclassified = PAIRS.filter((slug) => !CLASSIFICATION[slug]);
-  assert.deepEqual(
-    unclassified,
-    [],
-    `New docs exist as both docs/<slug>.md and a site page but are not classified in ` +
-      `scripts/gate/docs-drift.test.mjs: ${unclassified.join(', ')}. Add each as 'enforce' ` +
-      `(the site page must track the markdown) or 'known-divergence' (they are different documents).`,
-  );
-  // And no classification names a pair that no longer exists in both places.
+test('every classified pair still exists in both places', () => {
+  // A pair leaves the classification when its markdown becomes a pointer (see the last test).
   const stale = Object.keys(CLASSIFICATION).filter((slug) => !PAIRS.includes(slug));
   assert.deepEqual(stale, [], `Classified pairs no longer exist in both places: ${stale.join(', ')}.`);
 });
@@ -236,7 +216,7 @@ test('a page written in MDX has no second copy under docs/ (a pointer at most)',
     .filter((f) => String(f).endsWith('.mdx'))
     .map((f) => String(f).slice(0, -4));
   for (const slug of slugs) {
-    if (!existsSync(mdPath(slug))) continue;
+    if (!existsSync(mdPath(slug)) || CLASSIFICATION[slug]) continue;
     const text = readFileSync(mdPath(slug), 'utf8');
     assert.ok(text.includes(`https://partylayer.xyz/docs/${slug}`), `docs/${slug}.md must point to https://partylayer.xyz/docs/${slug}`);
     assert.doesNotMatch(text, /^##+ /m, `docs/${slug}.md has sections again. apps/demo/content/docs/${slug}.mdx is the only copy of this page; keep docs/${slug}.md a pointer.`);
@@ -268,7 +248,7 @@ test('docs state the kit defaults: attribution off, English unless locale="auto"
   // READMEs once claimed the opposite.
   const files = ['README.md', 'packages/react/README.md', 'packages/create-partylayer-app/README.md',
     'apps/demo/content/docs/quick-start.mdx', 'docs/migration.md', 'docs/platform-roadmap.md',
-    'apps/demo/src/app/docs/introduction/content.tsx', 'apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',
+    'apps/demo/content/docs/introduction.mdx', 'apps/demo/content/docs/rainbowkit-for-canton.mdx',
     ...['react-vite', 'next-ssr', 'react-tokenization', 'react-dvp'].map((t) => `packages/create-partylayer-app/templates/${t}/README.md`)];
   for (const file of files) {
     const source = readFileSync(join(ROOT, file), 'utf8').replace(/\s+/g, ' ');

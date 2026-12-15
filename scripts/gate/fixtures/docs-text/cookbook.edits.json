@@ -1,0 +1,100 @@
+{
+  "page": "/docs/cookbook",
+  "legacy": "cookbook.legacy.txt",
+  "head": {
+    "title": "Pattern Cookbook | PartyLayer",
+    "description": "Eight runnable PartyLayer patterns for Canton wallets — connect, sign, submit, session reconnect/disconnect, React Query, multi-framework, error handling, and capability gating. Each links to a live, editable Studio scenario and a frank \"when not to use\" note.",
+    "canonical": "https://partylayer.xyz/docs/cookbook",
+    "ogUrl": "https://partylayer.xyz/docs/cookbook"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Nine copy-paste PartyLayer recipes for Canton dApps: connect, sign, submit, reconnect, disconnect, React Query, frameworks, errors and capability checks.",
+      "reason": "The description was 260 characters; search results show 120-160, so it is rewritten to 153."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    }
+  ]
+}

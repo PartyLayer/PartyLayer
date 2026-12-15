@@ -1,0 +1,30 @@
+{
+  "page": "/docs/transaction-lifecycle",
+  "legacy": "transaction-lifecycle.legacy.txt",
+  "head": {
+    "title": "Transaction Lifecycle and Recent Activity | PartyLayer",
+    "description": "Submit Canton wallet transactions once, reconcile real ledger outcomes and show recent activity in the PartyLayer account panel.",
+    "canonical": "https://partylayer.xyz/docs/transaction-lifecycle",
+    "ogUrl": "https://partylayer.xyz/docs/transaction-lifecycle"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

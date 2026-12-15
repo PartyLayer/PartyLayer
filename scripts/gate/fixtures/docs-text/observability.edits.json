@@ -1,0 +1,18 @@
+{
+  "page": "/docs/observability",
+  "legacy": "observability.legacy.txt",
+  "head": {
+    "title": "Observability | PartyLayer",
+    "description": "Vendor neutral telemetry and logging for PartyLayer: write an adapter for OpenTelemetry, Sentry, or Datadog, keep payloads privacy safe, and instrument the token standard path.",
+    "canonical": "https://partylayer.xyz/docs/observability",
+    "ogUrl": "https://partylayer.xyz/docs/observability"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Send PartyLayer events and logs to OpenTelemetry, Sentry or Datadog with a small adapter, keep Canton party data private, and instrument token reads and writes.",
+      "reason": "The description was 176 characters; search results show 120-160, so it is rewritten to 160."
+    }
+  ],
+  "edits": []
+}

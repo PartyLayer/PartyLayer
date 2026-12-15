@@ -1,0 +1,39 @@
+{
+  "page": "/docs/hooks",
+  "legacy": "hooks.legacy.txt",
+  "head": {
+    "title": "React Hooks API | PartyLayer",
+    "description": "Complete React hooks reference for Canton dApps: useConnect, useSession, useDisconnect, useSignMessage, useWallets, useSubmitTransaction, and more.",
+    "canonical": "https://partylayer.xyz/docs/hooks",
+    "ogUrl": "https://partylayer.xyz/docs/hooks"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Requires QueryClientProvider"
+      ],
+      "add": [
+        "Requires QueryClientProvider"
+      ]
+    }
+  ]
+}

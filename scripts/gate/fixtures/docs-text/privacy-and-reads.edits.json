@@ -1,0 +1,11 @@
+{
+  "page": "/docs/privacy-and-reads",
+  "legacy": "privacy-and-reads.legacy.txt",
+  "head": {
+    "title": "Privacy and Reads | PartyLayer",
+    "description": "How PartyLayer read hooks line up with Canton witness-based visibility, interface views, explicit disclosure, and per-party cache scoping.",
+    "canonical": "https://partylayer.xyz/docs/privacy-and-reads",
+    "ogUrl": "https://partylayer.xyz/docs/privacy-and-reads"
+  },
+  "edits": []
+}

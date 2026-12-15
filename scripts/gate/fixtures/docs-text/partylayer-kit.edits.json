@@ -1,0 +1,30 @@
+{
+  "page": "/docs/partylayer-kit",
+  "legacy": "partylayer-kit.legacy.txt",
+  "head": {
+    "title": "PartyLayerKit Component | PartyLayer",
+    "description": "Zero-config React provider component for Canton wallet integration. Configure network, adapters, theming, and wallet icons with PartyLayerKit.",
+    "canonical": "https://partylayer.xyz/docs/partylayer-kit",
+    "ogUrl": "https://partylayer.xyz/docs/partylayer-kit"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

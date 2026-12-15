@@ -1,0 +1,28 @@
+{
+  "page": "/docs/testing",
+  "legacy": "testing.legacy.txt",
+  "head": {
+    "title": "Testing | PartyLayer",
+    "description": "Test PartyLayer integrations offline with @partylayer/testing: a mock CIP-0103 wallet, failure scenarios, a simulated transaction lifecycle, session harnesses and browser e2e primitives.",
+    "canonical": "https://partylayer.xyz/docs/testing",
+    "ogUrl": "https://partylayer.xyz/docs/testing"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Test a PartyLayer Canton integration offline with @partylayer/testing: a mock CIP-0103 wallet, failure scenarios, session harnesses and browser e2e helpers.",
+      "reason": "The description was 186 characters; search results show 120-160, so it is rewritten to 156."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

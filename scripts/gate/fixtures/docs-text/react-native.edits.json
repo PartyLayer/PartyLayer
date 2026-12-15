@@ -1,0 +1,39 @@
+{
+  "page": "/docs/react-native",
+  "legacy": "react-native.legacy.txt",
+  "head": {
+    "title": "React Native | PartyLayer",
+    "description": "Connect Canton Network wallets from a React Native app with @partylayer/react-native: native client factory, session persistence, hooks, connect UI and theming.",
+    "canonical": "https://partylayer.xyz/docs/react-native",
+    "ogUrl": "https://partylayer.xyz/docs/react-native"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ An empty adapter list has no connectable wallets"
+      ],
+      "add": [
+        "An empty adapter list has no connectable wallets"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Unknown submission outcomes"
+      ],
+      "add": [
+        "Unknown submission outcomes"
+      ]
+    }
+  ]
+}

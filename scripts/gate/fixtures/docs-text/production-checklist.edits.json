@@ -1,0 +1,100 @@
+{
+  "page": "/docs/production-checklist",
+  "legacy": "production-checklist.legacy.txt",
+  "head": {
+    "title": "Production Migration Checklist | PartyLayer",
+    "description": "The pre-production checklist for PartyLayer dApps: network promotion, bundle budgets, cache configuration, error boundaries, observability, synchronizer failover, cost accuracy, SSR, and framework parity.",
+    "canonical": "https://partylayer.xyz/docs/production-checklist",
+    "ogUrl": "https://partylayer.xyz/docs/production-checklist"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Checks before taking a PartyLayer dApp on Canton to production: network promotion, caching, error handling, telemetry, synchronizers, cost drift and SSR.",
+      "reason": "The description was 204 characters; search results show 120-160, so it is rewritten to 153."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Required"
+      ],
+      "add": [
+        "Required"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Required"
+      ],
+      "add": [
+        "Required"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Recommended"
+      ],
+      "add": [
+        "Recommended"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Required"
+      ],
+      "add": [
+        "Required"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Recommended"
+      ],
+      "add": [
+        "Recommended"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Required"
+      ],
+      "add": [
+        "Required"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Recommended"
+      ],
+      "add": [
+        "Recommended"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Recommended"
+      ],
+      "add": [
+        "Recommended"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Recommended"
+      ],
+      "add": [
+        "Recommended"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "page": "/docs/wallets",
+  "legacy": "wallets.legacy.txt",
+  "head": {
+    "title": "Wallets & Adapters | PartyLayer",
+    "description": "Built-in Canton wallet adapters: Console Wallet, 5N Loop, Cantor8, Nightly, and Bron. Custom adapter interface, wallet discovery, and registry integration.",
+    "canonical": "https://partylayer.xyz/docs/wallets",
+    "ogUrl": "https://partylayer.xyz/docs/wallets"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

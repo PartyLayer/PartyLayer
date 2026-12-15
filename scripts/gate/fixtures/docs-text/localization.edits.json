@@ -1,0 +1,28 @@
+{
+  "page": "/docs/localization",
+  "legacy": "localization.legacy.txt",
+  "head": {
+    "title": "UI Language and Direction | PartyLayer",
+    "description": "Choose the language and text direction of the PartyLayer wallet UI: 14 languages, English by default, opt-in browser detection, Arabic RTL, LanguageSelector and usePartyLayerLocale.",
+    "canonical": "https://partylayer.xyz/docs/localization",
+    "ogUrl": "https://partylayer.xyz/docs/localization"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Set the language and text direction of the PartyLayer wallet UI for Canton: 14 languages, English by default, opt-in browser detection and Arabic RTL.",
+      "reason": "The description was 181 characters; search results show 120-160, so it is rewritten to 150."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Version requirements"
+      ],
+      "add": [
+        "Version requirements"
+      ]
+    }
+  ]
+}

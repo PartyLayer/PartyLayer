@@ -1,0 +1,21 @@
+{
+  "page": "/docs/typescript",
+  "legacy": "typescript.legacy.txt",
+  "head": {
+    "title": "TypeScript Types | PartyLayer",
+    "description": "Full TypeScript type reference for PartyLayer SDK: branded types (WalletId, PartyId), session interfaces, signing types, capabilities, and event types.",
+    "canonical": "https://partylayer.xyz/docs/typescript",
+    "ogUrl": "https://partylayer.xyz/docs/typescript"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

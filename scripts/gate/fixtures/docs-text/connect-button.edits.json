@@ -1,0 +1,21 @@
+{
+  "page": "/docs/connect-button",
+  "legacy": "connect-button.legacy.txt",
+  "head": {
+    "title": "ConnectButton Component | PartyLayer",
+    "description": "Drop-in wallet connect button for Canton dApps. Supports connected and disconnected states, custom labels, and responsive design.",
+    "canonical": "https://partylayer.xyz/docs/connect-button",
+    "ogUrl": "https://partylayer.xyz/docs/connect-button"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Custom Button"
+      ],
+      "add": [
+        "Custom Button"
+      ]
+    }
+  ]
+}

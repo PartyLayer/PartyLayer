@@ -1,0 +1,37 @@
+{
+  "page": "/docs/wagmi-for-canton",
+  "legacy": "wagmi-for-canton.legacy.txt",
+  "head": {
+    "title": "wagmi for Canton developers | PartyLayer",
+    "description": "Map the wagmi mental model onto Canton honestly: what ports mechanically, and the seven places the analogy breaks, including why there is no useReadContract when there is no public state and why useSwitchChain has no working equivalent today.",
+    "canonical": "https://partylayer.xyz/docs/wagmi-for-canton",
+    "ogUrl": "https://partylayer.xyz/docs/wagmi-for-canton"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Port a wagmi app to Canton with PartyLayer: which hooks map one to one, and seven places the EVM model does not apply, from private reads to network switching.",
+      "reason": "The description was 242 characters; search results show 120-160, so it is rewritten to 159."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

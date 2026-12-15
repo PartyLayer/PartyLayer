@@ -1,0 +1,28 @@
+{
+  "page": "/docs/rainbowkit-for-canton",
+  "legacy": "rainbowkit-for-canton.legacy.txt",
+  "head": {
+    "title": "RainbowKit for Canton: a React wallet connection guide | PartyLayer",
+    "description": "Looking for a RainbowKit-style wallet experience on Canton? Install PartyLayer once, add ConnectButton, and understand CIP-0103, wallet networks and transaction limits.",
+    "canonical": "https://partylayer.xyz/docs/rainbowkit-for-canton",
+    "ogUrl": "https://partylayer.xyz/docs/rainbowkit-for-canton"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Looking for RainbowKit on Canton? Install PartyLayer once, add ConnectButton, and learn how CIP-0103 wallets, networks and transaction checks differ from EVM.",
+      "reason": "The description was 168 characters; search results show 120-160, so it is rewritten to 158."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "page": "/docs/generic-bridge",
+  "legacy": "generic-bridge.legacy.txt",
+  "head": {
+    "title": "Generic Bridge | PartyLayer",
+    "description": "Adapterless CIP-0103 integration. Any wallet that implements CIP-0103 and announces itself is driven through one generic code path, with no per-wallet adapter to write or maintain.",
+    "canonical": "https://partylayer.xyz/docs/generic-bridge",
+    "ogUrl": "https://partylayer.xyz/docs/generic-bridge"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "How a Canton wallet joins PartyLayer through CIP-0103 with no per-wallet package: announce for in-page wallets, a discovery adapter for popup or remote ones.",
+      "reason": "The description was 180 characters; search results show 120-160, so it is rewritten to 157."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

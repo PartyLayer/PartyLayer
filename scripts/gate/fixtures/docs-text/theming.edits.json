@@ -1,0 +1,21 @@
+{
+  "page": "/docs/theming",
+  "legacy": "theming.legacy.txt",
+  "head": {
+    "title": "Theming Guide | PartyLayer",
+    "description": "Customize PartyLayer with light, dark, and auto themes. Custom colors, border radius, font family, and CSS-in-JS design tokens for Canton wallet UI.",
+    "canonical": "https://partylayer.xyz/docs/theming",
+    "ogUrl": "https://partylayer.xyz/docs/theming"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

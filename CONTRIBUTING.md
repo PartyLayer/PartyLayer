@@ -869,31 +869,34 @@ exact bug it was built to end.
 - Update JSDoc comments for API changes
 - Update README if needed
 
+### Docs pages are MDX
+
+Every page of the docs site lives in `apps/demo/content/docs/<slug>.mdx` (the
+introduction at `/docs` is `introduction.mdx`). The site renders it, and
+`/docs/<slug>.md`, `/llms.txt` and `/llms-full.txt` are generated from it at build
+time. The sidebar order is `apps/demo/content/docs/meta.json`.
+
+- **Frontmatter:** each page needs the fields in `apps/demo/src/lib/docs/frontmatter.mjs`:
+  `title` (the H1), a unique 120-160 character `description`, `appliesTo`,
+  `lastVerified`, and `sources` when its claims rest on an outside source. Use
+  `metaTitle` when the browser title differs from the H1 and `navTitle` when the
+  sidebar name does. `pnpm gate:docs-content` checks it together with the page tree.
+- **Links:** `pnpm gate:docs-links` checks every internal link and heading anchor.
+- **Code:** `pnpm gate:docs-snippets` compiles the `tsx` and `ts` blocks.
+- **Wording:** `pnpm gate:docs-text` compares each page's visible text with the
+  baseline captured from the page before it moved to MDX
+  (`scripts/gate/fixtures/docs-text/<slug>.legacy.txt`). Every intended change is
+  listed, with its reason, in `<slug>.edits.json` beside it; an unlisted change fails.
+
 ### Docs that live in two places
 
-A few topics are documented twice: a markdown file under `docs/<slug>.md` (read on
-GitHub) and a hand-authored page under `apps/demo/src/app/docs/<slug>/content.tsx`
-(served at `partylayer.xyz/docs/<slug>`). The site page is written by hand, not
-generated from the markdown, so the two can drift apart if you edit only one.
-
-If you change one of these, change the other in the same PR. The markdown is the
-source of truth. `pnpm gate:docs-drift` (part of `pnpm gate`) enforces this: for every
-slug that exists in both places it compares the two sets of section headings and fails
-naming the pair and which side is missing which heading. The current pairs are
-`generic-bridge`, `partylayer-and-canton-topology`, and `dev-and-staging`.
-### Docs pages written in MDX
-
-The docs site is moving to MDX, one page at a time. A migrated page lives only in
-`apps/demo/content/docs/<slug>.mdx`: the site renders it, `/docs/<slug>.md`,
-`/llms.txt` and `/llms-full.txt` are generated from it at build time, and
-`pnpm gate:docs-snippets` compiles its code. If a `docs/<slug>.md` remains, it is a
-pointer to the site and must stay one (`gate:docs-drift` checks). `quick-start` is
-the first migrated page. Each MDX page needs the frontmatter in
-`apps/demo/src/lib/docs/frontmatter.mjs` (`title`, a unique 120-160 character
-`description`, `appliesTo`, `lastVerified`, and `sources` when its claims rest on an
-outside source); `pnpm gate:docs-content` checks it with the page tree and
-`pnpm gate:docs-links` checks every link. Until a page migrates, it stays under
-`apps/demo/src/app/docs/<slug>/`, and `content/docs/meta.json` links to it.
+A few topics also have a markdown file under `docs/<slug>.md` (read on GitHub)
+that is written by hand, so the two can drift apart if you edit only one. Change
+both in the same PR. `pnpm gate:docs-drift` (part of `pnpm gate`) compares the two
+sets of section headings for every pair it classifies and fails naming the pair and
+which side is missing which heading. Once a pair's markdown-only content has moved
+into the MDX page, `docs/<slug>.md` becomes a pointer to the site and must stay
+one (`gate:docs-drift` checks).
 
 ### JSDoc Comments
 

@@ -1,0 +1,30 @@
+{
+  "page": "/docs/wallets/send",
+  "legacy": "wallets-send.legacy.txt",
+  "head": {
+    "title": "Send | PartyLayer",
+    "description": "Connect Send to a Canton dApp with PartyLayer and CIP-0103 on Devnet, Testnet or Mainnet. Set up discovery, message signing and transaction submission.",
+    "canonical": "https://partylayer.xyz/docs/wallets/send",
+    "ogUrl": "https://partylayer.xyz/docs/wallets/send"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

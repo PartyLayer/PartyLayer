@@ -1,0 +1,21 @@
+{
+  "page": "/docs/error-handling",
+  "legacy": "error-handling.legacy.txt",
+  "head": {
+    "title": "Error Handling | PartyLayer",
+    "description": "Handle Canton wallet errors gracefully. Error codes, try-catch patterns, error events, and recovery strategies for PartyLayer SDK.",
+    "canonical": "https://partylayer.xyz/docs/error-handling",
+    "ogUrl": "https://partylayer.xyz/docs/error-handling"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "page": "/docs/wallet-balances",
+  "legacy": "wallet-balances.legacy.txt",
+  "head": {
+    "title": "Wallet Balances | PartyLayer",
+    "description": "Query token balances and holdings for any party on the Canton Network using the PartyLayer SDK and the Active Contract Set (ACS).",
+    "canonical": "https://partylayer.xyz/docs/wallet-balances",
+    "ogUrl": "https://partylayer.xyz/docs/wallet-balances"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "page": "/docs/installation",
+  "legacy": "installation.legacy.txt",
+  "head": {
+    "title": "Installation Guide | PartyLayer",
+    "description": "Install the Canton wallet kit in one command. Compare React, Next.js, Vue, TypeScript and React Native setup, wallet requirements and installation recovery.",
+    "canonical": "https://partylayer.xyz/docs/installation",
+    "ogUrl": "https://partylayer.xyz/docs/installation"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Version scope"
+      ],
+      "add": [
+        "Version scope"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ TanStack Query"
+      ],
+      "add": [
+        "TanStack Query"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

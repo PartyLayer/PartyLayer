@@ -1,0 +1,11 @@
+{
+  "page": "/docs/events",
+  "legacy": "events.legacy.txt",
+  "head": {
+    "title": "Event Spec | PartyLayer",
+    "description": "Typed event payloads emitted by the PartyLayer SDK, with triggers, metric mappings, telemetry properties, and privacy guarantees for Canton dApps.",
+    "canonical": "https://partylayer.xyz/docs/events",
+    "ogUrl": "https://partylayer.xyz/docs/events"
+  },
+  "edits": []
+}

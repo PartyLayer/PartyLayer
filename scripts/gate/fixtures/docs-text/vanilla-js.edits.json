@@ -1,0 +1,30 @@
+{
+  "page": "/docs/vanilla-js",
+  "legacy": "vanilla-js.legacy.txt",
+  "head": {
+    "title": "Vanilla JS SDK | PartyLayer",
+    "description": "Use PartyLayer without React. JavaScript client API for Canton wallet connection, message signing, transaction submission, and real-time events.",
+    "canonical": "https://partylayer.xyz/docs/vanilla-js",
+    "ogUrl": "https://partylayer.xyz/docs/vanilla-js"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    }
+  ]
+}

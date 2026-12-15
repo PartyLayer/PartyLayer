@@ -6,14 +6,15 @@
  * (apps/demo/src/lib/docs/frontmatter.mjs), checked here without a build so a
  * bad page fails in seconds. On top of that, rules no single file can check:
  *
- * - every docs description is unique, across MDX pages and the pages not yet
- *   migrated, so no two docs URLs compete for the same search snippet;
+ * - every docs description is unique, so no two docs URLs compete for the
+ *   same search snippet;
  * - every MDX page's <title> is unique;
- * - the page tree (content/docs/meta.json) names only pages that exist: an MDX
- *   file, or a legacy route under apps/demo/src/app/docs, and every legacy
- *   route is in the tree, so the sidebar, search, llms.txt and the sitemap
+ * - the page tree (content/docs/meta.json) names every page exactly once and
+ *   only pages that exist, so the sidebar, search, llms.txt and the sitemap
  *   cannot silently drop a page;
- * - a page is never in both systems at once.
+ * - the hand-written route tree that preceded MDX (apps/demo/src/app/docs) is
+ *   gone for good: a static route there would shadow the MDX page at the same
+ *   URL.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docsFrontmatterSchema } from '../../apps/demo/src/lib/docs/frontmatter.mjs';
-import { legacyPages, mdxPages } from './docs-pages.mjs';
+import { mdxPages } from './docs-pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONTENT = join(ROOT, 'apps/demo/content/docs');
@@ -29,7 +30,6 @@ const LEGACY = join(ROOT, 'apps/demo/src/app/docs');
 
 const meta = JSON.parse(readFileSync(join(CONTENT, 'meta.json'), 'utf8'));
 const pages = mdxPages();
-const legacy = legacyPages();
 
 test('every MDX docs page has valid frontmatter', () => {
   assert.ok(pages.length > 0, 'no MDX pages found under apps/demo/content/docs');
@@ -39,17 +39,14 @@ test('every MDX docs page has valid frontmatter', () => {
     const result = docsFrontmatterSchema.safeParse(page.frontmatter);
     assert.ok(result.success, `${page.file}: ${result.success ? '' : result.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')}`);
     assert.ok(page.frontmatter.lastVerified <= today, `${page.file}: lastVerified ${page.frontmatter.lastVerified} is in the future`);
-    assert.doesNotMatch(page.body, /^# /m, `${page.file}: the H1 comes from the title; start the body at ##`);
+    assert.doesNotMatch(page.body.replace(/^(`{3,})[^\n]*\n[\s\S]*?^\1\s*$/gm, ''), /^# /m, `${page.file}: the H1 comes from the title; start the body at ##`);
   }
 });
 
-test('docs descriptions are unique across MDX and legacy pages', () => {
+test('docs descriptions are unique', () => {
   const seen = new Map();
-  const all = [
-    ...pages.map((p) => [`/docs/${p.slug}`, p.frontmatter?.description]),
-    ...legacy.map((p) => [p.url, p.description]),
-  ];
-  for (const [url, description] of all) {
+  for (const { url, frontmatter } of pages) {
+    const description = frontmatter?.description;
     assert.ok(description, `${url}: no description`);
     const key = description.trim().toLowerCase();
     assert.ok(!seen.has(key), `${url} repeats the description of ${seen.get(key)}`);
@@ -63,19 +60,15 @@ test('MDX page titles are unique', () => {
 });
 
 test('the page tree names every docs page exactly once, and only pages that exist', () => {
+  // Root meta.json entries are page paths relative to content/docs; a nested
+  // page is listed by its path ("wallets/send"), right after its parent.
   const entries = meta.pages.filter((e) => !/^(---|\.\.\.|!)/.test(e));
-  const linkUrls = entries.filter((e) => e.startsWith('[')).map((e) => /\]\(([^)]+)\)$/.exec(e)?.[1]);
-  const mdxSlugs = entries.filter((e) => !e.startsWith('['));
-  for (const slug of mdxSlugs) assert.ok(pages.some((p) => p.slug === slug), `meta.json lists "${slug}" but content/docs/${slug}.mdx does not exist`);
-  for (const page of pages) assert.ok(mdxSlugs.includes(page.slug), `content/docs/${page.slug}.mdx is not in meta.json, so it has no place in the sidebar`);
-  for (const url of linkUrls) assert.ok(legacy.some((p) => p.url === url), `meta.json links ${url}, which has no route under apps/demo/src/app/docs`);
-  for (const page of legacy) assert.ok(linkUrls.includes(page.url), `${page.url} is a docs route but meta.json does not list it`);
-  const urls = [...linkUrls, ...mdxSlugs.map((s) => `/docs/${s}`)];
-  assert.deepEqual(urls.filter((u, i) => urls.indexOf(u) !== i), [], 'a URL appears twice in the page tree');
+  assert.deepEqual(entries.filter((e) => e.startsWith('[')), [], 'link entries are for pages outside the docs; every docs page is an MDX page entry');
+  for (const slug of entries) assert.ok(pages.some((p) => p.slug === slug), `meta.json lists "${slug}" but content/docs/${slug}.mdx (or ${slug}/index.mdx) does not exist`);
+  for (const page of pages) assert.ok(entries.includes(page.slug), `content/docs/${page.slug}.mdx is not in meta.json, so it has no place in the sidebar`);
+  assert.deepEqual(entries.filter((e, i) => entries.indexOf(e) !== i), [], 'a page appears twice in the page tree');
 });
 
-test('a docs page lives in one system only', () => {
-  for (const page of pages) {
-    assert.ok(!existsSync(join(LEGACY, page.slug, 'page.tsx')), `/docs/${page.slug} is written in MDX and still has a legacy route; delete apps/demo/src/app/docs/${page.slug}`);
-  }
+test('no hand-written docs route shadows an MDX page', () => {
+  assert.ok(!existsSync(LEGACY), 'apps/demo/src/app/docs exists again. Docs pages are MDX files under apps/demo/content/docs; a static route there would win over the MDX page at the same URL.');
 });

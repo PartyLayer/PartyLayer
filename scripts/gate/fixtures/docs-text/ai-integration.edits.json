@@ -1,0 +1,21 @@
+{
+  "page": "/docs/ai-integration",
+  "legacy": "ai-integration.legacy.txt",
+  "head": {
+    "title": "Integrate PartyLayer with an AI coding assistant | PartyLayer",
+    "description": "Use maintained PartyLayer setup instructions, a repository integration skill and compiled code examples with your AI coding assistant.",
+    "canonical": "https://partylayer.xyz/docs/ai-integration",
+    "ogUrl": "https://partylayer.xyz/docs/ai-integration"
+  },
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

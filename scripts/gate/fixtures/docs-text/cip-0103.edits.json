@@ -1,0 +1,46 @@
+{
+  "page": "/docs/cip-0103",
+  "legacy": "cip-0103.legacy.txt",
+  "head": {
+    "title": "CIP-0103: Canton provider integration and compatibility | PartyLayer",
+    "description": "How CIP-0103 actually works: all ten methods with real request and response payloads read from the published upstream types, the event model, the full error taxonomy, how a dApp and a wallet each implement it, and how to verify compliance with our conformance runner.",
+    "canonical": "https://partylayer.xyz/docs/cip-0103",
+    "ogUrl": "https://partylayer.xyz/docs/cip-0103"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "How PartyLayer implements CIP-0103 on Canton: the ten provider methods, four events, error codes, where the SDK differs from upstream, and conformance tests.",
+      "reason": "The description was 267 characters; search results show 120-160, so it is rewritten to 157."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

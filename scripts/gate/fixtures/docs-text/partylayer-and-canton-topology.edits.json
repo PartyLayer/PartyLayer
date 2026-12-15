@@ -1,0 +1,37 @@
+{
+  "page": "/docs/partylayer-and-canton-topology",
+  "legacy": "partylayer-and-canton-topology.legacy.txt",
+  "head": {
+    "title": "PartyLayer and Canton Topology | PartyLayer",
+    "description": "Where DAR files need to live when integrating PartyLayer. DAR placement is governed entirely by Canton topology, not by PartyLayer: PartyLayer is a CIP-0103 wallet connection SDK, not a validator and not a ledger bridge.",
+    "canonical": "https://partylayer.xyz/docs/partylayer-and-canton-topology",
+    "ogUrl": "https://partylayer.xyz/docs/partylayer-and-canton-topology"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Where DAR files go when a Canton dApp uses PartyLayer: package vetting follows Canton topology, and PartyLayer is the wallet connection layer, not a validator.",
+      "reason": "The description was 220 characters; search results show 120-160, so it is rewritten to 159."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Two senses of the word bridge"
+      ],
+      "add": [
+        "Two senses of the word bridge"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

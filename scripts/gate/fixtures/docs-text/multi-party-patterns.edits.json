@@ -1,0 +1,11 @@
+{
+  "page": "/docs/multi-party-patterns",
+  "legacy": "multi-party-patterns.legacy.txt",
+  "head": {
+    "title": "Multi-Party Patterns | PartyLayer",
+    "description": "Two-step transfers, atomic delivery versus payment, abort and release paths, and registry-mediated writes on Canton with PartyLayer.",
+    "canonical": "https://partylayer.xyz/docs/multi-party-patterns",
+    "ogUrl": "https://partylayer.xyz/docs/multi-party-patterns"
+  },
+  "edits": []
+}

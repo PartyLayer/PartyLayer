@@ -1,0 +1,28 @@
+{
+  "page": "/docs/vue",
+  "legacy": "vue.legacy.txt",
+  "head": {
+    "title": "Vue | PartyLayer",
+    "description": "Connect Canton Network wallets from a Vue 3 or Nuxt 3 application with @partylayer/vue: session composables, cost and DAML query composables, and presentational components.",
+    "canonical": "https://partylayer.xyz/docs/vue",
+    "ogUrl": "https://partylayer.xyz/docs/vue"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Connect Canton wallets from Vue 3 or Nuxt 3 with @partylayer/vue: reactive session composables, cost and DAML query composables, and presentational components.",
+      "reason": "The description was 172 characters; search results show 120-160, so it is rewritten to 159."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ connect() never rejects"
+      ],
+      "add": [
+        "connect() never rejects"
+      ]
+    }
+  ]
+}
