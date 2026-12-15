@@ -586,9 +586,9 @@ function WorksWith() {
 
 /* ─── Product stage ────────────────────────────────────────────────────────
  * The hero's picture is the shipped product on a flat brand band: the wide
- * picker in the middle, live; the compact picker beside it in the other
- * theme; the Connect button and a connected account in the margins. The
- * margins are staged (scripted clients, see hero-showcase.tsx) and inert.
+ * picker, live; beside it the Connect button, a connected account and the
+ * compact picker in the other theme. Those three are staged (scripted
+ * clients, see hero-showcase.tsx) and inert.
  *
  * The wide picker is the page's own kit. Its slot uses layout containment,
  * which makes it the containing block of the modal's fixed overlay, so the
