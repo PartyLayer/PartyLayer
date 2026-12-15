@@ -15,56 +15,19 @@ import { WC_METADATA, wcProjectId } from '../lib/walletconnect-demo';
 
 import { CANONICAL_WALLET_ORDER } from '../lib/wallet-order';
 import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS } from '../lib/demo-registry';
+import reactPackage from '../../../../packages/react/package.json';
+import { WORDMARK_PATH, WORDMARK_VIEWBOX } from '../lib/brand-wordmark';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { DemoNetworkSelector, useDemoNetwork, type DemoNetworkControl } from './components/DemoNetworkSelector';
 const DEMO_ADDITIONAL_ADAPTERS = buildDemoAdapters();
 const DEMO_WALLET_CONNECT = { projectId: wcProjectId(), metadata: WC_METADATA };
 
 
-/*
- * PROVENANCE. Sections below are marked "ported from the former marketing app".
- * That app (apps/marketing) was removed when partylayer.xyz became this one, so
- * the paths its dividers used to cite no longer resolve. The attributions are
- * kept in past tense because they explain where this markup came from; the
- * paths are gone because a citation that cannot be followed reads as verified
- * when it is not.
- */
-
-/* ─── Design Tokens (ported from the former marketing app) ────────────────── */
-
-// Values are CSS custom properties defined in landing.module.css (.root), so
-// every inline style below follows the light and dark schemes without JS.
-const t = {
-  bg: 'var(--lp-surface)',
-  fg: 'var(--lp-fg)',
-  muted: 'var(--lp-muted)',
-  muted2: 'var(--lp-muted-2)',
-  border: 'var(--lp-line)',
-  brand50: 'var(--lp-brand-50)',
-  brand100: 'var(--lp-brand-100)',
-  brand500: 'var(--lp-brand)',
-  brand600: 'var(--lp-brand-600)',
-  slate300: 'var(--lp-slate-300)',
-  slate400: 'var(--lp-slate-400)',
-  slate500: 'var(--lp-slate-500)',
-  slate600: 'var(--lp-slate-600)',
-  slate700: 'var(--lp-slate-700)',
-  slate900: 'var(--lp-slate-900)',
-  font: 'var(--lp-font)',
-  mono: 'var(--lp-mono)',
-  radius: { sm: 10, md: 14, lg: 18, xl: 24 },
-  shadow: {
-    card: 'var(--lp-shadow-card)',
-    cardHover: 'var(--lp-shadow-card-hover)',
-    button: 'var(--lp-shadow-btn)',
-    buttonHover: 'var(--lp-shadow-card)',
-    modal: 'var(--lp-shadow-modal)',
-  },
-  ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
-};
+/* ─── Links ────────────────────────────────────────────────────────────── */
 
 const GITHUB_URL = 'https://github.com/PartyLayer/PartyLayer';
 const NPM_URL = 'https://www.npmjs.com/package/@partylayer/react';
+const NPM_ORG_URL = 'https://www.npmjs.com/org/partylayer';
 
 /* ─── Wallet labels ────────────────────────────────────────────────────── */
 
@@ -99,71 +62,17 @@ function cardDescription(w: RegWallet): string {
   return (w.description ?? '').replace(/\s*Mainnet only\.?\s*$/i, '').trim();
 }
 
-/* ─── Global Styles (keyframes for pulse animation) ───────────────────── */
+/* ─── Global Styles: document-level rules for this page only ─────────────── */
 
 function GlobalStyles() {
   return (
     <style>{`
-      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-      @keyframes slideUp {
-        from { opacity: 0; transform: translateY(8px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-      @keyframes plPanelEnter {
-        from { opacity: 0; transform: scale(0.95) translateY(8px); }
-        to { opacity: 1; transform: scale(1) translateY(0); }
-      }
-      @keyframes plSpin {
-        to { transform: rotate(360deg); }
-      }
-      @keyframes plSuccessPop {
-        0% { transform: scale(0.9); opacity: 0; }
-        50% { transform: scale(1.02); }
-        100% { transform: scale(1); opacity: 1; }
-      }
-      .landing-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-      .landing-slide-up { animation: slideUp 220ms ${t.ease}; }
-      .pl-panel-enter { animation: plPanelEnter 250ms ${t.ease}; }
-      .pl-spin { animation: plSpin 0.8s linear infinite; }
-      .pl-success-pop { animation: plSuccessPop 300ms ${t.ease}; }
-      @keyframes plDropdown {
-        from { opacity: 0; transform: translateY(-4px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
       html { scroll-behavior: smooth; color-scheme: light; background: #fafaf9; }
       html[data-lp-theme="dark"] { color-scheme: dark; background: #0b0c0e; }
       /* overflow-x: hidden (globals.css) turns body into a scroll container, which
          silently disables position: sticky on the nav; clip keeps the guard without that. */
       html, body { overflow-x: clip; }
       @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-
-      /* Architecture Showcase animations */
-      @keyframes flowDash {
-        to { stroke-dashoffset: -24; }
-      }
-      @keyframes nodeGlow {
-        0%, 100% { box-shadow: 0 0 20px rgba(255,204,0,0.15), 0 0 60px rgba(255,204,0,0.05); }
-        50% { box-shadow: 0 0 30px rgba(255,204,0,0.25), 0 0 80px rgba(255,204,0,0.10); }
-      }
-      @keyframes dotTravel {
-        0% { offset-distance: 0%; opacity: 0; }
-        10% { opacity: 1; }
-        90% { opacity: 1; }
-        100% { offset-distance: 100%; opacity: 0; }
-      }
-      @keyframes archFadeIn {
-        from { opacity: 0; transform: translateY(24px) scale(0.95); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
-      }
-      @keyframes archPathDraw {
-        from { stroke-dashoffset: 200; }
-        to { stroke-dashoffset: 0; }
-      }
-      @keyframes archDetailSlide {
-        from { opacity: 0; transform: translateY(-8px); max-height: 0; }
-        to { opacity: 1; transform: translateY(0); max-height: 400px; }
-      }
-      .arch-glow { animation: nodeGlow 3s ease-in-out infinite; }
     `}</style>
   );
 }
@@ -475,29 +384,15 @@ const navLinks: { label: string; href: string; badge?: string; external?: boolea
  * test of the session layer (status + primary party + networkId chip). Hidden
  * when fully disconnected.
  */
-function SessionIndicator() {
-  const { status, party, networkId, isConnected } = useAccount();
+function SessionIndicator({ compact = false }: { compact?: boolean }) {
+  const { status, party, networkId } = useAccount();
   if (status === 'disconnected') return null; // unobtrusive when there's no live session
-  const color = isConnected ? '#10B981' : '#F59E0B'; // connecting/reconnecting → amber
   return (
-    <div
-      title={`session: ${status}`}
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 8,
-        padding: '4px 10px', borderRadius: 999,
-        border: '1px solid rgba(148,163,184,0.3)', fontSize: 12,
-        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-      }}
-    >
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: color }} />
-      <span style={{ textTransform: 'capitalize' }}>{status}</span>
-      {party && (
-        <span style={{ fontFamily: 'ui-monospace, monospace', opacity: 0.8 }}>{truncatePartyId(party, 6)}</span>
-      )}
-      {networkId && (
-        <span style={{ padding: '1px 6px', borderRadius: 6, background: 'rgba(148,163,184,0.15)' }}>{networkId}</span>
-      )}
-    </div>
+    <span title={`session: ${status}`} className={sx.session} data-status={status}>
+      <span className={sx.sessionState}>{status}</span>
+      {!compact && party && <span className={sx.sessionPart}>{truncatePartyId(party, 6)}</span>}
+      {!compact && networkId && <span className={sx.sessionPart}>{networkId}</span>}
+    </span>
   );
 }
 
@@ -505,6 +400,16 @@ function WalletIcon() {
   return (
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3" />
+    </svg>
+  );
+}
+
+/** npm's square mark (the "n" cut from a square), monochrome to sit beside
+ *  the GitHub glyph at the same optical size. */
+function NpmMark() {
+  return (
+    <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M1.5 1.5v21h21v-21h-21zm16.8 16.8h-2.94V7.44h-3.36v10.86H5.7V5.7h12.6v12.6z" />
     </svg>
   );
 }
@@ -553,6 +458,9 @@ function Nav({ onConnect }: { onConnect: () => void }) {
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label="PartyLayer on GitHub" className={`${styles.iconLink} ${styles.github}`}>
               <GitHubIcon size={18} />
             </a>
+            <a href={NPM_ORG_URL} target="_blank" rel="noopener noreferrer" aria-label="PartyLayer on npm" className={`${styles.iconLink} ${styles.github}`}>
+              <NpmMark />
+            </a>
             <ThemeIconButton />
             {isConnected ? (
               /* Connected: the shipped ConnectButton (identicon with the wallet
@@ -586,6 +494,15 @@ function Nav({ onConnect }: { onConnect: () => void }) {
                 {link.badge && <span className={styles.newTag}>{link.badge}</span>}
               </a>
             ))}
+            <div className={styles.mobileMeta}>
+              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label="PartyLayer on GitHub" className={styles.iconLink}>
+                <GitHubIcon size={18} />
+              </a>
+              <a href={NPM_ORG_URL} target="_blank" rel="noopener noreferrer" aria-label="PartyLayer on npm" className={styles.iconLink}>
+                <NpmMark />
+              </a>
+              <ThemeSegmented />
+            </div>
           </div>
         )}
       </div>
@@ -642,6 +559,25 @@ function Hero({ stageSuppressed, network, networkLabel }: { stageSuppressed: boo
  * is idle. Until the visitor reaches for it (pointer over the window, a tap,
  * or the keyboard button), the picker is inert: it takes no focus on page
  * load and is not announced as an open dialog. */
+
+/** The registry's name for a connected wallet id. */
+function walletName(walletId: string | undefined): string | undefined {
+  if (!walletId) return undefined;
+  return DEMO_REGISTRY_WALLETS.find(w => w.id === walletId)?.name ?? walletId;
+}
+
+/** The first registry wallets that list a network, for the scene's side panel. */
+function stageWallets(network: string) {
+  return DEMO_REGISTRY_WALLETS.filter(w => w.supportedNetworks.includes(network)).slice(0, 6);
+}
+
+function UserGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 12.5a4 4 0 100-8 4 4 0 000 8zM4.5 20a7.5 7.5 0 0115 0" />
+    </svg>
+  );
+}
 
 function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean; network: string; networkLabel: string }) {
   const { status, isConnected, party, networkId } = useAccount();
@@ -732,7 +668,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
               <svg viewBox="0 0 12 12" fill="currentColor"><path d="M3.5 5V3.75a2.5 2.5 0 015 0V5h.25c.69 0 1.25.56 1.25 1.25v3.5c0 .69-.56 1.25-1.25 1.25h-5.5C2.56 11 2 10.44 2 9.75v-3.5C2 5.56 2.56 5 3.25 5h.25zm1.25 0h2.5V3.75a1.25 1.25 0 00-2.5 0V5z" /></svg>
               yourapp.canton
             </span>
-            <span className={styles.liveDot}>Live · {networkLabel}</span>
+            <span className={styles.netPill}>{networkLabel}</span>
           </div>
 
           <div ref={viewportRef} className={styles.viewport}
@@ -741,47 +677,42 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
           >
             <div className={styles.app} inert={modalShown}>
               <div className={styles.appBar}>
-                <span className={styles.appBrand}><span className={styles.appGlyph} aria-hidden="true" />Your dApp</span>
-                <span className={styles.appNav} aria-hidden="true"><span /><span /><span /></span>
+                <span className={styles.appBrand}><span className={styles.monogram} aria-hidden="true">Y</span>Your dApp</span>
                 <span className={styles.appEnd}>
-                  <ConnectButton showNetwork="always" accountStatus="full" />
+                  <ConnectButton showNetwork="never" accountStatus="full" />
                 </span>
               </div>
 
               <div className={styles.appBody}>
                 <div className={styles.panel}>
-                  {isConnected && formatted ? (
-                    <>
-                      <div className={styles.account}>
-                        <PartyAvatar id={party!} size={44} />
-                        <div style={{ minWidth: 0 }}>
-                          <div className={styles.accountLabel}>Connected party</div>
-                          <div className={styles.accountParty} title={formatted.full}>{formatted.short}</div>
-                        </div>
-                      </div>
-                      <dl className={styles.facts}>
-                        <dt>Wallet</dt><dd>{session?.walletId ?? '–'}</dd>
-                        <dt>Network</dt><dd>{networkId ?? networkLabel}</dd>
-                        <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{status}</dd>
-                      </dl>
-                      <StageChart />
-                    </>
-                  ) : (
-                    <div aria-hidden="true">
-                      <span className={`${styles.skel} ${styles.skelTitle}`} />
-                      <span className={`${styles.skel} ${styles.skelBig}`} />
-                      <StageChart />
+                  <div className={styles.account}>
+                    {isConnected && party
+                      ? <PartyAvatar id={party} size={44} />
+                      : <span className={styles.avatarSlot} aria-hidden="true"><UserGlyph /></span>}
+                    <div style={{ minWidth: 0 }}>
+                      <div className={styles.accountLabel}>{isConnected ? 'Connected party' : 'No wallet connected'}</div>
+                      <div className={styles.accountParty} title={formatted?.full}>{isConnected && formatted ? formatted.short : '—'}</div>
                     </div>
-                  )}
+                  </div>
+                  <dl className={styles.facts}>
+                    <dt>Wallet</dt><dd>{isConnected ? (walletName(session?.walletId) ?? '—') : '—'}</dd>
+                    <dt>Network</dt><dd>{networkId ?? networkLabel}</dd>
+                    <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{status}</dd>
+                  </dl>
+                  {isConnected && session?.capabilitiesSnapshot?.length ? (
+                    <div className={styles.caps}>
+                      {session.capabilitiesSnapshot.map(c => <span key={c} className={styles.cap}>{c}</span>)}
+                    </div>
+                  ) : null}
                 </div>
                 <div className={styles.panel} aria-hidden="true">
-                  <span className={`${styles.skel} ${styles.skelTitle}`} />
+                  <div className={styles.panelTitle}>Wallets on {networkLabel}</div>
                   <div className={styles.rows}>
-                    {[64, 48, 72, 56, 40].map((w, i) => (
-                      <div key={i} className={styles.row}>
-                        <i />
-                        <span className={styles.skel} style={{ width: `${w}%` }} />
-                        <span className={styles.skel} style={{ background: 'var(--lp-skel-2)' }} />
+                    {stageWallets(network).map(w => (
+                      <div key={w.id} className={styles.row}>
+                        <img src={w.icon} alt="" width={28} height={28} loading="lazy" decoding="async" />
+                        <span className={styles.rowName}>{w.name}</span>
+                        <span className={styles.rowMeta}>{transportLabel(w)}</span>
                       </div>
                     ))}
                   </div>
@@ -810,14 +741,6 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
         </div>
       </div>
     </div>
-  );
-}
-
-function StageChart() {
-  return (
-    <svg className={styles.chart} viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 96 C40 90 60 70 100 74 S160 98 200 70 S270 30 310 44 S370 20 400 12 L400 120 L0 120Z" fill="currentColor" />
-    </svg>
   );
 }
 
@@ -893,6 +816,22 @@ function ArchGlyph({ id }: { id: ArchNodeId }) {
   return null;
 }
 
+/** One line icon per transport, drawn on a 16px grid. */
+function TransportIcon({ label }: { label: string }) {
+  const paths: Record<string, ReactNode> = {
+    'Injected': <><path d="M5.5 2.5v3M10.5 2.5v3" /><path d="M3.5 5.5h9v2a4.5 4.5 0 01-9 0v-2zM8 12v1.5" /></>,
+    'QR Code': <><path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4z" /><path d="M9.5 9.5h1.5v1.5M13.5 9.5v4h-4" /></>,
+    'Deep Link': <><path d="M6.8 9.2l2.4-2.4" /><path d="M7.5 4.5l1-1a2.8 2.8 0 014 4l-1 1M8.5 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" /></>,
+    'OAuth2': <><circle cx="5.5" cy="10.5" r="2.5" /><path d="M7.3 8.7l5.2-5.2M10.5 5.5l1.5 1.5M12 4l1.5 1.5" /></>,
+    'CIP-0103 Native': <><path d="M8 1.8l5.2 3v6.4L8 14.2l-5.2-3V4.8z" /><path d="M5.8 8.2l1.5 1.5 3-3" /></>,
+  };
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[label]}
+    </svg>
+  );
+}
+
 function ArchDetail({ id }: { id: ArchNodeId }) {
   switch (id) {
     case 'dapp':
@@ -926,7 +865,7 @@ function ArchDetail({ id }: { id: ArchNodeId }) {
       return (
         <div className={sx.chips}>
           {ARCH_TRANSPORTS.map(label => (
-            <span key={label} className={sx.chip} data-accent={label === 'CIP-0103 Native' ? 'true' : undefined}><i aria-hidden="true" />{label}</span>
+            <span key={label} className={sx.chip} data-accent={label === 'CIP-0103 Native' ? 'true' : undefined}><TransportIcon label={label} />{label}</span>
           ))}
         </div>
       );
@@ -985,8 +924,7 @@ function ArchitectureShowcase() {
                     data-core={node.id === 'sdk' ? 'true' : undefined}
                     onClick={() => setActive(node.id)}
                   >
-                    <span className={sx.node} aria-hidden="true" />
-                    <span className={sx.layerIndex} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                    <span className={sx.station} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                     <span className={sx.layerText}>
                       <span className={sx.layerLabel}>
                         {node.label}
@@ -1075,7 +1013,7 @@ function FeatureArtifact({ k }: { k: string }) {
       return (
         <ul className={sx.trace}>
           {[['connect', 'session'], ['status', 'state'], ['listAccounts', 'accounts'], ['signMessage', 'signature'], ['prepareExecute', 'transaction']].map(([m, r]) => (
-            <li key={m}><i /><span><span className={sx.dimText}>request </span>{m}</span><span>{r}</span></li>
+            <li key={m}><span className={sx.dimText}>→</span><span><span className={sx.dimText}>request </span>{m}</span><span>{r}</span></li>
           ))}
         </ul>
       );
@@ -1342,34 +1280,112 @@ function DeveloperQuickstart() {
 
 /* ─── Interactive demo: an ink band holding the live controls ────────────── */
 
-function DemoCTA({ onConnect, networkControl }: {
-  onConnect: () => void;
-  networkControl: DemoNetworkControl;
-}) {
+function FactIcon({ kind }: { kind: 'wallet' | 'session' | 'network' }) {
+  const paths = {
+    wallet: <><path d="M3 6.5A1.5 1.5 0 014.5 5h11A1.5 1.5 0 0117 6.5v8a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 013 14.5z" /><path d="M13 10.5h1.5M3 8h14" /></>,
+    session: <><path d="M6.5 6.5L3 10l3.5 3.5M13.5 6.5L17 10l-3.5 3.5M11.5 4.5l-3 11" /></>,
+    network: <><path d="M10 3v14M3 10h14" /><path d="M10 3c2.2 2 3.3 4.3 3.3 7S12.2 15 10 17c-2.2-2-3.3-4.3-3.3-7S7.8 5 10 3z" /><circle cx="10" cy="10" r="7" /></>,
+  };
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[kind]}
+    </svg>
+  );
+}
+
+const PACKAGE_VERSION = reactPackage.version;
+
+/** The connected session, as the kit reports it: no value here is invented. */
+function DemoSession() {
+  const { party, networkId } = useAccount();
+  const session = useClientSession();
+  if (!party || !session) return null;
+  const f = formatPartyId(party);
+  const wallet = DEMO_REGISTRY_WALLETS.find(w => w.id === session.walletId);
+  const since = new Date(session.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return (
+    <div className={sx.demoSession}>
+      <div className={sx.demoIdentity}>
+        <span className={sx.demoAvatar}>
+          <PartyAvatar id={party} size={56} />
+          {wallet && <img src={wallet.icon} alt="" width={22} height={22} className={sx.demoBadge} />}
+        </span>
+        <div style={{ minWidth: 0 }}>
+          <div className={sx.demoHint}>{f.hint || f.short}</div>
+          <div className={sx.demoFp} title={f.full}>{f.hint ? `::${f.fingerprintShort}` : f.full}</div>
+        </div>
+      </div>
+      <dl className={sx.demoFacts}>
+        <div><dt>Wallet</dt><dd>{wallet?.name ?? session.walletId}</dd></div>
+        <div><dt>Network</dt><dd className={sx.mono}>{networkId ?? session.network}</dd></div>
+        <div><dt>Connected at</dt><dd className={sx.mono}>{since}</dd></div>
+        <div><dt>Status</dt><dd><SessionIndicator compact /></dd></div>
+      </dl>
+      {session.capabilitiesSnapshot.length > 0 && (
+        <div className={sx.demoCaps} aria-label="Capabilities the wallet granted">
+          {session.capabilitiesSnapshot.map(c => <span key={c}>{c}</span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DemoCTA({ networkControl }: { networkControl: DemoNetworkControl }) {
+  const theme = useLandingTheme();
+  const { status, isConnected } = useAccount();
+  const available = DEMO_REGISTRY_WALLETS.filter(w => w.supportedNetworks.includes(networkControl.network));
+
   return (
     <section id="demo" className={sx.band}>
       <div className={styles.container}>
         <div className={sx.bandGrid}>
-          <div className={sx.stackHead} style={{ marginBottom: 0 }}>
+          <div className={sx.demoCopy}>
             <h2 className={sx.h2}>Interactive demo</h2>
             <p className={sx.lede}>Choose a Canton network and open the wallet picker.</p>
+            <ul className={sx.facts}>
+              <li>
+                <FactIcon kind="wallet" />
+                <div><strong>Real wallets.</strong> The picker lists the registry&rsquo;s wallets for the network you choose, and connecting opens the wallet itself.</div>
+              </li>
+              <li>
+                <FactIcon kind="session" />
+                <div><strong>A real CIP-0103 session.</strong> The party, network and capabilities shown after you connect are what the wallet returned, read live from the kit&rsquo;s hooks.</div>
+              </li>
+              <li>
+                <FactIcon kind="network" />
+                <div><strong>Devnet by default.</strong> Switch to Testnet or Mainnet in the app&rsquo;s header; the page reloads on the network you pick.</div>
+              </li>
+            </ul>
+            <Link href="/kit-demo" className={sx.bandLink}>Open the full kit demo <span aria-hidden="true">→</span></Link>
           </div>
 
-          <div className={sx.console}>
-            <div className={sx.consoleBar}>
-              <h4 className={sx.consoleTitle}><i aria-hidden="true" />Your dApp</h4>
-              <DemoNetworkSelector {...networkControl} dark />
+          <div className={sx.app}>
+            <div className={sx.appHeader}>
+              <h4 className={sx.consoleTitle}><span className={styles.monogram} aria-hidden="true">Y</span>Your dApp</h4>
+              <div className={sx.appControls}>
+                <DemoNetworkSelector {...networkControl} dark={theme === 'dark'} variant="pill" />
+                <ConnectButton showNetwork="never" />
+              </div>
             </div>
-            <div className={sx.consoleBody}>
-              <button type="button" onClick={onConnect} className={sx.bigConnect}>
-                <WalletIcon />
-                Connect Wallet
-              </button>
-              {/* Live session indicator, shown while connected. */}
-              <div className={sx.consoleSession}><SessionIndicator /></div>
-              <p className={sx.consoleCaption}>
-                Select a wallet, see the connecting animation, and get a success confirmation
-              </p>
+
+            <div className={sx.appStage}>
+              {isConnected ? <DemoSession /> : (
+                <div className={sx.demoEmpty}>
+                  <div className={sx.constellation} aria-hidden="true">
+                    {available.slice(0, 7).map(w => <img key={w.id} src={w.icon} alt="" width={44} height={44} loading="lazy" decoding="async" />)}
+                  </div>
+                  <p className={sx.demoCount}>{available.length} registry wallets on {networkControl.networkLabel}</p>
+                  <ConnectButton className={sx.heroConnect} label="Choose a wallet" />
+                  <p className={sx.consoleCaption}>
+                    Select a wallet, see the connecting animation, and get a success confirmation
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className={sx.appFoot} aria-hidden="true">
+              <span><span className={sx.dimText}>useAccount().status</span> {status}</span>
+              <span>@partylayer/react {PACKAGE_VERSION}</span>
             </div>
           </div>
         </div>
@@ -1475,6 +1491,18 @@ function Footer() {
   return (
     <footer className={sx.footer}>
       <div className={styles.container}>
+        {/* Closing row: the one command, the docs, the source. */}
+        <div className={sx.closing}>
+          <p className={sx.closingLine}>Install once. Connect every supported Canton&nbsp;wallet.</p>
+          <div className={sx.closingActions}>
+            <CopyInstallButton />
+            <Link href="/docs" className={styles.primary}><BookIcon size={18} /> Read the docs</Link>
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={sx.ghostButton}>
+              <GitHubIcon size={16} /> GitHub
+            </a>
+          </div>
+        </div>
+
         <div className={sx.footTop}>
           <div className={sx.footBrand}>
             <Logo />
@@ -1500,7 +1528,10 @@ function Footer() {
         </div>
 
         <div className={sx.footBottom}>
-          <p>&copy; {year} PartyLayer. MIT License.</p>
+          <div className={sx.footLegal}>
+            <p>&copy; {year} PartyLayer. MIT License.</p>
+            <a href={NPM_URL} target="_blank" rel="noopener noreferrer" className={sx.version}>@partylayer/react {PACKAGE_VERSION}</a>
+          </div>
           <div className={sx.footMeta}>
             <ThemeSegmented />
             <span className={sx.builtBy}>
@@ -1512,6 +1543,20 @@ function Footer() {
             <a href="mailto:info@cayvox.com">info@cayvox.com</a>
           </div>
         </div>
+      </div>
+
+      {/* The closing graphic: the wordmark at the width of the page, cut by
+          the page's edge. Drawn from the logo's own outline, not set in a font. */}
+      <div className={sx.giant} aria-hidden="true">
+        <svg viewBox={WORDMARK_VIEWBOX} preserveAspectRatio="xMidYMin meet">
+          <defs>
+            <linearGradient id="pl-foot-wordmark" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="currentColor" stopOpacity="0.13" />
+              <stop offset="0.85" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={WORDMARK_PATH} fill="url(#pl-foot-wordmark)" />
+        </svg>
       </div>
     </footer>
   );
@@ -1590,7 +1635,7 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
           <ProofBar />
           <WalletGrid />
           <DeveloperQuickstart />
-          <DemoCTA onConnect={openModal} networkControl={networkControl} />
+          <DemoCTA networkControl={networkControl} />
           <FAQ />
         </main>
         <Footer />

@@ -182,3 +182,35 @@ body:has(.trigger:focus-visible) .option[data-active] {
   .option[aria-selected='true'] { border-color: Highlight; }
   .check { color: ButtonText; }
 }
+
+/* Pill: a dApp header control. The label is kept for assistive technology and
+   hidden visually; the network name reads like the kit's account chip. */
+.trigger[data-variant='pill'] {
+  gap: 10px;
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+}
+
+.trigger[data-variant='pill'] .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.trigger[data-variant='pill'] .value {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+}
+
+.trigger[data-variant='pill'] .chevron {
+  width: 6px;
+  height: 6px;
+}

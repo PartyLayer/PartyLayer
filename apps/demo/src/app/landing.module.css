@@ -226,20 +226,45 @@
   margin-left: auto;
 }
 
+/* One treatment for every icon control in the nav, link or button: a 36px
+   hit area, transparent at rest, a muted fill on hover and while pressed,
+   the shared focus ring. */
 .iconLink {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--lp-fg-2);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
   transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
 }
 
 .iconLink:hover {
   color: var(--lp-fg);
   background: var(--lp-muted);
+}
+
+.iconLink:active {
+  background: var(--lp-muted-2);
+}
+
+.mobileMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 14px;
+}
+
+.mobileMeta > :last-child {
+  margin-left: auto;
 }
 
 .navCta {
@@ -651,24 +676,22 @@
   height: 11px;
 }
 
-.liveDot {
+/* The network as the kit's own account chip shows it: text only, no status
+   dot. */
+.netPill {
   position: absolute;
-  right: 16px;
+  right: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--lp-fg-2);
-}
-
-.liveDot::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  color: var(--lp-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  box-shadow: 0 0 0 1px var(--lp-line-strong), 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 /* The modal's overlay is position:fixed; containment makes this box its
@@ -706,33 +729,16 @@
   color: var(--lp-fg);
 }
 
-.appGlyph {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
+.monogram {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
   background: var(--lp-fg);
-  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 4px, #000 4.5px);
-  mask: radial-gradient(circle at 50% 50%, transparent 4px, #000 4.5px);
-}
-
-.appNav {
-  display: flex;
-  gap: 20px;
-}
-
-.appNav span {
-  width: 52px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--lp-skel);
-}
-
-.appNav span:nth-child(2) {
-  width: 40px;
-}
-
-.appNav span:nth-child(3) {
-  width: 60px;
+  color: var(--lp-canvas);
+  font: 800 14px/1 var(--lp-font);
+  letter-spacing: -0.04em;
 }
 
 .appEnd {
@@ -758,56 +764,85 @@
   overflow: hidden;
 }
 
-.skel {
-  display: block;
-  height: 10px;
-  border-radius: 5px;
-  background: var(--lp-skel);
+.avatarSlot {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--lp-fg-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
 }
 
-.skelTitle {
-  width: 34%;
-  height: 12px;
+.avatarSlot svg {
+  width: 20px;
+  height: 20px;
 }
 
-.skelBig {
-  width: 52%;
-  height: 30px;
-  margin-top: 16px;
-  border-radius: 8px;
+.caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 24px;
 }
 
-.chart {
-  display: block;
-  width: 100%;
-  height: 180px;
-  margin-top: 28px;
-  color: var(--lp-skel);
+.cap {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font: 500 11.5px/1 var(--lp-mono);
+  color: var(--lp-fg-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+
+.panelTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lp-fg);
 }
 
 .rows {
   display: grid;
-  gap: 18px;
-  margin-top: 22px;
+  margin-top: 12px;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 28px 1fr 56px;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
+  height: 52px;
+  border-bottom: 1px solid var(--lp-line);
 }
 
-.row i {
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row img {
   width: 28px;
   height: 28px;
-  border-radius: 50%;
-  background: var(--lp-skel);
+  border-radius: 8px;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--lp-line);
 }
 
-.row span:last-child {
-  justify-self: end;
-  width: 100%;
+.rowName {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--lp-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowMeta {
+  font-size: 12px;
+  color: var(--lp-fg-3);
 }
 
 .empty {
@@ -945,8 +980,11 @@
     min-width: 0;
     width: 62%;
   }
-  .liveDot {
-    display: none;
+  .netPill {
+    right: 8px;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 12px;
   }
   .viewport {
     height: 620px;
@@ -955,9 +993,6 @@
     gap: 12px;
     height: 60px;
     padding: 0 12px 0 16px;
-  }
-  .appNav {
-    display: none;
   }
   .appBody {
     padding: 20px 16px 16px;
@@ -1195,12 +1230,6 @@
 }
 
 
-
-.themeIcon {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
 
 .themeIcon svg {
   width: 17px;

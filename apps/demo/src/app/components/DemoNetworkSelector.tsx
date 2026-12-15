@@ -48,7 +48,14 @@ export function DemoNetworkSelector({
   networkLabel,
   onChange,
   dark = false,
-}: DemoNetworkControl & { dark?: boolean }) {
+  variant = 'field',
+}: DemoNetworkControl & {
+  dark?: boolean;
+  /** 'field' (default): a labelled form control. 'pill': a compact header
+   *  control that shows the network name only; the label stays for screen
+   *  readers, so the accessible name and description do not change. */
+  variant?: 'field' | 'pill';
+}) {
   const id = useId();
   const labelId = `${id}-label`;
   const valueId = `${id}-value`;
@@ -206,6 +213,7 @@ export function DemoNetworkSelector({
         ref={trigger}
         className={styles.trigger}
         data-theme={theme}
+        data-variant={variant}
         role="combobox"
         aria-labelledby={labelId}
         aria-describedby={valueId}
