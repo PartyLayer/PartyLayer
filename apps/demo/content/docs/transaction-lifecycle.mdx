@@ -1,0 +1,108 @@
+---
+title: 'Transaction lifecycle and recent activity'
+metaTitle: 'Transaction Lifecycle and Recent Activity'
+navTitle: 'Transaction lifecycle'
+description: 'Submit Canton wallet transactions once, reconcile real ledger outcomes and show recent activity in the PartyLayer account panel.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+Use useTransactionFlow for wallet approval, submission, independent ledger confirmation and recent activity in the ready-made account panel. The application/protocol still constructs valid Canton commands and the operation-specific transfer or swap flow.
+
+## Submit once and confirm separately [#submit-once-and-confirm-separately]
+
+```tsx
+import { TransactionToast, useTransactionFlow } from '@partylayer/react';
+import type { TransactionConfirmation } from '@partylayer/react';
+
+const flow = useTransactionFlow({
+  confirm: async ({ transaction, signal }): Promise<TransactionConfirmation> => {
+    const response = await fetch('/api/transactions/status', {
+      method: 'POST', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        partyId: transaction.partyId, networkId: transaction.networkId,
+        updateId: transaction.receipt?.updateId,
+        commandId: transaction.commandId,
+        transactionHash: transaction.receipt?.transactionHash,
+      }),
+    });
+    if (!response.ok) throw new Error('Ledger status is unavailable');
+    return response.json();
+  },
+});
+
+// Explicit user action with valid app/protocol commands:
+const result = await flow.submitTransaction({ signedTx: commands }, { commandId: commands.commandId });
+// Inspect result.status; promise resolution is not ledger confirmation.
+
+<TransactionToast status={flow.transaction?.status ?? 'idle'}
+  receipt={flow.transaction?.receipt} error={flow.transaction?.error} />
+
+// A separate read-only action; never sends the commands again:
+await flow.reconcile(result.id);
+```
+
+The status endpoint belongs to your app. Authorize the party/network server-side and correlate the lookup to the original command or business intent. Return confirmed with a real updateId only for the intended ledger transaction, failed with a reason for an authoritative failure, or unknown when no definitive result is available. With no wallet identifier, use the app's original command/intent or keep the result unknown. OneSwap submits under its own command id (its hosted protocol does not carry the app's), so for OneSwap look up the business intent, not the app's command id.
+
+## Status and retry semantics [#status-and-retry-semantics]
+
+`awaitingApproval` means a wallet request is pending, not that a prompt was definitely displayed. `submitted` means a receipt/acknowledgement returned.`confirmed` requires the independent ledger lookup and a real update id.`rejected` is an explicit provider user rejection. `failed` is a preflight or authoritative ledger failure. `unknown` covers lost responses, invalid/conflicting confirmation and read timeouts.
+
+<Callout type="warning">
+
+A command id, signature, local UI id or elapsed time does not confirm a transaction. Do not offer Send again for an unknown transaction until its original result is reconciled. The timeout/AbortSignal stops a read; it does not cancel an issued wallet write.
+
+</Callout>
+
+To enforce this, opt in with `useTransactionFlow({ blockWhileUnknown: true, confirm })`(also accepted by useReviewedTransaction and TransferForm). While a submission for the current wallet, party and network is open, submitTransaction rejects with `UnresolvedTransactionError`(`UNRESOLVED_TRANSACTION`) without calling the wallet, and `hasUnresolved` is true so you can disable the Send button. Open means `awaitingApproval` (the wallet has not answered, also for a request sent by another flow or by a form before it remounted),`unknown` (including one restored from the journal), or, with a confirm reader,`submitted` while its ledger check is still due. Resolve the record with `reconcile(id)`, or call`acknowledgeUnknown(id)` only after the user verified that it did not commit. That marks it failed and acknowledged, and a late wallet answer still updates it. The option is off by default, because an app without a confirm reader could only continue by acknowledging. Without it, your own Send button must use `disabled={isPending || hasUnresolved}`: isPending alone is released at the submitTimeoutMs deadline while the outcome is still open.
+
+TransferForm and TransferInbox always block a new send while an outcome for the current wallet, party and network is open, including one still awaiting the wallet after the form remounted, one restored from the journal, or one left by an earlier session of the same account. They show "Check status" (with confirm) and "I checked: it did not go through" (acknowledgeUnknown). Without confirm, a submitted transfer cannot be confirmed by the form, so it offers "New transfer" instead of locking.
+
+A wallet that accepts the request and never answers leaves the record awaitingApproval, and reconcile refuses a record in that state. Set `submitTimeoutMs` (1 to 300000 ms; no deadline by default) to bound the wait: when it passes, the record becomes unknown with a SUBMISSION\_OUTCOME\_UNKNOWN error and the pending lock is released so the app can reconcile. A timeout is never a failure. The wallet request is not cancelled and is never sent again; a late answer from the wallet still updates the same record.
+
+An announced browser extension that never answers a submission or a signing request (for example one that was disabled or updated mid-request) does not hold the call forever: the request ends after 10 minutes (`EXTENSION_APPROVAL_TIMEOUT_MS` from `@partylayer/provider`), and `client.disconnect()` ends it at once. A submission ended either way rejects with SUBMISSION\_OUTCOME\_UNKNOWN, never as failed: the extension had the request and may still execute it. A connect is not bounded this way; its own `timeoutMs` or `signal` ends the wait.
+
+Without confirm, an acknowledgement stays submitted. Confirmation defaults to 30 seconds, configurable from 1ms to five minutes. Local precondition/duplicate-request errors reject; otherwise submitTransaction resolves a status record. A pending response stays attached to the original wallet/party/network, and a new identity cannot reconcile it.
+
+With `{ commandId }`, the flow also follows the client's `tx:status` for that command on the current session. A committed event with a real Canton update id adds the id to the receipt and runs the read-only confirm lookup; it never confirms by itself. A failed or rejected event pushed by the wallet itself (`source: 'wallet'`) ends a submitted or unknown record. One that arrives while the wallet call is still running (awaitingApproval) is kept and applied when that call answers with only an acknowledgement, an unknown outcome or an error without a verdict of its own, or at submitTimeoutMs. A pushed failed or rejected carries only the command id, so it ends a record only while that record is the sole one with its command id: after an earlier attempt with the same id it may be that attempt's outcome, and a later attempt keeps its own status (submitted or unknown). A committed update id pushed during the call wins over a later unknown failure: the record becomes submitted with that id and is confirmed read-only. Statuses derived from another call are ignored. The wallet call is pinned to the checked session and tags its events with requestCommandId.
+
+Automatic retry is disabled in useSubmitTransaction, useChoice, transfer/instruction actions, allocation creation/actions and allocation-request actions, including global or explicit per-mutation retry settings. Query retry policies remain available. A separate explicit submission is still app intent, so applications must manage command/intent deduplication.
+
+Each client keeps the command ids it handed to a wallet, through client.submitTransaction and asProvider() alike: up to 256, forgetting ids the wallet proved did not commit before ids that may have committed. A second client, or a client created again, starts with an empty record. Resubmitting the same command id is the safe retry, because the ledger deduplicates on it, with three guards. A second submit of a command id whose earlier call has not answered yet is refused before anything is sent, with `SUBMISSION_OUTCOME_UNKNOWN` (`-32002` through asProvider()). A definite refusal of a command id this client already handed to the wallet, where the earlier submission may have committed (for example `-32602` "Command ID was already used", a duplicate the ledger rejects as `-32003`, or the user declining the second approval), is reported as `SUBMISSION_OUTCOME_UNKNOWN`, never as a failure, with no terminal tx:status; through asProvider() an explicit failed result for it is thrown as `-32002` too. A `failed` or `rejected` the wallet pushes for such a command id is never reported as its terminal status: it may describe either submission. Confirm on the ledger; never resubmit under a new command id. A command id the wallet proved did not commit (including by a failure it pushed for that submission, as reported on tx:status) keeps its definite answers, unless the wallet also pushed a commit for it: a pushed commit makes the id one that may have committed, for good.
+
+## Recent transactions and account scope [#recent-transactions-and-account-scope]
+
+PartyLayerProvider and PartyLayerKit include the journal. Activity from useTransactionFlow appears in the standard ConnectButton account panel automatically, filtered by wallet, party and network. The panel shows the actual network and wallet-side recovery guidance. CIP-0103 does not define universal set-primary-account or switch-network methods; reconnect a wallet that does not notify the application of its changes.
+
+`useRecentTransactions()` reads the shared current-account journal.`RecentTransactions transactions={records}` renders a custom view. The panel shows five entries, the store retains at most 100 and the account view returns twenty. Flows in the same provider share records and can reconcile the same current-account id.
+
+The default remains memory-only and no journal is sent to telemetry. Existing mutation hooks, direct SDK calls and external writes are not automatically enrolled. Full history comes from an authorized application backend/indexer.
+
+## Optional pending journal and reload recovery [#optional-pending-journal]
+
+The journal and ready ledger-reader additions require SDK 0.21.0 / React 3.2.0 or later. During rollout, check npm availability before using these new exports; the existing memory-only flow and application confirmation callback remain compatible.
+
+Import `createTransactionJournal` from `@partylayer/react/journal` and supply the stable result as `PartyLayerKit.transactionJournal`. This optional subpath belongs to the same package. Choose an app/environment namespace and explicit storage. The [full guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/transaction-lifecycle.md#optional-pending-journal-and-reload-recovery)includes an SSR-safe example.
+
+Only pending identifiers, identity metadata and the pre-submit ledger end (`beginExclusive`, when given) are retained, at most 100 records for seven days. Each record is checked on its own: an expired, damaged or duplicate record is skipped without dropping the others, and one dated in the future (the clock moved back) is kept, dated now. Commands, signatures, credentials and error details are excluded. All restored records become unknown; no write or success is replayed. Call reconcile for an explicit read-only check, or useClearRecentTransactions to clear this provider's activity and journal.
+
+<Callout type="warning">
+
+Browser storage is untrusted. Restored identifiers are lookup hints, not financial authorization or a trusted business intent. Server-side decisions require the app's independently stored and authenticated intent.
+
+</Callout>
+
+## Ready wallet proxy confirmation [#ready-ledger-reader]
+
+`createWalletLedgerReader(client, { networkId }).confirmTransaction` can supply the read-only confirmer for compatible CIP-0103 ledger proxies. Capture the original commandId before submission and pass it as the second submitTransaction argument:`{ commandId: payload.commandId }`, plus `beginExclusive`, the ledger end read before submitting (or return it from a reviewed `prepare`), so a check after a reload still searches only after the submission. The helper compares that command id and real update id against the ledger; missing correlation stays unknown. When the wallet only acknowledged (no update id), it finds the command's completion after `beginExclusive` and confirms the update it names. A rejected completion stays unknown, with the ledger's reason: found by command id alone, it may belong to an earlier attempt of the same id. See the[reader contract](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md).
+
+## Transfers, swaps and holdings [#transfers-swaps-and-holdings]
+
+Acceptance requires a valid operation, supported wallet/network, required preapprovals and actual ledger outcomes. A message signature alone proves neither send nor swap. Private Canton holdings are contract data, not a universal public balance endpoint. Use the typed useTokenHoldings query with an authorized app fetcher or supported wallet ledger proxy, preserve decimal strings and key reads by party/network and instrument admin/id.
+
+[Wallet balances](/docs/wallet-balances) · [Token transfers](/docs/token-transfers) ·[Full GitHub guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/transaction-lifecycle.md)
+
+Automated fixtures cover lifecycle, retry safety and identity isolation. Final live sends and protocol-specific swaps remain separate acceptance evidence.

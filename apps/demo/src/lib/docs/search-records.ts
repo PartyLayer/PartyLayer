@@ -3,7 +3,6 @@
  * heading, and each paragraph under a heading. Built once at build time by
  * /api/docs-search; the browser indexes them with Orama.
  */
-import { getLegacyPages, legacySections } from './legacy-pages';
 import { source } from './source';
 
 export interface SearchRecord {
@@ -46,17 +45,5 @@ export async function getSearchRecords(): Promise<SearchRecord[]> {
     }
   }
 
-  for (const page of getLegacyPages()) {
-    records.push({ kind: 'page', title: page.name, content: page.description, url: page.url, pageTitle: page.name, section: '' });
-    for (const section of legacySections(page)) {
-      const url = section.id ? `${page.url}#${section.id}` : page.url;
-      if (section.heading) {
-        records.push({ kind: 'heading', title: section.heading, content: '', url, pageTitle: page.name, section: section.heading });
-      }
-      for (const text of section.paragraphs) {
-        records.push({ kind: 'text', title: '', content: text, url, pageTitle: page.name, section: section.heading ?? '' });
-      }
-    }
-  }
   return records;
 }

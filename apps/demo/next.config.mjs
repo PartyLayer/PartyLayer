@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // /docs is the introduction page itself (apps/demo/src/app/docs/page.tsx), so
+  // /docs is the introduction page itself (content/docs/introduction.mdx), so
   // the old /docs/introduction URL consolidates into it. Declared here rather
   // than as a redirect() inside a page component: a redirect() in a statically
   // prerendered server component deploys as a 307 with no Location header and
@@ -32,6 +32,7 @@ const nextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
+        { source: '/docs.md', destination: '/llms.mdx/docs/introduction' },
         { source: '/docs/:path*.md', destination: '/llms.mdx/docs/:path*' },
       ],
     };

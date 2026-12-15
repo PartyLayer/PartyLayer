@@ -1,0 +1,176 @@
+---
+title: 'Send Wallet'
+metaTitle: 'Send'
+navTitle: 'Send'
+description: 'Connect Send to a Canton dApp with PartyLayer and CIP-0103 on Devnet, Testnet or Mainnet. Set up discovery, message signing and transaction submission.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+**Send Connect** is a passkey-based Canton browser wallet. PartyLayer discovers it through `canton:announceProvider` and uses the wallet’s CIP-0103 provider for connections and requests. [Sigilry](https://sigilry.org) is Send’s open-source implementation of the dApp connection API.
+
+## How Send Differs [#how-send-differs]
+
+| Property | Send | Notes |
+| --- | --- | --- |
+| Authentication | Passkey (WebAuthn-PRF) | Touch ID / Face ID prompt per signature |
+| Discovery | canton:announceProvider | EIP-6963-style discovery; requests use the selected provider |
+| Networks | Devnet, Testnet, Mainnet | Use the same network in Send Connect and the dApp |
+
+## Installation [#installation]
+
+Install [Send Connect](https://chromewebstore.google.com/detail/send-connect/ldmohiccoioolenadmogclhoklmanpgi) in Chrome. Open the extension, select the network your dApp uses, and sign in on that network.
+
+```bash
+npm install @partylayer/react @tanstack/react-query
+```
+
+Use `PartyLayerKit` with your dApp’s network. The kit discovers the installed extension automatically and the registry supplies its listing.
+
+Existing apps should resolve `@partylayer/core` to version `0.16.2` or later for Send Connect’s network checks. Check your lockfile when updating the SDK.
+
+```tsx
+import { ConnectButton, PartyLayerKit } from '@partylayer/react';
+
+export function WalletConnection() {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp">
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+## Connection Flow [#connection-flow]
+
+```tsx
+import { useConnect } from '@partylayer/react';
+
+function ConnectWithSend() {
+  const { connect, isConnecting } = useConnect();
+  return (
+    <button
+      onClick={() => connect({ walletId: 'send' })}
+      disabled={isConnecting}
+    >
+      {isConnecting ? 'Connecting…' : 'Connect with Send'}
+    </button>
+  );
+}
+```
+
+End-to-end user experience:
+
+- User clicks **Connect with Send**.
+- Send extension shows its **Connect to Site?** permission prompt.
+- On approval, the OS surfaces a **passkey prompt** (Touch ID / Face ID).
+- After approval, PartyLayer loads the primary account and the wallet-reported network.
+
+<Callout type="note">
+
+Send Connect manages passkey prompts for connection, signing and transaction approval.
+
+</Callout>
+
+## Reading the Ledger [#reading-the-ledger]
+
+Send proxies the Canton v2 JSON Ledger API through Sigilry's `ledgerApi` RPC method. Use `useLedgerApi` for any read-side query:
+
+```tsx
+import { useLedgerApi } from '@partylayer/react';
+import { useEffect, useState } from 'react';
+
+function LedgerEndDisplay() {
+  const { ledgerApi } = useLedgerApi();
+  const [offset, setOffset] = useState<string | null>(null);
+
+  useEffect(() => {
+    ledgerApi({
+      requestMethod: 'GET',
+      resource: '/v2/state/ledger-end',
+    }).then((result) => {
+      if (!result) return;
+      const parsed = JSON.parse(result.response) as { offset: string };
+      setOffset(parsed.offset);
+    });
+  }, [ledgerApi]);
+
+  return <div>Ledger end: {offset ?? 'loading…'}</div>;
+}
+```
+
+For active-contracts queries with `eventFormat`, see the [Wallet Balances](/docs/wallet-balances) guide, Send accepts the same request shape as the other ledger-API-capable adapters.
+
+## Token Standard Transfers (CIP-56) [#token-transfers]
+
+Send signs and submits transactions in a single step via `prepareExecuteAndWait`. Your dApp supplies the commands and any required choice context. Send Connect handles signing and submission. Call `submitTransaction` with a `JsPrepareSubmissionRequest`:
+
+```tsx
+import { useSubmitTransaction } from '@partylayer/react';
+
+const { submit } = useSubmitTransaction();
+
+await submit({
+  signedTx: {
+    commandId: crypto.randomUUID(),
+    commands: [
+      {
+        ExerciseCommand: {
+          templateId:
+            '#splice-api-token-transfer-instruction-v1:Splice.Api.Token.TransferInstructionV1:TransferFactory',
+          contractId: factoryCid,
+          choice: 'TransferFactory_Transfer',
+          choiceArgument: { /* …Scan-derived shape… */ },
+        },
+      },
+    ],
+    actAs: [session.partyId],
+  },
+});
+```
+
+See [Token Transfers](/docs/token-transfers) for the full CIP-56 flow including the Scan `/registry/transfer-instruction/v1/transfer-factory` endpoint and the choice-context tagged-union shape.
+
+## Capability Matrix [#capabilities]
+
+- **connect**, supported (Sigilry `connect` RPC + `getPrimaryAccount`)
+- **disconnect**, supported
+- **restore**, supported (silent `status` probe; no popup on reload)
+- **signMessage**, supported (passkey-signed)
+- **signTransaction**, **not supported**; fused into `prepareExecute`. Calling it throws `CapabilityNotSupportedError` pointing at `submitTransaction`.
+- **submitTransaction**, supported via `prepareExecuteAndWait`; receipt populated from `tx.payload.updateId`.
+- **ledgerApi**, supported for routes allowed by Send Connect.
+- **events**, supported; `txChanged` bridged to PartyLayer `tx:status`.
+- **Discovery** uses the extension’s announcement to route requests to Send Connect.
+
+## Network Support [#network-support]
+
+Send Connect 0.6.5 exposes `canton:devnet`, `canton:testnet` and `canton:mainnet`. Select the same network in Send Connect and in `PartyLayerKit`. If the active wallet is on a different network, switch in the extension and reconnect before signing or submitting.
+
+<Callout type="note">
+
+The [Kit Demo](/kit-demo) lets you choose a network. A successful connection establishes the wallet session. Confirm the ledger update separately when testing transfers or other submissions.
+
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+- **Send is missing.** Install or enable Send Connect for the dApp origin, reload the page and check the dApp network.
+- **Wrong network.** Switch to the dApp’s network in Send Connect, sign in on that network and reconnect.
+- **Connection cancelled.** Reopen Send when you’re ready to approve the connection.
+- **Transaction errors with hint "Execute Unknown on Unknown"**, legacy `Amulet_Transfer` exercise on `Splice.Amulet:Amulet`. Migrate to CIP-56 `TransferFactory_Transfer`; see [Token Transfers](/docs/token-transfers).
+
+## Security Notes [#security-notes]
+
+- **Private keys never leave the extension.** Passkey signing happens on the user's device through WebAuthn-PRF; PartyLayer never touches the underlying key material.
+- **Keep authorization in the wallet.** PartyLayer keeps access tokens out of its session view and checks the live provider when restoring a native session. See [session persistence](/docs/advanced#session-persistence).
+- **Separate wallet identities.** PartyLayer matches the extension’s announcement and routes requests to the selected provider.
+
+### References [#references]
+
+- [Send Connect documentation](https://info.send.it/docs/send-connect/overview)
+- [Sigilry, open-source dApp SDK powering Send](https://sigilry.org)
+- [CIP-56 Token Standard guide](/docs/token-transfers)
+- [Supported wallet capability matrix](/docs/wallets)

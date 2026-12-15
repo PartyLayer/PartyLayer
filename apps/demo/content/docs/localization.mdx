@@ -1,0 +1,77 @@
+---
+title: 'UI language and direction'
+metaTitle: 'UI Language and Direction'
+navTitle: 'Localization'
+description: 'Set the language and text direction of the PartyLayer wallet UI for Canton: 14 languages, English by default, opt-in browser detection and Arabic RTL.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+lastVerified: '2026-12-15'
+---
+
+`PartyLayerKit` renders its wallet UI in 14 languages. There is no separate localization package to install: the `locale` and `direction` props are part of `@partylayer/react`.
+
+## Supported languages [#languages]
+
+English (`en`), Turkish (`tr`), Spanish (`es`), French (`fr`), German (`de`), Portuguese (`pt`), Italian (`it`), Russian (`ru`), Arabic (`ar`), Hindi (`hi`), Indonesian (`id`), Japanese (`ja`), Korean (`ko`) and Simplified Chinese (`zh`).
+
+Regional tags such as `es-MX`, `pt-BR` and `ar-SA` share their language's catalog. Unknown languages and unsupported Traditional Chinese tags fall back to English.
+
+## Choosing the language [#choosing]
+
+- When `locale` is omitted, the UI is English.
+- `locale="auto"` opts into browser detection: the first supported browser preference is selected after hydration, with English as the fallback when no preference matches or browser settings are inaccessible.
+- An explicit `locale` always takes priority, including a user's manual selection.
+
+```tsx
+<PartyLayerKit network="devnet" appName="My dApp" locale="tr-TR">
+  <ConnectButton />
+</PartyLayerKit>
+```
+
+<Callout type="note" title="Version requirements">
+
+`locale="auto"` requires `@partylayer/react` 3.6.0 or later (React 3.4 and 3.5 used the browser language when no locale was set). `usePartyLayerLocale` requires 3.4.0 or later.
+
+</Callout>
+
+## Text direction [#direction]
+
+Arabic automatically uses RTL. Set `direction="ltr"` or `direction="rtl"` to override the automatic direction. PartyLayer does not mutate your document's language or direction.
+
+## Language selector [#language-selector]
+
+`LanguageSelector` is optional and controlled by your application. Read the resolved language with `usePartyLayerLocale()` inside the provider.
+
+```tsx
+'use client';
+
+import { useState } from 'react';
+import { PartyLayerKit, ConnectButton, LanguageSelector, usePartyLayerLocale, type PartyLayerLocale } from '@partylayer/react';
+
+function LanguageControl({ onChange }: { onChange: (locale: PartyLayerLocale) => void }) {
+  const { locale } = usePartyLayerLocale();
+  return <LanguageSelector value={locale} onChange={onChange} />;
+}
+
+function WalletControls() {
+  const [locale, setLocale] = useState<PartyLayerLocale>();
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp" locale={locale}>
+      <LanguageControl onChange={setLocale} />
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+The selector offers native and English language names, accent-insensitive search, keyboard selection, Escape and outside-click dismissal, focus restoration and a theme-aware mobile layout. To build your own control, `partyLayerLocales` exposes the supported codes, names and directions.
+
+## Loading and server rendering [#loading]
+
+Changing language preserves the SDK client and the active wallet connection. English and Turkish render synchronously; the other catalogs load on demand in separate chunks. During initial server rendering and hydration, a lazy locale starts in English, then updates after loading. When a user switches languages, the previous catalog stays visible until the new one is ready. A late download cannot replace a newer selection; a failed load keeps the current language and the selector announces the failure. Server output and initial hydration are deterministic in English when `locale` is omitted.
+
+## What is translated [#scope]
+
+The setting covers PartyLayer's connection dialog, account menu, accessible labels, costs, balances and transaction states. Your application content, custom labels, wallet names, identifiers, provider error details and vendor approval screens keep their own language settings. Existing formatting props control numbers and costs independently. Advanced provider compositions can use `PartyLayerLocaleProvider` with the same `locale` and `direction` props.
+
+See also the [PartyLayerKit props](/docs/partylayer-kit#localization) and the [UI language and direction section of the React README](https://github.com/PartyLayer/PartyLayer/blob/main/packages/react/README.md#ui-language-and-direction).

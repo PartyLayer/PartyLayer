@@ -13,6 +13,7 @@ import { rehypeCodeDefaultOptions, type RemarkNpmOptions } from 'fumadocs-core/m
 import type { ShikiTransformer } from 'shiki';
 import { docsFrontmatterFields } from './src/lib/docs/frontmatter.mjs';
 import { gitLastModified } from './src/lib/docs/git-dates';
+import { remarkGenerated } from './src/lib/docs/remark-generated';
 
 /** npm, pnpm and yarn only: the three the docs have always shown. */
 const packageManagers: NonNullable<RemarkNpmOptions['packageManagers']> = [
@@ -66,6 +67,8 @@ export const docs = defineDocs({
 
 export default defineConfig({
   mdxOptions: {
+    // <WalletTable />, <PackageVersions /> ...: facts rendered from source files (see remark-generated.ts).
+    remarkPlugins: [remarkGenerated],
     rehypeCodeOptions: {
       // One theme: code windows are ink in both site themes, like the
       // landing's quickstart window. A single theme also halves the markup:

@@ -19,6 +19,8 @@ export const docsFrontmatterFields = {
   title: z.string().min(1),
   /** The <title> when it differs from the H1. The site appends " | PartyLayer". */
   metaTitle: z.string().min(1).optional(),
+  /** The name in the sidebar and in previous/next links when it differs from the H1 (e.g. "Introduction"). */
+  navTitle: z.string().min(1).optional(),
   description: z.string().min(DESCRIPTION_MIN).max(DESCRIPTION_MAX),
   /** The package versions the page is written for, e.g. "@partylayer/react >=3.1.0". */
   appliesTo: z.array(z.string().regex(/^(@[\w-]+\/)?[\w-]+ [<>=^~]*\d/, 'use "<package> <range>"')).min(1),

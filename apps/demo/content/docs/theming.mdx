@@ -1,0 +1,198 @@
+---
+title: 'Theming'
+metaTitle: 'Theming Guide'
+description: 'Customize PartyLayer with light, dark, and auto themes. Custom colors, border radius, font family, and CSS-in-JS design tokens for Canton wallet UI.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer includes a built-in theme system with light, dark, and auto modes. You can also create fully custom themes to match your application's design.
+
+## Built-in Themes [#built-in-themes]
+
+Pass a theme preset to `PartyLayerKit`:
+
+```tsx
+// Light theme (default)
+<PartyLayerKit theme="light" network="mainnet" appName="My dApp">
+
+// Dark theme
+<PartyLayerKit theme="dark" network="mainnet" appName="My dApp">
+
+// Auto, follows system preference (prefers-color-scheme)
+<PartyLayerKit theme="auto" network="mainnet" appName="My dApp">
+```
+
+Built-in theme families and accent presets have automated 4.5:1 checks for normal text, button labels and status text on their paired backgrounds. Hex accent overrides choose a readable foreground; a hover shade that reduces its contrast below 4.5:1 retains the base accent. Explicit foregrounds and custom color tokens remain your application's responsibility. These checks do not replace screen reader and complete interaction testing.
+
+## Custom Theme [#custom-theme]
+
+Create a custom theme by providing a `PartyLayerTheme` object. The easiest way is to spread a built-in theme and override specific values:
+
+```tsx
+import { PartyLayerKit, lightTheme } from '@partylayer/react';
+
+const myTheme = {
+  ...lightTheme,
+  colors: {
+    ...lightTheme.colors,
+    primary: '#7C3AED',       // Purple primary
+    primaryHover: '#6D28D9',  // Darker purple on hover
+    primaryForeground: '#FFFFFF', // Readable on the purple background
+    background: '#FAFAFA',    // Slightly off-white background
+  },
+  borderRadius: '12px',
+};
+
+function App() {
+  return (
+    <PartyLayerKit theme={myTheme} network="mainnet" appName="My dApp">
+      {/* Components will use your custom theme */}
+    </PartyLayerKit>
+  );
+}
+```
+
+## PartyLayerTheme Interface [#theme-interface]
+
+```typescript
+interface PartyLayerTheme {
+  mode: 'light' | 'dark';
+  colors: {
+    primary: string;        // Brand color (default: #FFCC00)
+    primaryHover: string;   // Brand hover state
+    primaryForeground?: string; // Text on the primary background
+    background: string;     // Page/modal background
+    surface: string;        // Card/surface background
+    text: string;           // Primary text color
+    textSecondary: string;  // Secondary/muted text
+    border: string;         // Border color
+    success: string;        // Success state text
+    successBg: string;      // Success state background
+    error: string;          // Error state text
+    errorBg: string;        // Error state background
+    warning: string;        // Warning state text
+    warningBg: string;      // Warning state background
+    overlay: string;        // Modal backdrop overlay
+    // Optional, derived when omitted:
+    focusRing?: string;     // Keyboard focus ring (accent when it reaches 3:1, else text)
+    surfaceHover?: string;  // Hover wash over a surface
+    borderStrong?: string;  // Hover / emphasised border
+    networkDevnetBg?: string; networkDevnetFg?: string;   // Network chips (4.5:1 pairs)
+    networkTestnetBg?: string; networkTestnetFg?: string;
+    networkMainnetBg?: string; networkMainnetFg?: string;
+    badgeNativeBg?: string; badgeNativeFg?: string;       // CIP-0103 badge
+    badgeBetaBg?: string; badgeBetaFg?: string; badgeBetaBorder?: string;
+    nativeTint?: string; nativeBorder?: string;           // CIP-0103 row tint
+    qrForeground?: string; qrBackground?: string;         // Keep dark on light
+  };
+  borderRadius: string;     // Default: '10px' (drives the sm / md / lg / xl radii)
+  fontFamily: string;       // System font stack
+  fontFamilyMono?: string;  // Fingerprints and transaction ids
+  overlayBlur?: string;     // Desktop backdrop blur (never on the mobile sheet)
+  shadows?: { panel?: string; menu?: string; button?: string; buttonHover?: string };
+  motion?: 'full' | 'reduced' | 'none'; // 'reduced' forces the reduced-motion path
+  modalWidth?: string;      // Default: '440px'
+  zIndex?: { overlay?: number; menu?: number }; // Defaults: 10000 / 1000
+}
+```
+
+## CSS Variables [#css-variables]
+
+The resolved theme is also written as scoped `--pl-*` custom properties on each root (the button, the account menu, the modal overlay; never on `:root`), and one shared stylesheet reads them for hover, press and keyboard focus. Prefer the theme object; to override a single variable with plain CSS, target `.pl-root` with` !important`, because the variables are set inline.
+
+```css
+.pl-root {
+  --pl-focus-ring: #2563eb !important;
+  --pl-modal-width: 480px !important;
+}
+```
+
+## Theme Presets [#presets]
+
+Both built-in themes are exported for use as base themes:
+
+### Light Theme
+
+```tsx
+import { lightTheme } from '@partylayer/react';
+
+// lightTheme.colors:
+// primary: '#FFCC00'
+// background: '#FFFFFF'
+// surface: '#F5F6F8'
+// text: '#0B0F1A'
+// textSecondary: '#5D6B82'
+// border: 'rgba(15, 23, 42, 0.10)'
+// overlay: 'rgba(15, 23, 42, 0.20)'
+```
+
+### Dark Theme
+
+```tsx
+import { darkTheme } from '@partylayer/react';
+
+// darkTheme.colors:
+// primary: '#FFCC00'
+// background: '#0B0F1A'
+// surface: '#151926'
+// text: '#E2E8F0'
+// textSecondary: '#94A3B8'
+// border: 'rgba(255, 255, 255, 0.08)'
+// overlay: 'rgba(0, 0, 0, 0.60)'
+```
+
+## Accessing the Theme [#accessing-theme]
+
+Use the `useTheme` hook to access the current theme from any component:
+
+```tsx
+import { useTheme } from '@partylayer/react';
+
+function StyledCard() {
+  const theme = useTheme();
+
+  return (
+    <div style={{
+      background: theme.colors.surface,
+      color: theme.colors.text,
+      border: `1px solid ${theme.colors.border}`,
+      borderRadius: theme.borderRadius,
+      padding: 16,
+    }}>
+      <h3>Themed Card</h3>
+      <p style={{ color: theme.colors.textSecondary }}>
+        This card follows the PartyLayer theme.
+      </p>
+    </div>
+  );
+}
+```
+
+## Direct ThemeProvider Usage [#theme-provider]
+
+If you're using `PartyLayerProvider` directly (instead of `PartyLayerKit`), wrap your components in `ThemeProvider`:
+
+```tsx
+import { PartyLayerProvider, ThemeProvider, darkTheme } from '@partylayer/react';
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({ network: 'mainnet', app: { name: 'My dApp' } });
+
+function App() {
+  return (
+    <ThemeProvider theme={darkTheme}>
+      <PartyLayerProvider client={client}>
+        {/* Your app */}
+      </PartyLayerProvider>
+    </ThemeProvider>
+  );
+}
+```
+
+<Callout type="tip">
+
+`PartyLayerKit` wraps `ThemeProvider` and `PartyLayerProvider` together, so you don't need to set them up separately when using the zero-config approach.
+
+</Callout>

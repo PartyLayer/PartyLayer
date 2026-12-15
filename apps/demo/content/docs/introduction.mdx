@@ -1,0 +1,88 @@
+---
+title: 'The Canton wallet connection kit'
+metaTitle: 'Introduction'
+navTitle: 'Introduction'
+description: 'PartyLayer connects Canton dApps to wallets: CIP-0103 wallets are detected automatically, with a branded React connect UI and SDKs for Vue and TypeScript.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer is an open-source TypeScript SDK and React UI for connecting Canton dApps to supported wallets. Install the kit once, mount it at your application boundary and render the default Connect Wallet button.
+
+```bash
+npm install @partylayer/react @tanstack/react-query
+```
+
+```tsx
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export default function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp">
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+[Follow the quick start](/docs/quick-start) for complete Vite and Next.js setup, or [generate a new app](/docs/installation#new-app). The [installation guide](/docs/installation) records the target release versions and release verification. Use its [framework support table](/docs/installation#framework-support) to choose the UI and runtime for your application.
+
+## What comes with the kit [#features]
+
+<table>
+  <tbody>
+    <tr>
+      <td><strong>Wallets included</strong></td>
+      <td>Reviewed wallet runtimes load as needed. No per-wallet package installation or registration for the default catalog.</td>
+    </tr>
+    <tr>
+      <td><strong>Branded connection UI</strong></td>
+      <td>Wallet picker, search, connection states, account menu and optional Powered by PartyLayer attribution.</td>
+    </tr>
+    <tr>
+      <td><strong>CIP-0103 integration</strong></td>
+      <td>Official discovery owns browser-native connections. Accounts, events and provider requests follow the connected wallet.</td>
+    </tr>
+    <tr>
+      <td><strong>Application controls</strong></td>
+      <td>Choose network, channel, themes and wallet order. Extend the catalog or build a custom UI when needed.</td>
+    </tr>
+    <tr>
+      <td><strong>Account and operation UI</strong></td>
+      <td>Reactive party/network state, optional backend sign-in, transaction activity and authorized holdings integration.</td>
+    </tr>
+    <tr>
+      <td><strong>Language and theming</strong></td>
+      <td>14 UI languages, searchable language selection, automatic Arabic RTL, light/dark/auto themes, keyboard navigation and typed React APIs.</td>
+    </tr>
+  </tbody>
+</table>
+
+## Wallet availability [#wallets]
+
+The selected network, registry channel and effective capabilities determine the wallet list. Vala is Devnet beta. Select the same Canton network in Send Connect and the dApp. WalletConnect needs your project ID and Bron needs your OAuth/API configuration. Users still log in to or install their wallet.
+
+See [the wallet directory](/wallets) for integrations and [the capability matrix](/docs/wallets) before offering a particular operation. A catalog listing is not proof of completed live wallet or ledger acceptance.
+
+## What your application supplies [#application-boundary]
+
+- **Authentication:** a backend challenge and independent signature/key verification for application login.
+- **Data:** authorized, party/network-bound ledger reads for holdings and application state.
+- **Transactions:** valid Canton/protocol commands and independent verification of final settlement.
+
+Connecting a wallet or signing a message does not establish a successful transfer or swap. Start with [authentication](/docs/authentication), [transaction lifecycle](/docs/transaction-lifecycle) and [wallet balances](/docs/wallet-balances) when building those features.
+
+## Choose your integration [#packages]
+
+- `@partylayer/react`: ready-made kit, ConnectButton and React hooks. Includes the SDK and supported wallet runtimes.
+- `@partylayer/sdk`: framework-independent client for custom application stacks.
+- `@partylayer/vue`: Vue composables and Nuxt patterns; custom connection UI.
+- `@partylayer/provider`: advanced provider infrastructure; not a prerequisite for using the kit.
+
+Coming from Ethereum? [The Canton comparison guide](/docs/wagmi-for-canton) explains familiar concepts and where Canton party, ledger and authentication models differ.
+
+## Build with an AI coding assistant [#ai-reference]
+
+Give your assistant the [plain-text integration reference](/llms-full.txt) for complete React setup, SDK usage and wallet network requirements, or start with the [documentation index](/llms.txt). These references follow the maintained guides; check your installed version and the selected wallet's capabilities when applying an example.

@@ -1,5 +1,5 @@
 import { getDiscoveryCapabilities } from '@partylayer/sdk';
-import { GENERATED_WALLETS } from '../app/docs/wallets/wallets.generated';
+import { GENERATED_WALLETS } from './wallets.generated';
 
 const stableCapabilities = new Map(GENERATED_WALLETS.map(wallet => [wallet.id, wallet.capabilities]));
 /**

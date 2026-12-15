@@ -1,0 +1,202 @@
+---
+title: 'React Native'
+description: 'Connect Canton Network wallets from a React Native app with @partylayer/react-native: native client factory, session persistence, hooks, connect UI and theming.'
+appliesTo:
+  - '@partylayer/react-native >=4.0.1'
+lastVerified: '2026-12-15'
+---
+
+`@partylayer/react-native` brings PartyLayer to React Native with the same model as the web package: a provider at the root, hooks that need no arguments, and components that need no props. This page covers version 4.x.
+
+The package has two entrypoints. `.` is headless: the client factory, storage, the hooks and the theme bridge. `./ui` adds the connect components, which need the SVG renderer, so an app that uses only the hooks never installs it.
+
+## Install [#install]
+
+```bash
+npm install @partylayer/react-native
+```
+
+Peer dependencies:
+
+- `react` and `react-native` (broad ranges).
+- `@react-native-async-storage/async-storage` (optional; needed for session persistence and for the storage factories).
+- `react-native-svg` (optional; needed only for the `./ui` entrypoint).
+
+## Native transports [#native-transports]
+
+The native build bundles PartyLayer's own native client implementation; no separate SDK installation is needed for native applications. The client loads only the transports your application supplies in `adapters` or `additionalAdapters`. Browser wallet SDKs and browser popup catalogs are not loaded on a phone, and extension discovery stays disabled.
+
+<Callout type="warning" title="An empty adapter list has no connectable wallets">
+
+Supply a `WalletAdapter`, adapter class, or an official provider/factory whose transport actually supports your native application. Browser-only `walletConnect` and `bron` automatic configuration throws an actionable error on the native entry.
+
+</Callout>
+
+The SDK does not install global WebCrypto or browser APIs. Where WebCrypto is absent, supply the SDK's `crypto` option. Without global `crypto.getRandomValues`, that adapter must expose `randomBytes(byteLength)` using a platform cryptographic random source; never substitute `Math.random`. Connecting fails before wallet approval when no secure random source is available.
+
+## A complete minimal app [#minimal-app]
+
+```tsx
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaView, Text } from 'react-native';
+import {
+  createReactNativeClient,
+  PartyLayerProvider,
+  ThemeProvider,
+  useAccount,
+} from '@partylayer/react-native';
+import { ConnectButton } from '@partylayer/react-native/ui';
+
+const client = createReactNativeClient({
+  network: 'devnet',
+  app: { name: 'My RN dApp' },
+  asyncStorage: AsyncStorage,
+  // Add your application-owned native-compatible transport(s) here.
+  adapters: [],
+});
+
+function Account() {
+  const { party, isConnected } = useAccount();
+  return <Text>{isConnected ? party : 'Not connected'}</Text>;
+}
+
+export default function App() {
+  return (
+    // The client's `asyncStorage` above restores the session after a restart; this prop
+    // keeps the hooks' session view in AsyncStorage too. See below.
+    <PartyLayerProvider client={client} asyncStorage={AsyncStorage}>
+      <ThemeProvider theme="auto">
+        <SafeAreaView>
+          <Account />
+          <ConnectButton />
+        </SafeAreaView>
+      </ThemeProvider>
+    </PartyLayerProvider>
+  );
+}
+```
+
+Create the client once, outside the component, so it is stable. Creating it inside a component body makes a new client on every render, which resets the hooks.
+
+The README also includes an in-memory development transport fixture for exercising the integration without a real wallet. It has no signing, ledger or real account capabilities and must be replaced for production.
+
+## Session persistence [#session-persistence]
+
+<Callout type="warning">
+
+**On React Native a session does not survive an app restart unless you wire storage.** Pass `asyncStorage` to `createReactNativeClient`. Without it the client's storage is in-memory on React Native, so the user reconnects on every launch, whatever you pass to the provider.
+
+</Callout>
+
+```tsx
+const client = createReactNativeClient({ network: 'devnet', app: { name: 'My RN dApp' }, asyncStorage: AsyncStorage });
+```
+
+The provider's `asyncStorage` prop is separate. It backs the session store the hooks read, which keeps only a marker and a view of the client's session, so the prop alone does not bring a session back. Passing both is the normal setup. For full control of the store's storage, `sessionOptions.storage` overrides the prop:
+
+```tsx
+import { createAsyncStorage } from '@partylayer/react-native/async-storage';
+
+<PartyLayerProvider client={client} sessionOptions={{ storage: createAsyncStorage() }}>
+```
+
+## Hooks [#hooks]
+
+Every hook takes the client from `PartyLayerProvider`. The client-based ones also accept an explicit client, so they work with no provider at all. `useAccount`, `useSession` and `useAccountEffect` require the provider.
+
+```tsx
+// One line per hook; each is a separate example, not one component.
+const { party, address, account, accounts, status, isConnected, networkId, chain } = useAccount();
+const { status, account, isConnected, connect, disconnect, restore, on } = useSession();
+const { connect, disconnect, session, status, isConnecting, isConnected, error } = useConnect();
+const { disconnect, isDisconnecting, error } = useDisconnect();
+const { wallets, walletIcons, isLoading, isSuccess, isError, error, refetch } = useWallets();
+const { signMessage, isSigning, error, reset } = useSignMessage();
+const { submitTransaction, isSubmitting } = useSubmitTransaction();
+const { signTransaction } = useSignTransaction();
+const { ledgerApi, isLoading } = useLedgerApi();
+const theme = useTheme();
+```
+
+- `useAccountEffect({ onConnect, onDisconnect, onPartyChanged })` runs side effects on transitions with no re-render. A wallet switch from A to B fires `onDisconnect` for A and then `onConnect` for B.
+- The signing and submit hooks reject on failure and record the error. A wallet that does not advertise a capability produces `CapabilityNotSupportedError` from `@partylayer/core`, the same typed error the web path produces.
+- `useTheme` falls back to the default light theme when there is no `ThemeProvider`, so it never throws.
+
+<Callout type="note" title="Unknown submission outcomes">
+
+`useSubmitTransaction` also reports `outcome` (`rejected`, `failed` or `unknown`). After an `unknown` outcome the transaction may still commit: `hasUnresolved` is true and every later submit rejects with `UNRESOLVED_TRANSACTION` until the app has checked the ledger and calls `acknowledgeUnknown()`. `reset()` does not release it. Disable your send button with `isSubmitting || hasUnresolved`.
+
+</Callout>
+
+## Components from ./ui [#ui]
+
+`ConnectButton`, `ConnectModal`, `WalletList`, `WalletIcon`, and the chrome icons (`Spinner`, `CloseIcon`, `BackIcon`, `ErrorIcon`). `react-native-svg` is required for `./ui`:
+
+```bash
+npm install react-native-svg
+```
+
+- Pressing the connected `ConnectButton` opens an account sheet (party short form, network, Copy party ID, Disconnect, Cancel); it never disconnects in one tap. React Native has no built-in clipboard, so pass `onCopy` (for example `expo-clipboard`'s `setStringAsync`) to show Copy party ID.
+- Pass `messages` to translate the UI chrome (`defaultMessages` holds the English; the keys match the web UI). Pass `lastWalletStorage` (for example AsyncStorage) to list the last connected wallet first.
+- `ConnectModal` is the whole connect flow. `ConnectButton` already opens it, so most apps only need the button. It takes an optional `insets` prop for safe areas.
+- There is no QR screen on a phone: selecting a wallet calls `client.connect` with that wallet id.
+
+```tsx
+import { useState } from 'react';
+import { Pressable, Text } from 'react-native';
+import { ConnectModal } from '@partylayer/react-native/ui';
+
+function Connect() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)}>
+        <Text>Connect</Text>
+      </Pressable>
+      <ConnectModal visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+```
+
+## Theming [#theming]
+
+`ThemeProvider` accepts `'light'`, `'dark'`, `'auto'`, a `PartyLayerTheme` from the shared catalog, an already adapted `ReactNativeTheme`, or a `{ lightMode, darkMode }` pair. `'auto'` and the pair form follow the OS preference. A per-component `theme` prop wins over the provider.
+
+```tsx
+import { ThemeProvider, themes, toReactNativeTheme, applyAccent } from '@partylayer/react-native';
+
+<ThemeProvider theme="auto">{children}</ThemeProvider>
+<ThemeProvider theme={themes.midnight.dark}>{children}</ThemeProvider>
+<ThemeProvider theme={toReactNativeTheme(applyAccent(themes.default.dark, { accentColor: '#7c3aed' }))}>
+  {children}
+</ThemeProvider>
+```
+
+## React Native Web [#web]
+
+Web applications keep browser wallet discovery, the default browser catalog and browser configuration options through the `/web` entry. The SDK peer is optional for native applications and required for the web factory.
+
+```bash
+npm install @partylayer/react-native @partylayer/sdk
+```
+
+```ts
+import { createReactNativeClient, PartyLayerProvider } from '@partylayer/react-native/web';
+import { ConnectButton } from '@partylayer/react-native/ui';
+const client = createReactNativeClient({ network: 'devnet', app: { name: 'Web app' } });
+```
+
+The current web SDK's WalletConnect storage dependency declares an optional AsyncStorage 1.x peer, so installing the web SDK alongside AsyncStorage 2.x produces an invalid npm peer tree. This does not apply to the native-only package.
+
+### Deep link building block [#deep-links]
+
+`createReactNativeDeepLinkPlatform` implements the core `DeepLinkPlatform` on React Native `Linking`. It is a building block for authors writing their own `WalletAdapter` for a wallet that connects over a deep link; the client factory takes no deep link platform of its own. See the README for the example.
+
+## Upgrading [#upgrading]
+
+The 3.0 and 4.0 majors follow the optional `@partylayer/sdk` peer range: 3.x pairs with `@partylayer/sdk` 0.23 and 4.x with 0.24. If your app installs `@partylayer/sdk` itself, upgrade it with this package. Version 2.0 separated the native and web installation contracts. The README covers migrating to 2.0 and upgrading from 0.2.2.
+
+## Full reference [#reference]
+
+The package README is the complete reference: [packages/react-native/README.md](https://github.com/PartyLayer/PartyLayer/blob/main/packages/react-native/README.md).

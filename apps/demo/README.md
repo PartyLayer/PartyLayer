@@ -58,9 +58,9 @@ mock test does not establish vendor production-origin authorization or a ledger 
 
 ## Documentation workflow
 
-The site uses task-oriented pages in `src/app/docs/<slug>/content.tsx`. Repository
-versions live in `docs/`. Keep shared guide headings and examples aligned; English
-is canonical. The quick start and README install commands must match the public kit.
+The docs pages are MDX files in `content/docs/<slug>.mdx`, ordered by
+`content/docs/meta.json`. A few topics also have a repository version in `docs/`;
+keep shared guide headings and examples aligned. English is canonical. The quick start and README install commands must match the public kit.
 
 ```bash
 pnpm gate:docs-drift

@@ -1,0 +1,190 @@
+---
+title: 'Error Handling'
+navTitle: 'Error handling'
+description: 'Handle Canton wallet errors gracefully. Error codes, try-catch patterns, error events, and recovery strategies for PartyLayer SDK.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer provides 14 typed error classes with stable error codes, human-readable messages, and structured metadata. All errors extend `PartyLayerError`.
+
+## PartyLayerError [#error-base]
+
+```typescript
+class PartyLayerError extends Error {
+  code: ErrorCode;       // Stable string error code
+  message: string;       // Human-readable error message
+  cause?: unknown;       // Original error (if wrapped)
+  details?: Record<string, unknown>; // Additional context
+  isOperational: boolean; // true for expected errors, false for bugs
+
+  toJSON(): {
+    name: string;
+    message: string;
+    code: string;
+    isOperational: boolean;
+    details?: Record<string, unknown>;
+    cause?: unknown;
+  };
+}
+```
+
+## Error Codes [#error-codes]
+
+| Code | Class | Description |
+| --- | --- | --- |
+| WALLET\_NOT\_FOUND | WalletNotFoundError | No wallet with the requested id is known (not in the registry and no adapter registered for it). |
+| ADAPTER\_NOT\_REGISTERED | AdapterNotRegisteredError | A popup or remote (discovery-adapter) wallet was selected, but the app did not register a matching provider adapter. |
+| WALLET\_NOT\_INSTALLED | WalletNotInstalledError | Wallet was found in registry but not detected on the device. An extension that announced on the page but does not answer is not reported this way: it is TIMEOUT. Also connect() without a walletId when no wallet is installed on the page (details.reason: 'no\_installed\_wallet'): it never picks an uninstalled or popup wallet on its own, so pass a walletId from listWallets() or show a picker. |
+| USER\_REJECTED | UserRejectedError | User declined the connection or signing request in the wallet UI. Also a connect that a newer connect or a disconnect() replaced (details.reason: 'superseded'; no error event). A connect cancelled through its signal with a newer connect started right after it (a hook switching wallets) also emits no error event. |
+| ORIGIN\_NOT\_ALLOWED | OriginNotAllowedError | Wallet rejected the dApp origin (domain not whitelisted). |
+| SESSION\_EXPIRED | SessionExpiredError | The active session has expired, or no wallet is connected (details.reason: 'no\_active\_session'). A wallet refusing a sign, submit or transfer call with 4100 also ends the session (session:expired) and releases the wallet's connection. A ledgerApi 4100 is a scope refusal: the error keeps details.walletRpcCode: 4100 and the session stays. User must reconnect. |
+| CAPABILITY\_NOT\_SUPPORTED | CapabilityNotSupportedError | The wallet does not support the requested capability (e.g., signTransaction). |
+| TRANSPORT\_ERROR | TransportError | Communication failure with the wallet (PostMessage, deep link, etc.), before a transaction reached it. |
+| TRANSACTION\_REJECTED | TransactionRejectedError | The wallet or the ledger definitively rejected a transaction that reached it: CIP-0103 -32003, or the wallet's explicit failed or rejected result (details.transactionStatus, details.rpcCode). It did not commit, and PartyLayer never submits it again on its own. A -32003 that names exhausted traffic is INSUFFICIENT\_TRAFFIC instead. A -32003 after the wallet reported the command signed or committed is SUBMISSION\_OUTCOME\_UNKNOWN. Tell the user it was rejected; do not say "please try again". |
+| INVALID\_REQUEST | InvalidRequestError | The app's request was invalid and refused before anything reached a wallet, for example a transfer amount given as a number instead of a decimal string. Nothing was sent (details.submitted: false). Fix the request in code. |
+| WALLET\_REFUSED | WalletRefusedError | The wallet refused the request for a reason of its own, not the user declining a prompt (details.originalMessage keeps its words). |
+| POPUP\_BLOCKED | PopupBlockedError | The browser blocked the wallet's approval window. Nobody saw a prompt: offer a button that retries inside a fresh click. |
+| SUBMISSION\_OUTCOME\_UNKNOWN | SubmissionOutcomeUnknownError | A transaction request reached the wallet and its outcome is not known: a timeout, network drop, disconnect or internal error after sending, or a refusal after the wallet reported the command signed or committed (also when the wallet chose the command id: a request without one, or a typed transfer). After a reported commit even a -32003 is unknown, with details.updateId. -32002 on asProvider(). Check its status; never resubmit under a new command id. |
+| REGISTRY\_FETCH\_FAILED | RegistryFetchFailedError | Could not fetch the wallet registry. SDK falls back to adapters. |
+| REGISTRY\_VERIFICATION\_FAILED | RegistryVerificationFailedError | Registry signature verification failed. Only reachable when you configure registryPublicKeys yourself; no signature is published today, so this does not fire by default. |
+| REGISTRY\_SCHEMA\_INVALID | RegistrySchemaInvalidError | Registry data did not match the expected schema. |
+| INTERNAL\_ERROR | InternalError | Unexpected internal SDK error. This is a bug. Please report it. |
+| NETWORK\_MISMATCH | NetworkMismatchError | The wallet is on a different network than the dApp requires. Switch the wallet network, then reconnect. |
+| TIMEOUT | TimeoutError | Operation timed out (e.g., wallet took too long to respond). A timeout after a transaction request was sent is SUBMISSION\_OUTCOME\_UNKNOWN instead. A connect to an extension that announced but did not answer within 5 seconds is TIMEOUT with details.reason: 'extension\_not\_responding': ask the user to open the extension and try again. |
+
+## Try-Catch Patterns [#try-catch]
+
+### Catching Specific Errors
+
+```typescript
+import {
+  UserRejectedError,
+  WalletNotInstalledError,
+  TimeoutError,
+  SessionExpiredError,
+} from '@partylayer/core';
+
+try {
+  const session = await client.connect({ walletId: 'console' });
+} catch (error) {
+  if (error instanceof UserRejectedError) {
+    // User clicked "Reject" in the wallet UI
+    showToast('Connection cancelled');
+  } else if (error instanceof WalletNotInstalledError) {
+    // Wallet not detected
+    showInstallPrompt(error.details?.installUrl);
+  } else if (error instanceof TimeoutError) {
+    // Wallet didn't respond in time
+    showToast('Connection timed out. Please try again.');
+  } else if (error instanceof SessionExpiredError) {
+    // Session expired
+    showToast('Session expired. Please reconnect.');
+  } else {
+    // Unexpected error
+    console.error('Unexpected error:', error);
+  }
+}
+```
+
+### Catching by Error Code
+
+You can also match on the stable `code` property:
+
+```typescript
+import { PartyLayerError } from '@partylayer/core';
+
+try {
+  await client.signMessage({ message: 'Hello' });
+} catch (error) {
+  if (error instanceof PartyLayerError) {
+    switch (error.code) {
+      case 'USER_REJECTED':
+        console.log('User declined');
+        break;
+      case 'CAPABILITY_NOT_SUPPORTED':
+        console.log('Wallet cannot sign messages');
+        break;
+      case 'SESSION_EXPIRED':
+        console.log('Session expired, reconnecting...');
+        break;
+      default:
+        console.error('SDK error:', error.code, error.message);
+    }
+  }
+}
+```
+
+## Error Event Subscription [#error-events]
+
+Subscribe to all SDK errors globally:
+
+```typescript
+client.on('error', (event) => {
+  const { error } = event;
+  console.error(`[${error.code}] ${error.message}`);
+
+  // Report to error tracking service
+  if (!error.isOperational) {
+    // This is a bug, report it
+    Sentry.captureException(error);
+  }
+});
+```
+
+<Callout type="tip">
+
+`isOperational` is `true` for expected errors like user rejection or timeout. It's `false` for unexpected internal errors that indicate a bug.
+
+</Callout>
+
+## React Hook Error States [#react-errors]
+
+All action hooks expose an `error` state:
+
+```tsx
+import { useConnect, useSignMessage } from '@partylayer/react';
+
+function App() {
+  const { connect, error: connectError, reset: resetConnect } = useConnect();
+  const { signMessage, error: signError } = useSignMessage();
+
+  return (
+    <div>
+      <button onClick={() => connect()}>Connect</button>
+      {connectError && (
+        <div className="error">
+          <p>{connectError.message}</p>
+          <button onClick={resetConnect}>Try Again</button>
+        </div>
+      )}
+
+      <button onClick={() => signMessage({ message: 'Hi' })}>Sign</button>
+      {signError && <p className="error">{signError.message}</p>}
+    </div>
+  );
+}
+```
+
+## Error Serialization [#serialization]
+
+All errors support JSON serialization for logging and error reporting:
+
+```typescript
+try {
+  await client.connect({ walletId: 'unknown' });
+} catch (error) {
+  if (error instanceof PartyLayerError) {
+    console.log(JSON.stringify(error.toJSON(), null, 2));
+    // {
+    //   "name": "WalletNotFoundError",
+    //   "message": "Wallet 'unknown' not found",
+    //   "code": "WALLET_NOT_FOUND",
+    //   "isOperational": true,
+    //   "details": { "walletId": "unknown" }
+    // }
+  }
+}
+```
