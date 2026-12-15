@@ -1,0 +1,46 @@
+{
+  "page": "/docs/quick-start",
+  "legacy": "quick-start.legacy.txt",
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph stands alone and names PartyLayer and the Canton Network.",
+      "remove": [
+        "Add the PartyLayer wallet picker and account menu to your React app. One installation includes the SDK and reviewed wallet runtimes. No wallet-specific imports or stylesheet import are required.",
+        "ℹ️ Version scope"
+      ],
+      "add": [
+        "Add the PartyLayer wallet picker and account menu to a React app on the Canton Network. One installation includes the SDK and reviewed wallet runtimes. No wallet-specific imports or stylesheet import are required.",
+        "Version scope"
+      ]
+    },
+    {
+      "reason": "Writing rule: no context-dependent pointers (\"the steps below\"); the sentence links its target instead.",
+      "remove": [
+        "Use --template next-ssr for Next.js App Router. The CLI guide lists all six templates. Generated React apps already use the PartyLayer button and attribution. For an existing app, follow the steps below."
+      ],
+      "add": [
+        "Use --template next-ssr for Next.js App Router. The CLI guide lists all six templates. Generated React apps already use the PartyLayer button and attribution. For an existing app, start at Step 1: Install."
+      ]
+    },
+    {
+      "reason": "The file name moved from a code comment into the code window's title bar (src/main.tsx).",
+      "remove": ["code: // src/main.tsx"],
+      "add": []
+    },
+    {
+      "reason": "The file name moved into the title bar (app/layout.tsx); the instruction stays in the code.",
+      "remove": ["code: // app/layout.tsx — keep this a Server Component"],
+      "add": ["code: // Keep this a Server Component"]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": ["ℹ️ Note"],
+      "add": ["Note"]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": ["ℹ️ Note"],
+      "add": ["Note"]
+    }
+  ]
+}

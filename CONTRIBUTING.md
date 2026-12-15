@@ -881,10 +881,19 @@ source of truth. `pnpm gate:docs-drift` (part of `pnpm gate`) enforces this: for
 slug that exists in both places it compares the two sets of section headings and fails
 naming the pair and which side is missing which heading. The current pairs are
 `generic-bridge`, `partylayer-and-canton-topology`, and `dev-and-staging`.
-`quick-start` is a documented exception, because `docs/quick-start.md` (a full
-reference) and its site page (a short getting-started tutorial) are intentionally
-different documents rather than two copies of one; see the header of
-`scripts/gate/docs-drift.test.mjs`.
+### Docs pages written in MDX
+
+The docs site is moving to MDX, one page at a time. A migrated page lives only in
+`apps/demo/content/docs/<slug>.mdx`: the site renders it, `/docs/<slug>.md`,
+`/llms.txt` and `/llms-full.txt` are generated from it at build time, and
+`pnpm gate:docs-snippets` compiles its code. If a `docs/<slug>.md` remains, it is a
+pointer to the site and must stay one (`gate:docs-drift` checks). `quick-start` is
+the first migrated page. Each MDX page needs the frontmatter in
+`apps/demo/src/lib/docs/frontmatter.mjs` (`title`, a unique 120-160 character
+`description`, `appliesTo`, `lastVerified`, and `sources` when its claims rest on an
+outside source); `pnpm gate:docs-content` checks it with the page tree and
+`pnpm gate:docs-links` checks every link. Until a page migrates, it stays under
+`apps/demo/src/app/docs/<slug>/`, and `content/docs/meta.json` links to it.
 
 ### JSDoc Comments
 
