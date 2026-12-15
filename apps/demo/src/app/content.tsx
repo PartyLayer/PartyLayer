@@ -551,17 +551,34 @@ function Hero({ stageSuppressed, network, networkLabel }: { stageSuppressed: boo
           <CopyInstallButton />
         </div>
 
-        <ul className={styles.heroFacts} aria-label="Package facts">
-          <li>MIT licensed</li>
-          <li>React, Next.js, Vue and React Native</li>
-          <li><span className={styles.heroFactsMono}>@partylayer/react</span> {PACKAGE_VERSION}</li>
-        </ul>
+        <WorksWith />
 
         <HeroStage suppressed={stageSuppressed} network={network} networkLabel={networkLabel} />
       </div>
 
       <RegistryBand />
     </section>
+  );
+}
+
+/** The registry's own marks, as a compact "works with" line under the
+ *  actions: the first few wallets and the real count, linking to the
+ *  directory. Decorative marks; the count and names are in the text. */
+function WorksWith() {
+  const wallets = useLandingWallets();
+  const shown = wallets.slice(0, 7);
+  return (
+    <a href="#wallets" className={styles.worksWith}>
+      <span className={styles.worksMarks} aria-hidden="true">
+        {shown.map(w => <img key={w.id} src={w.icon} alt="" width={28} height={28} decoding="async" />)}
+      </span>
+      <span className={styles.worksText}>
+        <span>Works with <strong>{wallets.length}</strong> Canton wallets</span>
+        <span className={styles.worksMore}>
+          {shown.slice(0, 2).map(w => w.name).join(', ')} and more <ArrowRight />
+        </span>
+      </span>
+    </a>
   );
 }
 
@@ -610,6 +627,11 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
   // The scene opens the picker only once the list is in, at its final size.
   const { isLoading: walletsLoading } = useWallets();
   const wallets = useLandingWallets();
+  // The last beat of the first-load sequence: once the picker has opened, its
+  // first wallet row lights the way the kit's own hover does, then settles.
+  // Once per page view; never with reduced motion or after the visitor acts.
+  const [cue, setCue] = useState(false);
+  const cuedRef = useRef(false);
 
   useEffect(() => {
     if (phase !== 'idle' || walletsLoading) return;
@@ -641,6 +663,14 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
   }, [suppressed]);
 
   const modalShown = phase === 'open' && !suppressed;
+
+  useEffect(() => {
+    if (!modalShown || live || cuedRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const on = window.setTimeout(() => { cuedRef.current = true; setCue(true); }, 700);
+    const off = window.setTimeout(() => setCue(false), 2300);
+    return () => { window.clearTimeout(on); window.clearTimeout(off); setCue(false); };
+  }, [modalShown, live]);
 
   const goLive = () => {
     if (!live) flushSync(() => setLive(true));
@@ -694,7 +724,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
             <span className={styles.netPill}>{networkLabel}</span>
           </div>
 
-          <div ref={viewportRef} className={styles.viewport}
+          <div ref={viewportRef} className={styles.viewport} data-cue={cue && !live ? 'row' : undefined}
             onPointerDown={(e) => { if (modalShown && !live) { tapRef.current = { x: e.clientX, y: e.clientY }; goLive(); } }}
             onClick={onViewportClick}
           >
@@ -809,7 +839,7 @@ function RegistryBand() {
  * part in are lit, and "Play" walks the trace with the rail following it.
  * Every layer's detail and every step are in the server HTML. */
 
-type ArchNodeId = 'dapp' | 'hooks' | 'sdk' | 'adapters' | 'wallets';
+type ArchNodeId = 'dapp' | 'hooks' | 'sdk' | 'connection' | 'wallets';
 
 /** The hooks and what each returns, from packages/react. */
 const ARCH_HOOKS: { name: string; returns: string }[] = [
@@ -832,7 +862,7 @@ const archNodes: { id: ArchNodeId; label: string; sub: string; title: string }[]
   { id: 'dapp', label: 'Your dApp', sub: 'Kit + ConnectButton', title: 'Quick Integration' },
   { id: 'hooks', label: 'React Hooks', sub: 'useConnect, useSession', title: 'Available Hooks' },
   { id: 'sdk', label: 'PartyLayer SDK', sub: 'CIP-0103 Compliant', title: 'Core Capabilities' },
-  { id: 'adapters', label: 'Adapter Layer', sub: 'Auto-detected', title: 'Transport Types' },
+  { id: 'connection', label: 'Connection Layer', sub: 'CIP-0103, auto-detected', title: 'Connection Transports' },
   { id: 'wallets', label: 'Wallets', sub: 'in the registry', title: 'Supported Wallets' },
 ];
 
@@ -849,9 +879,9 @@ const CONNECT_TRACE: { at: ArchNodeId; lanes: ArchNodeId[]; route: string; call:
   { at: 'hooks', lanes: ['dapp', 'hooks'], route: 'dApp → hooks', call: "connect({ walletId: 'console' })", result: 'Promise<Session>' },
   { at: 'sdk', lanes: ['sdk'], route: 'SDK → registry', call: 'GET /v1/stable/registry.json', result: '{ metadata, wallets }' },
   { at: 'sdk', lanes: ['sdk', 'wallets'], route: 'SDK → wallets', call: 'canton:requestProvider', result: 'canton:announceProvider { id, name, icon }' },
-  { at: 'adapters', lanes: ['adapters', 'wallets'], route: 'adapter → wallet', call: "request({ method: 'connect' })", result: '{ isConnected: true }' },
-  { at: 'wallets', lanes: ['adapters', 'wallets'], route: 'adapter → wallet', call: "request({ method: 'getPrimaryAccount' })", result: "{ partyId, status: 'allocated' }" },
-  { at: 'wallets', lanes: ['adapters', 'wallets'], route: 'adapter → wallet', call: "request({ method: 'status' })", result: '{ connection, provider, network }' },
+  { at: 'connection', lanes: ['connection', 'wallets'], route: 'SDK → wallet', call: "request({ method: 'connect' })", result: '{ isConnected: true }' },
+  { at: 'wallets', lanes: ['connection', 'wallets'], route: 'SDK → wallet', call: "request({ method: 'getPrimaryAccount' })", result: "{ partyId, status: 'allocated' }" },
+  { at: 'wallets', lanes: ['connection', 'wallets'], route: 'SDK → wallet', call: "request({ method: 'status' })", result: '{ connection, provider, network }' },
   { at: 'sdk', lanes: ['sdk', 'dapp'], route: 'SDK → dApp', call: 'Session', result: '{ sessionId, walletId, partyId, network }' },
   { at: 'dapp', lanes: ['hooks', 'dapp'], route: 'hooks → dApp', call: 'useAccount().status', result: "'connected'" },
 ];
@@ -887,7 +917,7 @@ function ArchGlyph({ id }: { id: ArchNodeId }) {
   const wallets = useLandingWallets();
   if (id === 'dapp') return <span className={sx.mono} style={{ fontSize: 12 }}>{'<ConnectButton />'}</span>;
   if (id === 'hooks') return <span className={sx.mono} style={{ fontSize: 12 }}>use*()</span>;
-  if (id === 'adapters') return <span className={sx.mono} style={{ fontSize: 12 }}>5 transports</span>;
+  if (id === 'connection') return <span className={sx.mono} style={{ fontSize: 12 }}>5 transports</span>;
   if (id === 'wallets') {
     return (
       <span className={hx.marks}>
@@ -949,7 +979,7 @@ function ArchDetail({ id }: { id: ArchNodeId }) {
           ))}
         </dl>
       );
-    case 'adapters':
+    case 'connection':
       return (
         <ul className={hx.transports}>
           {ARCH_TRANSPORTS.map(label => (
@@ -1684,7 +1714,7 @@ function PackagePanel({ pkg }: { pkg: PackageFacts['react'] }) {
       <dl className={qx.pkgRows}>
         <dt>{pkg.name}</dt><dd>{pkg.version}</dd>
         <dt>Includes</dt><dd>{pkg.includes.map((name, i) => <span key={name}>{i > 0 && ', '}<span className={qx.word}>{name}</span></span>)}</dd>
-        {pkg.adapters > 0 && <><dt>Adapters</dt><dd>{pkg.adapters} wallet adapter packages</dd></>}
+        {pkg.adapters > 0 && <><dt>Bundled</dt><dd>{pkg.adapters} wallet integration packages</dd></>}
         {pkg.peers.length > 0 && <><dt>Peers</dt><dd>{pkg.peers.map(([name, range], i) => <span key={name}>{i > 0 && ', '}<span className={qx.word}>{name} {range}</span></span>)}</dd></>}
       </dl>
     </div>

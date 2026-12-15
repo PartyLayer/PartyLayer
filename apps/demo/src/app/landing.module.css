@@ -445,10 +445,10 @@
 .h1 {
   max-width: 13.6em;
   margin: 0;
-  font-size: clamp(2.375rem, 1.15rem + 3.65vw, 4rem);
+  font-size: clamp(2.375rem, 0.9rem + 4.1vw, 4.5rem);
   font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.036em;
+  line-height: 1;
+  letter-spacing: -0.042em;
   color: var(--lp-fg);
   text-wrap: balance;
 }
@@ -462,13 +462,13 @@
 }
 
 .lede {
-  max-width: 34em;
-  margin: 24px 0 0;
-  font-size: 18px;
+  max-width: 35em;
+  margin: 26px 0 0;
+  font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.1875rem);
   line-height: 1.55;
   letter-spacing: -0.011em;
   color: var(--lp-fg-2);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .actions {
@@ -614,68 +614,120 @@
   }
 }
 
-/* Package facts under the actions: plain, checkable, hairline-separated. */
-.heroFacts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 0;
-  margin: 22px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13.5px;
-  letter-spacing: -0.003em;
-  color: var(--lp-fg-3);
-}
-
-.heroFacts li {
+/* "Works with": the registry's own marks, overlapped, and the real count. */
+.worksWith {
   display: inline-flex;
   align-items: center;
-}
-
-.heroFacts li + li::before {
-  content: "";
-  width: 1px;
-  height: 12px;
-  margin: 0 14px;
-  background: var(--lp-line-strong);
-}
-
-.heroFactsMono {
-  margin-right: 0.4em;
-  font: 400 12.5px/1 var(--lp-mono);
+  gap: 14px;
+  margin-top: 28px;
   color: var(--lp-fg-2);
+  text-decoration: none;
+}
+
+.worksMarks {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.worksMarks img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--lp-canvas), 0 0 0 3px var(--lp-line);
+  transition: transform 200ms var(--lp-ease);
+}
+
+.worksMarks img + img {
+  margin-left: -5px;
+}
+
+.worksWith:hover .worksMarks img {
+  transform: translateY(-1px);
+}
+
+.worksText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: -0.006em;
+}
+
+.worksText strong {
+  font-weight: 600;
+  color: var(--lp-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.worksMore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--lp-fg-3);
+  transition: color 150ms var(--lp-ease);
+}
+
+.worksMore svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 150ms var(--lp-ease);
+}
+
+.worksWith:hover .worksMore {
+  color: var(--lp-fg);
+}
+
+.worksWith:hover .worksMore svg {
+  transform: translateX(2px);
+}
+
+.worksWith:focus-visible {
+  outline: 2px solid var(--lp-focus);
+  outline-offset: 4px;
+  border-radius: 8px;
 }
 
 @media (max-width: 640px) {
-  .heroFacts {
-    margin-top: 18px;
-    font-size: 13px;
+  .worksWith {
+    margin-top: 24px;
+    gap: 12px;
   }
-  .heroFacts {
-    gap: 6px 18px;
+  .worksMarks img {
+    width: 26px;
+    height: 26px;
   }
-  /* Wrapped lines would start on a rule; on a phone the gap separates. */
-  .heroFacts li + li::before {
+  .worksMarks img:nth-child(n + 5) {
     display: none;
+  }
+  .worksText {
+    font-size: 13.5px;
+  }
+  .worksMore {
+    font-size: 12.5px;
   }
 }
 
 /* ─── Product stage ───────────────────────────────────────────────────────── */
 
-/* The stage fades in once, after the headline has painted: the H1 and lede
-   never move, so the largest paint stays the headline. Opacity only: a
-   transform on this wrapper would move the live picker inside it while it
-   opens (a layout shift) and make the wrapper its containing block. */
+/* First load, once: the window settles in after the headline has painted
+   (the H1 and lede never move, so the largest paint stays the headline), the
+   picker opens when its list is in, and its first row lights up. Transform
+   and opacity only, so nothing shifts layout; `backwards` drops the
+   transform when the settle ends, before the picker opens inside. */
 .stageWrap {
   position: relative;
   margin-top: 64px;
-  animation: lpStageIn 640ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms backwards;
+  animation: lpStageIn 720ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
 }
 
 @keyframes lpStageIn {
   from {
     opacity: 0;
+    transform: translateY(20px) scale(0.985);
   }
 }
 
@@ -960,6 +1012,22 @@
   margin: 0;
   color: var(--lp-fg);
   font-weight: 500;
+}
+
+/* The sequence's last beat: the first wallet row in the kit's own hover
+   treatment, for a moment. Colour and shadow only. */
+.viewport :global(.pl-list > .pl-row:first-of-type) {
+  transition: background-color 420ms var(--lp-ease), border-color 420ms var(--lp-ease), box-shadow 420ms var(--lp-ease);
+}
+
+.viewport[data-cue="row"] :global(.pl-list > .pl-row:first-of-type) {
+  background-color: var(--pl-bg);
+  border-color: color-mix(in srgb, var(--pl-primary) 45%, var(--pl-border));
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 22px -8px color-mix(in srgb, var(--pl-primary) 40%, transparent);
+}
+
+.viewport[data-cue="row"] :global(.pl-list > .pl-row:first-of-type .pl-row-arrow) {
+  opacity: 1;
 }
 
 /* Scoped fit for the kit's picker inside the window. */
