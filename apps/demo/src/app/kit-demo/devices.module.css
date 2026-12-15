@@ -1,0 +1,673 @@
+/*
+ * Direction C, "Devices": the kit in context. A full-bleed brand band (the
+ * band the landing's product stands on) carries a desktop browser frame and a
+ * phone side by side; a console of every option sits on the band's lower
+ * edge. Frames are hairline chrome only: a URL field, no window controls.
+ */
+
+.page {
+  --gutter: 24px;
+  --max: 1296px;
+}
+
+/* ─── Top bar ───────────────────────────────────────────────────────────── */
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: var(--max);
+  height: 68px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.brand {
+  display: inline-flex;
+  border-radius: 8px;
+}
+
+.brand img {
+  display: block;
+  width: 144px;
+  height: 30px;
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--kd-fg-2);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms var(--kd-ease), color 150ms var(--kd-ease);
+}
+
+.nav a:hover {
+  background: var(--kd-muted);
+  color: var(--kd-fg);
+}
+
+/* ─── Hero ──────────────────────────────────────────────────────────────── */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 64px;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 56px var(--gutter) 48px;
+}
+
+.eyebrow {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--kd-fg-2);
+}
+
+.h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 0.9rem + 4.4vw, 5rem);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+
+.heroSide {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 6px;
+}
+
+.lede {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.6;
+  color: var(--kd-fg-2);
+}
+
+.guides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.guides a,
+.more {
+  color: var(--kd-link);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+/* ─── The band and its frames ───────────────────────────────────────────── */
+
+.band {
+  padding: 56px var(--gutter) 128px;
+  background: var(--kd-brand);
+}
+
+.frames {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 40px;
+  max-width: var(--max);
+  margin: 0 auto;
+}
+
+.desktop,
+.phone {
+  margin: 0;
+  min-width: 0;
+}
+
+.frameBox {
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(72, 52, 0, 0.16),
+    0 2px 4px -1px rgba(72, 52, 0, 0.12),
+    0 24px 48px -16px rgba(72, 52, 0, 0.35),
+    0 56px 96px -40px rgba(72, 52, 0, 0.4);
+}
+
+.page[data-theme="dark"] .frameBox {
+  background: #131519;
+}
+
+.chrome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.url {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: min(360px, 60%);
+  height: 28px;
+  border-radius: 8px;
+  background: var(--kd-muted);
+  font: 12.5px/1 var(--kd-mono);
+  color: var(--kd-fg-2);
+}
+
+.viewport {
+  overflow: hidden;
+  border-radius: 0 0 20px 20px;
+}
+
+.appBar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 68px;
+  padding: 0 16px 0 22px;
+  border-bottom: 1px solid var(--kd-line);
+  color: var(--kd-fg);
+}
+
+.appName {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.appGlyph {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: currentColor;
+}
+
+.appLinks {
+  display: flex;
+  gap: 14px;
+}
+
+.appLinks i {
+  width: 48px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--kd-skel);
+}
+
+.liveButton {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: auto;
+}
+
+/* The page under the open picker: the visitor's own app, dimmed. */
+.stageArea {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 600px;
+  padding: 24px;
+}
+
+.pageBody {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 36px 32px;
+}
+
+.ph {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--kd-skel);
+}
+
+.phRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.phCard {
+  height: 150px;
+  border-radius: 16px;
+  background: var(--kd-skel);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 15, 26, 0.28);
+}
+
+.picker {
+  height: 552px;
+}
+
+.picker:global([data-layout="wide"]) {
+  width: 740px;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0b0f1a;
+}
+
+.caption code {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.6);
+  font: 500 12px/1.2 var(--kd-mono);
+  color: #0b0f1a;
+}
+
+.phone {
+  justify-self: center;
+}
+
+/* The phone is drawn at a real phone's width (375px screen) and scaled to
+   fit its column, so the picker lays out as it does on a phone. */
+.phoneBox {
+  --phone-scale: 0.81;
+  width: calc(395px * var(--phone-scale));
+  height: calc(800px * var(--phone-scale));
+}
+
+.bezel {
+  width: 395px;
+  height: 800px;
+  transform: scale(var(--phone-scale));
+  transform-origin: 0 0;
+  padding: 10px;
+  border-radius: 48px;
+  background: #0b0f1a;
+  box-shadow:
+    0 0 0 1px rgba(72, 52, 0, 0.2),
+    0 24px 48px -16px rgba(72, 52, 0, 0.4),
+    0 56px 96px -40px rgba(72, 52, 0, 0.45);
+}
+
+.screen {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+  border-radius: 38px;
+  background: #ffffff;
+  color: #0b0f1a;
+}
+
+.page[data-theme="dark"] .screen {
+  background: #131519;
+  color: #f4f5f7;
+}
+
+.phoneBar {
+  display: flex;
+  align-items: center;
+  height: 76px;
+  padding: 24px 20px 0;
+}
+
+.phoneArea {
+  position: relative;
+}
+
+.phoneArea .pageBody {
+  padding: 16px 20px;
+}
+
+.phoneArea .phRow {
+  grid-template-columns: 1fr;
+}
+
+.sheet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ─── Console ───────────────────────────────────────────────────────────── */
+
+.console {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr 1fr;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(var(--max) - 2 * var(--gutter));
+  margin: -84px auto 0;
+  border-radius: 28px;
+  background: var(--kd-surface);
+  box-shadow: inset 0 0 0 1px var(--kd-line), var(--kd-shadow-frame);
+}
+
+.col {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px;
+}
+
+.col + .col {
+  border-left: 1px solid var(--kd-line);
+}
+
+.colTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--kd-fg-3);
+}
+
+.col > button:last-child {
+  justify-self: start;
+}
+
+/* ─── Connected button ──────────────────────────────────────────────────── */
+
+.accountBand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px 64px;
+  max-width: var(--max);
+  margin: 104px auto 0;
+  padding: 0 var(--gutter);
+}
+
+.accountText {
+  display: grid;
+  gap: 20px;
+  max-width: 460px;
+}
+
+.h2 {
+  margin: 0;
+  font-size: clamp(1.875rem, 1.25rem + 2vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.text {
+  max-width: 34em;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--kd-fg-2);
+}
+
+.accounts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--kd-muted);
+  box-shadow: inset 0 0 0 1px var(--kd-line);
+  list-style: none;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 76px;
+  padding: 0 20px;
+  border-radius: 18px;
+  background: var(--kd-surface);
+  box-shadow: inset 0 0 0 1px var(--kd-line);
+  transition: box-shadow 150ms var(--kd-ease);
+}
+
+.account > div {
+  height: 44px;
+}
+
+.account code {
+  font: 12.5px/1 var(--kd-mono);
+  color: var(--kd-fg-3);
+}
+
+.account[data-active] {
+  box-shadow: inset 0 0 0 2px var(--kd-brand), var(--kd-shadow-card);
+}
+
+.account[data-active] code {
+  color: var(--kd-fg);
+  font-weight: 600;
+}
+
+/* ─── Code ──────────────────────────────────────────────────────────────── */
+
+.codeSection {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 32px 64px;
+  max-width: var(--max);
+  margin: 104px auto 0;
+  padding: 0 var(--gutter);
+}
+
+.codeText {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+}
+
+.install {
+  display: block;
+  max-width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--kd-surface);
+  box-shadow: inset 0 0 0 1px var(--kd-line-strong);
+  font: 13px/1.4 var(--kd-mono);
+  color: var(--kd-fg);
+  overflow-wrap: anywhere;
+}
+
+/* ─── Sections ──────────────────────────────────────────────────────────── */
+
+.section {
+  display: grid;
+  gap: 24px;
+  max-width: var(--max);
+  margin: 104px auto 0;
+  padding: 0 var(--gutter);
+}
+
+.sectionHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px 64px;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tools:not(:has(.connected)) .session {
+  grid-column: 1 / -1;
+}
+
+.connected {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.transfer {
+  grid-column: 1 / -1;
+}
+
+.stats {
+  max-width: 640px;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  max-width: var(--max);
+  margin: 72px auto 0;
+  padding: 24px var(--gutter);
+  border-top: 1px solid var(--kd-line);
+  font-size: 13px;
+  color: var(--kd-fg-3);
+}
+
+/* ─── Narrower screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .frames {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 28px;
+  }
+  .phoneBox {
+    --phone-scale: 0.71;
+  }
+  .stageArea {
+    height: 560px;
+  }
+  .picker {
+    height: 512px;
+  }
+  .console {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .col:nth-child(3) {
+    border-left: 0;
+  }
+  .col:nth-child(n + 3) {
+    border-top: 1px solid var(--kd-line);
+  }
+}
+
+@media (max-width: 960px) {
+  .hero,
+  .sectionHead,
+  .accountBand,
+  .codeSection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .frames {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .phone {
+    display: none;
+  }
+  .appLinks {
+    display: none;
+  }
+  .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session,
+  .connected {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    --gutter: 16px;
+  }
+  .nav a:nth-child(-n + 2) {
+    display: none;
+  }
+  .hero {
+    padding: 32px var(--gutter) 32px;
+  }
+  .h1 {
+    letter-spacing: -0.04em;
+    line-height: 1.02;
+  }
+  .band {
+    padding: 24px 12px 96px;
+  }
+  .chrome {
+    height: 40px;
+  }
+  .appBar {
+    height: 60px;
+    padding: 0 10px 0 14px;
+  }
+  .stageArea {
+    height: 540px;
+    padding: 12px;
+  }
+  .picker {
+    width: 100%;
+    height: 512px;
+  }
+  .console {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 24px);
+    margin: -64px auto 0;
+  }
+  .col + .col {
+    border-left: 0;
+    border-top: 1px solid var(--kd-line);
+  }
+  .col {
+    padding: 20px;
+  }
+  .accounts {
+    padding: 16px;
+  }
+  .account {
+    padding: 0 14px;
+  }
+  .connected {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .accountBand,
+  .codeSection,
+  .section {
+    margin-top: 72px;
+  }
+}

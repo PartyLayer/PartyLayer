@@ -1,18 +1,17 @@
 'use client';
 
 /**
- * /kit-demo, the PartyLayerKit playground: a walkthrough. A sticky stage on
- * the brand band holds the live ConnectButton in an app bar and a scene that
- * follows the chapter being read: the picker, the connected states, the code.
- * Numbered chapters beside it explain each option and hold its controls.
- * Session tools and the wallet catalog close the walkthrough.
+ * /kit-demo, the PartyLayerKit playground: a device showcase. On the brand
+ * band, a desktop browser frame holds a dApp whose header carries the live
+ * ConnectButton, with the picker open over the page in the chosen layout;
+ * beside it a phone shows the same picker as the sheet it becomes on a phone.
+ * A console of every option sits on the band's edge, and the code for the
+ * current options follows, then session tools and the wallet catalog.
  *
  * No mount gate: PartyLayerKit renders server-side in its disconnected state,
- * so the heading, chapters and controls paint from the server at their final
- * size. Staged pictures arrive after hydration into fixed-size slots, and the
- * stage's scenes share one fixed-size box.
+ * so the heading, frames and controls paint from the server at their final
+ * size. Staged pictures arrive after hydration into fixed-size slots.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PartyLayerKit } from '@partylayer/react';
 import { buildDemoAdapters } from '../../lib/canton-demo-adapter';
 import { WC_METADATA, wcProjectId } from '../../lib/walletconnect-demo';
@@ -23,64 +22,28 @@ import {
   AccentSwatches, AccountStatusControl, AttributionControl, CodePanel, ConnectedTools, FamilyTiles,
   Field, FontChips, LanguageControl, LayoutControl, LiveConnectButton, ModeControl, RadiusTiles,
   ResetButton, SampleAvatars, SessionPanel, StagedAccount, StagedPicker, TransferTest, WalletCatalog,
-  WalletStats, ACCOUNT_STATUSES, buildCode, usePlayground, playgroundStyles as s, type Playground,
+  WalletStats, ACCOUNT_STATUSES, buildCode, usePlayground, playgroundStyles as s,
 } from './playground';
-import e from './walkthrough.module.css';
+import d from './devices.module.css';
 
 // Devnet showcases opt into beta so newly integrated wallets are usable before
 // stable promotion. The shared set supplies their official factories.
 const DEMO_ADDITIONAL_ADAPTERS = buildDemoAdapters();
 const DEMO_WALLET_CONNECT = { projectId: wcProjectId(), metadata: WC_METADATA };
 
-type Scene = 'picker' | 'account' | 'code';
-
-/** The chapter crossing the middle of the viewport picks the stage's scene. */
-function useScene(): [Scene, (el: HTMLElement | null) => void] {
-  const [scene, setScene] = useState<Scene>('picker');
-  const els = useRef(new Set<HTMLElement>());
-  const io = useRef<IntersectionObserver | null>(null);
-  useEffect(() => {
-    io.current = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) setScene((entry.target as HTMLElement).dataset.scene as Scene);
-      }
-    }, { rootMargin: '-45% 0px -45% 0px' });
-    els.current.forEach((el) => io.current?.observe(el));
-    return () => io.current?.disconnect();
-  }, []);
-  const register = (el: HTMLElement | null) => {
-    if (!el || els.current.has(el)) return;
-    els.current.add(el);
-    io.current?.observe(el);
-  };
-  return [scene, register];
-}
-
-function Chapter({ n, title, scene, register, children, lede }: {
-  n: string; title: string; scene: Scene; lede: ReactNode;
-  register: (el: HTMLElement | null) => void; children: ReactNode;
-}) {
-  const id = `kd-ch-${n}`;
+/** Neutral page content behind the open picker: the visitor's own app. */
+function PagePlaceholder() {
   return (
-    <section ref={register} data-scene={scene} className={e.chapter} aria-labelledby={id}>
-      <span className={e.num} aria-hidden="true">{n}</span>
-      <h2 id={id} className={e.h2}>{title}</h2>
-      <p className={e.chapterLede}>{lede}</p>
-      <div className={e.controls}>{children}</div>
-    </section>
-  );
-}
-
-function AccountScene({ p }: { p: Playground }) {
-  return (
-    <ul className={e.accounts}>
-      {ACCOUNT_STATUSES.map((st) => (
-        <li key={st} className={e.accountRow} data-active={p.accountStatus === st || undefined}>
-          <StagedAccount status={st} />
-          <code>accountStatus=&quot;{st}&quot;</code>
-        </li>
-      ))}
-    </ul>
+    <div className={d.pageBody} aria-hidden="true">
+      <span className={d.ph} style={{ width: '46%', height: 22 }} />
+      <span className={d.ph} style={{ width: '72%' }} />
+      <span className={d.ph} style={{ width: '64%' }} />
+      <div className={d.phRow}>
+        <span className={d.phCard} />
+        <span className={d.phCard} />
+        <span className={d.phCard} />
+      </div>
+    </div>
   );
 }
 
@@ -89,10 +52,9 @@ export default function KitDemoPage() {
   const { network } = networkControl;
   const p = usePlayground();
   const code = buildCode(p, network);
-  const [scene, register] = useScene();
 
   return (
-    <div className={`${s.root} ${e.page}`} data-theme={p.isDark ? 'dark' : 'light'} data-kit-demo="">
+    <div className={`${s.root} ${d.page}`} data-theme={p.isDark ? 'dark' : 'light'} data-kit-demo="">
       <PartyLayerKit
         locale={p.locale}
         direction={p.direction}
@@ -109,12 +71,12 @@ export default function KitDemoPage() {
         walletConnect={DEMO_WALLET_CONNECT}
         registryUrl="/registry"
       >
-        <header className={e.top}>
-          <a href="/" className={e.brand}>
+        <header className={d.top}>
+          <a href="/" className={d.brand}>
             <img src={p.isDark ? '/partylayer-wordmark-dark.svg' : '/partylayer-wordmark.svg'} alt="PartyLayer"
               width={144} height={30} draggable={false} />
           </a>
-          <nav aria-label="Playground" className={e.nav}>
+          <nav aria-label="Playground" className={d.nav}>
             <a href="/docs">Docs</a>
             <a href="/docs/quick-start">Quick start</a>
             <a href="/wallets">Wallets</a>
@@ -123,119 +85,157 @@ export default function KitDemoPage() {
         </header>
 
         <main>
-          <section className={e.hero} aria-labelledby="kd-title">
-            <p className={e.eyebrow}>PartyLayerKit playground</p>
-            <h1 id="kd-title" className={e.h1}>Canton wallet connection playground</h1>
-            <p className={e.lede}>
-              Walk through the Connect Wallet button and picker one option at a time, and copy the code at the end.
-              Choose Devnet, Testnet or Mainnet to see the available wallets, including beta listings.
-              Real connections require your own wallet account and approval.
-            </p>
-            <nav aria-label="Playground setup guides" className={e.guides}>
-              <a href="/docs/quick-start">React and Next.js quick start</a>
-              <a href="/wallets">Wallet networks and capabilities</a>
-            </nav>
+          <section className={d.hero} aria-labelledby="kd-title">
+            <div>
+              <p className={d.eyebrow}>PartyLayerKit playground</p>
+              <h1 id="kd-title" className={d.h1}>Canton wallet connection playground</h1>
+            </div>
+            <div className={d.heroSide}>
+              <p className={d.lede}>
+                See the Connect Wallet button and picker on a desktop and a phone, set every option below, and copy
+                the code. Choose Devnet, Testnet or Mainnet to see the available wallets, including beta listings.
+                Real connections require your own wallet account and approval.
+              </p>
+              <nav aria-label="Playground setup guides" className={d.guides}>
+                <a href="/docs/quick-start">React and Next.js quick start</a>
+                <a href="/wallets">Wallet networks and capabilities</a>
+              </nav>
+            </div>
           </section>
 
-          <div className={e.walk}>
-            <div className={e.stageCol}>
-              <section className={e.stage} aria-label="Live preview" data-scene={scene}>
-                <div className={e.appBar}>
-                  <span className={e.appName}><span className={e.appGlyph} aria-hidden="true" />My dApp</span>
-                  <div className={e.liveButton}>
-                    <LiveConnectButton p={p} network={network} />
-                  </div>
+          <div className={d.band}>
+            <div className={d.frames}>
+              <figure className={d.desktop} aria-label="Live preview on a desktop">
+                <div className={d.frameBox}>
+                <div className={d.chrome} aria-hidden="true">
+                  <span className={d.url}>my-dapp.app</span>
                 </div>
-                <div className={e.scenes}>
-                  <div className={e.scene} data-on={scene === 'picker' || undefined} data-layout={p.layout}>
-                    <StagedPicker layout={p.layout} className={e.picker} />
-                  </div>
-                  <div className={e.scene} data-on={scene === 'account' || undefined} aria-hidden={scene !== 'account'}>
-                    <AccountScene p={p} />
-                  </div>
-                  {scene === 'code' && (
-                    <div className={e.scene} data-on>
-                      <CodePanel lines={code} className={e.stageCode} />
+                <div className={d.viewport}>
+                  <div className={d.appBar}>
+                    <span className={d.appName}><span className={d.appGlyph} aria-hidden="true" />My dApp</span>
+                    <span className={d.appLinks} aria-hidden="true"><i /><i /><i /></span>
+                    <div className={d.liveButton}>
+                      <LiveConnectButton p={p} network={network} />
                     </div>
-                  )}
+                  </div>
+                  <div className={d.stageArea}>
+                    <PagePlaceholder />
+                    <div className={d.scrim} aria-hidden="true" />
+                    <StagedPicker layout={p.layout} className={d.picker} />
+                  </div>
                 </div>
-                <p className={e.caption}>
-                  {scene === 'picker' && 'The picker with your options. The button above opens the real one.'}
-                  {scene === 'account' && 'The connected button in each accountStatus. Connect above to see yours.'}
-                  {scene === 'code' && 'Only what you changed from the defaults. It updates as you go.'}
-                </p>
-              </section>
-            </div>
-
-            <div className={e.chapters}>
-              <Chapter n="01" title="Choose a network" scene="picker" register={register}
-                lede="The picker lists the wallets available on the Canton network your app uses. Switching reloads the page, as some wallet SDKs bind to one network per page.">
-                <DemoNetworkSelector {...networkControl} dark={p.isDark} />
-                <TransferTest control={networkControl} className={e.transfer} />
-              </Chapter>
-
-              <Chapter n="02" title="Make it yours" scene="picker" register={register}
-                lede="Start from a theme family, then compose an accent, corner radius and font on top. Light, dark, or following the system.">
-                <Field label="Mode" api="theme"><ModeControl p={p} /></Field>
-                <Field label="Family" api="themes"><FamilyTiles p={p} /></Field>
-                <Field label="Accent" api="accentPresets"><AccentSwatches p={p} /></Field>
-                <Field label="Corners" api="borderRadius"><RadiusTiles p={p} /></Field>
-                <Field label="Font" api="fontStack"><FontChips p={p} /></Field>
-              </Chapter>
-
-              <Chapter n="03" title="Shape the picker" scene="picker" register={register}
-                lede="One column, or a list with a short wallet explainer beside it. Choose the footer line and the language; right-to-left follows the language.">
-                <Field label="Layout" api="layout"><LayoutControl p={p} /></Field>
-                <Field label="Footer" api="showAttribution"><AttributionControl p={p} /></Field>
-                <Field label="Language" api="locale, direction"><LanguageControl p={p} /></Field>
-              </Chapter>
-
-              <Chapter n="04" title="After connecting" scene="account" register={register}
-                lede="Once a wallet connects, the button becomes the account. Show the avatar and party id, the avatar alone, or the id alone. Each avatar is drawn from its party id.">
-                <Field label="Connected button" api="accountStatus"><AccountStatusControl p={p} /></Field>
-                <div className={e.inlineScene}><AccountScene p={p} /></div>
-                <Field label="Avatars" api="PartyAvatar"><SampleAvatars /></Field>
-              </Chapter>
-
-              <Chapter n="05" title="Copy the code" scene="code" register={register}
-                lede="The configuration for everything you chose, ready for your app.">
-                <div className={e.inlineScene}><CodePanel lines={code} /></div>
-                <div className={e.ship}>
-                  <a className={e.shipLink} href="/docs/quick-start">Read the quick start</a>
-                  <ResetButton p={p} />
                 </div>
-              </Chapter>
+                <figcaption className={d.caption}>
+                  <span>Desktop</span><code>layout=&quot;{p.layout}&quot;</code>
+                </figcaption>
+              </figure>
+
+              <figure className={d.phone} aria-label="Preview on a phone">
+                <div className={d.phoneBox}>
+                <div className={d.bezel}>
+                  <div className={d.screen}>
+                    <div className={d.phoneBar} aria-hidden="true">
+                      <span className={d.appName}><span className={d.appGlyph} />My dApp</span>
+                    </div>
+                    <div className={d.phoneArea}>
+                      <PagePlaceholder />
+                      <div className={d.scrim} aria-hidden="true" />
+                      <StagedPicker layout="compact" frame="sheet" className={d.sheet} />
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <figcaption className={d.caption}>
+                  <span>Phone</span><code>sheet</code>
+                </figcaption>
+              </figure>
             </div>
           </div>
 
-          <section className={e.section} aria-labelledby="kd-tools">
-            <div className={e.sectionHead}>
-              <span className={e.num} aria-hidden="true">06</span>
-              <h2 id="kd-tools" className={e.h2}>Try a real session</h2>
-              <p className={e.chapterLede}>
-                Connect with the button on the stage, then sign a message or query the CIP-0103 provider.
-              </p>
+          <section className={d.console} aria-label="Kit options">
+            <div className={d.col}>
+              <h2 className={d.colTitle}>Setup</h2>
+              <DemoNetworkSelector {...networkControl} dark={p.isDark} />
+              <Field label="Mode" api="theme"><ModeControl p={p} /></Field>
+              <ResetButton p={p} />
             </div>
-            <div className={e.tools}>
-              <SessionPanel className={e.session} />
-              <ConnectedTools className={e.connected} />
+            <div className={d.col}>
+              <h2 className={d.colTitle}>Theme</h2>
+              <Field label="Family" api="themes"><FamilyTiles p={p} /></Field>
+              <Field label="Accent" api="accentPresets"><AccentSwatches p={p} /></Field>
+            </div>
+            <div className={d.col}>
+              <h2 className={d.colTitle}>Details</h2>
+              <Field label="Corners" api="borderRadius"><RadiusTiles p={p} /></Field>
+              <Field label="Font" api="fontStack"><FontChips p={p} /></Field>
+              <Field label="Footer" api="showAttribution"><AttributionControl p={p} /></Field>
+            </div>
+            <div className={d.col}>
+              <h2 className={d.colTitle}>Picker</h2>
+              <Field label="Layout" api="layout"><LayoutControl p={p} /></Field>
+              <Field label="Language" api="locale, direction"><LanguageControl p={p} /></Field>
             </div>
           </section>
 
-          <section className={e.section} aria-labelledby="kd-wallets">
-            <div className={e.sectionHead}>
-              <span className={e.num} aria-hidden="true">07</span>
-              <h2 id="kd-wallets" className={e.h2}>Wallets on {networkControl.networkLabel}</h2>
-              <p className={e.chapterLede}>
+          <section className={d.accountBand} aria-labelledby="kd-account">
+            <div className={d.accountText}>
+              <h2 id="kd-account" className={d.h2}>The connected button</h2>
+              <p className={d.text}>
+                After connecting, the button becomes the account. Pick what it shows; each avatar is drawn from its
+                party id.
+              </p>
+              <Field label="Connected button" api="accountStatus"><AccountStatusControl p={p} /></Field>
+              <Field label="Avatars" api="PartyAvatar"><SampleAvatars /></Field>
+            </div>
+            <ul className={d.accounts}>
+              {ACCOUNT_STATUSES.map((st) => (
+                <li key={st} className={d.account} data-active={p.accountStatus === st || undefined}>
+                  <StagedAccount status={st} />
+                  <code>{st}</code>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className={d.codeSection} aria-labelledby="kd-code">
+            <div className={d.codeText}>
+              <h2 id="kd-code" className={d.h2}>Ship this configuration</h2>
+              <p className={d.text}>
+                Only what you changed from the defaults. Install the kit, then paste this inside your React tree.
+              </p>
+              <code className={d.install}>npm install @partylayer/react @tanstack/react-query</code>
+              <a className={d.more} href="/docs/quick-start">Read the quick start</a>
+            </div>
+            <CodePanel lines={code} />
+          </section>
+
+          <section className={d.section} aria-labelledby="kd-tools">
+            <div className={d.sectionHead}>
+              <h2 id="kd-tools" className={d.h2}>Session tools</h2>
+              <p className={d.text}>
+                Connect with the button in the desktop frame, then sign a message or query the CIP-0103 provider.
+              </p>
+            </div>
+            <div className={d.tools}>
+              <SessionPanel className={d.session} />
+              <ConnectedTools className={d.connected} />
+              <TransferTest control={networkControl} className={d.transfer} />
+            </div>
+          </section>
+
+          <section className={d.section} aria-labelledby="kd-wallets">
+            <div className={d.sectionHead}>
+              <h2 id="kd-wallets" className={d.h2}>Wallets on {networkControl.networkLabel}</h2>
+              <p className={d.text}>
                 What the picker lists for this network: CIP-0103 wallets it discovers and registry entries.
               </p>
             </div>
-            <WalletStats className={e.stats} />
+            <WalletStats className={d.stats} />
             <WalletCatalog />
           </section>
         </main>
 
-        <footer className={e.footer}>
+        <footer className={d.footer}>
           <span>PartyLayer SDK for the Canton Network</span>
           <span>CIP-0103 wallets are discovered automatically</span>
         </footer>

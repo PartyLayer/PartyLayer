@@ -666,6 +666,7 @@
 .picker[data-frame="sheet"] :global(.pl-panel) {
   width: 100% !important;
   max-width: 100% !important;
+  max-height: 84% !important;
   border-radius: 22px 22px 0 0 !important;
 }
 
