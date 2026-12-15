@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, PartyAvatar, formatPartyId, ThemeProvider, lightTheme, darkTheme, accentPresets, useWallets } from '@partylayer/react';
 import { flushSync } from 'react-dom';
 import styles from './landing.module.css';
+import hs from './hero.module.css';
+import { ShowcaseKit, ShowcaseAccount } from './hero-showcase';
 import sx from './sections.module.css';
 import hx from './how.module.css';
 import dx from './directory.module.css';
@@ -338,8 +340,10 @@ function tokenize(line: string): Token[] {
 
 function HighlightedCode({ code, showLineNumbers }: { code: string; showLineNumbers?: boolean }) {
   const lines = code.split('\n');
+  // The block scrolls sideways when a line is longer than the card, so it
+  // takes focus: keyboard readers can scroll it too.
   return (
-    <pre className={sx.code}>
+    <pre className={sx.code} tabIndex={0}>
       <code>
         <table>
           <tbody>
@@ -523,58 +527,58 @@ function Nav({ onConnect }: { onConnect: () => void }) {
 
 /* ─── Hero ─────────────────────────────────────────────────────────────── */
 
-function Hero({ stageSuppressed, network, networkLabel }: { stageSuppressed: boolean; network: string; networkLabel: string }) {
+function Hero({ stageSuppressed }: { stageSuppressed: boolean }) {
   return (
-    <section className={styles.hero}>
+    <section className={hs.hero}>
       <div className={styles.container}>
-        <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={styles.announce}>
-          <GitHubIcon size={15} />
-          <span>Now Open Source</span>
-          <span className={styles.announceSep} aria-hidden="true" />
-          <span className={styles.announceMore}>View on GitHub <ArrowRight /></span>
-        </a>
+        <div className={hs.head}>
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={hs.announce}>
+            <GitHubIcon size={15} />
+            <span>Now Open Source</span>
+            <span className={hs.announceSep} aria-hidden="true" />
+            <span className={hs.announceMore}>View on GitHub <ArrowRight /></span>
+          </a>
 
-        <h1 className={styles.h1}>
-          One SDK for every supported{' '}
-          <span className={styles.mark}>Canton wallet</span>.
-        </h1>
+          <h1 className={hs.h1}>
+            One SDK for every supported{' '}
+            <span className={hs.mark}>Canton wallet</span>.
+          </h1>
 
-        <p className={styles.lede}>
-          CIP-0103 compliant wallet integration for Canton. One installation includes supported
-          wallet runtimes and a branded Connect Wallet experience.
-        </p>
+          <p className={hs.lede}>
+            CIP-0103 compliant wallet integration for Canton. One installation includes supported
+            wallet runtimes and a branded Connect Wallet experience.
+          </p>
 
-        <div className={styles.actions}>
-          <Link href="/docs" className={styles.primary}>
-            <BookIcon size={18} /> View Documentation
-          </Link>
-          <CopyInstallButton />
+          <div className={hs.actions}>
+            <Link href="/docs" className={styles.primary}>
+              <BookIcon size={18} /> View Documentation
+            </Link>
+            <CopyInstallButton />
+          </div>
         </div>
-
-        <WorksWith />
-
-        <HeroStage suppressed={stageSuppressed} network={network} networkLabel={networkLabel} />
       </div>
+
+      <HeroStage suppressed={stageSuppressed} />
 
       <RegistryBand />
     </section>
   );
 }
 
-/** The registry's own marks, as a compact "works with" line under the
- *  actions: the first few wallets and the real count, linking to the
- *  directory. Decorative marks; the count and names are in the text. */
+/** The registry's own marks, as a compact "works with" line: the first few
+ *  wallets and the real count, linking to the directory. Decorative marks;
+ *  the count and names are in the text. */
 function WorksWith() {
   const wallets = useLandingWallets();
   const shown = wallets.slice(0, 7);
   return (
-    <a href="#wallets" className={styles.worksWith}>
-      <span className={styles.worksMarks} aria-hidden="true">
+    <a href="#wallets" className={hs.worksWith}>
+      <span className={hs.worksMarks} aria-hidden="true">
         {shown.map(w => <img key={w.id} src={w.icon} alt="" width={28} height={28} decoding="async" />)}
       </span>
-      <span className={styles.worksText}>
+      <span className={hs.worksText}>
         <span>Works with <strong>{wallets.length}</strong> Canton wallets</span>
-        <span className={styles.worksMore}>
+        <span className={hs.worksMore}>
           {shown.slice(0, 2).map(w => w.name).join(', ')} and more <ArrowRight />
         </span>
       </span>
@@ -583,55 +587,32 @@ function WorksWith() {
 }
 
 /* ─── Product stage ────────────────────────────────────────────────────────
- * The hero's picture is the shipped product, running: a dApp window with the
- * live ConnectButton in its app bar and the real WalletModal opening inside
- * it. The window's viewport uses CSS containment, which makes it the
- * containing block of the modal's fixed overlay, so the picker opens within
- * the frame and connects for real.
+ * The hero's picture is the shipped product on a flat brand band: the wide
+ * picker, live; beside it the Connect button, a connected account and the
+ * compact picker in the other theme. Those three are staged (scripted
+ * clients, see hero-showcase.tsx) and inert.
  *
- * The picker opens by itself once the window is on screen and the main thread
- * is idle. Until the visitor reaches for it (pointer over the window, a tap,
- * or the keyboard button), the picker is inert: it takes no focus on page
- * load and is not announced as an open dialog. */
+ * The wide picker is the page's own kit. Its slot uses layout containment,
+ * which makes it the containing block of the modal's fixed overlay, so the
+ * picker opens within the slot and connects for real. It opens by itself once
+ * the stage is on screen and the main thread is idle. Until the visitor
+ * reaches for it (pointer over it, a tap, or the keyboard button), it is
+ * inert: it takes no focus on page load and is not announced as a dialog.
+ *
+ * Every slot has its final size in CSS from the first paint, so nothing on
+ * the page moves when the pieces arrive. */
 
-/** The registry's name for a connected wallet id. */
-function walletName(wallets: readonly LandingWallet[], walletId: string | undefined): string | undefined {
-  if (!walletId) return undefined;
-  return wallets.find(w => w.id === walletId)?.name ?? walletId;
-}
-
-/** The first registry wallets that list a network, for the scene's side panel. */
-function stageWallets(wallets: readonly LandingWallet[], network: string) {
-  return wallets.filter(w => w.supportedNetworks.includes(network)).slice(0, 6);
-}
-
-function UserGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 12.5a4 4 0 100-8 4 4 0 000 8zM4.5 20a7.5 7.5 0 0115 0" />
-    </svg>
-  );
-}
-
-function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean; network: string; networkLabel: string }) {
-  const { status, isConnected, party, networkId } = useAccount();
-  const session = useClientSession();
+function HeroStage({ suppressed }: { suppressed: boolean }) {
+  const { status } = useAccount();
+  const theme = useLandingTheme();
   const [phase, setPhase] = useState<'idle' | 'open' | 'closed'>('idle');
   const [live, setLive] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
   const tapRef = useRef<{ x: number; y: number } | null>(null);
-  // The picker shows three skeleton rows and no search while the wallet list
-  // loads, then grows to the full list. On a phone it is a bottom sheet, so
-  // that growth moves its top edge: a layout shift with no input behind it.
-  // The scene opens the picker only once the list is in, at its final size.
-  const { isLoading: walletsLoading } = useWallets();
-  const wallets = useLandingWallets();
-  // The last beat of the first-load sequence: once the picker has opened, its
-  // first wallet row lights the way the kit's own hover does, then settles.
-  // Once per page view; never with reduced motion or after the visitor acts.
-  const [cue, setCue] = useState(false);
-  const cuedRef = useRef(false);
+  // The picker shows skeleton rows while the wallet list loads, then grows to
+  // the full list. The stage opens once the list is in, at its final size.
+  const { wallets: kitWallets, isLoading: walletsLoading } = useWallets();
 
   useEffect(() => {
     if (phase !== 'idle' || walletsLoading) return;
@@ -645,7 +626,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
       const open = () => setPhase(p => (p === 'idle' ? 'open' : p));
       if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(open, { timeout: 1200 });
       else timer = window.setTimeout(open, 300);
-    }, { threshold: 0.2 });
+    }, { threshold: 0.1 });
     io.observe(el);
     return () => {
       io.disconnect();
@@ -654,37 +635,30 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
     };
   }, [phase, walletsLoading]);
 
-  // A restored session, or the nav's own picker, retires the scene's picker.
+  // A restored session, or the nav's own picker, retires the stage's picker.
   useEffect(() => {
-    if (phase === 'open' && !live && status !== 'disconnected') setPhase('closed');
+    if (phase === 'open' && !live && status === 'connected') setPhase('closed');
   }, [phase, live, status]);
   useEffect(() => {
     if (suppressed) setPhase(p => (p === 'open' ? 'closed' : p));
   }, [suppressed]);
 
   const modalShown = phase === 'open' && !suppressed;
-
-  useEffect(() => {
-    if (!modalShown || live || cuedRef.current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const on = window.setTimeout(() => { cuedRef.current = true; setCue(true); }, 700);
-    const off = window.setTimeout(() => setCue(false), 2300);
-    return () => { window.clearTimeout(on); window.clearTimeout(off); setCue(false); };
-  }, [modalShown, live]);
+  const staged = phase !== 'idle';
 
   const goLive = () => {
     if (!live) flushSync(() => setLive(true));
   };
 
-  // A tap on the still-inert picker lands on the viewport: wake the picker,
-  // then hand the click to the control under the finger.
-  const onViewportClick = (e: React.MouseEvent) => {
+  // A tap on the still-inert picker lands on the slot: wake the picker, then
+  // hand the click to the control under the finger.
+  const onSlotClick = (e: React.MouseEvent) => {
     const tap = tapRef.current;
     tapRef.current = null;
     if (!tap || e.target !== e.currentTarget) return;
     const hit = document.elementFromPoint(tap.x, tap.y);
     const control = hit?.closest<HTMLElement>('.pl-panel button, .pl-panel a, .pl-panel input');
-    if (control && viewportRef.current?.contains(control)) {
+    if (control && slotRef.current?.contains(control)) {
       if (control.tagName === 'INPUT') control.focus();
       else control.click();
     }
@@ -693,7 +667,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
   const enterWithKeyboard = () => {
     goLive();
     requestAnimationFrame(() => {
-      const panel = viewportRef.current?.querySelector<HTMLElement>('.pl-panel');
+      const panel = slotRef.current?.querySelector<HTMLElement>('.pl-panel');
       (panel?.querySelector<HTMLElement>('.pl-search input') ?? panel?.querySelector<HTMLElement>('.pl-row') ?? panel)?.focus();
     });
   };
@@ -703,93 +677,64 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
     setPhase('open');
   };
 
-  const formatted = party ? formatPartyId(party) : null;
-
   return (
-    <div ref={wrapRef} className={styles.stageWrap}
-      onPointerEnter={(e) => { if (modalShown && e.pointerType === 'mouse') goLive(); }}
-    >
-      {modalShown && !live && (
-        <button type="button" className={styles.activate} onClick={enterWithKeyboard}>
-          Try the live wallet picker
-        </button>
-      )}
-      <div className={styles.tray}>
-        <div className={styles.window}>
-          <div className={styles.chrome} aria-hidden="true">
-            <span className={styles.url}>
-              <svg viewBox="0 0 12 12" fill="currentColor"><path d="M3.5 5V3.75a2.5 2.5 0 015 0V5h.25c.69 0 1.25.56 1.25 1.25v3.5c0 .69-.56 1.25-1.25 1.25h-5.5C2.56 11 2 10.44 2 9.75v-3.5C2 5.56 2.56 5 3.25 5h.25zm1.25 0h2.5V3.75a1.25 1.25 0 00-2.5 0V5z" /></svg>
-              yourapp.canton
-            </span>
-            <span className={styles.netPill}>{networkLabel}</span>
-          </div>
+    <div ref={wrapRef} className={hs.stage} data-staged={staged ? 'true' : undefined}>
+      <div className={hs.band} aria-hidden="true" />
+      <div className={hs.comp}>
+        {modalShown && !live && (
+          <button type="button" className={hs.activate} onClick={enterWithKeyboard}>
+            Try the live wallet picker
+          </button>
+        )}
 
-          <div ref={viewportRef} className={styles.viewport} data-cue={cue && !live ? 'row' : undefined}
-            onPointerDown={(e) => { if (modalShown && !live) { tapRef.current = { x: e.clientX, y: e.clientY }; goLive(); } }}
-            onClick={onViewportClick}
-          >
-            <div className={styles.app} inert={modalShown}>
-              <div className={styles.appBar}>
-                <span className={styles.appBrand}>Your dApp</span>
-                <span className={styles.appEnd}>
-                  <ConnectButton showNetwork="never" accountStatus="full" />
-                </span>
-              </div>
-
-              <div className={styles.appBody}>
-                <div className={styles.panel}>
-                  <div className={styles.account}>
-                    {isConnected && party
-                      ? <PartyAvatar id={party} size={44} />
-                      : <span className={styles.avatarSlot} aria-hidden="true"><UserGlyph /></span>}
-                    <div style={{ minWidth: 0 }}>
-                      <div className={styles.accountLabel}>{isConnected ? 'Connected party' : 'No wallet connected'}</div>
-                      <div className={styles.accountParty} title={formatted?.full}>{isConnected && formatted ? formatted.short : '—'}</div>
-                    </div>
-                  </div>
-                  <dl className={styles.facts}>
-                    <dt>Wallet</dt><dd>{isConnected ? (walletName(wallets, session?.walletId) ?? '—') : '—'}</dd>
-                    <dt>Network</dt><dd>{networkId ?? networkLabel}</dd>
-                    <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{status}</dd>
-                  </dl>
-                  {isConnected && session?.capabilitiesSnapshot?.length ? (
-                    <div className={styles.caps}>
-                      {session.capabilitiesSnapshot.map(c => <span key={c} className={styles.cap}>{c}</span>)}
-                    </div>
-                  ) : null}
-                </div>
-                <div className={styles.panel} aria-hidden="true">
-                  <div className={styles.panelTitle}>Wallets on {networkLabel}</div>
-                  <div className={styles.rows}>
-                    {stageWallets(wallets, network).map(w => (
-                      <div key={w.id} className={styles.row}>
-                        <img src={w.icon} alt="" width={28} height={28} loading="lazy" decoding="async" />
-                        <span className={styles.rowName}>{w.name}</span>
-                        <span className={styles.rowMeta}>{transportLabel(w)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {phase === 'closed' && !isConnected && status === 'disconnected' && (
-                <div className={styles.empty}>
-                  <p className={styles.emptyText}>Connect a wallet to continue.</p>
-                  <button type="button" className={styles.ghost} onClick={reopen}>Open the wallet picker</button>
-                </div>
-              )}
+        <div ref={slotRef} className={hs.wide}
+          onPointerEnter={(e) => { if (modalShown && e.pointerType === 'mouse') goLive(); }}
+          onPointerDown={(e) => { if (modalShown && !live) { tapRef.current = { x: e.clientX, y: e.clientY }; goLive(); } }}
+          onClick={onSlotClick}
+        >
+          {modalShown && (
+            <div inert={!live}>
+              <WalletModal isOpen layout="wide" onClose={() => setPhase('closed')} />
             </div>
+          )}
+          {staged && !modalShown && (
+            <div className={hs.rest} inert aria-hidden="true">
+              <ShowcaseKit wallets={kitWallets}>
+                <WalletModal isOpen layout="wide" rememberLastWallet={false} onClose={() => {}} />
+              </ShowcaseKit>
+            </div>
+          )}
+          {phase === 'closed' && status === 'disconnected' && (
+            <div className={hs.reopen}>
+              <button type="button" className={hs.ghost} onClick={reopen}>Open the wallet picker</button>
+            </div>
+          )}
+        </div>
 
-            {modalShown && (
-              <div inert={!live}>
-                <WalletModal
-                  key={network}
-                  isOpen
-                  layout="wide"
-                  onClose={() => setPhase('closed')}
-                />
-              </div>
-            )}
+        {staged && (
+          <>
+            <div className={hs.compact} inert aria-hidden="true">
+              <ShowcaseKit wallets={kitWallets} theme={theme === 'dark' ? 'light' : 'dark'}>
+                <WalletModal isOpen layout="compact" rememberLastWallet={false} showWalletGuide={false} onClose={() => {}} />
+              </ShowcaseKit>
+            </div>
+            <div className={hs.connect} inert aria-hidden="true">
+              <ShowcaseKit wallets={kitWallets}>
+                <ConnectButton />
+              </ShowcaseKit>
+            </div>
+            <div className={hs.account} inert aria-hidden="true">
+              <ShowcaseKit wallets={kitWallets} connected>
+                <ShowcaseAccount />
+              </ShowcaseKit>
+            </div>
+          </>
+        )}
+      </div>
+      <div className={hs.strip}>
+        <div className={styles.container}>
+          <div className={hs.stripRow}>
+            <WorksWith />
           </div>
         </div>
       </div>
@@ -2017,8 +1962,8 @@ function FAQ() {
             <p className={sx.lede}>Everything you need to know about PartyLayer.</p>
             <p>
               Still have questions?{' '}
-              <a href={`${GITHUB_URL}/discussions`} target="_blank" rel="noopener noreferrer" className={sx.textLink}>
-                Start a discussion on GitHub
+              <a href={`${GITHUB_URL}/issues/new/choose`} target="_blank" rel="noopener noreferrer" className={sx.textLink}>
+                Open an issue on GitHub
               </a>
             </p>
           </div>
@@ -2082,7 +2027,6 @@ const footerColumns: { title: string; links: { label: string; href: string; exte
       { label: 'GitHub', href: GITHUB_URL, external: true },
       { label: 'npm', href: NPM_URL, external: true },
       { label: 'X', href: 'https://x.com/partylayerkit', external: true },
-      { label: 'Discussions', href: `${GITHUB_URL}/discussions`, external: true },
     ],
   },
   {
@@ -2146,7 +2090,7 @@ function Footer() {
             <span className={sx.builtBy}>
               <span>Built by</span>
               <a href="https://cayvox.com" target="_blank" rel="noopener noreferrer" aria-label="Cayvox Labs">
-                <img src="/cayvox-logo.svg" alt="Cayvox Labs" width={124} height={18} draggable={false} />
+                <img src="/cayvox-logo.svg" alt="Cayvox Labs" width={81} height={22} draggable={false} />
               </a>
             </span>
             <a href="mailto:info@cayvox.com">info@cayvox.com</a>
@@ -2239,7 +2183,7 @@ function LandingContent({ networkControl, registryCard, packages }: { networkCon
       <Background>
         <Nav onConnect={openModal} />
         <main>
-          <Hero stageSuppressed={navPickerUsed} network={networkControl.network} networkLabel={networkControl.networkLabel} />
+          <Hero stageSuppressed={navPickerUsed} />
           <ArchitectureShowcase />
           <ProofBar registry={registryCard} />
           <WalletGrid />

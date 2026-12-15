@@ -32,11 +32,16 @@ export const metadata: Metadata = {
     'wallet adapter',
     'wallet registry',
   ],
+  // Raster icons drawn from the real mark. favicon-new.svg paints its ring
+  // with a foreignObject gradient, which browser tab icons do not render, so
+  // it is kept for in-page use only.
   icons: {
     icon: [
-      { url: '/favicon-new.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', type: 'image/x-icon' },
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/icon-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
     ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
   openGraph: {
     type: 'website',

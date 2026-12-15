@@ -30,8 +30,15 @@ export const metadata: Metadata = {
     'Canton dApp',
     'wallet SDK examples',
   ],
+  // Raster icons drawn from the real mark: tab icons do not render the
+  // foreignObject gradient in favicon-new.svg.
   icons: {
-    icon: '/favicon-new.svg',
+    icon: [
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/icon-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
   openGraph: {
     type: 'website',

@@ -100,6 +100,12 @@ a:hover > .arrow {
   scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }
 
+.code:focus-visible {
+  outline: 2px solid #f0f3f6;
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
 .code table {
   border-collapse: collapse;
 }
@@ -473,14 +479,21 @@ a:hover > .arrow {
   gap: 10px;
 }
 
+/* The official Cayvox wordmark (one colour, #000DC1, aspect 1275:347). At
+   22px its letters share the cap height of the "Built by" beside it; the
+   1px drop puts both on one baseline. */
 .builtBy img {
   display: block;
-  height: 18px;
+  position: relative;
+  top: 1px;
+  height: 22px;
   width: auto;
 }
 
+/* Dark theme: the same brand blue, lifted to a lighter tint of its own hue
+   (about #828BFF, 6.6:1 on the footer) so it reads as Cayvox blue, not white. */
 :global(html[data-lp-theme="dark"]) .builtBy img {
-  filter: invert(1) hue-rotate(180deg);
+  filter: invert(0.7) hue-rotate(180deg) saturate(6) hue-rotate(8deg);
 }
 
 .footBottom a {

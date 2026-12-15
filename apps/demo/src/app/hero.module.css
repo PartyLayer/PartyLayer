@@ -1,0 +1,672 @@
+/*
+ * Hero, direction A ("Announcement"): centred headline with the yellow
+ * underline, centred lede and actions, then the shipped product staged on a
+ * flat brand band: the wide picker on the left, and beside it one column
+ * with the Connect button, a connected account and the compact picker.
+ *
+ * The stage is one fixed composition (1240 x 698 at scale 1) scaled in steps
+ * by media query, so the server paints its final size at every width and
+ * nothing moves when the client pieces arrive.
+ */
+
+.hero {
+  padding: 32px 0 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* ─── Announce ─────────────────────────────────────────────────────────────── */
+
+.announce {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0 0 22px;
+  padding: 0 12px 0 11px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.003em;
+  color: var(--lp-fg);
+  text-decoration: none;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong), 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 150ms var(--lp-ease);
+}
+
+.announce:hover {
+  box-shadow: inset 0 0 0 1px var(--lp-slate-400), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.announce svg {
+  width: 15px;
+  height: 15px;
+}
+
+.announceSep {
+  width: 1px;
+  height: 12px;
+  background: var(--lp-line-strong);
+}
+
+.announceMore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--lp-fg-3);
+  transition: color 150ms var(--lp-ease);
+}
+
+.announceMore svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 150ms var(--lp-ease);
+}
+
+.announce:hover .announceMore {
+  color: var(--lp-fg);
+}
+
+.announce:hover .announceMore svg {
+  transform: translateX(2px);
+}
+
+/* ─── Type ─────────────────────────────────────────────────────────────────── */
+
+.h1 {
+  max-width: 12em;
+  margin: 0;
+  font-size: clamp(2.5rem, 0.95rem + 4.6vw, 5.25rem);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.048em;
+  color: var(--lp-fg);
+  text-wrap: balance;
+}
+
+.mark {
+  text-decoration-line: underline;
+  text-decoration-color: var(--lp-brand);
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.11em;
+  text-decoration-skip-ink: none;
+}
+
+.lede {
+  max-width: 34em;
+  margin: 20px 0 0;
+  font-size: clamp(1.0625rem, 0.92rem + 0.45vw, 1.25rem);
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+  color: var(--lp-fg-2);
+  text-wrap: balance;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+/* ─── Stage ────────────────────────────────────────────────────────────────── */
+
+/*
+ * One composition on a 1240-wide grid, two columns and no overlaps:
+ *
+ *   [ wide picker, 800 x 580 ]  48  [ Connect button          ]
+ *                                   [ connected account       ]
+ *                                   [ compact picker, 392 wide ]
+ *
+ * The right column shares one left edge. The band starts a quarter of the way
+ * down the wide picker and above the compact one, so both stand on it; the
+ * two ConnectButton states sit on the canvas above it.
+ * The whole composition scales in steps, never fluidly, so the server paints
+ * its final size at every width.
+ */
+.stage {
+  --s: 0.95;
+  --comp-w: 1240px;
+  --comp-h: 698px;
+  --band-top: 148px;
+  position: relative;
+  margin-top: 44px;
+  overflow-x: clip;
+}
+
+/* The flat brand band the product stands on. Same yellow in both themes. */
+.band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--band-top) * var(--s));
+  bottom: 0;
+  background: var(--lp-brand);
+}
+
+/* The composition area: holds the scaled composition at its scaled height. */
+.comp {
+  position: relative;
+  width: var(--comp-w);
+  height: var(--comp-h);
+  left: 50%;
+  margin-left: calc(var(--comp-w) / -2);
+  margin-bottom: calc(var(--comp-h) * (var(--s) - 1));
+  transform: scale(var(--s));
+  transform-origin: 50% 0;
+}
+
+.wide,
+.compact,
+.connect,
+.account {
+  position: absolute;
+}
+
+/* Each picker slot is the containing block of its modal's fixed overlay
+   (layout containment), sized exactly to the panel; no paint containment, so
+   the panel's shadow falls on the band. */
+.wide {
+  left: 0;
+  top: 0;
+  width: 800px;
+  height: 580px;
+  contain: layout;
+  z-index: 1;
+}
+
+.compact {
+  left: 848px;
+  top: 188px;
+  width: 392px;
+  height: 510px;
+  contain: layout;
+  z-index: 1;
+}
+
+/* The two ConnectButton states, a touch larger than the pickers' scale so
+   they read at the hero's size (48px tall on screen at the widest step). */
+.connect,
+.account {
+  left: 848px;
+  transform: scale(1.2);
+  transform-origin: 0 0;
+}
+
+.connect {
+  top: 0;
+}
+
+.account {
+  top: 68px;
+  z-index: 2;
+}
+
+.wide > div,
+.compact > div {
+  position: absolute;
+  inset: 0;
+}
+
+/* The kit's overlay becomes a transparent frame around the panel. */
+.comp :global(.pl-overlay) {
+  position: absolute !important;
+  inset: 0 !important;
+  padding: 0 !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+}
+
+/* One elevation for both pickers: a hairline, a contact shadow and a long,
+   warm shadow that falls on the band. */
+.comp :global(.pl-panel) {
+  max-height: 100% !important;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.06),
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 10px 24px -10px rgba(15, 23, 42, 0.14),
+    0 40px 80px -32px rgba(72, 52, 0, 0.34) !important;
+  animation: none !important;
+}
+
+.compact :global(.pl-panel) {
+  height: 510px;
+}
+
+/* The wallet list scrolls inside the picker: its last row fades into the
+   panel's edge instead of being cut by it. */
+.wide :global(.pl-body) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+
+/* The stage shows the picker, not this visitor's browser: a wallet the
+   visitor happens to have installed gets no "Detected" chip here. */
+.comp :global(.pl-status-chip) {
+  display: none !important;
+}
+
+:global(html[data-lp-theme="dark"]) .comp :global(.pl-panel) {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 10px 24px -10px rgba(0, 0, 0, 0.5),
+    0 40px 80px -32px rgba(48, 34, 0, 0.55) !important;
+}
+
+/* In the dark theme the compact picker is the light one: a dark hairline. */
+:global(html[data-lp-theme="dark"]) .compact :global(.pl-panel) {
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 10px 24px -10px rgba(0, 0, 0, 0.4),
+    0 40px 80px -32px rgba(48, 34, 0, 0.5) !important;
+}
+
+/* The staged buttons take the stage's neutral elevation in place of the
+   kit's tinted one, so nothing on the stage reads as a glow. */
+.connect :global(.pl-cb),
+.account :global(.pl-cb) {
+  --pl-cb-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(15, 23, 42, 0.1), 0 6px 16px -8px rgba(15, 23, 42, 0.24);
+}
+
+.account :global(.pl-cb) {
+  --pl-cb-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 16px -8px rgba(15, 23, 42, 0.2);
+}
+
+:global(html[data-lp-theme="dark"]) .connect :global(.pl-cb),
+:global(html[data-lp-theme="dark"]) .account :global(.pl-cb) {
+  --pl-cb-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px -8px rgba(0, 0, 0, 0.7);
+}
+
+/* First load, once: the pieces rise into place after the headline has
+   painted (the headline never moves, so the largest paint stays the
+   headline). Transform and opacity only. */
+.wide > div,
+.compact,
+.connect > *,
+.account > * {
+  animation: hsRise 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.connect > * {
+  animation-delay: 80ms;
+}
+
+.account > * {
+  animation-delay: 160ms;
+}
+
+.compact {
+  animation-delay: 240ms;
+}
+
+@keyframes hsRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wide > div,
+  .compact,
+  .connect > *,
+  .account > * {
+    animation: none;
+  }
+}
+
+/* After the visitor closes the live picker: the staged one rests behind a
+   way back in. */
+.reopen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--lp-canvas) 55%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.rest {
+  position: absolute;
+  inset: 0;
+}
+
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  font: 500 14px/1 var(--lp-font);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12), 0 8px 20px -8px rgba(15, 23, 42, 0.3);
+  transition: background-color 150ms var(--lp-ease);
+}
+
+.ghost:hover {
+  background: var(--lp-ink-btn-hover);
+}
+
+/* The keyboard way into the live picker: shown only while focused, over the
+   empty head of the picker's right pane. */
+.activate {
+  position: absolute;
+  top: 20px;
+  left: 560px;
+  z-index: 5;
+  transform: translateX(-50%);
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  font: 500 14px/1 var(--lp-font);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.activate:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ─── Strip on the band ────────────────────────────────────────────────────── */
+
+.strip {
+  position: relative;
+  padding: 44px 0 40px;
+}
+
+.stripRow {
+  display: flex;
+  justify-content: center;
+}
+
+.worksWith {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: #2a2f3a;
+  text-decoration: none;
+  border-radius: 10px;
+}
+
+/* A calm row of the registry's marks: spaced, not stacked, each on a white
+   tile with a hairline so pale marks hold their edge on the yellow. */
+.worksMarks {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.worksMarks img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(72, 52, 0, 0.16), 0 1px 2px rgba(72, 52, 0, 0.12);
+  transition: transform 200ms var(--lp-ease);
+}
+
+.worksWith:hover .worksMarks img {
+  transform: translateY(-1px);
+}
+
+.worksText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14.5px;
+  line-height: 1.25;
+  letter-spacing: -0.006em;
+  text-align: left;
+}
+
+.worksText strong {
+  font-weight: 650;
+  color: #0b0f1a;
+  font-variant-numeric: tabular-nums;
+}
+
+.worksMore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #4a3a00;
+}
+
+.worksMore svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 150ms var(--lp-ease);
+}
+
+.worksWith:hover .worksMore svg {
+  transform: translateX(2px);
+}
+
+.worksWith:focus-visible {
+  outline: 2px solid #0b0f1a;
+  outline-offset: 4px;
+}
+
+/* ─── Widths ───────────────────────────────────────────────────────────────── */
+
+/* Short laptop screens (1280 x 800 and the like): a tighter head, so the
+   stage and its band land on the first screen. */
+@media (min-width: 641px) and (max-height: 860px) {
+  .hero {
+    padding-top: 24px;
+  }
+  .announce {
+    margin-bottom: 20px;
+  }
+  .lede {
+    margin-top: 18px;
+  }
+  .actions {
+    margin-top: 24px;
+  }
+  .stage {
+    margin-top: 36px;
+  }
+}
+
+/* Each step is the largest scale whose 1240-wide composition still fits the
+   1200 content column (viewport minus 48px of gutters). */
+@media (max-width: 1239px) {
+  .stage {
+    --s: 0.88;
+  }
+}
+
+@media (max-width: 1139px) {
+  .stage {
+    --s: 0.8;
+  }
+}
+
+@media (max-width: 1039px) {
+  .stage {
+    --s: 0.78;
+  }
+}
+
+@media (max-width: 1014px) {
+  .stage {
+    --s: 0.7;
+  }
+}
+
+/* Tablets: one column. The compact picker steps aside, the two
+   ConnectButton states share a row on the canvas, and the wide picker
+   stands on the band below them, large enough to read. */
+@media (max-width: 915px) {
+  .stage {
+    --s: 0.95;
+    --comp-w: 800px;
+    --comp-h: 656px;
+    --band-top: 196px;
+  }
+  .compact {
+    display: none;
+  }
+  .wide {
+    top: 76px;
+  }
+  .connect,
+  .account {
+    transform: scale(1.15);
+  }
+  .connect {
+    left: 0;
+  }
+  .account {
+    left: auto;
+    right: 0;
+    top: 0;
+    transform-origin: 100% 0;
+  }
+  .activate {
+    top: 96px;
+  }
+}
+
+/* Touch tablets get the kit's sheet: keep its corners round on the stage. */
+@media (pointer: coarse) and (max-width: 768px) {
+  .comp :global(.pl-panel) {
+    border-radius: 22px !important;
+    border-width: 1px !important;
+  }
+}
+
+@media (max-width: 807px) {
+  .stage {
+    --s: 0.86;
+  }
+}
+
+@media (max-width: 735px) {
+  .stage {
+    --s: 0.76;
+  }
+}
+
+@media (max-width: 667px) {
+  .stage {
+    --s: 0.72;
+  }
+}
+
+/* Phones: the Connect button on the canvas, the band, the connected account
+   on it, then the live picker rising as the sheet it is on a phone. The
+   compact picker steps aside. */
+@media (max-width: 640px) {
+  .hero {
+    padding-top: 24px;
+  }
+  .announce {
+    margin-bottom: 18px;
+    font-size: 13px;
+  }
+  .h1 {
+    letter-spacing: -0.04em;
+    line-height: 1.02;
+  }
+  .lede {
+    margin-top: 16px;
+    font-size: 16.5px;
+  }
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 10px;
+    margin-top: 24px;
+  }
+  .actions > * {
+    justify-content: center;
+    height: 48px;
+  }
+  .stage {
+    --s: 1;
+    --comp-w: 100%;
+    --comp-h: 624px;
+    --band-top: 68px;
+    margin-top: 32px;
+  }
+  .comp {
+    left: 0;
+    margin-left: 0;
+    transform: none;
+    margin-bottom: 0;
+  }
+  .wide {
+    left: 20px;
+    right: 20px;
+    top: 152px;
+    bottom: 0;
+    width: auto;
+    height: auto;
+  }
+  .comp :global(.pl-overlay) {
+    align-items: flex-start !important;
+  }
+  .comp :global(.pl-panel) {
+    border-radius: 22px !important;
+    border-width: 1px !important;
+  }
+  .compact {
+    display: none;
+  }
+  .activate {
+    top: 168px;
+    left: 50%;
+  }
+  .connect {
+    left: 20px;
+    top: 0;
+    transform: none;
+  }
+  .account {
+    left: auto;
+    right: 20px;
+    top: 92px;
+    width: 240px;
+    height: 40px;
+    display: flex;
+    justify-content: flex-end;
+    transform: none;
+  }
+  .strip {
+    padding: 28px 0 32px;
+  }
+  .worksMarks img:nth-child(n + 5) {
+    display: none;
+  }
+}
