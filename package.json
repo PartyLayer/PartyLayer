@@ -94,6 +94,8 @@
     "ajv": "^8.17.1",
     "commander": "^14.0.2",
     "eslint": "^8.56.0",
+    "github-slugger": "2.0.0",
+    "parse5": "7.3.0",
     "prettier": "^3.2.4",
     "semver": "^7.8.0",
     "size-limit": "^11",

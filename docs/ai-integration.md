@@ -66,4 +66,4 @@ CLI 0.7.0 introduces read-only installation diagnostics with `npx create-partyla
 
 ## Maintained references
 
-[llms.txt](https://partylayer.xyz/llms.txt) is the documentation index. [llms-full.txt](https://partylayer.xyz/llms-full.txt) combines the maintained quick start, SDK reference and network constraints. The repository generator and drift gate keep them aligned with their source guides. These files help assistants obtain useful context; they do not guarantee Google indexing, ranking or AI citations.
+[llms.txt](https://partylayer.xyz/llms.txt) is the documentation index. [llms-full.txt](https://partylayer.xyz/llms-full.txt) combines the maintained quick start, SDK reference and network constraints. The site generates both at build time from the docs pages, package manifests and registry channels, so they match the deployed guides. These files help assistants obtain useful context; they do not guarantee Google indexing, ranking or AI citations.

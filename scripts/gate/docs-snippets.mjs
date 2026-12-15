@@ -2,7 +2,7 @@
 /** Compile actual public entry-guide examples; no copied fixture can drift from the docs. */
 import ts from 'typescript';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fences, harness, exportedNames } from './docs-snippet-fragments.mjs';
@@ -28,20 +28,24 @@ function website(file) {
   visit(source);
   return snippets;
 }
-const quickStart = markdown('docs/quick-start.md');
+// MDX docs pages (apps/demo/content/docs): every tsx fence, whatever its meta
+// (```tsx tab="Next.js" title="app/providers.tsx" {1,4}). These pages are the
+// single source of their text, so their examples are compiled here directly.
+const mdx = file => [...read(file).matchAll(/```tsx[^\n]*\n([\s\S]*?)\n```/g)].map(match => match[1]);
+const mdxPages = readdirSync(join(root,'apps/demo/content/docs'),{recursive:true})
+  .filter(name => String(name).endsWith('.mdx')).map(name => `apps/demo/content/docs/${name}`).sort();
+const quickStart = mdx('apps/demo/content/docs/quick-start.mdx');
 const provider = quickStart.find(code => code.includes('export function Providers'));
 const app = quickStart.find(code => /export default function/.test(code) && code.includes('ConnectButton') && !code.includes('PartyLayerKit'));
 assert.ok(provider && app,'Quick-start provider and application examples must remain independently compilable');
 const groups = [
-  ['docs/quick-start.md',quickStart],
+  ...mdxPages.map(file => [file,mdx(file)]).filter(([, snippets]) => snippets.length),
   ...['docs/migration.md', 'docs/ai-integration.md'].map(file => [file,markdown(file)]),
   ...['docs/wallet-ledger-reader.md', 'docs/transaction-lifecycle.md'].map(file => [file,completeMarkdown(file)]),
   ...['migration', 'ai-integration'].map(slug => { const file = `apps/demo/src/app/docs/${slug}/content.tsx`; return [file,website(file)]; }),
   ['docs/react-cookie-ssr.md',markdown('docs/react-cookie-ssr.md')],
-  ['apps/demo/public/llms-full.txt',markdown('apps/demo/public/llms-full.txt')],
   ['apps/demo/src/app/docs/introduction/content.tsx',website('apps/demo/src/app/docs/introduction/content.tsx')],
   ['apps/demo/src/app/docs/installation/content.tsx',website('apps/demo/src/app/docs/installation/content.tsx')],
-  ['apps/demo/src/app/docs/quick-start/content.tsx',website('apps/demo/src/app/docs/quick-start/content.tsx')],
   ['apps/demo/src/app/content.tsx',website('apps/demo/src/app/content.tsx')],
   ['apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',website('apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx')],
   ...compatibilityReadmes.map(file => [file,completeMarkdown(file)]),

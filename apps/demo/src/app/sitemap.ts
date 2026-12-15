@@ -1,9 +1,34 @@
 import type { MetadataRoute } from 'next';
+import type * as PageTree from 'fumadocs-core/page-tree';
 import { getIndexableWalletIds } from '../lib/wallet-directory';
+import { source } from '../lib/docs/source';
+
+/**
+ * Every docs URL, in sidebar order, from the docs page tree (MDX pages and the
+ * pages not migrated yet). An MDX page carries lastmod: the date of the last
+ * commit that changed its file, left out when git cannot tell (a shallow
+ * clone). Legacy pages have none yet, as before.
+ */
+function docsPages(): MetadataRoute.Sitemap {
+  const base = 'https://partylayer.xyz';
+  const urls: MetadataRoute.Sitemap = [];
+  const walk = (nodes: PageTree.Node[]) => {
+    for (const node of nodes) {
+      if (node.type === 'folder') walk(node.children);
+      else if (node.type === 'page' && !node.external) {
+        const page = source.getPages().find((p) => p.url === node.url);
+        const lastModified = page?.data.lastModified;
+        urls.push({ url: `${base}${node.url}`, ...(lastModified ? { lastModified } : {}) });
+      }
+    }
+  };
+  walk(source.getPageTree().children);
+  return urls;
+}
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  // Omit optional lastmod until content modification dates are reliable.
-  // Build timestamps are not content updates. Google ignores priority/changefreq:
+  // lastmod only where the content date is known (docs pages written in MDX,
+  // dated from git). Build timestamps are not content updates. Google ignores priority/changefreq:
   // https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap
   const base = 'https://partylayer.xyz';
 
@@ -19,45 +44,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/kit-demo` },
     { url: `${base}/cost-demo` },
     { url: `${base}/wallets` },
-    { url: `${base}/docs` },
-    { url: `${base}/docs/installation` },
-    { url: `${base}/docs/quick-start` },
-    { url: `${base}/docs/migration` },
-    { url: `${base}/docs/ai-integration` },
-    { url: `${base}/docs/partylayer-kit` },
-    { url: `${base}/docs/connect-button` },
-    { url: `${base}/docs/wallet-modal` },
-    { url: `${base}/docs/theming` },
-    { url: `${base}/docs/localization` },
-    { url: `${base}/docs/hooks` },
-    { url: `${base}/docs/authentication` },
-    { url: `${base}/docs/transaction-lifecycle` },
-    { url: `${base}/docs/swaps` },
-    { url: `${base}/docs/vanilla-js` },
-    { url: `${base}/docs/vue` },
-    { url: `${base}/docs/react-native` },
-    { url: `${base}/docs/testing` },
-    { url: `${base}/docs/wallets` },
-    { url: `${base}/docs/wallets/send` },
-    { url: `${base}/docs/cip-0103` },
-    { url: `${base}/docs/generic-bridge` },
-    { url: `${base}/docs/wagmi-for-canton` },
-    { url: `${base}/docs/error-handling` },
-    { url: `${base}/docs/typescript` },
-    { url: `${base}/docs/wallet-balances` },
-    { url: `${base}/docs/token-transfers` },
-    { url: `${base}/docs/advanced` },
-    { url: `${base}/docs/cookbook` },
-    { url: `${base}/docs/dev-and-staging` },
-    { url: `${base}/docs/partylayer-and-canton-topology` },
-    { url: `${base}/docs/multi-party-patterns` },
-    { url: `${base}/docs/privacy-and-reads` },
-    { url: `${base}/docs/events` },
-    { url: `${base}/docs/observability` },
-    { url: `${base}/docs/performance` },
-    { url: `${base}/docs/production-checklist` },
-    { url: `${base}/docs/rainbowkit-for-canton` },
-    { url: `${base}/docs/integration-support` },
+    ...docsPages(),
     ...walletPages,
   ];
 }

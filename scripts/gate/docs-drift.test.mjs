@@ -23,8 +23,14 @@
  * both places is caught automatically and must be classified here, so the guard cannot
  * silently miss a fifth pair.
  *
- * The quick-start pair now follows the same installation, framework setup, wallet
- * configuration and verification journey in both renderings.
+ * Pages written in MDX (apps/demo/content/docs) are out of scope by design. An MDX
+ * page is the single source of its text: the site renders it, /docs/<slug>.md and
+ * llms-full.txt are generated from it, and gate:docs-snippets compiles its code. A
+ * docs/<slug>.md beside it may only be a pointer to the site, which the last test
+ * here enforces, so there is no second copy left to drift. quick-start was the first
+ * page to move (docs redesign, milestone 1); its pair was removed from the
+ * classification below for that reason, and each page that moves next leaves the
+ * same way.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,13 +42,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DOCS_DIR = join(ROOT, 'docs');
 const PAGES_DIR = join(ROOT, 'apps', 'demo', 'src', 'app', 'docs');
 
+const MDX_DIR = join(ROOT, 'apps', 'demo', 'content', 'docs');
 const mdPath = (slug) => join(DOCS_DIR, `${slug}.md`);
 const pagePath = (slug) => join(PAGES_DIR, slug, 'content.tsx');
 
 test('public React entry guides share the one-command wallet installation contract', () => {
   for (const file of ['README.md', 'packages/sdk/README.md', 'packages/react/README.md',
-    'docs/quick-start.md', 'apps/demo/src/app/content.tsx', 'apps/demo/src/app/docs/installation/content.tsx',
-    'apps/demo/src/app/docs/quick-start/content.tsx', 'apps/demo/public/llms-full.txt']) {
+    'apps/demo/content/docs/quick-start.mdx', 'apps/demo/src/app/content.tsx', 'apps/demo/src/app/docs/installation/content.tsx']) {
+    // llms-full.txt is generated from the MDX page above at build time, so the
+    // MDX file is the one to check; the e2e suite reads the served file.
     const source = readFileSync(join(ROOT, file), 'utf8');
     assert.ok(source.includes('npm install @partylayer/react @tanstack/react-query'), file);
     assert.ok(!source.includes('@tanstack/react-query @tanstack/react-query'), file);
@@ -96,7 +104,6 @@ const CLASSIFICATION = {
   'observability': { mode: 'enforce' },
   'multi-party-patterns': { mode: 'enforce' },
   'privacy-and-reads': { mode: 'enforce' },
-  'quick-start': { mode: 'enforce' },
   'migration': { mode: 'enforce' },
   'ai-integration': { mode: 'enforce' },
 };
@@ -224,6 +231,19 @@ for (const slug of PAIRS) {
   }
 }
 
+test('a page written in MDX has no second copy under docs/ (a pointer at most)', () => {
+  const slugs = readdirSync(MDX_DIR, { recursive: true })
+    .filter((f) => String(f).endsWith('.mdx'))
+    .map((f) => String(f).slice(0, -4));
+  for (const slug of slugs) {
+    if (!existsSync(mdPath(slug))) continue;
+    const text = readFileSync(mdPath(slug), 'utf8');
+    assert.ok(text.includes(`https://partylayer.xyz/docs/${slug}`), `docs/${slug}.md must point to https://partylayer.xyz/docs/${slug}`);
+    assert.doesNotMatch(text, /^##+ /m, `docs/${slug}.md has sections again. apps/demo/content/docs/${slug}.mdx is the only copy of this page; keep docs/${slug}.md a pointer.`);
+    assert.doesNotMatch(text, /^```/m, `docs/${slug}.md has code again; examples belong in apps/demo/content/docs/${slug}.mdx.`);
+  }
+});
+
 test('published package READMEs link with absolute URLs (relative links 404 on npmjs.com)', () => {
   const dirs = [];
   for (const base of ['packages', 'packages/adapters']) {
@@ -247,7 +267,7 @@ test('docs state the kit defaults: attribution off, English unless locale="auto"
   // showAttribution defaults to false and an omitted locale means English;
   // READMEs once claimed the opposite.
   const files = ['README.md', 'packages/react/README.md', 'packages/create-partylayer-app/README.md',
-    'docs/quick-start.md', 'docs/migration.md', 'docs/platform-roadmap.md',
+    'apps/demo/content/docs/quick-start.mdx', 'docs/migration.md', 'docs/platform-roadmap.md',
     'apps/demo/src/app/docs/introduction/content.tsx', 'apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',
     ...['react-vite', 'next-ssr', 'react-tokenization', 'react-dvp'].map((t) => `packages/create-partylayer-app/templates/${t}/README.md`)];
   for (const file of files) {

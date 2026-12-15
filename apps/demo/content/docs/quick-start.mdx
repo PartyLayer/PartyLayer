@@ -1,0 +1,262 @@
+---
+title: Quick start
+metaTitle: 'Quick start: connect Canton wallets with one installation'
+description: Install PartyLayer once, add the branded ConnectButton and configure supported Canton wallets, with Vite and Next.js setup, prerequisites and troubleshooting.
+appliesTo:
+  - '@partylayer/react >=3.1.0'
+  - '@partylayer/sdk >=0.20.0'
+lastVerified: '2026-12-15'
+---
+
+Add the PartyLayer wallet picker and account menu to a React app on the Canton Network. One installation
+includes the SDK and reviewed wallet runtimes. No wallet-specific imports or stylesheet import are required.
+
+<Callout type="note" title="Version scope">
+  This guide requires React 3.1.0+ / SDK 0.20.0+. See [release validation](https://github.com/PartyLayer/PartyLayer/blob/main/docs/releasing.md#default-wallet-release-validation) for publication and acceptance evidence.
+</Callout>
+
+Use React 18+ and a supported Node LTS version that meets your framework requirements.
+To complete a real connection, users need a wallet account or extension on your selected network.
+
+## Start a new app [#new-app]
+
+The CLI creates your project and installs its dependencies:
+
+```bash title="Terminal"
+npm create partylayer-app@latest my-dapp -- --template react-vite --pm npm
+cd my-dapp
+npm run dev
+```
+
+Use `--template next-ssr` for Next.js App Router. The [CLI guide](https://github.com/PartyLayer/PartyLayer/tree/main/packages/create-partylayer-app)
+lists all six templates. Generated React apps already use the PartyLayer button and attribution.
+For an existing app, start at [Step 1: Install](#step-1).
+
+## Step 1: Install [#step-1]
+
+```npm
+npm install @partylayer/react @tanstack/react-query
+```
+
+You do not need a separate SDK, core or wallet package installation. TanStack Query is a
+required peer. Its `QueryClientProvider` is needed for optional `@partylayer/react/query` data hooks;
+the base connect UI works without that provider.
+
+## Step 2: Mount the kit [#step-2]
+
+```tsx tab="Vite + React" title="src/main.tsx" tab-group="framework" {3,8,10}
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { PartyLayerKit } from '@partylayer/react';
+import App from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <PartyLayerKit network="devnet" appName="My dApp">
+      <App />
+    </PartyLayerKit>
+  </StrictMode>,
+);
+```
+
+```tsx tab="Next.js" title="app/providers.tsx" {1,4,8,10}
+'use client';
+
+import type { ReactNode } from 'react';
+import { PartyLayerKit } from '@partylayer/react';
+
+export function Providers({ children }: { children: ReactNode }) {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp">
+      {children}
+    </PartyLayerKit>
+  );
+}
+```
+
+In Next.js, mount the provider in your server-rendered root layout:
+
+```tsx title="app/layout.tsx" {3,8}
+// Keep this a Server Component
+import type { ReactNode } from 'react';
+import { Providers } from './providers';
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body><Providers>{children}</Providers></body>
+    </html>
+  );
+}
+```
+
+Use one kit at your application boundary. It owns discovery, client cleanup, theme and
+session context. Keep `walletConnect`, `bron` and `additionalAdapters` objects stable outside
+render or with `useMemo`; changes recreate the client.
+
+## Step 3: Add ConnectButton [#step-3]
+
+Use `src/App.tsx` in Vite or `app/page.tsx` in Next.js:
+
+```tsx {3,9}
+'use client';
+
+import { ConnectButton } from '@partylayer/react';
+
+export default function Home() {
+  return (
+    <main>
+      <h1>My Canton dApp</h1>
+      <ConnectButton />
+    </main>
+  );
+}
+```
+
+Users choose a wallet and approve its connection. The connected button opens the account
+panel. Hosted login and extension installation remain wallet prerequisites. Pass
+`showAttribution` to show **Powered by PartyLayer** in the modal footer; it is off by default.
+
+### Choose a layout [#choose-a-layout]
+
+`layout` on `PartyLayerKit` (or on `ConnectButton` and `WalletModal`) picks one of two connect
+layouts. Both become a bottom sheet on phones, follow `prefers-reduced-motion`, and support every
+theme, locale and right-to-left text.
+
+**Compact** (the default) is one column: your app's icon and name, then large wallet cards with
+status chips such as **Detected** and **Last used**. The height follows each view.
+
+```tsx
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="Acme Markets" appIcon="/acme-icon.png" layout="compact">
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+**Wide** shows two panes on desktop: the wallet list, grouped into Last used, CIP-0103 Native and
+Available, beside a pane that explains what a Canton wallet is. Picking a wallet puts its QR code,
+connecting state or error in that pane while the list stays in view.
+
+```tsx
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="Acme Markets" layout="wide">
+      <ConnectButton explorerUrl={(party) => `https://explorer.example/party/${encodeURIComponent(party)}`} />
+    </PartyLayerKit>
+  );
+}
+```
+
+`explorerUrl` adds **View on Explorer** to the account panel (https links only). `balance` puts a
+balance you read from the ledger beside the party ID in the connected button.
+
+## Read the connected account [#using-hooks]
+
+```tsx
+import { useAccount } from '@partylayer/react';
+
+export function Account() {
+  const { isConnected, status, party, networkId } = useAccount();
+  if (!isConnected) return <p>Wallet: {status}</p>;
+  return <p>{party} · {networkId}</p>;
+}
+```
+
+Render this inside the kit. A wallet session is not application authentication; use the
+[authentication guide](/docs/authentication) for server-verified sign-in. For optional data hooks,
+wrap the kit in `QueryClientProvider`. In a Next.js client provider, create its stable client with
+`useState(() => new QueryClient())` rather than sharing it across server requests. See
+[data hooks](/docs/hooks#query-hooks).
+
+## Configure wallets [#wallet-config]
+
+- **Network:** set `network` to `devnet`, `testnet` or `mainnet`. The catalog follows network support.
+- **Beta wallets (Vala, Ekiden, Supanova, Grofty):** included on their networks; the picker marks them Beta.
+- **Send:** Select the same Canton network in Send Connect and the dApp.
+- **WalletConnect:** supply your own project ID through `walletConnect`.
+- **Bron:** supply your OAuth/API configuration through `bron`.
+- **Custom integrations:** `additionalAdapters` extends the catalog; `adapters` replaces it.
+- **Appearance:** use `theme="auto"`; 14 UI languages, English by default with opt-in browser-language detection (`locale="auto"`), automatic Arabic RTL and explicit locale/direction overrides are supported.
+
+### Enable WalletConnect [#enable-walletconnect]
+
+WalletConnect needs your application's own project id. PartyLayer never ships a shared id,
+because the relay meters usage and checks page origins per project.
+
+<Steps>
+  <Step>Create a free project at [dashboard.reown.com](https://dashboard.reown.com) and copy its Project ID.</Step>
+  <Step>Put it in your environment: `VITE_WALLETCONNECT_PROJECT_ID` (Vite), `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (Next.js) or `NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (Nuxt). Apps made with `create-partylayer-app` read it already and ship a `.env.example`; `--walletconnect-project-id <id>` writes it for you.</Step>
+  <Step>Pass it to the kit. No extra wallet package is needed.</Step>
+</Steps>
+
+```tsx
+const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
+const walletConnect = projectId ? { projectId } : undefined;
+
+<PartyLayerKit network="devnet" appName="My dApp" walletConnect={walletConnect}>
+  <ConnectButton />
+</PartyLayerKit>
+```
+
+Before deploying, add your production domain to the project's allowed domains in the Reown dashboard.
+
+<Callout type="note">
+  Without a usable id the WalletConnect row is hidden. In a development build
+  (`NODE_ENV=development`) the SDK logs one console warning that says how to enable it;
+  production builds stay silent. An empty or whitespace id (usually an unset variable) and example
+  text such as `YOUR_PROJECT_ID` count as no id. `new WalletConnectAdapter()` throws
+  `WalletConnectSetupError` for them, with an `issue` of `not-configured`,
+  `empty-project-id` or `placeholder-project-id`. To check an id yourself, call
+  `getWalletConnectSetup(config)` from `@partylayer/sdk`.
+</Callout>
+
+Runtimes ship with the kit and load as needed. A listing or capability declaration is not
+proof of completed live testing. See [wallet capabilities](/docs/wallets) and the
+[acceptance evidence](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-acceptance.md).
+
+## Verify the connection [#verify]
+
+<Steps>
+  <Step>Open Connect Wallet and check the list against your network and channel.</Step>
+  <Step>Select a wallet from the button flow; complete login, installation and approval if needed.</Step>
+  <Step>Confirm `useAccount()` reports the party and actual wallet network.</Step>
+  <Step>Disconnect and confirm the account clears. Test reload/restoration separately; a cached hint alone is not a live connection.</Step>
+  <Step>
+    Open a second tab. Tabs follow each other: a connect, a wallet switch or a disconnect in one tab
+    shows in the other (the other tab restores the new session without a wallet prompt, or ends its own
+    without disconnecting the wallet). This uses the client's default browser storage; with a custom
+    `storage` that fires no `storage` events, pass `sessionOptions={{ broadcast: true }}` to carry a
+    disconnect, party change and network change instead.
+  </Step>
+</Steps>
+
+<Callout type="note">
+  Connection or message signing does not verify a transfer or swap. Those need valid
+  commands, test balance and independent ledger confirmation. See
+  [transaction lifecycle](/docs/transaction-lifecycle).
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+- **Missing wallet:** check network/channel, WalletConnect/Bron settings and whether `adapters` replaced defaults.
+- **Empty picker:** check registry/discovery errors, filters and custom adapter configuration.
+- **Popup blocked:** start from a user click; use the default button to preserve the supported popup flow.
+- **Signing rejected:** check session capabilities, actual network and wallet authentication. Inspect the vendor error.
+- **Signature verification failed:** verify exact challenge bytes/encoding, nonce, origin and independently authorized key. There is no universal vendor algorithm.
+- **Old native session:** caches without an official provider hint need one reconnect. Live party/network checks still apply.
+- **Next.js hydration:** keep the kit in a client boundary. SSR cookie state is a UI hint; protect server content with backend authentication.
+
+## Next steps [#next-steps]
+
+- [Kit configuration](/docs/partylayer-kit) and [ConnectButton](/docs/connect-button).
+- [Authentication](/docs/authentication), [transaction lifecycle](/docs/transaction-lifecycle) and [wallet balances](/docs/wallet-balances).
+- [Token transfers](/docs/token-transfers) and their wallet-specific command requirements.
+- [Protocol ownership and migration](https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md) for existing apps.
+- [Framework-independent SDK](/docs/vanilla-js) for a custom application stack.

@@ -297,12 +297,13 @@ the registry plus actual SDK capabilities; use `pnpm gen:readme` instead of edit
 its marked sections. Document runtime inclusion separately from wallet login,
 network support, capability limits and completed live acceptance.
 
-After changing the quick start, SDK README, registry or entry-point package versions,
-run `pnpm gen:readme` first when wallet metadata changes, then `pnpm gen:ai-docs`.
-Commit both generated AI references. `pnpm gate:ai-docs`, the required docs gate and
-the demo production prebuild reject stale output. `llms-full.txt` includes the actual
-React guide examples, which are compiled by the same snippet gate as the public site.
-Do not hand-edit generated files or introduce a separate AI-only API example.
+After changing wallet metadata, run `pnpm gen:readme`. `/llms.txt` and
+`/llms-full.txt` are not committed files: the site generates them at build time from
+the docs pages (`apps/demo/content/docs`), the entry-point package manifests and both
+registry channels, so a release build always serves the versions it was built from.
+`pnpm gate:ai-docs` (part of the required docs gate and the demo prebuild) checks those
+inputs. `llms-full.txt` includes the actual React guide examples, which are compiled by
+the same snippet gate as the public site. Do not introduce a separate AI-only API example.
 
 ## Post-Release
 

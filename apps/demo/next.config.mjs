@@ -1,6 +1,15 @@
-/** @type {import('next').NextConfig} */
-const path = require('path');
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createMDX } from 'fumadocs-mdx/next';
 
+// ESM because fumadocs-mdx requires it (Fumadocs MDX 15: "next.config must be
+// ESM"). __dirname and require.resolve are rebuilt so the settings below keep
+// their exact meaning.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+
+/** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   // /docs is the introduction page itself (apps/demo/src/app/docs/page.tsx), so
@@ -13,6 +22,19 @@ const nextConfig = {
     return [
       { source: '/docs/introduction', destination: '/docs', statusCode: 301 },
     ];
+  },
+  // The Markdown form of a docs page lives at the same URL plus `.md`
+  // (/docs/quick-start.md). It is served by the route handler under
+  // /llms.mdx, the path Fumadocs documents for this. beforeFiles, so the
+  // rewrite wins over the /docs/[...slug] page route. Requests that ask for
+  // Markdown with `Accept: text/markdown` on the page URL itself are
+  // rewritten by src/middleware.ts.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: '/docs/:path*.md', destination: '/llms.mdx/docs/:path*' },
+      ],
+    };
   },
   // Produce a self-contained standalone server bundle for host-node deployment.
   output: 'standalone',
@@ -67,4 +89,6 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+const withMDX = createMDX();
+
+export default withMDX(nextConfig);
