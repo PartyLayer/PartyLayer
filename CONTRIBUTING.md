@@ -888,6 +888,44 @@ time. The sidebar order is `apps/demo/content/docs/meta.json`.
   (`scripts/gate/fixtures/docs-text/<slug>.legacy.txt`). Every intended change is
   listed, with its reason, in `<slug>.edits.json` beside it; an unlisted change fails.
 
+### Docs stay in sync
+
+The docs describe what the code does today, so facts that change with the code
+are rendered from it when the site is built, and gates check the rest.
+
+**Generated from source** (MDX placeholders expanded by
+`apps/demo/src/lib/docs/remark-generated.ts`, also in `/docs/<slug>.md` and
+`llms-full.txt`):
+
+- `<PackageVersions />`: current versions, from each `packages/*/package.json`.
+- `<WalletTable kind="networks|capabilities" />`: names, Beta labels, homepages,
+  networks, connection path and capabilities, from `registry/v1/stable/registry.json`
+  and the generated `apps/demo/src/lib/wallets.generated.ts` (`pnpm gen:readme`).
+- `<SizeBudgets />`: the budgets in `.size-limit.js`.
+- `<ErrorCodes />`: every code and class in `packages/core/src/errors.ts`. A new code
+  needs a one-line meaning in `apps/demo/src/lib/docs/generated/errors.ts`, or the
+  build fails.
+- `<PropsTable of="PartyLayerKit|ConnectButton|WalletModal" />`: the props
+  interfaces and their doc comments in `packages/react/src`. A prop's doc comment is
+  its documentation.
+
+**Checked by `pnpm gate`:**
+
+- `gate:docs-api`: every PartyLayer API a page names (imports from `@partylayer/*`,
+  `client.<member>`, hooks in inline code) exists in the built declarations; every
+  export of the main entry points is documented or listed with a reason in
+  `scripts/gate/fixtures/docs-api-allowlist.json`; no version floor in prose is older
+  than the current major.minor unless it is a "since" note; and "adapter" appears
+  only inside code (say "wallet integration" in prose).
+- `gate:docs-snippets`: every `ts`/`tsx` block compiles; a block that cannot (a
+  fragment that needs the reader's own values) is listed with its reason in
+  `scripts/gate/fixtures/docs-snippets-pending.json`.
+- `gate:docs-content`, `gate:docs-links` and `gate:docs-text`, described above.
+
+**A pull request that changes public behaviour updates the docs in the same pull
+request**: the page that describes the behaviour, and the allowlist or pending list
+when an export or example changes.
+
 ### Docs that live in two places
 
 A few topics also have a markdown file under `docs/<slug>.md` (read on GitHub)

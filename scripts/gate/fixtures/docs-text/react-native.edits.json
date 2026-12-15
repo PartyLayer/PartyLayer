@@ -36,7 +36,7 @@
       ]
     },
     {
-      "reason": "Heading phrased as a question (writing rule).",
+      "reason": "Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "⚠️ An empty adapter list has no connectable wallets",
         "Supply a WalletAdapter, adapter class, or an official provider/factory whose transport actually supports your native application. Browser-only walletConnect and bron automatic configuration throws an actionable error on the native entry.",

@@ -16,7 +16,7 @@
   ],
   "edits": [
     {
-      "reason": "Writing rule: the first paragraph names PartyLayer and the Canton Network and answers what the page is for. The pinned wagmi version (3.7.7, verified 2026-09-03) was stale, and 'most likely to go stale without anything telling us' was process wording. The heading 'The first thing that will confuse you' read as informal; it now asks the question it answers.",
+      "reason": "Writing rule: the first paragraph names PartyLayer and the Canton Network and answers what the page is for. The pinned wagmi version (3.7.7, verified 2026-09-03) was stale, and 'most likely to go stale without anything telling us' was process wording. The heading 'The first thing that will confuse you' read as informal; it now asks the question it answers. The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
       "remove": [
         "If you have built an EVM frontend, you already know most of the shape of a Canton one. This page maps what you know onto what PartyLayer gives you, and then spends most of its length on the places where the analogy stops working, because those are the ones that cost time.",
         "ℹ️ Note",
@@ -40,7 +40,7 @@
       ]
     },
     {
-      "reason": "The table header no longer pins a stale wagmi version.",
+      "reason": "The table header no longer pins a stale wagmi version. The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
       "remove": [
         "wagmi 3.7.7"
       ],
@@ -65,6 +65,29 @@
       "add": [
         "Returns party (also as address), the connected Canton party id."
       ]
+    },
+    {
+      "reason": "The table header no longer pins a stale wagmi version. The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [
+        "code: // wagmi 3.x"
+      ],
+      "add": []
+    },
+    {
+      "reason": "The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [],
+      "add": [
+        "code: import { PartyLayerKit, ConnectButton, useAccount } from '@partylayer/react';"
+      ]
+    },
+    {
+      "reason": "The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [
+        "code: // PartyLayer",
+        "code: import { PartyLayerKit, ConnectButton, useAccount, useConnect } from '@partylayer/react';",
+        "code: "
+      ],
+      "add": []
     },
     {
       "reason": "The example read partyId from useAccount(), which has no such field (session-hooks.ts); it reads party.",

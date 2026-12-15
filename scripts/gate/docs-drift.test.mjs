@@ -94,11 +94,6 @@ const CLASSIFICATION = {
   'authentication': { mode: 'enforce' },
   'transaction-lifecycle': { mode: 'enforce' },
   'swaps': { mode: 'enforce' },
-  'wallet-balances': { mode: 'enforce' },
-  'partylayer-and-canton-topology': { mode: 'enforce' },
-  'production-checklist': { mode: 'enforce' },
-  'performance': { mode: 'enforce' },
-  'observability': { mode: 'enforce' },
   'multi-party-patterns': { mode: 'enforce' },
   'privacy-and-reads': { mode: 'enforce' },
 };

@@ -16,12 +16,108 @@
   ],
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Writing rule: the first paragraph says what the page is for and names Canton. Terminology: 'the CIP-0103 connection layer for Canton wallets', as the landing page says. Steps phrased as questions (writing rule). 'Seven runnable scenarios' did not match the six bullets listed.",
       "remove": [
-        "ℹ️ What PartyLayer is here"
+        "This guide is the practical path for a team integrating PartyLayer, from a first look with nothing installed, through local development against a mock wallet, to a real connection on devnet, and finally to staging and production. It consolidates the steps that are otherwise spread across the quick start, the testing package, and the Studio workbench into one ordered walkthrough.",
+        "ℹ️ What PartyLayer is here",
+        "PartyLayer is a wallet connection SDK that implements CIP-0103. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet for submission. It is not a ledger bridge and not a validator, so nothing in this guide asks you to host a party or stand up ledger infrastructure on PartyLayer's side. For where your DAML packages live and why, see PartyLayer and Canton Topology.",
+        "Step 1: Explore with zero install (PartyLayer Studio)",
+        "The fastest first look is PartyLayer Studio, a Sandpack workbench that runs in the browser with nothing to install. It ships seven runnable scenarios against a mock CIP-0103 wallet:"
       ],
       "add": [
-        "What PartyLayer is here"
+        "This guide takes a Canton dApp from a first look at PartyLayer to production in four steps: try it in the browser with nothing installed, build against a mock wallet, connect real wallets on devnet, then switch the network to testnet or mainnet.",
+        "What PartyLayer is here",
+        "PartyLayer is the CIP-0103 connection layer for Canton wallets. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet for submission. It is not a ledger bridge and not a validator, so nothing in this guide asks you to host a party or stand up ledger infrastructure on PartyLayer's side. For where your DAML packages live and why, see PartyLayer and Canton Topology.",
+        "Step 1: How do I try it with nothing installed?",
+        "The fastest first look is PartyLayer Studio, a Sandpack workbench that runs in the browser with nothing to install. It runs scenarios against a mock CIP-0103 wallet, including:"
+      ]
+    },
+    {
+      "reason": "The resilience scenarios are reconnect and disconnect (Studio resilienceScenarios.ts), not restore.",
+      "remove": [
+        "Session resilience (reconnect and restore behavior)."
+      ],
+      "add": [
+        "Session resilience: reconnect after a reload, and disconnect and clear."
+      ]
+    },
+    {
+      "reason": "Steps phrased as questions (writing rule).",
+      "remove": [
+        "Step 2: Local development against a mock (@partylayer/testing)"
+      ],
+      "add": [
+        "Step 2: How do I develop against a mock wallet?"
+      ]
+    },
+    {
+      "reason": "Wording: no 'adapter' in prose.",
+      "remove": [
+        "To run your real app, PartyLayerKit or createPartyLayer(), against the mock, let it announce itself the way a browser-extension wallet does. Discovery finds it with no adapter code; the picker lists it as Mock Wallet (browser:ext:mock), with ledgerApi:"
+      ],
+      "add": [
+        "To run your real app, PartyLayerKit or createPartyLayer(), against the mock, let it announce itself the way a browser-extension wallet does. Discovery finds it with no integration code; the picker lists it as Mock Wallet (browser:ext:mock), with ledgerApi:"
+      ]
+    },
+    {
+      "reason": "'Code that works here works against a real wallet too' overstated what a mock proves: wallet capabilities differ. Steps phrased as questions (writing rule).",
+      "remove": [
+        "The goal of this step is confidence: prove your whole integration works, including the error paths, against a wallet you fully control, before you ever touch a real one. The mock implements the same CIP-0103 surface the real wallets do, so code that works here works against a real wallet too.",
+        "Step 3: Connect to devnet"
+      ],
+      "add": [
+        "The goal of this step is confidence: prove your whole integration works, including the error paths, against a wallet you fully control, before you ever touch a real one. The mock implements the same CIP-0103 surface that real wallets use, so your connection, error and lifecycle handling carry over unchanged. Each real wallet still has its own capabilities and networks; check them before you rely on a feature.",
+        "Step 3: How do I connect real wallets on devnet?"
+      ]
+    },
+    {
+      "reason": "Wording: no 'adapter' in prose. Task-page order: a verification step and troubleshooting after the devnet example. Steps phrased as questions (writing rule).",
+      "remove": [
+        "CIP-0103 wallets that announce themselves (canton:requestProvider → canton:announceProvider) are auto-discovered at runtime, so any compliant wallet the user has installed appears in the picker with no adapter to write. A wallet that only sets a window.canton.* global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the Quick Start guide. For ready made recipes, see the Pattern Cookbook.",
+        "Step 4: Staging and production"
+      ],
+      "add": [
+        "CIP-0103 wallets that announce themselves (canton:requestProvider → canton:announceProvider) are auto-discovered at runtime, so a compliant wallet the user has installed appears in the picker automatically, with no wallet-specific code. A wallet that only sets a window.canton.* global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the Quick Start guide. For ready made recipes, see the Pattern Cookbook.",
+        "How do I check that it works?",
+        "Open the app, click Connect Wallet and pick a wallet. After you approve, the button shows your party ID, and useAccount() returns isConnected: true with the devnet networkId.",
+        "What if no wallet appears?",
+        "A wallet appears in the picker only if it supports the selected network and, for a browser extension, announces itself over CIP-0103. Check each wallet's networks on Wallets. An extension that only sets a window.canton global, without announcing, is not listed.",
+        "Step 4: How do I move to staging and production?"
+      ]
+    },
+    {
+      "reason": "The page is called Wallets.",
+      "remove": [
+        "What changes between environments is which network the wallet connects to and which wallets support it. What does not change is your integration code: the same hooks, components, and call surface work across all three networks. Because wallet network support varies, check the per-wallet network support matrix, which lives in the project README and in the Wallets and Adapters reference, to confirm the wallets you care about support your target network."
+      ],
+      "add": [
+        "What changes between environments is which network the wallet connects to and which wallets support it. What does not change is your integration code: the same hooks, components, and call surface work across all three networks. Because wallet network support varies, check the per-wallet network support matrix, which lives in the project README and on the Wallets page, to confirm the wallets you care about support your target network."
+      ]
+    },
+    {
+      "reason": "The 'Current versions' section pinned @partylayer/react@2.0.0, @partylayer/vue@1.0.0 and @partylayer/core@0.10.0 (current: react 3.6.1, vue 2.1.1, core 0.18.0); it now points to the generated versions, and the React v2 migration link points to Migration. The 'Current versions' section pinned @partylayer/react@2.0.0, @partylayer/vue@1.0.0 and @partylayer/core@0.10.0 (current: react 3.6.1, vue 2.1.1, core 0.18.0); it now points to the generated versions. Heading as a question; the React v2 migration guide is replaced by the current migration page. The React v2 migration guide link is replaced by the current migration page.",
+      "remove": [
+        "Current versions",
+        "This guide targets the current release line:",
+        "@partylayer/react@2.0.0: TanStack Query v5 integration, the /query entrypoint with the query backed hooks and their Suspense twins.",
+        "@partylayer/vue@1.0.0: the first stable Vue 3 release, with API parity to React.",
+        "Both depend on @partylayer/core@0.10.0, which carries the CIP-0104 cost types.",
+        "If you are upgrading a React integration from the v1 line, see the React v2 migration guide.",
+        "See also"
+      ],
+      "add": [
+        "Which package versions does this guide use?",
+        "This guide follows the current release of each package; Installation lists them. The React /query entrypoint uses TanStack Query v5, which you install as a peer. If you are upgrading from an older major version, see Migration.",
+        "Where do I go next?"
+      ]
+    },
+    {
+      "reason": "The React v2 migration guide link is replaced by the current migration page.",
+      "remove": [
+        "React v2 migration guide"
+      ],
+      "add": [
+        "Migration"
       ]
     }
   ]

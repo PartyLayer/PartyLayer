@@ -56,7 +56,7 @@
       ]
     },
     {
-      "reason": "Heading as a question; WalletInfo was missing providerDetection and cip0103 (core types.ts).",
+      "reason": "Heading as a question; WalletInfo was missing providerDetection and cip0103 (core types.ts). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "WalletInfo",
         "Wallet metadata from the registry or adapter:"
@@ -121,7 +121,7 @@
       ]
     },
     {
-      "reason": "Heading as a question; CapabilityKey was missing 'transfer' (core types.ts).",
+      "reason": "Heading as a question; CapabilityKey was missing 'transfer' (core types.ts). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "Capability Keys",
         "Capabilities describe what a wallet adapter can do:"

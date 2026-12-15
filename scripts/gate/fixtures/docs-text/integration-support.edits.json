@@ -29,7 +29,7 @@
       ]
     },
     {
-      "reason": "The security link pointed to a production-hardening guide; the reporting policy is SECURITY.md. Heading as a question. 'Announce or official provider-adapter path' mixed terms; the two CIP-0103 paths are named, and internal 'acceptance' and 'automated conformance' wording became a plain testing request. Heading phrased as a question (writing rule).",
+      "reason": "The security link pointed to a production-hardening guide; the reporting policy is SECURITY.md. Heading as a question. 'Announce or official provider-adapter path' mixed terms; the two CIP-0103 paths are named, and internal 'acceptance' and 'automated conformance' wording became a plain testing request. Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "⚠️ Warning",
         "Never include seed phrases, private keys, access tokens, session cookies, API credentials or private ledger data. For a security vulnerability, follow the repository's security reporting guide instead of posting a public reproduction.",

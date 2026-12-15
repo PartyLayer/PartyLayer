@@ -9,12 +9,50 @@
   },
   "edits": [
     {
+      "reason": "Content pass on token transfers: the first paragraph names PartyLayer; 'CIP-0056' everywhere; headings answer a question.",
+      "remove": [
+        "Transferring Amulet (or any CIP-56 token) on Canton goes through the Token Standard: you exercise a factory choice by interface, not a choice on the holding contract itself. The wallet prompts the user. Depending on the registry and receiver preapproval, the result can settle directly or create a TransferInstruction awaiting further steps."
+      ],
+      "add": [
+        "PartyLayer sends Canton Token Standard (CIP-0056) transfers to the user's wallet for approval. Transferring Amulet or any CIP-0056 token exercises a factory choice by interface, not a choice on the holding contract itself. Depending on the registry and receiver preapproval, the result can settle directly or create a TransferInstruction awaiting further steps."
+      ]
+    },
+    {
       "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
       "remove": [
         "⚠️ Warning"
       ],
       "add": [
         "Warning"
+      ]
+    },
+    {
+      "reason": "Content pass on token transfers: the first paragraph names PartyLayer; 'CIP-0056' everywhere; headings answer a question.",
+      "remove": [
+        "The Token Standard transfer flow"
+      ],
+      "add": [
+        "How does a Token Standard transfer work?"
+      ]
+    },
+    {
+      "reason": "Content pass on token transfers: the first paragraph names PartyLayer; 'CIP-0056' everywhere; headings answer a question.",
+      "remove": [
+        "The sender does not exercise a choice on their own Splice.Amulet:Amulet contract, under CIP-56 the Amulet is a Holding (data only), and transfer logic lives on the factory.",
+        "Prerequisites"
+      ],
+      "add": [
+        "The sender does not exercise a choice on their own Splice.Amulet:Amulet contract, under CIP-0056 the Amulet is a Holding (data only), and transfer logic lives on the factory.",
+        "What do I need before I start?"
+      ]
+    },
+    {
+      "reason": "Content pass on token transfers: the first paragraph names PartyLayer; 'CIP-0056' everywhere; headings answer a question.",
+      "remove": [
+        "React (interface-based TransferFactory_Transfer)"
+      ],
+      "add": [
+        "How do I send a transfer from React?"
       ]
     },
     {
@@ -36,12 +74,80 @@
       ]
     },
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "The page documented a useTransfer hook and a client.transfer method, neither of which exists; the SDK method is client.requestTransfer(intent) (client-base.ts) and there is no React hook for it.",
       "remove": [
+        "Wallet-owned transfer convenience",
+        "PartyLayer also exposes a typed useTransfer / client.transferaction for wallets that declare the transfer capability. The wallet then selects holdings, constructs the transfer, displays approval and returns a real update id. This convenience is capability-dependent; it is not a universal CIP-0103 method. The ordinary PartyLayer installation already includes supported wallet runtimes.",
+        "For application-owned Token Standard workflows, retain the factory command route above. A typed hook supplies the cache and mutation lifecycle; the registry still supplies current choice context and disclosures. Refresh spent contract ids and expired context before a new intent.",
         "💡 Tip"
       ],
       "add": [
+        "Can the wallet build the transfer for me?",
+        "Some wallets can build, show, approve and execute a transfer from a short intent, and return the real update id. PartyLayer exposes this as client.requestTransfer(intent) (in React, through usePartyLayer()) on wallets that declare the transfer capability. CIP-0103 has no standard transfer method, so few wallets offer it. Check first with session.capabilitiesSnapshot.includes('transfer'), or require it at connect with connect({ requiredCapabilities: ['transfer'] }). See typed transfers for the wallets that support it.",
+        "For application-owned Token Standard workflows, keep the factory command route above; the registry still supplies the current choice context and disclosures. Refresh spent contract ids and expired context before a new intent.",
         "Tip"
+      ]
+    },
+    {
+      "reason": "Content pass on token transfers: the first paragraph names PartyLayer; 'CIP-0056' everywhere; headings answer a question.",
+      "remove": [
+        "Recipient accepts the instruction"
+      ],
+      "add": [
+        "How does the recipient accept the instruction?"
+      ]
+    },
+    {
+      "reason": "Troubleshooting is written for every wallet, not only Loop; CIP-56 becomes CIP-0056. Troubleshooting is written for every wallet, not only Loop.",
+      "remove": [
+        "Troubleshooting",
+        "Loop UI shows \"Execute Unknown on Unknown\"",
+        "You're sending the legacy Amulet_Transfer command exercised directly on Splice.Amulet:Amulet. Loop's UI (and Canton since CIP-56) does not recognize this command. Switch to TransferFactory_Transfer on the TransferFactory interface as shown above.",
+        "\"Loop Wallet submitAndWaitForTransaction resolved with an empty response\"",
+        "The popup closed before you confirmed, or the wallet server returned an empty frame. Confirm in the wallet UI and retry. If it persists, double-check the interfaceId has the fully-qualified #package:Module:Interface form and that actAs matches the active party (from useAccount())."
+      ],
+      "add": [
+        "What if the transfer fails?",
+        "The wallet shows \"Execute Unknown on Unknown\"",
+        "You sent the legacy Amulet_Transfer choice directly on an Amulet contract. Wallets that follow CIP-0056 (5N Loop shows exactly this message) do not recognize it. Switch to TransferFactory_Transfer on the TransferFactory interface as shown above.",
+        "The wallet resolves with an empty response",
+        "The approval window closed before you confirmed, or the wallet server returned nothing. Confirm in the wallet and try again. If it persists, double-check the interfaceId has the fully-qualified #package:Module:Interface form and that actAs matches the active party (from useAccount())."
+      ]
+    },
+    {
+      "reason": "The error snippet handles the two outcomes that matter for transfers: unknown and definitely rejected.",
+      "remove": [],
+      "add": [
+        "code:   SubmissionOutcomeUnknownError,",
+        "code:   TransactionRejectedError,"
+      ]
+    },
+    {
+      "reason": "The error snippet handles the two outcomes that matter for transfers: unknown and definitely rejected.",
+      "remove": [],
+      "add": [
+        "code:   } else if (err instanceof SubmissionOutcomeUnknownError) {",
+        "code:     // It may still commit. Check its status; never resubmit under a new command id.",
+        "code:   } else if (err instanceof TransactionRejectedError) {",
+        "code:     // Definitely did not commit. Tell the user; a new transfer needs a new action."
+      ]
+    },
+    {
+      "reason": "Content pass on token transfers: the first paragraph names PartyLayer; 'CIP-0056' everywhere; headings answer a question.",
+      "remove": [
+        "References"
+      ],
+      "add": [
+        "Where can I read more?"
+      ]
+    },
+    {
+      "reason": "The token-standard link pointed to CIP-0078; it now points to CIP-0056.",
+      "remove": [
+        "CIP-56 / CIP-78, Canton Token Standard"
+      ],
+      "add": [
+        "CIP-0056: Canton Token Standard"
       ]
     }
   ]

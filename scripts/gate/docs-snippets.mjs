@@ -50,9 +50,52 @@ const quickStart = mdx(QUICK_START);
 const PENDING = JSON.parse(read('scripts/gate/fixtures/docs-snippets-pending.json'));
 const fenceKey = code => createHash('sha256').update(code).digest('hex').slice(0,12);
 const MDX_IMPORTS = ['@partylayer/react','@partylayer/react/query','@partylayer/sdk','@partylayer/core','react'];
+// Pages about another framework import its names first.
+const MDX_PAGE_IMPORTS = {
+  'apps/demo/content/docs/react-native.mdx': ['@partylayer/react-native','@partylayer/react-native/ui','@partylayer/sdk','@partylayer/core','react'],
+  'apps/demo/content/docs/vue.mdx': ['@partylayer/vue','@partylayer/sdk','@partylayer/core'],
+  'apps/demo/content/docs/testing.mdx': ['@partylayer/testing','@partylayer/testing/query','@partylayer/sdk','@partylayer/core'],
+  'apps/demo/content/docs/cip-0103.mdx': ['@partylayer/provider','@partylayer/sdk','@partylayer/core'],
+};
+// The placeholders a docs fence may use without declaring them: the values a
+// reader's app already has (a client, a provider, its own UI and logging
+// functions, the command or context its app built). Anything else must be
+// declared or imported in the fence itself.
 const MDX_CONTEXT = {
-  ...{ client: "declare const client: import('@partylayer/sdk').PartyLayerClient;" },
+  client: "declare const client: import('@partylayer/sdk').PartyLayerClient;",
+  provider: "declare const provider: import('@partylayer/core').CIP0103Provider;",
+  session: "declare const session: import('@partylayer/sdk').Session;",
   children: "declare const children: import('react').ReactNode;",
+  showToast: 'declare function showToast(message: string): void;',
+  showInstallPrompt: 'declare function showInstallPrompt(walletId: unknown): void;',
+  Sentry: 'declare const Sentry: { captureException(error: unknown): void };',
+  logError: 'declare function logError(error: unknown): void;',
+  longRunningOperation: 'declare function longRunningOperation(): Promise<void>;',
+  payload: 'declare const payload: { commands: unknown[] };',
+  baseCommand: "declare const baseCommand: Parameters<typeof import('@partylayer/react/query').attachDisclosedContracts>[0];",
+  factoryCid: 'declare const factoryCid: string;',
+  ctxA: "declare const ctxA: import('@partylayer/react/query').TokenChoiceContext;",
+  ctxB: "declare const ctxB: import('@partylayer/react/query').TokenChoiceContext;",
+  walletXFactory: "declare const walletXFactory: import('@partylayer/sdk').OfficialAdapterFactory;",
+  MyWalletAdapter: "declare const MyWalletAdapter: new () => import('@partylayer/core').WalletAdapter;",
+  queryClient: "declare const queryClient: import('@tanstack/react-query').QueryClient;",
+  isOpen: 'declare const isOpen: boolean;',
+  setIsOpen: 'declare function setIsOpen(open: boolean): void;',
+  handleConnect: 'declare function handleConnect(...args: any[]): void;',
+  handleDisconnect: 'declare function handleDisconnect(...args: any[]): void;',
+  handleError: 'declare function handleError(...args: any[]): void;',
+  handler: 'declare function handler(...args: any[]): void;',
+  holdings: "declare const holdings: import('@partylayer/react/query').TokenHoldingRef[];",
+  partyId: 'declare const partyId: string;',
+  commands: 'declare const commands: unknown[];',
+  YourApp: 'declare function YourApp(): null;',
+  MyContract: 'type MyContract = { contractId: string };',
+  MyResult: 'type MyResult = { updateId: string };',
+  MyVars: 'type MyVars = { amount: string };',
+  fetchContract: 'declare function fetchContract(...args: any[]): Promise<MyContract | null>;',
+  exercise: 'declare function exercise(variables: MyVars): Promise<MyResult>;',
+  fetchEstimate: 'declare function fetchEstimate(...args: any[]): Promise<any>;',
+  fetchPaid: 'declare function fetchPaid(...args: any[]): Promise<any>;',
 };
 const provider = quickStart.find(code => code.includes('export function Providers'));
 const app = quickStart.find(code => /export default function/.test(code) && code.includes('ConnectButton') && !code.includes('PartyLayerKit'));
@@ -177,7 +220,7 @@ try {
     esModuleInterop:true,types:['react','node'],
     typeRoots:[join(root,'apps/demo/node_modules/@types'),join(root,'node_modules/@types')],
   };
-  const specifiers = [...new Set(guides.flatMap(guide => guide.imports))];
+  const specifiers = [...new Set([...guides.flatMap(guide => guide.imports), ...MDX_IMPORTS, ...Object.values(MDX_PAGE_IMPORTS).flat()])];
   const probe = join(temporary,'exports.ts');
   writeFileSync(probe,specifiers.map((specifier,index) => `import * as m${index} from '${specifier}';`).join('\n'));
   const probeProgram = ts.createProgram([probe],options);
@@ -217,7 +260,7 @@ try {
       mkdirSync(directory);
       const file = join(directory,fence.language === 'tsx' ? 'example.tsx' : 'example.ts');
       writeFileSync(file,harness(fence.code,{tsx:fence.language === 'tsx',context:MDX_CONTEXT,
-        imports:MDX_IMPORTS.map(specifier => [specifier,exportsOf.get(specifier)])}));
+        imports:(MDX_PAGE_IMPORTS[page] ?? MDX_IMPORTS).map(specifier => [specifier,exportsOf.get(specifier)])}));
       files.push(file);labels.set(file,`${page} (code block ${index+1} of its ts/tsx blocks, strict)`);
       mdxMeta.set(file,{ page, hash: fenceKey(fence.code), first: fence.code.split('\n').find(line => line.trim())?.trim().slice(0,80) ?? '' });
       const pending = PENDING[page]?.find(entry => entry.hash === fenceKey(fence.code));

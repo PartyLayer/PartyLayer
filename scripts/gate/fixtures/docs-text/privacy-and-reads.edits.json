@@ -7,5 +7,15 @@
     "canonical": "https://partylayer.xyz/docs/privacy-and-reads",
     "ogUrl": "https://partylayer.xyz/docs/privacy-and-reads"
   },
-  "edits": []
+  "edits": [
+    {
+      "reason": "'Model 2' was undefined internal vocabulary, and 'PartyLayer is not a ledger client' no longer describes the SDK (it ships wallet and application ledger readers that hold no credentials); the sentence names the hooks' entry point and what PartyLayer does and does not hold.",
+      "remove": [
+        "These hooks are Model 2 reads: they wrap a fetcher you supply, so the ledger read runs through your own Ledger API or JSON API, and the ledger scopes it. PartyLayer is not a ledger client and does not widen what the fetcher returns."
+      ],
+      "add": [
+        "These hooks (from @partylayer/react/query) wrap a fetcher you supply, so the ledger read runs through your own Ledger API, JSON API or the wallet's ledger proxy, and the ledger scopes it. PartyLayer holds no ledger credentials and does not widen what the fetcher returns."
+      ]
+    }
+  ]
 }

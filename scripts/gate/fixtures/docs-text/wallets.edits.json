@@ -318,7 +318,7 @@
       "add": []
     },
     {
-      "reason": "Explains when Bron appears and how to add WalletConnect. Heading phrased as a question (writing rule). States registry signing plainly (not signed; registryPublicKeys for a self-hosted signed registry) instead of as a weakness; the offline fallback says what the client keeps. 'Adapter-only discovery, which can preserve known wallet entries' was vague; registry-client keeps a last-known-good copy. The modal decides 'CIP-0103 Native' from the registry, the row badge reads 'CIP-0103', and installed wallets get a 'Detected' chip (modal.tsx); announce discovery was missing. The deprecated classes (LoopAdapter, NightlyAdapter, ConsoleAdapter, SendAdapter, getBuiltinAdapters) moved to the migration page.",
+      "reason": "Explains when Bron appears and how to add WalletConnect. Heading phrased as a question (writing rule). States registry signing plainly (not signed; registryPublicKeys for a self-hosted signed registry) instead of as a weakness; the offline fallback says what the client keeps. 'Adapter-only discovery, which can preserve known wallet entries' was vague; registry-client keeps a last-known-good copy. The modal decides 'CIP-0103 Native' from the registry, the row badge reads 'CIP-0103', and installed wallets get a 'Detected' chip (modal.tsx); announce discovery was missing. The deprecated classes (LoopAdapter, NightlyAdapter, ConsoleAdapter, SendAdapter, getBuiltinAdapters) moved to the migration page. Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "code: <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect} bron={bron}>",
         "code:   <ConnectButton />",
@@ -484,7 +484,7 @@
       ]
     },
     {
-      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "reason": "Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "Registering at Runtime",
         "Register adapters at runtime using the client's registerAdapter method:"
@@ -494,7 +494,7 @@
       ]
     },
     {
-      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "reason": "Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "code: // Register your custom adapter"
       ],
@@ -503,7 +503,7 @@
       ]
     },
     {
-      "reason": "Wording tightened. Heading phrased as a question (writing rule).",
+      "reason": "Wording tightened. Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "It accepts the same forms as the adapters option, including a remote wallet from createRemoteWalletAdapter for a URL the user saved. The client emits wallets:changed, so the React provider re-lists without a new client.",
         "WalletAdapter Interface"

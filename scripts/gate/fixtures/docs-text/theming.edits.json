@@ -16,7 +16,7 @@
   ],
   "edits": [
     {
-      "reason": "Writing rule: the first paragraph names PartyLayer and Canton, and says what the page covers. Heading as a question; the three unclosed JSX lines became one complete example, and the dense contrast paragraph is shorter. New: the callable themes (darkTheme({ accentColor })), accentPresets and createTheme are public exports no page documented (theme.tsx).",
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton, and says what the page covers. Heading as a question; the three unclosed JSX lines became one complete example, and the dense contrast paragraph is shorter. New: the callable themes (darkTheme({ accentColor })), accentPresets and createTheme are public exports no page documented (theme.tsx). The examples render children, so they compile as complete components.",
       "remove": [
         "PartyLayer includes a built-in theme system with light, dark, and auto modes. You can also create fully custom themes to match your application's design.",
         "Built-in Themes",
@@ -41,22 +41,23 @@
         "The built-in themes and accent presets are checked for 4.5:1 text contrast. When you set accentColor, PartyLayer picks a readable label colour, and keeps the base accent for hover when a darker shade would drop below 4.5:1. Colours you set yourself are your responsibility, and contrast checks do not replace testing with a screen reader.",
         "How do I match my brand colour?",
         "Call a theme with the values you want to change. PartyLayer derives the hover shade and a readable label colour from your accent:",
+        "code: import type { ReactNode } from 'react';",
         "code: import { PartyLayerKit, darkTheme, accentPresets } from '@partylayer/react';",
         "code: ",
-        "code: export function BrandedKit() {",
-        "code:   return <PartyLayerKit theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large' })} network=\"devnet\" appName=\"My dApp\" />;",
+        "code: export function BrandedKit({ children }: { children: ReactNode }) {",
+        "code:   return <PartyLayerKit theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large' })} network=\"devnet\" appName=\"My dApp\">{children}</PartyLayerKit>;",
         "code: }"
       ]
     },
     {
-      "reason": "New: the five extra theme families and the themes catalog are public exports no page documented. New: the { lightMode, darkMode } theme input is part of ThemeInput and was undocumented.",
+      "reason": "New: the five extra theme families and the themes catalog are public exports no page documented. New: the { lightMode, darkMode } theme input is part of ThemeInput and was undocumented. The examples render children, so they compile as complete components.",
       "remove": [
         "code: // Dark theme",
         "code: <PartyLayerKit theme=\"dark\" network=\"mainnet\" appName=\"My dApp\">"
       ],
       "add": [
-        "code: export function PresetKit() {",
-        "code:   return <PartyLayerKit theme={darkTheme({ ...accentPresets.purple })} network=\"devnet\" appName=\"My dApp\" />;",
+        "code: export function PresetKit({ children }: { children: ReactNode }) {",
+        "code:   return <PartyLayerKit theme={darkTheme({ ...accentPresets.purple })} network=\"devnet\" appName=\"My dApp\">{children}</PartyLayerKit>;",
         "code: }",
         "The options are accentColor, accentColorForeground, borderRadius ('none', 'small', 'medium', 'large' or a CSS length), overlayBlur ('none', 'small', 'large' or a CSS length), fontStack ('system', 'rounded' or a font-family), fontStackMono, colors, shadows, motion, modalWidth and zIndex. The accent presets are partyYellow, blue, green, purple, orange, pink and red. createTheme(base, overrides) applies the same options to any theme object.",
         "Which theme families are included?",
@@ -68,7 +69,7 @@
       ]
     },
     {
-      "reason": "Heading as a question; the object spread is now presented as the full-control option, after the callable form.",
+      "reason": "Heading as a question; the object spread is now presented as the full-control option, after the callable form. The examples render children, so they compile as complete components.",
       "remove": [
         "code: // Auto, follows system preference (prefers-color-scheme)",
         "code: <PartyLayerKit theme=\"auto\" network=\"mainnet\" appName=\"My dApp\">",
@@ -86,6 +87,15 @@
         "code: }",
         "How do I build a full custom theme?",
         "For full control, build a PartyLayerTheme object. Spread a built-in theme and override the values you need:"
+      ]
+    },
+    {
+      "reason": "The examples render children, so they compile as complete components.",
+      "remove": [
+        "code:       {/* Components will use your custom theme */}"
+      ],
+      "add": [
+        "code:       {children}"
       ]
     },
     {
@@ -151,6 +161,15 @@
       "add": [
         "How do I theme an app-owned client?",
         "If you use PartyLayerProvider directly instead of PartyLayerKit, wrap your components in ThemeProvider. This setup imports createPartyLayer, so add @partylayer/sdk to your own dependencies (npm install @partylayer/sdk):"
+      ]
+    },
+    {
+      "reason": "The examples render children, so they compile as complete components.",
+      "remove": [
+        "code:         {/* Your app */}"
+      ],
+      "add": [
+        "code:         {children}"
       ]
     },
     {

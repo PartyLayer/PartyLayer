@@ -9,12 +9,21 @@
   },
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton and says what the hook does.",
       "remove": [
-        "⚠️ Warning"
+        "Use useTransactionFlow for wallet approval, submission, independent ledger confirmation and recent activity in the ready-made account panel. The application/protocol still constructs valid Canton commands and the operation-specific transfer or swap flow."
       ],
       "add": [
-        "Warning"
+        "PartyLayer's useTransactionFlow hook sends one Canton transaction to the user's wallet for approval. It confirms the result independently on the ledger and shows it under recent activity in the account panel. Your app still builds the commands for the transfer, swap or other operation."
+      ]
+    },
+    {
+      "reason": "The core lifecycle guidance is general; OneSwap is named as one example.",
+      "remove": [
+        "The status endpoint belongs to your app. Authorize the party/network server-side and correlate the lookup to the original command or business intent. Return confirmed with a real updateId only for the intended ledger transaction, failed with a reason for an authoritative failure, or unknown when no definitive result is available. With no wallet identifier, use the app's original command/intent or keep the result unknown. OneSwap submits under its own command id (its hosted protocol does not carry the app's), so for OneSwap look up the business intent, not the app's command id."
+      ],
+      "add": [
+        "The status endpoint belongs to your app. Authorize the party/network server-side and correlate the lookup to the original command or business intent. Return confirmed with a real updateId only for the intended ledger transaction, failed with a reason for an authoritative failure, or unknown when no definitive result is available. With no wallet identifier, use the app's original command/intent or keep the result unknown. Some hosted wallets submit under their own command id (OneSwap is one); for those wallets, look up the business intent, not the app's command id."
       ]
     },
     {
@@ -24,6 +33,37 @@
       ],
       "add": [
         "Warning"
+      ]
+    },
+    {
+      "reason": "Release-time text ('requires SDK 0.21.0 / React 3.2.0', 'During rollout, check npm availability') is out of date. Fixes a missing space before the link text.",
+      "remove": [
+        "The journal and ready ledger-reader additions require SDK 0.21.0 / React 3.2.0 or later. During rollout, check npm availability before using these new exports; the existing memory-only flow and application confirmation callback remain compatible.",
+        "Import createTransactionJournal from @partylayer/react/journal and supply the stable result as PartyLayerKit.transactionJournal. This optional subpath belongs to the same package. Choose an app/environment namespace and explicit storage. The full guideincludes an SSR-safe example."
+      ],
+      "add": [
+        "Import createTransactionJournal from @partylayer/react/journal and supply the stable result as PartyLayerKit.transactionJournal. This optional subpath belongs to the same package. Choose an app/environment namespace and explicit storage. The full guide includes an SSR-safe example."
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Internal 'acceptance' wording replaced by what a transfer or swap needs; the closing 'Automated fixtures ... acceptance evidence' paragraph is gone. Fixes a missing space; the internal 'acceptance evidence' paragraph after it is removed.",
+      "remove": [
+        "Acceptance requires a valid operation, supported wallet/network, required preapprovals and actual ledger outcomes. A message signature alone proves neither send nor swap. Private Canton holdings are contract data, not a universal public balance endpoint. Use the typed useTokenHoldings query with an authorized app fetcher or supported wallet ledger proxy, preserve decimal strings and key reads by party/network and instrument admin/id.",
+        "Wallet balances · Token transfers ·Full GitHub guide",
+        "Automated fixtures cover lifecycle, retry safety and identity isolation. Final live sends and protocol-specific swaps remain separate acceptance evidence."
+      ],
+      "add": [
+        "A transfer or swap succeeds only with a valid command, a wallet and network that support it, any required preapprovals, and a confirmed ledger outcome. A message signature proves neither. Private Canton holdings are contract data, not a universal public balance endpoint. Use the typed useTokenHoldings query with an authorized app fetcher or supported wallet ledger proxy, preserve decimal strings and key reads by party/network and instrument admin/id.",
+        "Wallet balances · Token transfers · Full GitHub guide"
       ]
     }
   ]

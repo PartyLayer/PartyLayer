@@ -101,18 +101,18 @@
       ]
     },
     {
-      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "reason": "The default storage is browser localStorage with an origin-derived encoding that is not a secret vault (the Advanced page explains it).",
       "remove": [
         "Browser localStorage",
         "Custom SDK cache storage; cached state is not wallet authorization. This differs from standalone session-store defaults."
       ],
       "add": [
-        "encrypted browser storage",
-        "Storage for the SDK's session cache; cached state is not wallet authorization."
+        "browser localStorage",
+        "Storage for the SDK's session cache. Its origin-derived encoding is not a secret vault, and cached state is not wallet authorization."
       ]
     },
     {
-      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "reason": "Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "—",
         "Custom crypto adapter."
@@ -175,7 +175,7 @@
       ]
     },
     {
-      "reason": "The Bron registerAdapter example did not compile (BronAdapterConfig['api'] takes only baseUrl) and led with a non-CIP-0103 wallet; registerAdapter is shown with a remote CIP-0103 wallet, and Bron with its config option.",
+      "reason": "The Bron registerAdapter example did not compile (BronAdapterConfig['api'] takes only baseUrl) and led with a non-CIP-0103 wallet; registerAdapter is shown with a remote CIP-0103 wallet, and Bron with its config option. Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "Advanced: register an application-owned adapter at runtime. For Bron, prefercreatePartyLayer({ ..., bron: config }); its dependencies are included.",
         "code: import { BronAdapter } from '@partylayer/sdk';"

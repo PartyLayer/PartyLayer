@@ -9,12 +9,45 @@
   },
   "edits": [
     {
+      "reason": "Content pass on swaps: the first paragraph names PartyLayer and Canton and says who does what; headings answer a question; the H2 'Acceptance evidence' and 'live acceptance' were internal test-plan wording and became 'How do I know a swap completed?'; missing space fixed. docs/swaps.md keeps the same headings.",
+      "remove": [
+        "PartyLayer supplies wallet connection, supported approvals and transaction lifecycle. Your chosen protocol supplies liquidity, quotes, execution rules and settlement. A message signature, allocation approval or confirmed deposit alone does not prove a completed swap.",
+        "Keep wallet and protocol responsibilities explicit"
+      ],
+      "add": [
+        "To build a swap on Canton with PartyLayer, split the work in two. PartyLayer connects the wallet, asks the user to approve the deposit or allocation, and tracks the transaction. The swap protocol you choose supplies quotes, liquidity, execution and settlement. A signature, an approval or a confirmed deposit does not by itself mean the swap completed.",
+        "Who does what in a swap?"
+      ]
+    },
+    {
+      "reason": "Content pass on swaps: the first paragraph names PartyLayer and Canton and says who does what; headings answer a question; the H2 'Acceptance evidence' and 'live acceptance' were internal test-plan wording and became 'How do I know a swap completed?'; missing space fixed. docs/swaps.md keeps the same headings.",
+      "remove": [
+        "Concrete example: OneSwap's deposit workflow"
+      ],
+      "add": [
+        "What does a deposit-based swap look like?"
+      ]
+    },
+    {
       "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
       "remove": [
         "⚠️ Warning"
       ],
       "add": [
         "Warning"
+      ]
+    },
+    {
+      "reason": "Content pass on swaps: the first paragraph names PartyLayer and Canton and says who does what; headings answer a question; the H2 'Acceptance evidence' and 'live acceptance' were internal test-plan wording and became 'How do I know a swap completed?'; missing space fixed. docs/swaps.md keeps the same headings.",
+      "remove": [
+        "Acceptance evidence",
+        "Record the accepted quote, wallet approval or rejection, original command id, actual ledger update, protocol output/refund and refreshed holdings. Test reload and account/network changes without duplicate writes. Live acceptance needs a valid vendor transaction, supported network, funded test accounts and user approval.",
+        "Full integration and acceptance guide ·Token transfers · Wallet balances"
+      ],
+      "add": [
+        "How do I know a swap completed?",
+        "A swap is complete only when the protocol reports its output (or refund) and a fresh holdings read shows it. Keep a record of the accepted quote, the wallet approval or rejection, the original command id, the ledger update and the protocol result. Test a reload and an account or network change mid-swap, and check that nothing is sent twice.",
+        "Full swap integration guide · Token transfers · Wallet balances"
       ]
     }
   ]

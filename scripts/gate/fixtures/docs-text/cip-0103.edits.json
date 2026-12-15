@@ -195,6 +195,15 @@
     {
       "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
       "remove": [
+        "code: if (isCIP0103Provider(window.canton?.console)) {"
+      ],
+      "add": [
+        "code: if (isCIP0103Provider((window as { canton?: Record<string, unknown> }).canton?.console)) {"
+      ]
+    },
+    {
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "remove": [
         "Network Utilities (CAIP-2)"
       ],
       "add": [

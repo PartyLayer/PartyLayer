@@ -7,14 +7,82 @@
     "canonical": "https://partylayer.xyz/docs/wallet-balances",
     "ogUrl": "https://partylayer.xyz/docs/wallet-balances"
   },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Read Canton token holdings for the connected party with PartyLayer: an authorized backend or a wallet ledger proxy, exact decimal totals and the account panel.",
+      "reason": "The description said 'any party' while the page requires reads authorized for the connected party."
+    }
+  ],
   "edits": [
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
       "remove": [
+        "Canton holdings are private contracts. Read them through your authorized application backend or a wallet that supports ledgerApi, then pass the typed result to the standard account panel. PartyLayer does not invent a public balance endpoint or silently count an unavailable read as a zero balance.",
+        "Prerequisites"
+      ],
+      "add": [
+        "Canton token holdings are private contracts. With PartyLayer you read them through your authorized application backend or a wallet that supports ledgerApi, then pass the typed result to the standard account panel. PartyLayer does not invent a public balance endpoint or silently count an unavailable read as a zero balance.",
+        "What do I need before I start?"
+      ]
+    },
+    {
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
+      "remove": [
+        "How the query works"
+      ],
+      "add": [
+        "How does the holdings query work?"
+      ]
+    },
+    {
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
+      "remove": [
+        "The JSON Ledger API referencedocuments activeAtOffset, eventFormat and interface filters. The updatedwallet holdings exampledemonstrates a read-only v2 wallet proxy: ledger-end followed by active-contracts, exact Holding views, safe offset validation and rejection of unexpected pagination. It uses the public default wallet catalog and requires a compatible wallet/ledger deployment; it is not a claim that every live wallet read has passed.",
+        "React",
+        "Starting with SDK 0.21.0 / React 3.2.0, useWalletTokenHoldings is the ready alternative for compatible v2 wallet proxies. It scopes the cache and validates complete snapshots; the application-fetcher hook below remains available. See the reader guide.",
+        "The same hook also accepts an explicit application endpoint/source configuration when a wallet has no ledger proxy. The server referenceauthorizes those reads with its own app session and rebuilds party-scoped filters; participant credentials stay server-side."
+      ],
+      "add": [
+        "The JSON Ledger API reference documents activeAtOffset, eventFormat and interface filters. The wallet holdings example reads holdings through a v2 wallet ledger proxy: ledger end, then active contracts, with exact Holding views and offset checks. It needs a wallet and ledger deployment that support these reads; test it with each wallet you plan to support.",
+        "How do I read holdings in React?",
+        "useWalletTokenHoldings reads holdings through a compatible wallet ledger proxy. It scopes the cache to the party and network and accepts only complete snapshots; the application-fetcher hook below remains available. For assets that use the Holding V2 interface, useWalletTokenHoldingsV2 returns V2 holdings with their own types and never mixes them with V1 results. See the reader guide.",
+        "The same hook also accepts an explicit application endpoint/source configuration when a wallet has no ledger proxy. The server reference authorizes those reads with its own app session and rebuilds party-scoped filters; participant credentials stay server-side.",
+        "The @partylayer/react/query hooks use TanStack Query: wrap your app in your own QueryClientProvider, outside PartyLayerKit (see the quick start)."
+      ]
+    },
+    {
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
+      "remove": [
+        "Vanilla JavaScript",
+        "The existing core package exposes a framework-free decimal helper. Declare core directly in a separate backend/vanilla package rather than relying on a hoisted transitive dependency."
+      ],
+      "add": [
+        "How do I sum amounts without React?",
+        "@partylayer/core has a framework-free decimal helper. Install @partylayer/core directly in the project that uses it."
+      ]
+    },
+    {
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
+      "remove": [
+        "Notes",
         "⚠️ Warning"
       ],
       "add": [
+        "What should I watch out for?",
         "Warning"
+      ]
+    },
+    {
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
+      "remove": [
+        "Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover returned active holdings, not incomplete assignments, pending transfers, a proof of spendability or full historical activity. Backend authorization, complete reads and final live-wallet acceptance remain required."
+      ],
+      "add": [
+        "Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover active holdings returned by the read. They do not include pending transfers or incomplete assignments, and they are not proof that funds can be spent.",
+        "What if no balances appear?",
+        "The account panel shows no balances: the panel shows holdings only when their partyId and CAIP-2 networkId exactly match the active session. Check that your read returns the CAIP-2 network id (for example canton:da-devnet, not devnet) and the connected party.",
+        "The wallet read fails: the connected wallet must declare ledgerApi. Otherwise read through your own endpoint with createApplicationLedgerReader."
       ]
     }
   ]

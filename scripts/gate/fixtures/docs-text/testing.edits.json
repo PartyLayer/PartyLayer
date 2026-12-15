@@ -82,7 +82,7 @@
       ]
     },
     {
-      "reason": "Heading phrased as a question (writing rule).",
+      "reason": "Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
       "remove": [
         "Plug the mock into your app",
         "announceMockWallet(config?) installs the mock as an in-page wallet that announces itself over CIP-0103 discovery, as a browser-extension wallet does. PartyLayerKit and createPartyLayer() find it with no adapter code: the picker lists Mock Wallet as browser:ext:mock. It takes every createMockWallet option and needs a window (a browser, or a jsdom test)."

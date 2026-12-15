@@ -3,412 +3,146 @@
     {
       "hash": "dd23b8fe82b9",
       "first": "import { createPartyLayer } from '@partylayer/sdk';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: myCustomStorage stands for the reader's own storage backend."
     },
     {
       "hash": "0957ed4fa0b4",
       "first": "<PartyLayerKit",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "JSX excerpt (an opening tag with its props), not a complete component."
     },
     {
       "hash": "d1f39f9d0c29",
       "first": "import { PartyLayerProvider, ThemeProvider } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: customStorageAdapter and customLogger stand for the reader's own implementations."
     }
   ],
   "apps/demo/content/docs/authentication.mdx": [
     {
       "hash": "a03485f70c10",
       "first": "import { randomBytes } from 'node:crypto';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Server excerpt: the request body, challenge store and verifier are the reader's own backend values."
     }
   ],
   "apps/demo/content/docs/cip-0103.mdx": [
     {
-      "hash": "c74c4f806640",
-      "first": "const result = await provider.request<CIP0103ConnectResult>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "4f95a70f75e9",
-      "first": "await provider.request({ method: 'disconnect' });",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "5cab8d8207f4",
-      "first": "const status = await provider.request<CIP0103ConnectResult>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "d3c84155c6f3",
-      "first": "const status = await provider.request<CIP0103StatusEvent>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "e9b132eefdfe",
-      "first": "const network = await provider.request<CIP0103Network>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "ebfa1d0222f6",
-      "first": "const accounts = await provider.request<CIP0103Account[]>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "3438ef6b07fc",
-      "first": "const account = await provider.request<CIP0103Account>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "a08452f2c539",
-      "first": "const signature = await provider.request<string>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
       "hash": "ca8515949704",
       "first": "await provider.request({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "4f0229980a6e",
-      "first": "const result = await nativeProvider.request<{ offset: number }>({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "1c8bac109f7e",
-      "first": "provider.on('statusChanged', (status: CIP0103StatusEvent) => {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "65fc2f93e887",
-      "first": "provider.on('accountsChanged', (accounts: CIP0103Account[]) => {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "9f5ae62edd98",
-      "first": "provider.on('txChanged', (event: CIP0103TxChangedEvent) => {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "2176ca3e7c75",
-      "first": "provider.on('connected', (result: CIP0103ConnectResult) => {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "6c3e7fd26b37",
-      "first": "import { runCIP0103ConformanceTests } from '@partylayer/conformance-runner';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "2c89e4e60b11",
-      "first": "import {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: preparedSubmission stands for the command payload the app built."
     },
     {
       "hash": "20d6185df185",
       "first": "import { resolveReportedNetwork, detectNetworkMismatch } from '@partylayer/core'",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: status and account stand for CIP-0103 responses read earlier on the page."
     }
   ],
   "apps/demo/content/docs/connect-button.mdx": [
     {
       "hash": "308828b6d6fd",
       "first": "// Party short form (default)",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/dev-and-staging.mdx": [
-    {
-      "hash": "33429601d2fa",
-      "first": "import { PartyLayerKit, ConnectButton } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "JSX excerpts: three alternative ConnectButton usages side by side, not one component."
     }
   ],
   "apps/demo/content/docs/error-handling.mdx": [
     {
       "hash": "b14f878d4b4f",
       "first": "class PartyLayerError extends Error {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "d86d1df06490",
-      "first": "import {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "269b1394e3bd",
-      "first": "client.on('error', (event) => {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/events.mdx": [
-    {
-      "hash": "1d61f7a03e3a",
-      "first": "client.on('session:connected', (event) => {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "27a0533a05b6",
-      "first": "// Each event type has its own handler",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "dc87b7c74e50",
-      "first": "// Good",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Type outline of PartyLayerError (fields and toJSON signature), not runnable code."
     }
   ],
   "apps/demo/content/docs/generic-bridge.mdx": [
     {
-      "hash": "fcc1565701ca",
+      "hash": "1b5b4e74cad9",
       "first": "import { createPartyLayer } from '@partylayer/sdk';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "a9a569c46597",
-      "first": "import { createPartyLayer, configureWindowRules } from '@partylayer/sdk';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/hooks.mdx": [
-    {
-      "hash": "0f8793e1f250",
-      "first": "import { usePartyLayer } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "cf1fc6507cf6",
-      "first": "import { useSubmitTransaction } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "edeb99bf505b",
-      "first": "import { useDamlContract, useChoice } from '@partylayer/react/query';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "fbabb8d182af",
-      "first": "import { useTransactionCostEstimate, usePaidTrafficCost } from '@partylayer/reac",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/multi-party-patterns.mdx": [
-    {
-      "hash": "3caf2f97aece",
-      "first": "import {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/observability.mdx": [
-    {
-      "hash": "e6924104f083",
-      "first": "{ event: 'session:connected', correlationId: 'a1b2c3d4e5f6', walletId: 'console'",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/partylayer-kit.mdx": [
-    {
-      "hash": "944a90f42dcf",
-      "first": "import { PartyLayerKit } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "fcd22bcbabf2",
-      "first": "// Development",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "7972ee177488",
-      "first": "<PartyLayerKit",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "3b8e862facf3",
-      "first": "// Preset themes",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Imports an illustrative wallet package (@walletx/dapp-sdk) that does not exist."
     }
   ],
   "apps/demo/content/docs/privacy-and-reads.mdx": [
     {
       "hash": "0569c60c47df",
       "first": "// apps/tokenization/src/context/DemoContext.tsx",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "5fcc3f460175",
-      "first": "// apps/tokenization/src/lib/invalidate.ts",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Excerpt from the tokenization demo; DemoPartyKey is that demo's own type."
     }
   ],
   "apps/demo/content/docs/production-checklist.mdx": [
     {
-      "hash": "f23c56822810",
-      "first": "// Clears every wallet-holdings instance:",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
       "hash": "db6fb24cd0a5",
       "first": "const { error } = useSubmitTransaction();",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: Notice and messageFor stand for the reader's own UI components."
     },
     {
       "hash": "0711fca4d831",
       "first": "const drift = trafficCostToBigInt(paid) - trafficCostToBigInt(estimate.totalTraf",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: paid and estimate stand for cost values read earlier."
     }
   ],
   "apps/demo/content/docs/react-native.mdx": [
     {
       "hash": "454972044fd3",
       "first": "const client = createReactNativeClient({ network: 'devnet', app: { name: 'My RN ",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: assumes the AsyncStorage import shown in the minimal app above."
     },
     {
       "hash": "a87718fd3807",
       "first": "import { createAsyncStorage } from '@partylayer/react-native/async-storage';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "JSX excerpt: a provider opening tag, not a complete component."
     },
     {
       "hash": "a8acac14be80",
       "first": "// One line per hook; each is a separate example, not one component.",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Reference listing: one line per hook, each a separate example."
     },
     {
       "hash": "3076147adad9",
       "first": "import { ThemeProvider, themes, toReactNativeTheme, applyAccent } from '@partyla",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "JSX excerpt: alternative ThemeProvider usages side by side."
     }
   ],
   "apps/demo/content/docs/testing.mdx": [
     {
       "hash": "5c6ffed8848c",
       "first": "import { createSessionHarness } from '@partylayer/testing';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: onReauthRequired stands for the reader's own callback."
     },
     {
       "hash": "b50feaf69f4a",
       "first": "import {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: wallet, session and query stand for harness inputs built earlier."
     },
     {
       "hash": "138bf6ddf4e4",
       "first": "await page.addInitScript({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/theming.mdx": [
-    {
-      "hash": "ad86acf1265a",
-      "first": "// Light theme (default)",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "04f95fb99941",
-      "first": "import { PartyLayerKit, lightTheme } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "2a6cfa2e789a",
-      "first": "import { PartyLayerProvider, ThemeProvider, darkTheme } from '@partylayer/react'",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Playwright excerpt: page is the test's Page object."
     }
   ],
   "apps/demo/content/docs/token-transfers.mdx": [
     {
       "hash": "0ba868bc6898",
       "first": "const TRANSFER_INSTRUCTION_INTERFACE =",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "4a839f6e08bf",
-      "first": "import {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: instruction id, choice context and disclosures come from the registry calls shown above."
     }
   ],
   "apps/demo/content/docs/transaction-lifecycle.mdx": [
     {
       "hash": "6786e998290f",
       "first": "import { TransactionToast, useTransactionFlow } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/vanilla-js.mdx": [
-    {
-      "hash": "fdd055b004b5",
-      "first": "import { BronAdapter } from '@partylayer/sdk';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "8c5ce4ecb912",
-      "first": "// Connect to a specific wallet",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "ad6f1e1318e2",
-      "first": "const receipt = await client.submitTransaction({",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "611732163af3",
-      "first": "// Query active contracts (wallet balances)",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: commands stands for the command payload the app built."
     }
   ],
   "apps/demo/content/docs/vue.mdx": [
     {
       "hash": "0e2498205753",
       "first": "// main.ts",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Imports ./partylayer, the client module shown in the previous code block."
     },
     {
       "hash": "593726766953",
       "first": "import { useTransactionCostEstimate, usePaidTrafficCost } from '@partylayer/vue'",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: fetchEstimate, fetchPaid and txRef stand for the reader's own fetchers and state."
     },
     {
       "hash": "b62a3c4f01f8",
       "first": "import { useDamlContract, useChoice } from '@partylayer/vue';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/wagmi-for-canton.mdx": [
-    {
-      "hash": "76026ea9de89",
-      "first": "// wagmi 3.x",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/wallet-balances.mdx": [
-    {
-      "hash": "70a037deab7c",
-      "first": "import { TokenBalances } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/wallet-modal.mdx": [
-    {
-      "hash": "9b68552963ea",
-      "first": "<WalletModal",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/wallets/index.mdx": [
-    {
-      "hash": "770c89102c03",
-      "first": "import type {",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    },
-    {
-      "hash": "412143505297",
-      "first": "import { createPartyLayer } from '@partylayer/sdk';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
-    }
-  ],
-  "apps/demo/content/docs/wallets/send.mdx": [
-    {
-      "hash": "4438e800b8c0",
-      "first": "import { useSubmitTransaction } from '@partylayer/react';",
-      "reason": "Not type-checked before the move to MDX (legacy content.tsx examples were not compiled); the content pass fixes or justifies it."
+      "reason": "Fragment: fetchContract, tmplRef and exercise stand for the reader's own fetchers and state."
     }
   ]
 }
