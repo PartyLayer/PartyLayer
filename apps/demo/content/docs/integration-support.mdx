@@ -8,7 +8,7 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-Start with the ready-made React kit or a generated application. If an integration gets stuck, a small reproduction helps maintainers isolate application configuration, PartyLayer behavior and wallet-provider responses.
+Get help integrating PartyLayer into a Canton dApp, or bring a CIP-0103 wallet to PartyLayer. A small public reproduction helps maintainers tell your app's configuration, PartyLayer's behavior and the wallet's responses apart.
 
 ```bash
 npm install @partylayer/react @tanstack/react-query
@@ -16,9 +16,9 @@ npm install @partylayer/react @tanstack/react-query
 
 Follow the [React and Next.js quick start](/docs/quick-start), use the [application generator](/docs/installation), and check the [wallet network and capability directory](/wallets).
 
-Before reporting setup errors, review the [migration guide](/docs/migration) and the CLI [offline diagnostics and release notes](https://github.com/PartyLayer/PartyLayer/tree/main/packages/create-partylayer-app#diagnose-an-existing-application).
+Before you report a setup error, review the [migration guide](/docs/migration) and run the CLI's [offline diagnostics](https://github.com/PartyLayer/PartyLayer/tree/main/packages/create-partylayer-app#diagnose-an-existing-application).
 
-## Application teams [#application]
+## How do I ask for help with my app? [#application]
 
 - Include package versions, framework, browser, target network and wallet name.
 - Link a minimal public reproduction with no credentials, plus the expected and observed result.
@@ -29,16 +29,16 @@ Before reporting setup errors, review the [migration guide](/docs/migration) and
 
 <Callout type="warning">
 
-Never include seed phrases, private keys, access tokens, session cookies, API credentials or private ledger data. For a security vulnerability, follow the repository's [security reporting guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/security-production.md) instead of posting a public reproduction.
+Never include seed phrases, private keys, access tokens, session cookies, API credentials or private ledger data. For a security vulnerability, follow the [security policy](https://github.com/PartyLayer/PartyLayer/blob/main/SECURITY.md) instead of posting a public reproduction.
 
 </Callout>
 
-## Wallet providers [#wallet-provider]
+## How does a wallet join PartyLayer? [#wallet-provider]
 
-Use the shared CIP-0103 announce or official provider-adapter path described in the [generic provider guide](/docs/generic-bridge). Submit registry metadata and evidence through a pull request. New wallets do not need a new PartyLayer-specific package.
+Implement CIP-0103. An in-page wallet announces itself and PartyLayer detects it through its generic path; a popup or remote wallet ships a standard discovery adapter. The [generic bridge guide](/docs/generic-bridge) covers both paths. Submit registry metadata through a pull request. A wallet that supports CIP-0103 needs no PartyLayer-specific package.
 
-Provide supported networks, capabilities, current SDK versions, setup requirements and a usable test flow. Registry inclusion and automated conformance do not replace live connect, rejection, signing, restoration, disconnection and ledger acceptance.
+Include supported networks, capabilities, SDK versions, setup steps and a test flow maintainers can run. A listing does not replace testing the live flows: connect, rejection, signing, restore, disconnect and a ledger transaction.
 
-## Share a verified integration [#reference]
+## How do I share an integration that uses PartyLayer? [#reference]
 
 If your application uses PartyLayer, select “Share a live integration” in the support form and provide the public URL, version and network. Maintainers verify submissions before adding references; submitting a URL does not automatically publish a logo or endorsement. State logo attribution permission explicitly.

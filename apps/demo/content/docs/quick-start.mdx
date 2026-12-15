@@ -3,17 +3,13 @@ title: Quick start
 metaTitle: 'Quick start: connect Canton wallets with one installation'
 description: Install PartyLayer once, add the branded ConnectButton and configure supported Canton wallets, with Vite and Next.js setup, prerequisites and troubleshooting.
 appliesTo:
-  - '@partylayer/react >=3.1.0'
-  - '@partylayer/sdk >=0.20.0'
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
 lastVerified: '2026-12-15'
 ---
 
 Add the PartyLayer wallet picker and account menu to a React app on the Canton Network. One installation
 includes the SDK and reviewed wallet runtimes. No wallet-specific imports or stylesheet import are required.
-
-<Callout type="note" title="Version scope">
-  This guide requires React 3.1.0+ / SDK 0.20.0+. See [release validation](https://github.com/PartyLayer/PartyLayer/blob/main/docs/releasing.md#default-wallet-release-validation) for publication and acceptance evidence.
-</Callout>
 
 Use React 18+ and a supported Node LTS version that meets your framework requirements.
 To complete a real connection, users need a wallet account or extension on your selected network.
@@ -29,7 +25,7 @@ npm run dev
 ```
 
 Use `--template next-ssr` for Next.js App Router. The [CLI guide](https://github.com/PartyLayer/PartyLayer/tree/main/packages/create-partylayer-app)
-lists all six templates. Generated React apps already use the PartyLayer button and attribution.
+lists all six templates. Generated React apps already render the PartyLayer ConnectButton.
 For an existing app, start at [Step 1: Install](#step-1).
 
 ## Step 1: Install [#step-1]
@@ -91,8 +87,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 ```
 
 Use one kit at your application boundary. It owns discovery, client cleanup, theme and
-session context. Keep `walletConnect`, `bron` and `additionalAdapters` objects stable outside
-render or with `useMemo`; changes recreate the client.
+session context. Inline `walletConnect`, `bron` and `additionalAdapters` objects are compared by
+content, so the client is rebuilt only when their values change.
 
 ## Step 3: Add ConnectButton [#step-3]
 
@@ -120,8 +116,9 @@ panel. Hosted login and extension installation remain wallet prerequisites. Pass
 ### Choose a layout [#choose-a-layout]
 
 `layout` on `PartyLayerKit` (or on `ConnectButton` and `WalletModal`) picks one of two connect
-layouts. Both become a bottom sheet on phones, follow `prefers-reduced-motion`, and support every
-theme, locale and right-to-left text.
+layouts (since `@partylayer/react` 3.6.0, like `appIcon`, `explorerUrl` and `balance`). Both become
+a bottom sheet on phones, follow `prefers-reduced-motion`, and support every theme, locale and
+right-to-left text.
 
 **Compact** (the default) is one column: your app's icon and name, then large wallet cards with
 status chips such as **Detected** and **Last used**. The height follows each view.
@@ -163,13 +160,15 @@ balance you read from the ledger beside the party ID in the connected button.
 import { useAccount } from '@partylayer/react';
 
 export function Account() {
-  const { isConnected, status, party, networkId } = useAccount();
+  const { isConnected, status, party, networkId, networkMismatch } = useAccount();
   if (!isConnected) return <p>Wallet: {status}</p>;
+  if (networkMismatch) return <p>Switch your wallet to {networkMismatch.expected}.</p>;
   return <p>{party} · {networkId}</p>;
 }
 ```
 
-Render this inside the kit. A wallet session is not application authentication; use the
+Render this inside the kit. `isConnected` stays true while the wallet is on another network, so
+gate usable UI on `isConnected && !networkMismatch`. A wallet session is not application authentication; use the
 [authentication guide](/docs/authentication) for server-verified sign-in. For optional data hooks,
 wrap the kit in `QueryClientProvider`. In a Next.js client provider, create its stable client with
 `useState(() => new QueryClient())` rather than sharing it across server requests. See
@@ -177,12 +176,12 @@ wrap the kit in `QueryClientProvider`. In a Next.js client provider, create its 
 
 ## Configure wallets [#wallet-config]
 
-- **Network:** set `network` to `devnet`, `testnet` or `mainnet`. The catalog follows network support.
+- **Network:** set `network` to `devnet`, `testnet` or `mainnet`. The wallet list follows each wallet's networks.
 - **Beta wallets (Vala, Ekiden, Supanova, Grofty):** included on their networks; the picker marks them Beta.
-- **Send:** Select the same Canton network in Send Connect and the dApp.
+- **Send:** in the Send Connect browser extension, select the same Canton network as your dApp.
 - **WalletConnect:** supply your own project ID through `walletConnect`.
 - **Bron:** supply your OAuth/API configuration through `bron`.
-- **Custom integrations:** `additionalAdapters` extends the catalog; `adapters` replaces it.
+- **More wallets:** `additionalAdapters` adds wallets to the list; `adapters` replaces the list.
 - **Appearance:** use `theme="auto"`; 14 UI languages, English by default with opt-in browser-language detection (`locale="auto"`), automatic Arabic RTL and explicit locale/direction overrides are supported.
 
 ### Enable WalletConnect [#enable-walletconnect]
@@ -208,18 +207,18 @@ const walletConnect = projectId ? { projectId } : undefined;
 Before deploying, add your production domain to the project's allowed domains in the Reown dashboard.
 
 <Callout type="note">
-  Without a usable id the WalletConnect row is hidden. In a development build
-  (`NODE_ENV=development`) the SDK logs one console warning that says how to enable it;
-  production builds stay silent. An empty or whitespace id (usually an unset variable) and example
-  text such as `YOUR_PROJECT_ID` count as no id. `new WalletConnectAdapter()` throws
-  `WalletConnectSetupError` for them, with an `issue` of `not-configured`,
-  `empty-project-id` or `placeholder-project-id`. To check an id yourself, call
-  `getWalletConnectSetup(config)` from `@partylayer/sdk`.
+  Without a usable project ID, WalletConnect is not offered. In a development build
+  (`NODE_ENV=development`), the picker ends with a "WalletConnect: setup needed" row and the
+  console logs one warning that explains the fix; production builds stay silent. An empty or
+  whitespace ID (usually an unset variable) and example text such as `YOUR_PROJECT_ID` count as
+  no ID. To check an ID yourself, call `getWalletConnectSetup(config)` from `@partylayer/sdk`: it
+  returns `needs-setup` with an `issue` of `not-configured`, `empty-project-id` or
+  `placeholder-project-id`.
 </Callout>
 
-Runtimes ship with the kit and load as needed. A listing or capability declaration is not
-proof of completed live testing. See [wallet capabilities](/docs/wallets) and the
-[acceptance evidence](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-acceptance.md).
+Wallet runtimes ship with the kit and load when needed. A wallet's listing shows what it
+declares; see [wallet capabilities](/docs/wallets) before you rely on an operation, and the
+[published wallet test status](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-acceptance.md).
 
 ## Verify the connection [#verify]
 
@@ -229,11 +228,9 @@ proof of completed live testing. See [wallet capabilities](/docs/wallets) and th
   <Step>Confirm `useAccount()` reports the party and actual wallet network.</Step>
   <Step>Disconnect and confirm the account clears. Test reload/restoration separately; a cached hint alone is not a live connection.</Step>
   <Step>
-    Open a second tab. Tabs follow each other: a connect, a wallet switch or a disconnect in one tab
-    shows in the other (the other tab restores the new session without a wallet prompt, or ends its own
-    without disconnecting the wallet). This uses the client's default browser storage; with a custom
-    `storage` that fires no `storage` events, pass `sessionOptions={{ broadcast: true }}` to carry a
-    disconnect, party change and network change instead.
+    Open a second tab. A connect, wallet switch or disconnect in one tab appears in the other
+    without a new wallet prompt. This uses the client's default browser storage. If you pass a
+    custom `storage` that fires no `storage` events, also pass `sessionOptions={{ broadcast: true }}`.
   </Step>
 </Steps>
 
@@ -250,7 +247,6 @@ proof of completed live testing. See [wallet capabilities](/docs/wallets) and th
 - **Popup blocked:** start from a user click; use the default button to preserve the supported popup flow.
 - **Signing rejected:** check session capabilities, actual network and wallet authentication. Inspect the vendor error.
 - **Signature verification failed:** verify exact challenge bytes/encoding, nonce, origin and independently authorized key. There is no universal vendor algorithm.
-- **Old native session:** caches without an official provider hint need one reconnect. Live party/network checks still apply.
 - **Next.js hydration:** keep the kit in a client boundary. SSR cookie state is a UI hint; protect server content with backend authentication.
 
 ## Next steps [#next-steps]
@@ -258,5 +254,5 @@ proof of completed live testing. See [wallet capabilities](/docs/wallets) and th
 - [Kit configuration](/docs/partylayer-kit) and [ConnectButton](/docs/connect-button).
 - [Authentication](/docs/authentication), [transaction lifecycle](/docs/transaction-lifecycle) and [wallet balances](/docs/wallet-balances).
 - [Token transfers](/docs/token-transfers) and their wallet-specific command requirements.
-- [Protocol ownership and migration](https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md) for existing apps.
+- [Migration](/docs/migration) for existing apps.
 - [Framework-independent SDK](/docs/vanilla-js) for a custom application stack.

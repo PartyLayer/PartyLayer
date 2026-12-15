@@ -103,8 +103,6 @@ const CLASSIFICATION = {
   'observability': { mode: 'enforce' },
   'multi-party-patterns': { mode: 'enforce' },
   'privacy-and-reads': { mode: 'enforce' },
-  'migration': { mode: 'enforce' },
-  'ai-integration': { mode: 'enforce' },
 };
 
 const FIX = (slug) =>

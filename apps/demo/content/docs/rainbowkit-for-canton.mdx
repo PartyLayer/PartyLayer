@@ -16,13 +16,13 @@ PartyLayer is an independent project. It is not RainbowKit, is not affiliated wi
 
 </Callout>
 
-## Install the Canton React wallet kit [#install]
+## How do I install the Canton React wallet kit? [#install]
 
 ```bash
 npm install @partylayer/react @tanstack/react-query
 ```
 
-Use React 18+ and PartyLayer React 3.1.0+ / SDK 0.20.0+. The SDK and supported wallet runtimes are included. You do not install a PartyLayer package for each wallet or import a separate stylesheet.
+Use React 18 or later. The SDK and the wallet runtimes come with `@partylayer/react`; there is no per-wallet package or stylesheet to import.
 
 ```tsx
 // App.tsx — put this component in a 'use client' file in Next.js.
@@ -39,7 +39,7 @@ export default function App() {
 
 The button opens wallet selection and becomes an account menu after connection. Powered by PartyLayer attribution is off by default; `showAttribution` turns it on. Follow the [complete React and Next.js quick start](/docs/quick-start) for provider placement and troubleshooting.
 
-## Start a new application [#new-app]
+## How do I start a new application? [#new-app]
 
 ```bash
 npm create partylayer-app@latest my-dapp -- --template react-vite --pm npm
@@ -49,26 +49,26 @@ npm run dev
 
 For Next.js App Router, select `next-ssr` instead of `react-vite`. Both React starters include the branded connection experience. See [installation and framework requirements](/docs/installation).
 
-## What carries over from RainbowKit [#what-maps]
+## What carries over from RainbowKit? [#what-maps]
 
 - **Connection UI:** use PartyLayerKit and ConnectButton for wallet selection, connection state and the account menu.
 - **Hooks:** useAccount reports Canton party identity; useWallets, useConnect and useDisconnect manage the wallet journey.
-- **Themes:** configure colors, light/dark mode and layout through the [theme system](/docs/theming).
+- **Themes and layout:** pick a theme family or call `darkTheme({ accentColor })`, like RainbowKit's theme functions, and set `layout="compact"` or `"wide"`. See [Theming](/docs/theming).
 - **Authentication:** connect a backend-issued challenge and independently verified signature through the [authentication integration](/docs/authentication).
 - **Activity:** use the [transaction lifecycle](/docs/transaction-lifecycle) to report submitted, confirmed, failed or unknown outcomes.
 
 RainbowKit documents its own React, wagmi and viem setup in the [official installation guide](https://rainbowkit.com/docs/installation). For data-layer differences, read [wagmi concepts on Canton](/docs/wagmi-for-canton).
 
-## Choose wallets and networks explicitly [#wallets]
+## How do I choose wallets and networks? [#wallets]
 
-The [Canton wallet directory](/wallets) lists actual registry entries, networks and capabilities. Choose devnet, testnet or mainnet in your kit configuration. Match the dApp network in Send Connect. Beta wallets are included and marked with a Beta badge. WalletConnect needs your project ID, and Bron needs your application-owned credentials. Hosted-wallet login and wallet approvals remain user actions.
+The [Canton wallet directory](/wallets) lists each wallet's networks and capabilities. Choose `devnet`, `testnet` or `mainnet` in the kit; the picker shows the wallets available there, and wallets still in testing carry a Beta badge. WalletConnect and Bron need your own configuration. Wallet login and approvals remain user actions.
 
-## Connection, sign-in, send and swap have different requirements [#transactions]
+## Does a connected wallet mean a transfer or swap works? [#transactions]
 
 Canton uses party-scoped visibility, Daml contracts and choices. An EVM address, ABI, ENS name or Sign-In with Ethereum flow cannot be substituted for a Canton party or authorization decision.
 
 A successful connection or message signature does not prove a token transfer or swap succeeded. Your application constructs valid token/protocol commands; the selected wallet must support the required operation, and the resulting ledger outcome must be verified. Read [token transfers](/docs/token-transfers) and the [production checklist](/docs/production-checklist).
 
-## Build and verify your integration [#next]
+## How do I build and verify my integration? [#next]
 
-Open the [interactive wallet kit demo](/kit-demo), follow the [quick start](/docs/quick-start), or use [integration support](/docs/integration-support) with a minimal reproduction. Live wallet and ledger acceptance is recorded separately from automated checks; see the [acceptance evidence](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-acceptance.md).
+Open the [interactive wallet kit demo](/kit-demo), follow the [quick start](/docs/quick-start), or ask for [integration support](/docs/integration-support) with a minimal reproduction. Test the wallets you depend on with their live flows; see the [published wallet test status](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-acceptance.md).

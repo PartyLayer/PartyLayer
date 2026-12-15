@@ -8,23 +8,31 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-This guide targets React 3.1.2+, SDK 0.20.1+ and session 1.1.10+. Start from a working application and lockfile, commit that state, and use a branch. Transfer existing network, wallet, theme and authentication settings before replacing a connection boundary.
+This guide helps you upgrade a PartyLayer app on the Canton Network to the current `@partylayer/react` and `@partylayer/sdk` releases (listed on [Installation](/docs/installation#versions)). Start from a working app and a committed lockfile, and work on a branch. Carry over your network, wallet, theme and authentication settings before you replace a connection boundary.
 
-## Choose the scope [#scope]
+## Which changes apply to my app? [#scope]
 
-React v1/v2 applications should review hook mappings and their connection boundary. React 3.1.0/3.1.1 applications should update for coordinated cross-tab logout. SDK applications before 0.20 should review native response and cache changes. Vue and React Native applications keep their framework-specific integration; the React DOM kit is not a replacement for it.
+| Existing application | Recommended change |
+| --- | --- |
+| React v1 or v2, or a hand-built connection UI | Review the hook mappings below, then adopt one `PartyLayerKit` and the default `ConnectButton` where it fits. |
+| React 3.0 to 3.5 | Read [What changes in React 3.6?](#react-3-6) below. |
+| SDK-only app | Update `@partylayer/sdk`; review the native provider and Ledger API changes below. |
+| Custom React UI with an app-owned client | Keep that architecture if it is intentional; do not wrap it in a second kit or client. |
+| Vue, vanilla TypeScript or React Native | Keep the framework's own integration; the React kit is not a Vue or native-mobile component. |
 
-## Install once [#install]
+The [v1-to-v2 guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/react-v2-migration.md) records that historical change. Do not rename hooks globally without checking each return type and its call arguments.
+
+## How do I install the current kit? [#install]
 
 ```bash
 npm install @partylayer/react @tanstack/react-query
 ```
 
-Use the existing package manager. The kit includes the SDK and supported wallet runtimes. Remove an old direct dependency only after checking the app no longer imports it. Existing compatibility integrations may remain intentional; there is no need to add a new wallet-specific package or upgrade every vendor SDK to the same major version.
+Use your existing package manager and lockfile. The kit includes the SDK and the wallet runtimes, so do not add per-wallet PartyLayer packages. Remove an old direct dependency only after you confirm the app no longer imports it. You do not need to upgrade every wallet vendor SDK to the same major version.
 
-## Mount one connection owner [#providers]
+## Where does the kit go? [#providers]
 
-For the default React experience, mount one PartyLayerKit and use ConnectButton. For Next.js App Router, put it in a client provider and keep the root layout server-side. An advanced application-owned client with PartyLayerProvider should keep that architecture unless you deliberately migrate it; adding another kit would create another owner.
+For the default React experience, mount one `PartyLayerKit` and use `ConnectButton`. In the Next.js App Router, put it in a client provider and keep the root layout a Server Component. An app that owns its client through `PartyLayerProvider` can keep that architecture; adding a kit around it would create a second owner.
 
 ```tsx
 'use client';
@@ -44,32 +52,53 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 ```
 
-The QueryClientProvider wrapper is needed for optional /query hooks. The base connection UI can use PartyLayerKit alone. See the [quick start](/docs/quick-start) for the complete root layout, Vite setup and default branded button.
+The `QueryClientProvider` wrapper is needed only for the `@partylayer/react/query` hooks; the base connection UI works with `PartyLayerKit` alone. See the [quick start](/docs/quick-start) for the root layout and the Vite setup.
 
-## Review hook contracts [#hooks]
+## Which hooks replace the old ones? [#hooks]
 
-- useAccount() reads the reactive account. Main-entry useSession() reads the session-store view; useClientSession() preserves the old SDK-session getter.
-- Main-entry action hooks and @partylayer/react/query hooks have different return shapes. Check call arguments and mutation methods before changing an import.
-- Keep your own stable QueryClient when using the query entry point. Read the [hooks reference](/docs/hooks) for exact signatures.
+| Intent | Current entry point and behavior |
+| --- | --- |
+| Reactive account and status | `useAccount()` from `@partylayer/react` |
+| Reactive session-store view | `useSession()` from `@partylayer/react`; not the old SDK session getter |
+| The old SDK session getter | `useClientSession()` from `@partylayer/react` (deprecated) |
+| Connection and wallet actions | The main-entry hooks keep their action methods and local state |
+| TanStack Query data and mutation hooks | `@partylayer/react/query`, inside your own `QueryClientProvider` |
 
-## Preserve CIP-0103 and native session behavior [#cip-0103]
+The two entry points have different return shapes: the main-entry `useConnect()` returns `connect(options)`, while the query mutations return TanStack mutation state. Keep one stable `QueryClient`, and check the [hooks reference](/docs/hooks) before you move an import.
 
-The official discovery client owns the native CIP-0103 connection. Do not restore another identity from a UI cache. Old native caches without the official provider hint require one explicit reconnect; failed live account/network checks must not show an old connected account. OneSwap requires a fresh connection.
+## What changes in React 3.6? [#react-3-6]
 
-Native asProvider() Ledger API requests return raw wallet JSON. Migrate code that parsed result.response only on that path. The SDK ledgerApi() method retains its string envelope, and compatibility bridges keep their documented projections. Accounts, key metadata and native transaction events preserve their real provider shape.
+- **Language:** the wallet UI is English unless you set `locale`. To follow the browser language as before, pass `locale="auto"`.
+- **Wrong network:** `useAccount()` and `useSession()` return `networkMismatch` (`{ expected, actual }` or `null`). `isConnected` stays true, so gate usable UI on `isConnected && !networkMismatch`.
+- **Cookie SSR:** a `storage` passed through `sessionOptions` now holds the session snapshot (party, network, timestamps), so a server can render a "last connected" hint. Pass `persistSnapshot: false` to store only a marker.
+- **Connect UI:** the `layout` prop picks `'compact'` (the default) or `'wide'`.
 
-Read the [protocol decision](https://github.com/PartyLayer/PartyLayer/blob/main/docs/protocol-ownership.md) and the [complete migration checklist](https://github.com/PartyLayer/PartyLayer/blob/main/docs/migration.md). Never automatically resubmit an uncertain transaction after a timeout or command-ID mismatch.
+## What changes for CIP-0103 sessions? [#cip-0103]
 
-## Verify before shipping [#verify]
+CIP-0103 wallets connect through one generic path; do not restore another identity from a UI cache. A session cached by an older version without the provider hint needs one explicit reconnect, and a failed live account or network check never shows an old connected account. After the upgrade, users of some hosted wallets, such as OneSwap, connect once more because the earlier session is not restored.
 
-- Build/typecheck changed call sites; test connect, rejection, restore, account/network changes and cross-tab logout.
-- Check network/channel policy: Match the dApp network in Send Connect. Vala requires Devnet beta. Configure WalletConnect/Bron with your own settings.
-- Verify backend authentication independently. Validate transfers and swaps with valid commands, test funds and independent ledger confirmation.
+`client.asProvider()` Ledger API requests now return the wallet's raw JSON. Remove the old `JSON.parse(result.response)` only on that path: `client.ledgerApi()` and the SDK ledger hooks keep their `{ response: string }` result. Accounts, key metadata and transaction events keep the wallet's own CIP-0103 shape. Never resubmit a transaction automatically after a timeout or a command-ID mismatch; treat the outcome as unknown and check the ledger.
 
-<Callout type="note">
+## Which wallet classes are deprecated? [#deprecated-wallet-classes]
 
-CLI 0.7.0 and newer include offline --doctor diagnostics. CLI 0.7.0 is published on npm, with public installation and a generated React production build verified. Doctor checks installation metadata; it does not establish wallet or ledger acceptance.
+The default client no longer uses the per-wallet classes that older releases exported:
 
-</Callout>
+- `LoopAdapter`: Loop now connects through Loop's own CIP-0103 provider. To keep the old path for now, pass `new LoopAdapter()` in `adapters` or `additionalAdapters`; it replaces the default path, and the two never both start on one page. A session saved by `LoopAdapter` signs out once after the upgrade.
+- `NightlyAdapter`: remove it. Nightly connects through the generic announce path, and Nightly 1.51.54 no longer has the methods this class used.
+- `ConsoleAdapter`: Console connects through the generic announce path. For its mobile QR mode, import the class from `@partylayer/adapter-console` and pass it in `adapters`.
+- `SendAdapter`: remove it. Send connects through the generic announce path.
 
-Use the [AI integration guide](/docs/ai-integration) to give a coding assistant this same migration contract.
+`getBuiltinAdapters()` returns only the synchronous legacy subset (Loop and Cantor8), for a client that passes its own `adapters` list. The default client loads Cantor8 on demand, the first time it lists wallets or restores a session on a network Cantor8 supports; until then `client.getAdapter('cantor8')` returns `undefined`.
+
+## How do I verify the upgrade? [#verify]
+
+<Steps>
+  <Step>Build and typecheck the app, and exercise every hook call site you changed.</Step>
+  <Step>Check the network and registry channel. In the Send Connect browser extension, select the same network as the dApp. Vala is listed on Devnet only. Configure WalletConnect and Bron with your own settings.</Step>
+  <Step>Test connect, rejection, reload, account and network changes, and disconnect in two tabs. A logout must not come back from a UI cache.</Step>
+  <Step>Test backend sign-in separately from message signing, and confirm transfers and swaps with valid commands, test funds and an independent ledger check.</Step>
+</Steps>
+
+To check an existing app offline, run `npx create-partylayer-app@latest --doctor .`. It checks installed packages, peers and Node.js; it does not connect a wallet or touch the ledger.
+
+Use the [AI integration guide](/docs/ai-integration) to give a coding assistant the same upgrade steps.

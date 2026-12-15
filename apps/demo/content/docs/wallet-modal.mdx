@@ -7,7 +7,7 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-`WalletModal` is a multi-state modal dialog that guides users through the wallet connection flow. It displays available wallets, handles the connection process, and shows success, error, or installation states.
+`WalletModal` is the PartyLayer wallet picker for Canton dApps. It lists the wallets available on your network, with CIP-0103 wallets first, and takes the user through connecting, success and error states.
 
 <Callout type="tip">
 
@@ -15,7 +15,7 @@ lastVerified: '2026-12-15'
 
 </Callout>
 
-## Basic Usage [#basic-usage]
+## How do I open it myself? [#basic-usage]
 
 ```tsx
 import { useState } from 'react';
@@ -42,44 +42,36 @@ function App() {
 }
 ```
 
-## Props [#props]
+## Which props does it take? [#props]
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `isOpen` | `boolean` | — | Controls whether the modal is visible. |
-| `onClose` | `() => void` | — | Called when the modal is dismissed (overlay click, close button, or Escape key). |
-| `onConnect` | `(sessionId: string) => void` | — | Called when a wallet connection succeeds. Receives the new session ID. |
-| `walletIcons` | `Record<string, string>` | — | Custom wallet icon URLs, keyed by walletId. Overrides registry and PartyLayerKit icons. |
-| `rememberLastWallet` | `boolean` | `true` | List the wallet of the last successful connection first, marked "Last used", while it is still listed on the same network. Stores only the wallet id and network in localStorage (partylayer:last-wallet:v1). Also a PartyLayerKit prop. |
-| `layout` | `"compact" \| "wide"` | `"compact"` | The modal's layout; see Layout below. Also a ConnectButton and PartyLayerKit prop. |
-| `appName` | `string` | — | Your app's name in the modal's brand header. Defaults to PartyLayerKit's appName. |
-| `appIcon` | `string` | — | URL of your app's icon for the brand header. Also a PartyLayerKit prop. |
-| `walletConnectSetup` | `WalletConnectSetupStatus \| null` | — | Development builds only: the result of getWalletConnectSetup(). When it says needs-setup, the list ends with a "WalletConnect: setup needed" row linking to the project dashboard. Never shown in production or test builds. PartyLayerKit passes it for the default catalog. |
+<PropsTable of="WalletModal" />
 
-## Layout [#layout]
+This table is generated from `WalletModalProps` in the `@partylayer/react` source each time the site is built.
 
-Two layouts, chosen with `layout` on the modal, the ConnectButton or PartyLayerKit.`"compact"` (the default) is one column of about 390px: your app's icon and name above large wallet cards with status chips (Last used, Detected), and a height that morphs between views. `"wide"` is two panes on desktop: the wallet list, grouped into Last used, Detected, CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is and then shows the QR code, the connecting state or the error for the wallet you picked. Both draw the QR code with your wallet's logo in its centre, show a ring that orbits the wallet's logo while it waits, and take the outcome's colour when it answers.
+## Which layouts are there? [#layout]
 
-On wide screens the modal is a centred panel (440px; the theme's `modalWidth`). At 560px and below, or on a touch screen up to 768px, it becomes a bottom sheet: full width, top corners rounded, no backdrop blur, and the bottom padded by the safe-area inset. The inset is non-zero only when the page sets `viewport-fit=cover` in its viewport meta tag. The switch is pure CSS. Motion follows `prefers-reduced-motion` and the theme's `motion` option.
+Two layouts, chosen with `layout` on the modal, the ConnectButton or PartyLayerKit. `"compact"` (the default) is one column of about 390px: your app's icon and name above large wallet cards with status chips (Last used, Detected), and a height that morphs between views. `"wide"` is two panes on desktop: the wallet list, grouped into Last used, CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is and then shows the QR code, the connecting state or the error for the wallet you picked. Both draw the QR code with your wallet's logo in its centre, show a ring that orbits the wallet's logo while it waits, and take the outcome's colour when it answers.
 
-## Modal Flow States [#flow-states]
+On larger screens the modal is a centred panel: about 390px wide in the compact layout and 800px in the wide layout. At 560px and below, or on a touch screen up to 768px, it becomes a bottom sheet: full width, top corners rounded, no backdrop blur, and the bottom padded by the safe-area inset. The inset is non-zero only when the page sets `viewport-fit=cover` in its viewport meta tag. The switch is pure CSS. Motion follows `prefers-reduced-motion` and the theme's `motion` option.
+
+## Which states does it go through? [#flow-states]
 
 The modal transitions through several states during the connection process:
 
 ### 1. Wallet List
 
-The default view showing all available wallets. Wallets are grouped into two categories:
+The default view lists the wallets available on your network in two sections:
 
-- **CIP-0103 Native**: wallets flagged `cip0103.native` in the registry (shown first with a "CIP-0103" badge)
-- **Registry Wallets**: verified wallets from the PartyLayer registry
+- **CIP-0103 Native**: wallets marked `cip0103.native` in the registry, shown first with a CIP-0103 badge.
+- **Available**: the other wallets in the registry for this network (the section is called **Wallets** when none is native).
 
-Each row shows the wallet name, icon and where the connection happens (extension, phone, popup). Badges: CIP-0103, Beta, and Detected for a wallet that announced itself in this browser. The last wallet used on this network is listed first, marked "Last used". The wallet guide ("New to Canton wallets?") explains each badge. With more than five wallets a search field appears.
+Each row shows the wallet name, icon and where the connection happens (extension, phone, popup). Badges: CIP-0103, Beta, and Detected for a wallet that announced itself in this browser. The last wallet used on this network is listed first, marked "Last used". The wallet guide ("New to Canton wallets?") explains each badge. With more than six wallets, a search field appears.
 
 ### 2. Connecting
 
 After selecting a wallet, the modal shows a connecting state with the wallet's icon and a progress ring. The wallet's native UI (extension popup, QR code, deep link) activates during this phase. The view appears only once the attempt has run 150 ms, so a wallet that answers at once goes straight to its outcome. After 8 seconds a hint says where the request may be (another browser window, or behind this one for a popup wallet).
 
-For a QR pairing, a Copy link button copies the pairing link (only a WalletConnect` wc:` URI or an allowlisted wallet page is ever copied), and on phones an "Open in wallet" button opens it. A custom-scheme link opens in the same tab.
+For a QR pairing, a Copy link button copies the pairing link (only a WalletConnect `wc:` URI or an allowlisted wallet page is ever copied), and on phones an "Open in wallet" button opens it. A custom-scheme link opens in the same tab.
 
 ### 3. Success
 
@@ -91,13 +83,13 @@ If connection fails, the modal shows the error message with a "Try Again" button
 
 ### 5. Not Installed
 
-If the selected wallet isn't detected, the modal shows an installation prompt with a link to the wallet's website (from the wallet's `website` field, with a built-in fallback URL for known wallets). Mobile flows may also show a deep-link button.
+If the selected wallet isn't detected, the modal shows an installation prompt with a link to the wallet's homepage from the registry (with a built-in fallback URL for known wallets). Mobile flows may also show a deep-link button.
 
-## Registry Status [#registry-status]
+## What happens if the wallet list cannot load? [#registry-status]
 
-The modal displays a subtle registry status indicator showing whether wallet data is from a live registry fetch, cached, or if the registry is unreachable (with an offline badge).
+The modal says why: the device is offline, or the wallet registry could not be reached or verified. It offers Try Again. Apps that want their own indicator can read `useRegistryStatus()`.
 
-## Keyboard Navigation [#keyboard]
+## Which keyboard controls does it support? [#keyboard]
 
 - On open, focus goes to the search field (with a mouse or trackpad) or the first wallet; on a touch screen the search is never focused, so the keyboard does not cover the list
 - On every view change, focus moves to the new view's heading, which also labels the dialog
@@ -105,7 +97,7 @@ The modal displays a subtle registry status indicator showing whether wallet dat
 - `Escape`: closes the modal (explicit handler)
 - Wallet options are standard buttons, so `Tab` moves focus between them and `Enter` or `Space` activates the focused wallet (native browser behavior)
 
-## Custom Wallet Icons [#custom-icons]
+## How do I set wallet icons? [#custom-icons]
 
 You can override wallet icons at the modal level (in addition to `PartyLayerKit`):
 

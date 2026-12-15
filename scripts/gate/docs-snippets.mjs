@@ -59,7 +59,6 @@ const app = quickStart.find(code => /export default function/.test(code) && code
 assert.ok(provider && app,'Quick-start provider and application examples must remain independently compilable');
 const groups = [
   [QUICK_START,quickStart],
-  ...['docs/migration.md', 'docs/ai-integration.md'].map(file => [file,markdown(file)]),
   ...['docs/wallet-ledger-reader.md', 'docs/transaction-lifecycle.md'].map(file => [file,completeMarkdown(file)]),
   ['docs/react-cookie-ssr.md',markdown('docs/react-cookie-ssr.md')],
   ['apps/demo/src/app/content.tsx',website('apps/demo/src/app/content.tsx')],

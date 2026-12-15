@@ -7,9 +7,9 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-`ConnectButton` is a ready-to-use component that handles the entire wallet connection lifecycle. It renders a connect button when disconnected and shows the connected party ID with a disconnect dropdown when connected.
+`ConnectButton` is PartyLayer's ready-made Connect Wallet button for Canton dApps. Disconnected, it opens the wallet picker. Connected, it shows the party and an account menu with network, activity, copy, switch and disconnect actions.
 
-## Basic Usage [#basic-usage]
+## How do I use it? [#basic-usage]
 
 ```tsx
 import { ConnectButton } from '@partylayer/react';
@@ -24,30 +24,15 @@ function Navbar() {
 }
 ```
 
-## Props [#props]
+## Which props does it take? [#props]
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `label` | `string` | `"Connect Wallet"` | Text shown on the button when disconnected. |
-| `accountStatus` | `"avatar" \| "address" \| "full"` | `"full"` | Choose avatar-only, address-only or full account button display. |
-| `connectedLabel` | `"address" \| "wallet" \| "custom"` | `"address"` | What to display when connected: the party short form (hint::abcd…wxyz), the wallet name from the registry, or a custom format. |
-| `formatAddress` | `(partyId: string) => string` | — | Custom formatter for the connected label. Only used when connectedLabel="custom". |
-| `className` | `string` | — | CSS class name for the outer container. |
-| `style` | `CSSProperties` | — | Inline styles for the outer container. |
-| `showDisconnect` | `boolean` | `true` | Show the account dropdown and disconnect action. False renders a compact account display without the menu. |
-| `holdings` | `AccountHoldings` | — | Authorized holdings bound to the exact party and CAIP-2 network; shows available and locked balances in the account panel. |
-| `showNetwork` | `"auto" \| "always" \| "never"` | `"auto"` | Network chip beside the account. "auto" shows Devnet and Testnet and hides Mainnet; "always" also shows Mainnet; "never" hides it. The menu always names the network. |
-| `layout` | `"compact" \| "wide"` | `"compact"` | Layout of the wallet modal and the account panel (see the WalletModal docs). Also a PartyLayerKit prop. |
-| `explorerUrl` | `(partyId: string, network: string) => string \| undefined` | — | A link to the party on a block explorer, shown in the account panel as "View on Explorer". Only https links are shown; return undefined to hide it. |
-| `balance` | `ReactNode` | — | Optional balance shown after the party ID in the connected button, for example a formatted amount from your own ledger read. |
+<PropsTable of="ConnectButton" />
 
-## Button States [#states]
+This table is generated from `ConnectButtonProps` in the `@partylayer/react` source each time the site is built.
 
-With optional backend authentication, the same button also offers explicit sign-in and app sign-out. Transactions recorded through useTransactionFlow appear in the account panel automatically. The panel shows the actual connected network, wallet-side change guidance and any supplied authorized holdings. See [Authentication](/docs/authentication),[Transaction lifecycle](/docs/transaction-lifecycle) and [Wallet balances](/docs/wallet-balances).
+## Which states does the button show? [#states]
 
-`ConnectButton` automatically transitions between three states:
-
-Every state is 40px tall with a 148px minimum width, so switching between them does not move the layout. Hover, press and keyboard focus come from one stylesheet the component inserts once; keyboard focus shows a 2px ring in the theme's focus colour.
+`ConnectButton` moves between three states: disconnected, connecting (including restoring a saved session) and connected. Every state is 40px tall with a 148px minimum width, so switching between them does not move the layout. Hover, press and keyboard focus come from one stylesheet the component inserts once; keyboard focus shows a 2px ring in the theme's focus colour.
 
 ### Disconnected
 
@@ -65,7 +50,9 @@ While a saved session is restored, the server render and the first moments of th
 
 ### Connected
 
-Shows the party in its short form, `hint::abcd…wxyz`: the hint in the interface font and the fingerprint in monospace, skipping the `1220` prefix every party shares. The hint is chosen by whoever created the party, so it is never shown without fingerprint characters. On Devnet and Testnet a network chip sits beside it (see `showNetwork`); its name is part of the button's accessible label, not a separate stop. A ring on the avatar marks a transaction that is awaiting approval or whose outcome is unknown.
+Shows the party in its short form, `hint::abcd…wxyz`: the hint in the interface font and the fingerprint in monospace, skipping the `1220` prefix every party shares. The hint is chosen by whoever created the party, so it is never shown without fingerprint characters. On Devnet and Testnet a network chip sits beside it (see `showNetwork`); its name is part of the button's accessible label, not a separate stop. A ring on the avatar marks a transaction that is awaiting approval or whose outcome is unknown. When the wallet is on a different network than your app, the button says "Wrong network" and the menu explains how to switch in the wallet.
+
+With optional backend authentication, the same button also offers sign-in and app sign-out. Transactions recorded through `useTransactionFlow` appear in the account panel automatically, and the panel shows the connected network and any authorized holdings you pass. See [Authentication](/docs/authentication), [Transaction lifecycle](/docs/transaction-lifecycle) and [Wallet balances](/docs/wallet-balances).
 
 The account menu (a popover, or a bottom sheet on narrow screens) shows:
 
@@ -73,15 +60,17 @@ The account menu (a popover, or a bottom sheet on narrow screens) shows:
 - **Callouts**: wrong network, an unknown transaction outcome, or an approval in progress
 - **Recent transactions** and authorized **holdings**
 - **Copy party ID**: copies the full id, never the short form
+- **View on Explorer**: shown when you pass `explorerUrl` and it returns an https link
+- **Switch Wallet**: opens the picker to connect a different wallet
 - **Disconnect**: asks first while a transaction is open, with Stay connected as the default, because disconnecting does not cancel it
 
-## Keyboard Navigation [#keyboard]
+## Which keyboard controls does it support? [#keyboard]
 
 Opening the wallet dialog moves focus inside. Tab and Shift+Tab stay within the dialog; Escape closes it and returns focus to the opener. Wallet-owned approval windows keep their own keyboard handling.
 
 The connected account menu supports Enter/Space, Arrow Up/Down, Home/End, Escape to close and return to the account button, and Tab to leave the menu. Avatar-only buttons include an accessible account name. The component's buttons do not submit an enclosing application form.
 
-## Connected Label Formats [#connected-label]
+## How do I change the connected label? [#connected-label]
 
 ```tsx
 // Party short form (default)
@@ -100,7 +89,7 @@ The connected account menu supports Enter/Space, Arrow Up/Down, Home/End, Escape
 // Result: "Connected: party::abc1..."
 ```
 
-## Custom Styling [#custom-styling]
+## How do I style it? [#custom-styling]
 
 You can override styles with the `style` and `className` props:
 
@@ -111,15 +100,9 @@ You can override styles with the `style` and `className` props:
 />
 ```
 
-<Callout type="tip" title="Custom Button">
+## How do I build my own connect button? [#without-connect-button]
 
-If you need full control over the button rendering, use the `WalletModal` component directly with your own trigger button, plus the `useAccount` and `useDisconnect` hooks. See [WalletModal](/docs/wallet-modal) for details.
-
-</Callout>
-
-## Building a Custom Connect Button [#without-connect-button]
-
-For full control, skip `ConnectButton` and use hooks directly:
+For full control, skip `ConnectButton` and use `WalletModal` with your own trigger, plus the `useAccount` and `useDisconnect` hooks:
 
 ```tsx
 import { useState } from 'react';
@@ -134,7 +117,7 @@ function CustomConnect() {
     return (
       <div>
         <span title={String(party)}>{formatPartyId(String(party)).short}</span>
-        <button onClick={() => disconnect()}>Disconnect</button>
+        <button onClick={() => disconnect().catch(() => {})}>Disconnect</button>
       </div>
     );
   }
@@ -151,3 +134,5 @@ function CustomConnect() {
   );
 }
 ```
+
+`disconnect()` rejects when the wallet fails to disconnect, and also records the error in `error`; catch the rejection when you render `error` yourself. See [WalletModal](/docs/wallet-modal) for the modal's props.
