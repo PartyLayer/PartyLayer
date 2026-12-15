@@ -1,0 +1,518 @@
+/*
+ * Direction A, "Studio": a full-bleed workbench. The stage (live button in an
+ * app bar, the picker preview, the three connected states) takes the wide
+ * column; a 360px options rail stays in view beside it; the code for the
+ * current options sits under the stage. Layout is CSS only, so the server
+ * paints the final layout at every width.
+ */
+
+.page {
+  --gutter: 32px;
+}
+
+/* ─── Top bar ───────────────────────────────────────────────────────────── */
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 64px;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.brand {
+  display: inline-flex;
+  border-radius: 8px;
+}
+
+.brand img {
+  display: block;
+  width: 144px;
+  height: 30px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--kd-fg-2);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms var(--kd-ease), color 150ms var(--kd-ease);
+}
+
+.nav a:hover {
+  background: var(--kd-muted);
+  color: var(--kd-fg);
+}
+
+/* ─── Intro ─────────────────────────────────────────────────────────────── */
+
+.main {
+  padding: 0 var(--gutter) 40px;
+}
+
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 64px;
+  padding: 44px 0 32px;
+}
+
+.eyebrow {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--kd-fg-2);
+}
+
+.h1 {
+  max-width: 13em;
+  margin: 0;
+  font-size: clamp(2.25rem, 1.1rem + 3.1vw, 4rem);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.048em;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 34em;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--kd-fg-2);
+}
+
+.guides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 14px;
+}
+
+.guides a {
+  color: var(--kd-link);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+/* ─── Workbench ─────────────────────────────────────────────────────────── */
+
+.bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-areas:
+    "stage rail"
+    "export rail";
+  align-items: start;
+  gap: 20px;
+}
+
+.stage {
+  grid-area: stage;
+  border-radius: 28px;
+  background: var(--kd-surface);
+  box-shadow: inset 0 0 0 1px var(--kd-line), var(--kd-shadow-card);
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* The app bar the live button lives in: what a visitor's own header looks like. */
+.appBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 72px;
+  padding: 0 20px 0 24px;
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.appName {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.appGlyph {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--kd-fg);
+}
+
+.liveLabel {
+  margin-left: auto;
+  font: 12px/1 var(--kd-mono);
+  color: var(--kd-fg-3);
+}
+
+/* Fixed height: the live button changes width with its state, never height. */
+.liveButton {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.canvas {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 36px 24px 22px;
+  background: var(--kd-muted);
+}
+
+.picker {
+  height: 560px;
+}
+
+.canvasNote {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--kd-fg-3);
+  text-align: center;
+}
+
+.states {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 24px 18px;
+  border-top: 1px solid var(--kd-line);
+}
+
+.statesLabel {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stateList {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+}
+
+/* Each picture has a fixed box: arriving after hydration moves nothing. */
+.state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  flex: 0 0 216px;
+  padding: 12px 8px 10px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--kd-line);
+  transition: box-shadow 150ms var(--kd-ease);
+}
+
+.state > div {
+  height: 44px;
+}
+
+.state code {
+  font: 12px/1 var(--kd-mono);
+  color: var(--kd-fg-3);
+}
+
+.state[data-active] {
+  box-shadow: inset 0 0 0 2px var(--kd-brand);
+}
+
+.state[data-active] code {
+  color: var(--kd-fg);
+  font-weight: 600;
+}
+
+/* ─── Options rail ──────────────────────────────────────────────────────── */
+
+.rail {
+  grid-area: rail;
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  background: var(--kd-surface);
+  box-shadow: inset 0 0 0 1px var(--kd-line), var(--kd-shadow-card);
+  scrollbar-width: thin;
+}
+
+.railHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--kd-line);
+  background: var(--kd-surface);
+}
+
+.railTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.railGroup {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+}
+
+.railGroup + .railGroup {
+  border-top: 1px solid var(--kd-line);
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--kd-fg-3);
+}
+
+/* ─── Code ──────────────────────────────────────────────────────────────── */
+
+.export {
+  grid-area: export;
+  display: grid;
+  gap: 16px;
+  padding-top: 28px;
+  min-width: 0;
+}
+
+.exportHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.exportText {
+  margin: 0;
+  font-size: 14px;
+  color: var(--kd-fg-2);
+}
+
+.h2 {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* ─── Sections ──────────────────────────────────────────────────────────── */
+
+.section {
+  margin-top: 96px;
+  display: grid;
+  gap: 24px;
+}
+
+.sectionHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px 64px;
+}
+
+.sectionText {
+  max-width: 34em;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--kd-fg-2);
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.session {
+  grid-column: span 1;
+}
+
+.tools:not(:has(.connected)) .session {
+  grid-column: 1 / -1;
+}
+
+.connected {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.transfer {
+  grid-column: 1 / -1;
+}
+
+.stats {
+  max-width: 640px;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 40px;
+  padding: 24px var(--gutter);
+  border-top: 1px solid var(--kd-line);
+  font-size: 13px;
+  color: var(--kd-fg-3);
+}
+
+/* ─── Narrower screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .bench {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .page {
+    --gutter: 24px;
+  }
+}
+
+@media (max-width: 960px) {
+  .intro,
+  .sectionHead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bench {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "stage"
+      "rail"
+      "export";
+  }
+  .rail {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .railHead {
+    position: static;
+    grid-column: 1 / -1;
+  }
+  .railGroup + .railGroup {
+    border-top: 0;
+  }
+  .railGroup:nth-child(n + 4) {
+    border-top: 1px solid var(--kd-line);
+  }
+  .railGroup:nth-child(2n + 1) {
+    border-left: 1px solid var(--kd-line);
+  }
+  .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session,
+  .connected {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    --gutter: 16px;
+  }
+  .nav a:nth-child(-n + 2) {
+    display: none;
+  }
+  .nav a {
+    padding: 0 10px;
+  }
+  .intro {
+    padding: 28px 0 24px;
+  }
+  .h1 {
+    letter-spacing: -0.04em;
+    line-height: 1.02;
+  }
+  .appBar {
+    height: 64px;
+    padding: 0 12px 0 16px;
+  }
+  .liveLabel {
+    display: none;
+  }
+  .liveButton {
+    margin-left: auto;
+  }
+  .canvas {
+    padding: 20px 12px 16px;
+  }
+  .picker {
+    width: 100%;
+    height: 520px;
+  }
+  .states {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+  }
+  .stateList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .state {
+    flex: none;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .state:first-child {
+    grid-column: 1 / -1;
+  }
+  .rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .railGroup:nth-child(2n + 1) {
+    border-left: 0;
+  }
+  .railGroup + .railGroup {
+    border-top: 1px solid var(--kd-line);
+  }
+  .connected {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .section {
+    margin-top: 72px;
+  }
+}

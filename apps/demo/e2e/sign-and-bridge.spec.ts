@@ -18,7 +18,7 @@ test.describe('Sign Message & CIP-0103 Bridge', () => {
     await page.goto('/kit-demo');
     await page.waitForLoadState('networkidle');
     // Wait for page heading to ensure full render
-    await expect(page.getByRole('heading', { name: /One SDK for every/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Canton wallet connection playground' })).toBeVisible({ timeout: 15000 });
   });
 
   test('sign and bridge panels only visible when connected', async ({ page }) => {

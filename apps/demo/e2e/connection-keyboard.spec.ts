@@ -169,7 +169,8 @@ test('localized wallet controls and dialog fit a mobile viewport', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   await selectWalletLanguage(page, 'tr');
   await page.getByRole('button', { name: 'Cüzdan Bağla', exact: true }).click();
-  const dialog = page.locator('.pl-panel');
+  // The playground also stages an inert, aria-hidden picker: take the live one.
+  const dialog = page.getByRole('dialog').locator('.pl-panel');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: /Canton Demo Wallet/ })).toBeVisible();
   // The mobile sheet slides up on open: measure the settled layout.

@@ -11,18 +11,19 @@
 
 import { test, expect } from '@playwright/test';
 
-// Kit-demo design tokens (from apps/demo/src/app/kit-demo/page.tsx)
-const LIGHT_BG = 'rgb(255, 255, 255)'; // #FFFFFF
-const DARK_BG = 'rgb(11, 15, 26)';     // #0B0F1A
+// Kit-demo canvas tokens (apps/demo/src/app/kit-demo/playground.module.css),
+// the landing's canvas in each theme.
+const LIGHT_BG = 'rgb(250, 250, 249)'; // #FAFAF9
+const DARK_BG = 'rgb(11, 12, 14)';     // #0B0C0E
 
 test.describe('Theme Switching — Kit Demo', () => {
   test('default theme is light', async ({ page }) => {
     await page.goto('/kit-demo');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByRole('heading', { name: /One SDK for every/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Canton wallet connection playground' })).toBeVisible({ timeout: 15000 });
 
-    // The root container div should have light background
-    const rootContainer = page.locator('div[style*="min-height"]').first();
+    // The playground's root carries the page theme
+    const rootContainer = page.locator('[data-kit-demo]');
     await expect(rootContainer).toHaveCSS('background-color', LIGHT_BG);
 
     // The "Light" theme button should appear selected (has brand50 background and font-weight 600)
@@ -33,7 +34,7 @@ test.describe('Theme Switching — Kit Demo', () => {
   test('switching to dark theme changes background', async ({ page }) => {
     await page.goto('/kit-demo');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByRole('heading', { name: /One SDK for every/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Canton wallet connection playground' })).toBeVisible({ timeout: 15000 });
 
     // Click "Dark" theme button
     const darkBtn = page.getByRole('button', { name: 'Dark' });
@@ -41,7 +42,7 @@ test.describe('Theme Switching — Kit Demo', () => {
     await darkBtn.click();
 
     // Background should change to dark
-    const rootContainer = page.locator('div[style*="min-height"]').first();
+    const rootContainer = page.locator('[data-kit-demo]');
     await expect(rootContainer).toHaveCSS('background-color', DARK_BG, { timeout: 3000 });
   });
 
@@ -51,7 +52,7 @@ test.describe('Theme Switching — Kit Demo', () => {
 
     await page.goto('/kit-demo');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByRole('heading', { name: /One SDK for every/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Canton wallet connection playground' })).toBeVisible({ timeout: 15000 });
 
     // Click "Auto" theme button
     const autoBtn = page.getByRole('button', { name: 'Auto' });
@@ -59,7 +60,7 @@ test.describe('Theme Switching — Kit Demo', () => {
     await autoBtn.click();
 
     // Background should be dark (respects system preference)
-    const rootContainer = page.locator('div[style*="min-height"]').first();
+    const rootContainer = page.locator('[data-kit-demo]');
     await expect(rootContainer).toHaveCSS('background-color', DARK_BG, { timeout: 3000 });
   });
 });
