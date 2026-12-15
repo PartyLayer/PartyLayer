@@ -10,8 +10,8 @@
   "headEdits": [
     {
       "field": "description",
-      "to": "Send PartyLayer events and logs to OpenTelemetry, Sentry or Datadog through a small telemetry sink, keep Canton party data private, and instrument token reads and writes.",
-      "reason": "Wording: 'telemetry sink' instead of 'adapter'."
+      "to": "Send PartyLayer events and logs to OpenTelemetry, Sentry or Datadog through your own telemetry sink, keep Canton party data private, and instrument token reads.",
+      "reason": "The description was 176 characters; rewritten to 160, with 'telemetry sink' instead of 'adapter'."
     }
   ],
   "edits": [

@@ -10,8 +10,8 @@
   "headEdits": [
     {
       "field": "description",
-      "to": "How a Canton wallet joins PartyLayer through CIP-0103 with no per-wallet package: announce for in-page wallets, an official provider SDK for popup or remote ones.",
-      "reason": "Uses 'official provider SDK' instead of 'discovery adapter' for Path B."
+      "to": "How a Canton wallet joins PartyLayer through CIP-0103 with no per-wallet package: announced in the page, or an official provider SDK for popup wallets.",
+      "reason": "The description was 180 characters; rewritten to 151, with 'official provider SDK' instead of 'discovery adapter'."
     }
   ],
   "edits": [

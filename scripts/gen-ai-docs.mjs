@@ -2,7 +2,7 @@
 /**
  * The parts of the public AI reference that do not come from the docs pages:
  * package versions, the wallet catalog of both registry channels and its
- * acceptance scope, and the framework-independent SDK guide.
+ * what a listing means, and the framework-independent SDK guide.
  *
  * /llms.txt and /llms-full.txt are generated at build time from the docs page
  * tree by apps/demo/src/app/llms.txt/route.ts and llms-full.txt/route.ts,
@@ -21,7 +21,7 @@ export const REPOSITORY = 'https://github.com/PartyLayer/PartyLayer';
 
 export const HEADER = '# PartyLayer\n\n> CIP-0103 compliant Canton Network wallet connection kit. One React installation includes the SDK, supported wallet runtimes and a branded Connect Wallet UI.\n';
 
-export const ACCEPTANCE_SCOPE = `Catalog membership and capability declarations are not completed live-wallet acceptance. Send Connect supports Devnet, Testnet and Mainnet. Match the network selected by the dApp. Vala requires Devnet and the beta channel. Hosted-wallet login, approval and funding belong to the user and wallet provider. A connection or message signature does not establish a successful transfer or swap. Read the [wallet matrix](${REPOSITORY}/blob/main/docs/wallet-cip0103-matrix.md) and [release evidence](${REPOSITORY}/blob/main/docs/releasing.md#default-wallet-release-validation).`;
+export const ACCEPTANCE_SCOPE = `A wallet's listing shows the networks and capabilities it declares; check its capabilities before you offer an operation, and test the flows you depend on with that wallet. Wallets marked beta are still in testing and ship in the stable channel; Vala is listed on Devnet only. In the Send Connect browser extension, select the same network as the dApp. Wallet login, approval and funding belong to the user and the wallet. A connection or message signature does not establish a successful transfer or swap. See [Wallets](${ORIGIN}/docs/wallets) and the [published wallet test status](${REPOSITORY}/blob/main/docs/wallet-acceptance.md).`;
 
 export const RESOURCES = [
   `- [Wallet directory](${ORIGIN}/wallets)`,

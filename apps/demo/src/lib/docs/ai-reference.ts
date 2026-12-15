@@ -2,7 +2,7 @@
  * /llms.txt and /llms-full.txt, generated at build time from the docs page
  * tree. The index lists every docs page in sidebar order, linking the
  * Markdown form of MDX pages; the full reference adds package versions, the
- * wallet catalog of both registry channels with its acceptance scope, the
+ * wallet list of both registry channels with what a listing means, the
  * Markdown of every MDX page and the SDK guide. The non-docs parts live in
  * scripts/gen-ai-docs.mjs.
  */
@@ -60,7 +60,7 @@ Generated at build time from the docs pages, package manifests and both registry
 
 ${referenceVersions(ROOT)}
 
-## Wallet catalog and acceptance scope
+## Wallets and what a listing means
 
 ${walletCatalogTable(ROOT)}
 
