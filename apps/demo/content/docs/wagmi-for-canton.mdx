@@ -7,26 +7,26 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-If you have built an EVM frontend, you already know most of the shape of a Canton one. This page maps what you know onto what PartyLayer gives you, and then spends most of its length on the places where the analogy stops working, because those are the ones that cost time.
+PartyLayer gives Canton dApps a wagmi-like React API: a root provider, `useAccount`, `useConnect`, `useSignMessage` and a ConnectButton. Connection and signing port almost one to one. Reads, writes and networks do not, because the Canton Network is private by default and contract-based. This page maps what ports and explains the seven places where the EVM model does not apply.
 
 <Callout type="note">
 
-**Sources and versions.** wagmi hook names were read from [wagmi's own hook reference](https://wagmi.sh/react/api/hooks) at version `3.7.7`, **verified 2026-09-03**. The version is pinned here because it is the claim on this page most likely to go stale without anything telling us: wagmi renames hooks across majors. Both matter, because wagmi renamed several hooks in v3 and a mapping written from memory would be wrong on the most familiar one: `useAccount` no longer exists in wagmi. It is `useConnection` now.
+wagmi hook names follow [wagmi's hook reference](https://wagmi.sh/react/api/hooks) for version 3.x. wagmi v3 renamed `useAccount` to `useConnection`.
 
 </Callout>
 
-## The first thing that will confuse you [#the-joke]
+## Why does PartyLayer have a useAccount hook? [#the-joke]
 
 PartyLayer has a hook called `useAccount`. wagmi does not, any more. If you arrive from wagmi v3 expecting `useConnection` and reach for the name you used in v2, you will find it here and it will work, which is more disorienting than if it were missing. Ours reports the connected party, not an EVM address.
 
-## What maps cleanly [#mapping]
+## What maps one to one? [#mapping]
 
 Connection and signing are close enough that porting is mechanical.
 
-| wagmi 3.7.7 | PartyLayer | Notes |
+| wagmi 3.x | PartyLayer | Notes |
 | --- | --- | --- |
-| WagmiProvider + createConfig | PartyLayerKit | One provider at the root. Adapters replace connectors. |
-| useConnection | useAccount | Reports the connected party id, not an address. |
+| WagmiProvider + createConfig | PartyLayerKit | One provider at the root. CIP-0103 wallets are detected, so there are no connectors to list. |
+| useConnection | useAccount | Returns `party` (also as `address`), the connected Canton party id. |
 | useConnect | useConnect | Same shape. Takes a wallet id rather than a connector. |
 | useDisconnect | useDisconnect | Same. |
 | useConnectors | useWallets | Registry-backed rather than statically configured. |
@@ -55,13 +55,13 @@ function App() {
 }
 
 function Profile() {
-  const { partyId, isConnected } = useAccount();
+  const { party, isConnected } = useAccount();
   if (!isConnected) return null;
-  return <span>{partyId}</span>;
+  return <span>{party}</span>;
 }
 ```
 
-## Where the analogy breaks [#breaks]
+## Where does the EVM model not apply? [#breaks]
 
 These are not gaps waiting to be filled. They follow from Canton being privacy-first and contract-based rather than account-and-storage based, so a hook that papers over them would be lying.
 
@@ -69,7 +69,7 @@ These are not gaps waiting to be filled. They follow from Canton being privacy-f
 
 This is the big one. On an EVM chain any client can read any storage slot, which is what makes `useReadContract` possible without a wallet. On Canton you can only read contracts you are a witness to, and what you are a witness to depends on which party you are. There is no global state to query.
 
-Private reads require an authorized party context. `useLedgerApi` uses the connected wallet. `useTokenHoldings` and `useDamlContract`wrap application-supplied readers: the application must enforce authorization and scope their cache keys by party, network and data source. Different authorized parties can see different results. [Privacy and reads](/docs/privacy-and-reads) covers how visibility actually works.
+Private reads require an authorized party context. `useLedgerApi` uses the connected wallet. `useTokenHoldings` and `useDamlContract` (from `@partylayer/react/query`) wrap readers your application supplies: the application must enforce authorization and scope their cache keys by party, network and data source. Different authorized parties can see different results. [Privacy and reads](/docs/privacy-and-reads) covers how visibility actually works.
 
 **Practical consequence:** private user holdings usually need connect-first access. Publicly disclosed data and application-authorized backend data can still appear before wallet connection; authorization belongs at the data source.
 
@@ -89,7 +89,7 @@ Configure the network on `PartyLayerKit` and treat it as fixed for the session. 
 
 ### 5. Gas is traffic, and it is priced differently
 
-There is no gas price to estimate and no priority fee to bid. Canton charges for traffic, and the cost of a submission can be read before you submit it rather than estimated. See [Performance](/docs/performance) for the measured side, and the cost hooks for pre-submission estimates. Nothing here corresponds to `useEstimateFeesPerGas`.
+There is no gas price to estimate and no priority fee to bid. Canton charges for traffic. Your validator's prepare step can return the traffic cost of a transaction before it is submitted; `useTransactionCostEstimate` (from `@partylayer/react/query`) wraps that call, and `CostPreview` displays the result. See [the cost hooks](/docs/hooks#use-cost). Nothing here corresponds to `useEstimateFeesPerGas`.
 
 ### 6. A party id is not an address
 
@@ -105,9 +105,9 @@ A Daml choice can require several signatories, which has no EVM single-signer eq
 
 </Callout>
 
-## If you are porting an app [#what-to-do]
+## How do I port a wagmi app? [#what-to-do]
 
 - Start from [Quick Start](/docs/quick-start). The connect layer is the part that ports mechanically, so get it working first and it will feel familiar.
 - Review every private read, including reads before connect. Decide which party authorizes it, enforce that access on the server or wallet, and isolate its cache by identity and network.
 - Replace ABI-and-selector thinking with template-and-choice thinking before you write the write path. [Token transfers](/docs/token-transfers) is a worked example.
-- Check the [wallet directory](/wallets) for what your target wallets actually support through their adapters. Capability flags there map to specific hooks, and several wallets do not implement signing at all.
+- Check the [supported wallets](/docs/wallets#capability-matrix) for what each wallet supports. Most wallets sign and submit a transaction in one step, so use `useSubmitTransaction` rather than a separate sign call; Bron signs but does not submit.

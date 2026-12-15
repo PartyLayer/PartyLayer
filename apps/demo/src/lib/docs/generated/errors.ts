@@ -14,7 +14,7 @@ import { type Attributes, REPO_ROOT, code, table, text } from './mdast';
 
 const MEANING: Record<string, string> = {
   WALLET_NOT_FOUND: 'No wallet with this id is in the catalog for the current network and channel.',
-  ADAPTER_NOT_REGISTERED: 'The wallet is a known registry entry, but the provider adapter it needs was not registered with the client.',
+  ADAPTER_NOT_REGISTERED: 'The wallet is a known registry entry, but the official provider SDK it connects through was not registered with the client.',
   WALLET_NOT_INSTALLED: 'The wallet is not installed or not detected on this page.',
   USER_REJECTED: 'The user declined the request in the wallet.',
   WALLET_REFUSED: 'The wallet refused the request for a reason of its own, without asking the user. The wallet\'s message is kept in `details.originalMessage`.',

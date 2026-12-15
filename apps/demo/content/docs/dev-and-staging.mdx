@@ -9,28 +9,28 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-This guide is the practical path for a team integrating PartyLayer, from a first look with nothing installed, through local development against a mock wallet, to a real connection on devnet, and finally to staging and production. It consolidates the steps that are otherwise spread across the quick start, the testing package, and the Studio workbench into one ordered walkthrough.
+This guide takes a Canton dApp from a first look at PartyLayer to production in four steps: try it in the browser with nothing installed, build against a mock wallet, connect real wallets on devnet, then switch the network to testnet or mainnet.
 
 <Callout type="note" title="What PartyLayer is here">
 
-PartyLayer is a wallet connection SDK that implements CIP-0103. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet for submission. It is not a ledger bridge and not a validator, so nothing in this guide asks you to host a party or stand up ledger infrastructure on PartyLayer's side. For where your DAML packages live and why, see [PartyLayer and Canton Topology](/docs/partylayer-and-canton-topology).
+PartyLayer is the CIP-0103 connection layer for Canton wallets. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet for submission. It is not a ledger bridge and not a validator, so nothing in this guide asks you to host a party or stand up ledger infrastructure on PartyLayer's side. For where your DAML packages live and why, see [PartyLayer and Canton Topology](/docs/partylayer-and-canton-topology).
 
 </Callout>
 
-## Step 1: Explore with zero install (PartyLayer Studio) [#step-1-studio]
+## Step 1: How do I try it with nothing installed? [#step-1-studio]
 
-The fastest first look is [PartyLayer Studio](https://studio.partylayer.xyz), a Sandpack workbench that runs in the browser with nothing to install. It ships seven runnable scenarios against a mock CIP-0103 wallet:
+The fastest first look is [PartyLayer Studio](https://studio.partylayer.xyz), a Sandpack workbench that runs in the browser with nothing to install. It runs scenarios against a mock CIP-0103 wallet, including:
 
 - Connect a wallet and read the session.
 - Sign a message.
 - Submit a prepared transaction.
-- Session resilience (reconnect and restore behavior).
+- Session resilience: reconnect after a reload, and disconnect and clear.
 - React Query integration, including the DevTools panel.
 - A React, Vue, and Vanilla toggle, so you can see the same flow in each binding.
 
 Studio is the best way to see the full surface end to end before you write any code. You can change the scenario, edit the code live, and watch the mock wallet respond, all without a real wallet or a network.
 
-## Step 2: Local development against a mock (@partylayer/testing) [#step-2-mock]
+## Step 2: How do I develop against a mock wallet? [#step-2-mock]
 
 When you start writing your integration, build and test it offline against a mock wallet first. The `@partylayer/testing` package provides a mock CIP-0103 provider with:
 
@@ -47,7 +47,7 @@ It has two entrypoints:
 npm install --save-dev @partylayer/testing
 ```
 
-To run your real app, `PartyLayerKit` or `createPartyLayer()`, against the mock, let it announce itself the way a browser-extension wallet does. Discovery finds it with no adapter code; the picker lists it as **Mock Wallet** (`browser:ext:mock`), with `ledgerApi`:
+To run your real app, `PartyLayerKit` or `createPartyLayer()`, against the mock, let it announce itself the way a browser-extension wallet does. Discovery finds it with no integration code; the picker lists it as **Mock Wallet** (`browser:ext:mock`), with `ledgerApi`:
 
 ```ts
 import { announceMockWallet } from '@partylayer/testing';
@@ -59,9 +59,9 @@ const mock = announceMockWallet({ scenarios: { submitTransaction: 'ledgerRejecte
 
 In a real-browser test (Playwright), inject the same wallet before the page loads with `page.addInitScript({ content: mockWalletInjectionScript() })`. By default the mock commits every transaction with a Canton `1220…` update id. The scenarios `userRejected`, `ledgerRejected`, `insufficientTraffic` and `outcomeUnknown` model a declined, a rejected, a traffic-rejected and an unknown outcome; the table in the `@partylayer/testing` README says what the SDK reports for each.
 
-The goal of this step is confidence: prove your whole integration works, including the error paths, against a wallet you fully control, before you ever touch a real one. The mock implements the same CIP-0103 surface the real wallets do, so code that works here works against a real wallet too.
+The goal of this step is confidence: prove your whole integration works, including the error paths, against a wallet you fully control, before you ever touch a real one. The mock implements the same CIP-0103 surface that real wallets use, so your connection, error and lifecycle handling carry over unchanged. Each real wallet still has its own capabilities and networks; check them before you rely on a feature.
 
-## Step 3: Connect to devnet [#step-3-devnet]
+## Step 3: How do I connect real wallets on devnet? [#step-3-devnet]
 
 Once the integration holds up against the mock, point it at a real network. Install the binding for your framework and wrap your app:
 
@@ -87,9 +87,17 @@ function App() {
 }
 ```
 
-CIP-0103 wallets that announce themselves (`canton:requestProvider` → `canton:announceProvider`) are auto-discovered at runtime, so any compliant wallet the user has installed appears in the picker with no adapter to write. A wallet that only sets a `window.canton.*` global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the [Quick Start](/docs/quick-start) guide. For ready made recipes, see the [Pattern Cookbook](/docs/cookbook).
+CIP-0103 wallets that announce themselves (`canton:requestProvider` → `canton:announceProvider`) are auto-discovered at runtime, so a compliant wallet the user has installed appears in the picker automatically, with no wallet-specific code. A wallet that only sets a `window.canton.*` global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the [Quick Start](/docs/quick-start) guide. For ready made recipes, see the [Pattern Cookbook](/docs/cookbook).
 
-## Step 4: Staging and production [#step-4-staging]
+### How do I check that it works? [#step-3-verify]
+
+Open the app, click **Connect Wallet** and pick a wallet. After you approve, the button shows your party ID, and `useAccount()` returns `isConnected: true` with the devnet `networkId`.
+
+### What if no wallet appears? [#step-3-troubleshooting]
+
+A wallet appears in the picker only if it supports the selected network and, for a browser extension, announces itself over CIP-0103. Check each wallet's networks on [Wallets](/docs/wallets). An extension that only sets a `window.canton` global, without announcing, is not listed.
+
+## Step 4: How do I move to staging and production? [#step-4-staging]
 
 Moving from devnet to testnet to mainnet is a configuration change, not a code change. The network is selected by the `network` prop on `PartyLayerKit` (or the `network` field in `createPartyLayer({ ... })` for the SDK path):
 
@@ -99,23 +107,17 @@ Moving from devnet to testnet to mainnet is a configuration change, not a code c
 </PartyLayerKit>
 ```
 
-What changes between environments is which network the wallet connects to and which wallets support it. What does not change is your integration code: the same hooks, components, and call surface work across all three networks. Because wallet network support varies, check the per-wallet network support matrix, which lives in the project README and in the [Wallets and Adapters](/docs/wallets) reference, to confirm the wallets you care about support your target network.
+What changes between environments is which network the wallet connects to and which wallets support it. What does not change is your integration code: the same hooks, components, and call surface work across all three networks. Because wallet network support varies, check the per-wallet network support matrix, which lives in the project README and on the [Wallets](/docs/wallets) page, to confirm the wallets you care about support your target network.
 
 One thing PartyLayer does not do at this step is move or vet your DAML packages. Where your DARs must live is a Canton topology question that is independent of which PartyLayer network you select. See [PartyLayer and Canton Topology](/docs/partylayer-and-canton-topology) before you ship to staging if your dApp uses your own templates.
 
-## Current versions [#current-versions]
+## Which package versions does this guide use? [#current-versions]
 
-This guide targets the current release line:
+This guide follows the current release of each package; [Installation](/docs/installation#versions) lists them. The React `/query` entrypoint uses TanStack Query v5, which you install as a peer. If you are upgrading from an older major version, see [Migration](/docs/migration).
 
-- **`@partylayer/react@2.0.0`**: TanStack Query v5 integration, the `/query` entrypoint with the query backed hooks and their Suspense twins.
-- **`@partylayer/vue@1.0.0`**: the first stable Vue 3 release, with API parity to React.
-- Both depend on `@partylayer/core@0.10.0`, which carries the CIP-0104 cost types.
-
-If you are upgrading a React integration from the v1 line, see the [React v2 migration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/react-v2-migration.md).
-
-## See also [#see-also]
+## Where do I go next? [#see-also]
 
 - [Quick Start](/docs/quick-start)
 - [Pattern Cookbook](/docs/cookbook)
 - [PartyLayer and Canton Topology](/docs/partylayer-and-canton-topology)
-- [React v2 migration guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/react-v2-migration.md)
+- [Migration](/docs/migration)

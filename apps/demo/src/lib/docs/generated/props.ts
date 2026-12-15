@@ -35,14 +35,23 @@ export function defaultOf(comment: string): string | undefined {
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(comment);
-    if (match) return match[1].trim().replace(/\s+\(.*$/, '').replace(/^`|`$/g, '');
+    if (match) return match[1].trim().replace(/\s+\(.*$/, '').replace(/^`([^`]*)`$/, '$1');
   }
   return undefined;
 }
 
+/**
+ * The docs say "wallet integration" where source comments say "adapter":
+ * outside code spans the word is reworded; identifiers in code stay as they
+ * are (gate:docs-api check d).
+ */
+const reword = (value: string) => value
+  .replace(/\badapters\b/g, 'wallet integrations').replace(/\badapter\b/g, 'wallet integration')
+  .replace(/\bAdapters\b/g, 'Wallet integrations').replace(/\bAdapter\b/g, 'Wallet integration');
+
 /** Plain text with `code` spans, as phrasing nodes. */
 function prose(value: string): PhrasingContent[] {
-  return value.split(/(`[^`]+`)/).filter(Boolean).map((part) => (part.startsWith('`') ? code(part.slice(1, -1)) : text(part)));
+  return value.split(/(`[^`]+`)/).filter(Boolean).map((part) => (part.startsWith('`') ? code(part.slice(1, -1)) : text(reword(part))));
 }
 
 export function propsTable({ of }: Attributes): RootContent {
