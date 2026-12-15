@@ -340,8 +340,10 @@ function tokenize(line: string): Token[] {
 
 function HighlightedCode({ code, showLineNumbers }: { code: string; showLineNumbers?: boolean }) {
   const lines = code.split('\n');
+  // The block scrolls sideways when a line is longer than the card, so it
+  // takes focus: keyboard readers can scroll it too.
   return (
-    <pre className={sx.code}>
+    <pre className={sx.code} tabIndex={0}>
       <code>
         <table>
           <tbody>
@@ -1960,8 +1962,8 @@ function FAQ() {
             <p className={sx.lede}>Everything you need to know about PartyLayer.</p>
             <p>
               Still have questions?{' '}
-              <a href={`${GITHUB_URL}/discussions`} target="_blank" rel="noopener noreferrer" className={sx.textLink}>
-                Start a discussion on GitHub
+              <a href={`${GITHUB_URL}/issues/new/choose`} target="_blank" rel="noopener noreferrer" className={sx.textLink}>
+                Open an issue on GitHub
               </a>
             </p>
           </div>
@@ -2025,7 +2027,6 @@ const footerColumns: { title: string; links: { label: string; href: string; exte
       { label: 'GitHub', href: GITHUB_URL, external: true },
       { label: 'npm', href: NPM_URL, external: true },
       { label: 'X', href: 'https://x.com/partylayerkit', external: true },
-      { label: 'Discussions', href: `${GITHUB_URL}/discussions`, external: true },
     ],
   },
   {

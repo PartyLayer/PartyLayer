@@ -17,8 +17,9 @@ export async function connectToMockWallet(page: Page): Promise<void> {
   await expect(connectBtn).toBeVisible({ timeout: 15000 });
   await connectBtn.click();
 
-  // Wait for the WalletModal to appear
-  const modal = page.locator('[role="dialog"][aria-label="Connect Wallet"]');
+  // Wait for the WalletModal to appear. By role, so only the dialog a visitor
+  // can reach counts: the landing hero also stages inert, aria-hidden pickers.
+  const modal = page.getByRole('dialog', { name: 'Connect Wallet' });
   await expect(modal).toBeVisible({ timeout: 5000 });
 
   // Wait for wallet discovery — "Canton Demo Wallet" appears under CIP-0103 Native section

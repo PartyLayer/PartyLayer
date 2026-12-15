@@ -100,6 +100,12 @@ a:hover > .arrow {
   scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }
 
+.code:focus-visible {
+  outline: 2px solid #f0f3f6;
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
 .code table {
   border-collapse: collapse;
 }

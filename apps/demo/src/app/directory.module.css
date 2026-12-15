@@ -304,8 +304,11 @@
 }
 
 @media (max-width: 767px) {
+  /* One line, so stretch sizes each group to the column (a wrapping column
+     sizes its line to the widest chip row, which pushed the rows off screen). */
   .toolbar {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 10px;
   }
