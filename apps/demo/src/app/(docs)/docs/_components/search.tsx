@@ -64,12 +64,11 @@ export function SearchTrigger({ variant = 'header' }: { variant?: 'header' | 'in
       type="button"
       className={`${styles.searchButton}${variant === 'inline' ? ` ${styles.notFoundSearch}` : ''}`}
       onClick={() => openSearch()}
-      aria-label="Search documentation"
       aria-keyshortcuts="Meta+K Control+K"
     >
       <SearchIcon />
       <span className={styles.searchLabel}>Search documentation</span>
-      <kbd className={styles.kbd}>{mod}</kbd>
+      <kbd className={styles.kbd} aria-hidden="true">{mod}</kbd>
     </button>
   );
 }
@@ -166,6 +165,8 @@ export function SearchDialog() {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(i + 1, flat.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); go(flat[active], e.metaKey || e.ctrlKey); }
+    // A search field clears itself on Escape; here Escape always closes.
+    else if (e.key === 'Escape') { e.preventDefault(); dialogRef.current?.close(); }
   };
 
   useEffect(() => {
