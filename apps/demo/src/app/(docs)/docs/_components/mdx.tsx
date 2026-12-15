@@ -1,5 +1,8 @@
 import type { MDXComponents } from 'mdx/types';
-import { Callout, Card, Cards, DocLink, Step, Steps, Table, heading } from './blocks';
+import { Callout, Card, Cards, DocLink, Pairs, Step, Steps, Table, heading } from './blocks';
+import { Check, Checklist } from './checklist';
+import { Preview, WalletStrip } from './previews';
+import { ComponentCards, Feature, Features, HomeHero, HomeStart, StackGrid } from './home';
 import { CodeBlock } from './code';
 import { CodeBlockTab, CodeBlockTabs, CodeBlockTabsList, CodeBlockTabsTrigger, Tab, Tabs } from './tabs';
 
@@ -17,6 +20,17 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     Step,
     Cards,
     Card,
+    Pairs,
+    Checklist,
+    Check,
+    Preview,
+    WalletStrip,
+    HomeHero,
+    HomeStart,
+    StackGrid,
+    Features,
+    Feature,
+    ComponentCards,
     Tabs,
     Tab,
     CodeBlockTabs,

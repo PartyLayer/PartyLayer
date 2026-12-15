@@ -32,6 +32,7 @@ const nextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
+        { source: '/docs.md', destination: '/llms.mdx/docs' },
         { source: '/docs/:path*.md', destination: '/llms.mdx/docs/:path*' },
       ],
     };

@@ -7,43 +7,32 @@
  * scripts/gen-ai-docs.mjs.
  */
 import path from 'node:path';
-import type * as PageTree from 'fumadocs-core/page-tree';
 import {
   ACCEPTANCE_SCOPE, HEADER, ORIGIN, RESOURCES, referenceVersions, repositoryGuide, walletCatalogTable,
 } from '../../../../../scripts/gen-ai-docs.mjs';
 import { getLegacyPages } from './legacy-pages';
 import { pageMarkdown } from './markdown';
+import { navAreas } from './nav';
 import { source } from './source';
 
 const ROOT = path.resolve(process.cwd(), '../..');
 
 interface IndexEntry { title: string; url: string; description: string }
 
-function indexSections(): { label: string; entries: IndexEntry[] }[] {
-  const legacy = new Map(getLegacyPages().map((p) => [p.url, p]));
-  const sections: { label: string; entries: IndexEntry[] }[] = [];
-  const walk = (nodes: PageTree.Node[]) => {
-    for (const node of nodes) {
-      if (node.type === 'separator') sections.push({ label: String(node.name ?? ''), entries: [] });
-      else if (node.type === 'folder') walk(node.children);
-      else if (node.type === 'page') {
-        if (!sections.length) sections.push({ label: 'Documentation', entries: [] });
-        const page = source.getPages().find((p) => p.url === node.url);
-        const old = legacy.get(node.url);
-        sections[sections.length - 1].entries.push(page
-          ? { title: page.data.title, url: `${ORIGIN}${page.url}.md`, description: page.data.description ?? '' }
-          : { title: String(node.name), url: `${ORIGIN}${node.url}`, description: old?.description ?? '' });
-      }
-    }
-  };
-  walk(source.getPageTree().children);
-  return sections.filter((s) => s.entries.length);
-}
-
+/** Every docs page in sidebar order, by product area and group. */
 function indexMarkdown(): string {
-  return indexSections()
-    .map(({ label, entries }) => `### ${label}\n\n${entries.map((e) => `- [${e.title}](${e.url})${e.description ? `: ${e.description}` : ''}`).join('\n')}`)
-    .join('\n\n');
+  const legacy = new Map(getLegacyPages().map((p) => [p.url, p]));
+  const pages = new Map(source.getPages().map((p) => [p.url, p]));
+  const entry = (url: string, name: string): IndexEntry => {
+    const page = pages.get(url);
+    if (page) return { title: page.data.title, url: `${ORIGIN}${page.url}.md`.replace('/docs/.md', '/docs.md'), description: page.data.description ?? '' };
+    return { title: name, url: `${ORIGIN}${url}`, description: legacy.get(url)?.description ?? '' };
+  };
+  const line = (e: IndexEntry) => `- [${e.title}](${e.url})${e.description ? `: ${e.description}` : ''}`;
+  return navAreas(source.getPageTree()).map((area) => [
+    `### ${area.label}`,
+    ...area.groups.map((g) => `${g.label ? `#### ${g.label}\n\n` : ''}${g.items.map((i) => line(entry(i.url, i.name))).join('\n')}`),
+  ].join('\n\n')).join('\n\n');
 }
 
 export function llmsTxt(): string {

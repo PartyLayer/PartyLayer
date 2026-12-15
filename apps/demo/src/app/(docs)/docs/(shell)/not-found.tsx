@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import styles from './docs.module.css';
-import { SearchTrigger } from './_components/search';
+import styles from '../docs.module.css';
+import { SearchTrigger } from '../_components/search';
 
 const START = [
   { name: 'Introduction', url: '/docs' },
@@ -19,7 +19,7 @@ export default function DocsNotFound() {
         <h1 className={styles.title}>This page is not in the docs</h1>
         <div className={styles.prose} style={{ marginTop: 20 }}>
           <p>The address may be mistyped, or the page may have moved. Search the PartyLayer docs, or start from one of these pages.</p>
-          <SearchTrigger variant="inline" />
+          <SearchTrigger variant="inline" label="Search the docs" />
           <ul>
             {START.map((p) => <li key={p.url}><Link prefetch={false} href={p.url}>{p.name}</Link></li>)}
           </ul>

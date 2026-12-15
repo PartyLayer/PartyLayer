@@ -10,6 +10,9 @@ import { loader } from 'fumadocs-core/source';
 export const source = loader({
   baseUrl: '/docs',
   source: docs.toFumadocsSource(),
+  // Area separators in meta.json carry an icon key ("---[start]Get started---");
+  // the nav renders its own icon for each key, so the key passes through.
+  icon: (icon) => icon,
 });
 
 export type DocsPage = NonNullable<ReturnType<typeof source.getPage>>;

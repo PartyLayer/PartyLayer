@@ -13,7 +13,9 @@ import tree from '../content/docs/meta.json';
  * ("[Name](/docs/x)") are pages not migrated yet; they keep serving HTML, which
  * every agent also accepts, rather than a 404.
  */
-const MARKDOWN_SLUGS = new Set(tree.pages.filter((entry) => !/^(\[|---|\.\.\.|!)/.test(entry)));
+const MARKDOWN_SLUGS = new Set(
+  tree.pages.filter((entry) => !/^(\[|---|\.\.\.|!)/.test(entry)).map((entry) => (entry === 'index' ? '' : entry)),
+);
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -26,5 +28,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/docs/:path+'],
+  matcher: ['/docs', '/docs/:path+'],
 };

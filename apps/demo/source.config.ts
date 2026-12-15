@@ -50,6 +50,8 @@ function metaLineHighlight(): ShikiTransformer {
 export const docs = defineDocs({
   dir: 'content/docs',
   docs: {
+    // The per-field contract; the cross-field rules (descriptionException) are
+    // checked by gate:docs-content with the full docsFrontmatterSchema.
     schema: pageSchema.extend(docsFrontmatterFields),
     // getText('processed'): the Markdown served at /docs/<slug>.md, in
     // llms-full.txt and behind "Copy page".
@@ -75,6 +77,8 @@ export default defineConfig({
       defaultColor: 'dark',
       transformers: [...(rehypeCodeDefaultOptions.transformers ?? []), metaLineHighlight()],
       fallbackLanguage: 'plaintext',
+      // language-<lang> on <code>: the code window shows the language tag.
+      addLanguageClass: true,
       // The language icon is decoration we do not render.
       icon: false,
     },

@@ -98,7 +98,24 @@ render or with `useMemo`; changes recreate the client.
 
 Use `src/App.tsx` in Vite or `app/page.tsx` in Next.js:
 
-```tsx {3,9}
+<Preview kind="connect-button" />
+
+```tsx tab="Vite + React" title="src/App.tsx" tab-group="framework" {3,9}
+'use client';
+
+import { ConnectButton } from '@partylayer/react';
+
+export default function Home() {
+  return (
+    <main>
+      <h1>My Canton dApp</h1>
+      <ConnectButton />
+    </main>
+  );
+}
+```
+
+```tsx tab="Next.js" title="app/page.tsx" {3,9}
 'use client';
 
 import { ConnectButton } from '@partylayer/react';
@@ -122,6 +139,8 @@ panel. Hosted login and extension installation remain wallet prerequisites. Pass
 `layout` on `PartyLayerKit` (or on `ConnectButton` and `WalletModal`) picks one of two connect
 layouts. Both become a bottom sheet on phones, follow `prefers-reduced-motion`, and support every
 theme, locale and right-to-left text.
+
+<Preview kind="layouts" />
 
 **Compact** (the default) is one column: your app's icon and name, then large wallet cards with
 status chips such as **Detected** and **Last used**. The height follows each view.
@@ -177,6 +196,8 @@ wrap the kit in `QueryClientProvider`. In a Next.js client provider, create its 
 
 ## Configure wallets [#wallet-config]
 
+<WalletStrip />
+
 - **Network:** set `network` to `devnet`, `testnet` or `mainnet`. The catalog follows network support.
 - **Beta wallets (Vala, Ekiden, Supanova, Grofty):** included on their networks; the picker marks them Beta.
 - **Send:** Select the same Canton network in Send Connect and the dApp.
@@ -223,19 +244,19 @@ proof of completed live testing. See [wallet capabilities](/docs/wallets) and th
 
 ## Verify the connection [#verify]
 
-<Steps>
-  <Step>Open Connect Wallet and check the list against your network and channel.</Step>
-  <Step>Select a wallet from the button flow; complete login, installation and approval if needed.</Step>
-  <Step>Confirm `useAccount()` reports the party and actual wallet network.</Step>
-  <Step>Disconnect and confirm the account clears. Test reload/restoration separately; a cached hint alone is not a live connection.</Step>
-  <Step>
+<Checklist>
+  <Check>Open Connect Wallet and check the list against your network and channel.</Check>
+  <Check>Select a wallet from the button flow; complete login, installation and approval if needed.</Check>
+  <Check>Confirm `useAccount()` reports the party and actual wallet network.</Check>
+  <Check>Disconnect and confirm the account clears. Test reload/restoration separately; a cached hint alone is not a live connection.</Check>
+  <Check>
     Open a second tab. Tabs follow each other: a connect, a wallet switch or a disconnect in one tab
     shows in the other (the other tab restores the new session without a wallet prompt, or ends its own
     without disconnecting the wallet). This uses the client's default browser storage; with a custom
     `storage` that fires no `storage` events, pass `sessionOptions={{ broadcast: true }}` to carry a
     disconnect, party change and network change instead.
-  </Step>
-</Steps>
+  </Check>
+</Checklist>
 
 <Callout type="note">
   Connection or message signing does not verify a transfer or swap. Those need valid
@@ -245,6 +266,8 @@ proof of completed live testing. See [wallet capabilities](/docs/wallets) and th
 
 ## Troubleshooting [#troubleshooting]
 
+<Pairs>
+
 - **Missing wallet:** check network/channel, WalletConnect/Bron settings and whether `adapters` replaced defaults.
 - **Empty picker:** check registry/discovery errors, filters and custom adapter configuration.
 - **Popup blocked:** start from a user click; use the default button to preserve the supported popup flow.
@@ -252,6 +275,8 @@ proof of completed live testing. See [wallet capabilities](/docs/wallets) and th
 - **Signature verification failed:** verify exact challenge bytes/encoding, nonce, origin and independently authorized key. There is no universal vendor algorithm.
 - **Old native session:** caches without an official provider hint need one reconnect. Live party/network checks still apply.
 - **Next.js hydration:** keep the kit in a client boundary. SSR cookie state is a UI hint; protect server content with backend authentication.
+
+</Pairs>
 
 ## Next steps [#next-steps]
 
