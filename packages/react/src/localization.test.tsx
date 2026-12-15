@@ -131,7 +131,7 @@ describe('localized connection UI', () => {
     expect(screen.getByRole('heading', { name: 'Canton cüzdanı nedir?' })).not.toBeNull();
     expect(screen.getByText('Parti kimliğiniz')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Cüzdan Edinin' })).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'Daha Fazla Bilgi' }).getAttribute('href')).toBe('https://partylayer.xyz/docs/wallets');
+    expect(screen.getByRole('link', { name: /^Daha Fazla Bilgi\s*,\s*Canton cüzdanı nedir\?$/ }).getAttribute('href')).toBe('https://partylayer.xyz/docs/wallets');
   });
 
   it('translates loading and connection rejection while preserving the wallet name', async () => {

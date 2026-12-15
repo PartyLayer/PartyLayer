@@ -976,15 +976,19 @@ a:hover > .arrow {
   font: 500 12.5px/1 var(--lp-mono);
 }
 
+/* The whole word shows, at its own aspect: no fixed height to cut the "y". */
 .giant {
   max-width: 1248px;
   margin: 56px auto 0;
-  padding: 0 24px;
-  height: clamp(64px, 14vw, 188px);
+  padding: 0 24px clamp(20px, 3vw, 40px);
   color: var(--lp-fg);
-  overflow: hidden;
+  opacity: 0.07;
   pointer-events: none;
   user-select: none;
+}
+
+:global(html[data-lp-theme="dark"]) .giant {
+  opacity: 0.08;
 }
 
 .giant svg {
@@ -1010,6 +1014,6 @@ a:hover > .arrow {
   }
   .giant {
     margin-top: 40px;
-    padding: 0 20px;
+    padding-inline: 20px;
   }
 }

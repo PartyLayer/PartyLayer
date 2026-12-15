@@ -527,7 +527,7 @@ function Nav({ onConnect }: { onConnect: () => void }) {
 
 /* ─── Hero ─────────────────────────────────────────────────────────────── */
 
-function Hero({ stageSuppressed }: { stageSuppressed: boolean }) {
+function Hero({ stageSuppressed, onConnect }: { stageSuppressed: boolean; onConnect: () => void }) {
   return (
     <section className={hs.hero}>
       <div className={styles.container}>
@@ -558,7 +558,7 @@ function Hero({ stageSuppressed }: { stageSuppressed: boolean }) {
         </div>
       </div>
 
-      <HeroStage suppressed={stageSuppressed} />
+      <HeroStage suppressed={stageSuppressed} onConnect={onConnect} />
 
       <RegistryBand />
     </section>
@@ -590,7 +590,8 @@ function WorksWith() {
  * The hero's picture is the shipped product on a flat brand band: the wide
  * picker, live; beside it the Connect button, a connected account and the
  * compact picker in the other theme. Those three are staged (scripted
- * clients, see hero-showcase.tsx) and inert.
+ * clients, see hero-showcase.tsx) and inert; the staged Connect button is
+ * covered by a real one that opens the page's own picker.
  *
  * The wide picker is the page's own kit. Its slot uses layout containment,
  * which makes it the containing block of the modal's fixed overlay, so the
@@ -602,7 +603,7 @@ function WorksWith() {
  * Every slot has its final size in CSS from the first paint, so nothing on
  * the page moves when the pieces arrive. */
 
-function HeroStage({ suppressed }: { suppressed: boolean }) {
+function HeroStage({ suppressed, onConnect }: { suppressed: boolean; onConnect: () => void }) {
   const { status } = useAccount();
   const theme = useLandingTheme();
   const [phase, setPhase] = useState<'idle' | 'open' | 'closed'>('idle');
@@ -718,10 +719,19 @@ function HeroStage({ suppressed }: { suppressed: boolean }) {
                 <WalletModal isOpen layout="compact" rememberLastWallet={false} showWalletGuide={false} onClose={() => {}} />
               </ShowcaseKit>
             </div>
-            <div className={hs.connect} inert aria-hidden="true">
-              <ShowcaseKit wallets={kitWallets}>
-                <ConnectButton />
-              </ShowcaseKit>
+            {/* The staged Connect button works: it opens the page's own
+                picker, the one the nav's button opens, so a connect from here
+                is the page's one real session path. The kit's button is the
+                picture (inert); the real button lies over it. */}
+            <div className={hs.connect}>
+              <div inert aria-hidden="true">
+                <ShowcaseKit wallets={kitWallets}>
+                  <ConnectButton />
+                </ShowcaseKit>
+              </div>
+              <button type="button" className={hs.connectHit} onClick={onConnect} aria-haspopup="dialog">
+                <span className={hs.srOnly}>Connect Wallet</span>
+              </button>
             </div>
             <div className={hs.account} inert aria-hidden="true">
               <ShowcaseKit wallets={kitWallets} connected>
@@ -2098,17 +2108,12 @@ function Footer() {
         </div>
       </div>
 
-      {/* The closing graphic: the wordmark at the width of the page, cut by
-          the page's edge. Drawn from the logo's own outline, not set in a font. */}
+      {/* The closing graphic: the whole wordmark at the width of the page,
+          descender included, in one quiet tone. Drawn from the logo's own
+          outline, not set in a font. */}
       <div className={sx.giant} aria-hidden="true">
         <svg viewBox={WORDMARK_VIEWBOX} preserveAspectRatio="xMidYMin meet">
-          <defs>
-            <linearGradient id="pl-foot-wordmark" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.13" />
-              <stop offset="0.85" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={WORDMARK_PATH} fill="url(#pl-foot-wordmark)" />
+          <path d={WORDMARK_PATH} fill="currentColor" />
         </svg>
       </div>
     </footer>
@@ -2145,7 +2150,7 @@ const faqItems = [
   },
   {
     question: 'How do I add a new wallet to the registry?',
-    answer: 'Wallet providers can apply for registry inclusion by submitting a pull request to the PartyLayer repository. Use the generic CIP-0103 announce or official provider-adapter path, provide registry metadata, and run conformance checks. No new PartyLayer-specific wallet package is required. See the generic provider guide in our docs.',
+    answer: 'Wallet providers can apply for registry inclusion by submitting a pull request to the PartyLayer repository. Use the generic CIP-0103 announce path or the wallet\'s official provider SDK, provide registry metadata, and run conformance checks. No new PartyLayer-specific wallet package is required. See the generic provider guide in our docs.',
   },
 ];
 
@@ -2183,7 +2188,7 @@ function LandingContent({ networkControl, registryCard, packages }: { networkCon
       <Background>
         <Nav onConnect={openModal} />
         <main>
-          <Hero stageSuppressed={navPickerUsed} />
+          <Hero stageSuppressed={navPickerUsed} onConnect={openModal} />
           <ArchitectureShowcase />
           <ProofBar registry={registryCard} />
           <WalletGrid />

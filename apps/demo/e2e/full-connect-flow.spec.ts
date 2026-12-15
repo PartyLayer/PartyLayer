@@ -151,4 +151,24 @@ test.describe('Full Connect Flow — Landing Page', () => {
     const connectedIndicator = page.getByRole('button', { name: /^(Wrong network: )?Account party/i });
     await expect(connectedIndicator.first()).toBeVisible({ timeout: 5000 });
   });
+
+  test('the hero stage Connect Wallet button opens the page picker and connects', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    // The staged button is the hero's second "Connect Wallet" (after the nav's);
+    // it opens the same picker the nav opens, so there is one session path.
+    const staged = page.locator('main').getByRole('button', { name: 'Connect Wallet', exact: true }).first();
+    await expect(staged).toBeVisible({ timeout: 15000 });
+    await staged.click();
+
+    const modal = page.getByRole('dialog', { name: 'Connect Wallet' });
+    await expect(modal).toHaveCount(1);
+    const walletBtn = modal.locator('button').filter({ hasText: /Canton Demo Wallet/i });
+    await expect(walletBtn).toBeVisible({ timeout: 15000 });
+    await walletBtn.click();
+    await expect(modal).not.toBeVisible({ timeout: 8000 });
+
+    await expect(page.locator('header').first().getByRole('button', { name: /^(Wrong network: )?Account party/i })).toBeVisible({ timeout: 5000 });
+  });
 });
