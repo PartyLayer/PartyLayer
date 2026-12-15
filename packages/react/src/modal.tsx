@@ -1433,6 +1433,9 @@ export function WalletModal({
           </button>
           <a className="pl-link pl-learn-more" href={LEARN_MORE_URL} target="_blank" rel="noopener noreferrer">
             <bdi dir="auto">{t('learnMore')}</bdi>
+            {/* Names the link's purpose for screen readers and crawlers
+                (WCAG 2.4.4) without changing what is shown. */}
+            <span className="pl-sr">, <bdi dir="auto">{t('whatIsWallet')}</bdi></span>
           </a>
         </div>
       </div>
