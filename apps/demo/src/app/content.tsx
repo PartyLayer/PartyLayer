@@ -2146,7 +2146,7 @@ function Footer() {
             <span className={sx.builtBy}>
               <span>Built by</span>
               <a href="https://cayvox.com" target="_blank" rel="noopener noreferrer" aria-label="Cayvox Labs">
-                <img src="/cayvox-logo.svg" alt="Cayvox Labs" width={124} height={18} draggable={false} />
+                <img src="/cayvox-logo.svg" alt="Cayvox Labs" width={136} height={18} draggable={false} />
               </a>
             </span>
             <a href="mailto:info@cayvox.com">info@cayvox.com</a>
