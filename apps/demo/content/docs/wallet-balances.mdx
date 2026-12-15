@@ -1,29 +1,31 @@
 ---
 title: 'Wallet balances'
 metaTitle: 'Wallet Balances'
-description: 'Query token balances and holdings for any party on the Canton Network using the PartyLayer SDK and the Active Contract Set (ACS).'
+description: 'Read Canton token holdings for the connected party with PartyLayer: an authorized backend or a wallet ledger proxy, exact decimal totals and the account panel.'
 appliesTo:
   - '@partylayer/react >=3.6.1'
 lastVerified: '2026-12-15'
 ---
 
-Canton holdings are private contracts. Read them through your authorized application backend or a wallet that supports ledgerApi, then pass the typed result to the standard account panel. PartyLayer does not invent a public balance endpoint or silently count an unavailable read as a zero balance.
+Canton token holdings are private contracts. With PartyLayer you read them through your authorized application backend or a wallet that supports `ledgerApi`, then pass the typed result to the standard account panel. PartyLayer does not invent a public balance endpoint or silently count an unavailable read as a zero balance.
 
-## Prerequisites [#prerequisites]
+## What do I need before I start? [#prerequisites]
 
 Connect a wallet on the intended network. The application read must be authorized for the current party/network and return TokenHoldingRef records: a contract id (cid) paired with its Holding view (owner, instrumentId, amount and optional lock). A wallet proxy additionally requires the actual ledgerApi capability. These reads never transfer funds.
 
-## How the query works [#how-it-works]
+## How does the holdings query work? [#how-it-works]
 
 Use a consistent active-contract snapshot at a valid ledger offset and the Holding interface from your deployed Token Standard. Request interface views, read every page, and map each contract id and view into a typed holding. Inspect the deployed API version; streaming and paginated endpoint request/response shapes differ. A partial page is not a complete balance.
 
-The [JSON Ledger API reference](https://docs.digitalasset.com/build/3.4/reference/json-api/openapi.html)documents activeAtOffset, eventFormat and interface filters. The updated[wallet holdings example](https://github.com/PartyLayer/PartyLayer/tree/main/examples/wallet-balance-loop)demonstrates a read-only v2 wallet proxy: ledger-end followed by active-contracts, exact Holding views, safe offset validation and rejection of unexpected pagination. It uses the public default wallet catalog and requires a compatible wallet/ledger deployment; it is not a claim that every live wallet read has passed.
+The [JSON Ledger API reference](https://docs.digitalasset.com/build/3.4/reference/json-api/openapi.html) documents `activeAtOffset`, `eventFormat` and interface filters. The [wallet holdings example](https://github.com/PartyLayer/PartyLayer/tree/main/examples/wallet-balance-loop) reads holdings through a v2 wallet ledger proxy: ledger end, then active contracts, with exact Holding views and offset checks. It needs a wallet and ledger deployment that support these reads; test it with each wallet you plan to support.
 
-## React [#react]
+## How do I read holdings in React? [#react]
 
-Starting with SDK 0.21.0 / React 3.2.0, `useWalletTokenHoldings` is the ready alternative for compatible v2 wallet proxies. It scopes the cache and validates complete snapshots; the application-fetcher hook below remains available. See the [reader guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md).
+`useWalletTokenHoldings` reads holdings through a compatible wallet ledger proxy. It scopes the cache to the party and network and accepts only complete snapshots; the application-fetcher hook below remains available. For assets that use the Holding V2 interface, `useWalletTokenHoldingsV2` returns V2 holdings with their own types and never mixes them with V1 results. See the [reader guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-ledger-reader.md).
 
-The same hook also accepts an explicit application endpoint/source configuration when a wallet has no ledger proxy. The [server reference](https://github.com/PartyLayer/PartyLayer/tree/main/examples/authentication-server)authorizes those reads with its own app session and rebuilds party-scoped filters; participant credentials stay server-side.
+The same hook also accepts an explicit application endpoint/source configuration when a wallet has no ledger proxy. The [server reference](https://github.com/PartyLayer/PartyLayer/tree/main/examples/authentication-server) authorizes those reads with its own app session and rebuilds party-scoped filters; participant credentials stay server-side.
+
+The `@partylayer/react/query` hooks use TanStack Query: wrap your app in your own `QueryClientProvider`, outside `PartyLayerKit` (see the [quick start](/docs/quick-start#using-hooks)).
 
 ```tsx
 import { ConnectButton, useAccount } from '@partylayer/react';
@@ -65,9 +67,9 @@ const balances = summarizeTokenHoldings(holdings, partyId);
 <TokenBalances owner={partyId} holdings={holdings} />
 ```
 
-## Vanilla JavaScript [#vanilla]
+## How do I sum amounts without React? [#vanilla]
 
-The existing core package exposes a framework-free decimal helper. Declare core directly in a separate backend/vanilla package rather than relying on a hoisted transitive dependency.
+`@partylayer/core` has a framework-free decimal helper. Install `@partylayer/core` directly in the project that uses it.
 
 ```ts
 import { sumTokenAmounts } from '@partylayer/core/amounts';
@@ -77,7 +79,7 @@ const total = sumTokenAmounts(['9007199254740993.1', '0.2']);
 // '9007199254740993.3' — no conversion to Number/parseFloat.
 ```
 
-## Notes [#notes]
+## What should I watch out for? [#notes]
 
 <Callout type="warning">
 
@@ -85,4 +87,9 @@ Keep token amounts as decimal strings. Group by both instrument admin and id; tw
 
 </Callout>
 
-Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover returned active holdings, not incomplete assignments, pending transfers, a proof of spendability or full historical activity. Backend authorization, complete reads and final live-wallet acceptance remain required.
+Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover active holdings returned by the read. They do not include pending transfers or incomplete assignments, and they are not proof that funds can be spent.
+
+## What if no balances appear? [#troubleshooting]
+
+- **The account panel shows no balances:** the panel shows holdings only when their `partyId` and CAIP-2 `networkId` exactly match the active session. Check that your read returns the CAIP-2 network id (for example `canton:da-devnet`, not `devnet`) and the connected party.
+- **The wallet read fails:** the connected wallet must declare `ledgerApi`. Otherwise read through your own endpoint with `createApplicationLedgerReader`.

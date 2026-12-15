@@ -8,7 +8,7 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-Transferring Amulet (or any CIP-56 token) on Canton goes through the **Token Standard**: you exercise a factory choice by **interface**, not a choice on the holding contract itself. The wallet prompts the user. Depending on the registry and receiver preapproval, the result can settle directly or create a `TransferInstruction` awaiting further steps.
+PartyLayer sends Canton Token Standard (CIP-0056) transfers to the user's wallet for approval. Transferring Amulet or any CIP-0056 token exercises a factory choice by **interface**, not a choice on the holding contract itself. Depending on the registry and receiver preapproval, the result can settle directly or create a `TransferInstruction` awaiting further steps.
 
 [Try the transfer review demo](/transfer-preview) to see what the app shows before wallet approval. The demo uses sample data.
 
@@ -18,23 +18,23 @@ Transferring Amulet (or any CIP-56 token) on Canton goes through the **Token Sta
 
 </Callout>
 
-## The Token Standard transfer flow [#the-flow]
+## How does a Token Standard transfer work? [#the-flow]
 
 Canton Improvement Proposal **CIP-0056** supports direct, self and offer transfer workflows. An offer commonly uses these two steps:
 
 - **Sender** exercises `TransferFactory_Transfer` by interface on a `TransferFactory` contract. The factory validates the request and creates a `TransferInstruction`.
 - **Recipient** exercises `TransferInstruction_Accept` on the instruction contract. The ledger settles the transfer, input holdings are burned, output holdings are minted.
 
-The sender does **not** exercise a choice on their own `Splice.Amulet:Amulet` contract, under CIP-56 the Amulet is a `Holding` (data only), and transfer logic lives on the factory.
+The sender does **not** exercise a choice on their own `Splice.Amulet:Amulet` contract, under CIP-0056 the Amulet is a `Holding` (data only), and transfer logic lives on the factory.
 
-## Prerequisites [#prerequisites]
+## What do I need before I start? [#prerequisites]
 
 - Wallet connected, see [Quick Start](/docs/quick-start)
 - A **TransferFactory contractId**, fetched from the app-provider's Scan token-standard registry API. For Amulet, that is the `POST /registry/transfer-instruction/v1/transfer-factory` endpoint of the DSO's Scan (it returns the `factoryId` plus a `choiceContext.choiceContextData` blob to pass as `extraArgs.context`).
 - One or more **input holding contractIds**, fetched from your own ACS (see [Wallet Balances](/docs/wallet-balances)) using the `#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding` interfaceId.
 - Recipient **partyId** and the instrument details ( `admin` = DSO party, `id` = `"Amulet"`).
 
-## React (interface-based TransferFactory\_Transfer) [#react]
+## How do I send a transfer from React? [#react]
 
 ```tsx
 import { useAccount, useTransactionFlow } from '@partylayer/react';
@@ -139,11 +139,11 @@ function TransferButton({
 
 </Callout>
 
-## Wallet-owned transfer convenience [#loop-fast-path]
+## Can the wallet build the transfer for me? [#loop-fast-path]
 
-PartyLayer also exposes a typed `useTransfer` / `client.transfer`action for wallets that declare the transfer capability. The wallet then selects holdings, constructs the transfer, displays approval and returns a real update id. This convenience is capability-dependent; it is not a universal CIP-0103 method. The ordinary PartyLayer installation already includes supported wallet runtimes.
+Some wallets can build, show, approve and execute a transfer from a short intent, and return the real update id. PartyLayer exposes this as `client.requestTransfer(intent)` (in React, through `usePartyLayer()`) on wallets that declare the `transfer` capability. CIP-0103 has no standard transfer method, so few wallets offer it. Check first with `session.capabilitiesSnapshot.includes('transfer')`, or require it at connect with `connect({ requiredCapabilities: ['transfer'] })`. See [typed transfers](https://github.com/PartyLayer/PartyLayer/blob/main/docs/typed-transfer.md) for the wallets that support it.
 
-For application-owned Token Standard workflows, retain the factory command route above. A typed hook supplies the cache and mutation lifecycle; the registry still supplies current choice context and disclosures. Refresh spent contract ids and expired context before a new intent.
+For application-owned Token Standard workflows, keep the factory command route above; the registry still supplies the current choice context and disclosures. Refresh spent contract ids and expired context before a new intent.
 
 <Callout type="tip">
 
@@ -151,7 +151,7 @@ Check the connected wallet's capabilities and supported network. A successful me
 
 </Callout>
 
-## Recipient accepts the instruction [#recipient-accept]
+## How does the recipient accept the instruction? [#recipient-accept]
 
 After the sender's transaction commits, a `TransferInstruction` contract appears in the recipient's ACS. The recipient's dApp (or wallet UI) then exercises `TransferInstruction_Accept` on it:
 
@@ -185,15 +185,15 @@ await client.submitTransaction({
 
 Other instruction choices: `TransferInstruction_Reject`, `TransferInstruction_Withdraw` (sender cancels before accept), `TransferInstruction_Update`.
 
-## Troubleshooting [#troubleshooting]
+## What if the transfer fails? [#troubleshooting]
 
-### Loop UI shows "Execute Unknown on Unknown" [#unknown-choice]
+### The wallet shows "Execute Unknown on Unknown" [#unknown-choice]
 
-You're sending the legacy `Amulet_Transfer` command exercised directly on `Splice.Amulet:Amulet`. Loop's UI (and Canton since CIP-56) does not recognize this command. Switch to `TransferFactory_Transfer` on the TransferFactory interface as shown above.
+You sent the legacy `Amulet_Transfer` choice directly on an `Amulet` contract. Wallets that follow CIP-0056 (5N Loop shows exactly this message) do not recognize it. Switch to `TransferFactory_Transfer` on the TransferFactory interface as shown above.
 
-### "Loop Wallet submitAndWaitForTransaction resolved with an empty response" [#unexpected-response]
+### The wallet resolves with an empty response [#unexpected-response]
 
-The popup closed before you confirmed, or the wallet server returned an empty frame. Confirm in the wallet UI and retry. If it persists, double-check the interfaceId has the fully-qualified `#package:Module:Interface` form and that `actAs` matches the active `party` (from `useAccount()`).
+The approval window closed before you confirmed, or the wallet server returned nothing. Confirm in the wallet and try again. If it persists, double-check the interfaceId has the fully-qualified `#package:Module:Interface` form and that `actAs` matches the active `party` (from `useAccount()`).
 
 ### Template / interface ID format [#template-id-format]
 
@@ -210,6 +210,8 @@ import {
   UserRejectedError,
   SessionExpiredError,
   CapabilityNotSupportedError,
+  SubmissionOutcomeUnknownError,
+  TransactionRejectedError,
 } from '@partylayer/sdk';
 
 try {
@@ -222,15 +224,19 @@ try {
     // Offer reconnect. Reconcile any issued write before a new submission.
   } else if (err instanceof CapabilityNotSupportedError) {
     // Explain that this operation is unavailable for the selected wallet.
+  } else if (err instanceof SubmissionOutcomeUnknownError) {
+    // It may still commit. Check its status; never resubmit under a new command id.
+  } else if (err instanceof TransactionRejectedError) {
+    // Definitely did not commit. Tell the user; a new transfer needs a new action.
   } else {
     // Preserve unknown outcome. Do not automatically send the payload again.
   }
 }
 ```
 
-## References [#references]
+## Where can I read more? [#references]
 
 - [hyperledger-labs/splice → token-standard](https://github.com/hyperledger-labs/splice/tree/main/token-standard) , Daml sources for `TransferFactory`, `TransferInstruction`, and `Holding`.
-- [CIP-56 / CIP-78, Canton Token Standard](https://github.com/canton-foundation/cips/blob/main/cip-0078/cip-0078.md)
+- [CIP-0056: Canton Token Standard](https://github.com/global-synchronizer-foundation/cips/blob/main/cip-0056/cip-0056.md)
 - [Splice docs → Token Standard APIs](https://docs.global.canton.network.sync.global/app_dev/token_standard/index.html)
 - [Loop SDK → `wallet.transfer()` helper](https://github.com/fivenorth-io/loop-sdk)

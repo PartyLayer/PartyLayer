@@ -208,10 +208,6 @@ enrolled. Full historical activity still comes from an authorized backend/indexe
 
 ## Optional pending journal and reload recovery
 
-The journal and ready-reader additions require SDK 0.21.0 / React 3.2.0 or later.
-During rollout, check npm availability before importing the new exports. The
-existing memory-only flow and application confirmation callback remain compatible.
-
 The persistence implementation is a separate import from the **same React
 package**, not another wallet package. Supply a stable journal to the kit:
 
@@ -279,9 +275,9 @@ same id. See the
 
 ## Transfers, swaps and holdings
 
-A login/message signature proves neither a send nor a swap. Acceptance requires
-a valid operation, supported wallet/network, any required preapproval/acceptance
-and the actual ledger outcome. PartyLayer forwards the wallet request and keeps
+A login/message signature proves neither a send nor a swap. A transfer or swap
+succeeds only with a valid operation, a supported wallet and network, any required
+preapproval and the actual ledger outcome. PartyLayer forwards the wallet request and keeps
 its outcome honest; the dApp/protocol owns the operation's business rules.
 
 Holdings are private Canton contract data, not a universal public ETH-style
@@ -292,6 +288,5 @@ available holdings, and key the read by party and network. See
 [Wallet balances](https://partylayer.xyz/docs/wallet-balances) and
 [Token transfers](https://partylayer.xyz/docs/token-transfers).
 
-The automated transaction fixtures validate lifecycle/retry/account isolation.
-Final live sends and protocol-specific swaps remain a separate wallet acceptance
-stage; no mocked confirmation is recorded as a real ledger transaction.
+Test transfers and swaps with each wallet you support; a mocked confirmation is
+never recorded as a real ledger transaction.
