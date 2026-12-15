@@ -33,24 +33,25 @@ import { fetchCostEstimate } from '../../lib/cost-fetcher';
  */
 const CAPTURED_PAID = toTrafficCost('2577');
 
-/** Small status pill. Color plus a text label, so it never relies on color alone. */
-function Badge({ label, dot, tint }: { label: string; dot: string; tint: string }) {
+/** Small text-only status chip: a tinted fill with a hairline in the tone color, and the label as the signal. */
+function Badge({ label, tone, tint }: { label: string; tone: string; tint: string }) {
   return (
     <span
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 6,
+        height: 20,
         fontSize: 11,
         fontWeight: 600,
+        letterSpacing: '0.01em',
         color: '#0B0F1A',
         background: tint,
-        padding: '3px 9px',
-        borderRadius: 999,
+        boxShadow: `inset 0 0 0 1px ${tone}66`,
+        padding: '0 8px',
+        borderRadius: 6,
         whiteSpace: 'nowrap',
       }}
     >
-      <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: dot }} />
       {label}
     </span>
   );
@@ -97,7 +98,7 @@ function CostDemo() {
           <div style={headingRow}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <h2 style={h2Style}>Pre-submission estimate</h2>
-              <Badge label="Live" dot="#FFCC00" tint="rgba(255,204,0,0.16)" />
+              <Badge label="Live" tone="#FFCC00" tint="rgba(255,204,0,0.16)" />
             </div>
             <button
               type="button"
@@ -130,7 +131,7 @@ function CostDemo() {
           <div style={headingRow}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <h2 style={h2Style}>Actual paid cost</h2>
-              <Badge label="Captured" dot="#10B981" tint="rgba(16,185,129,0.14)" />
+              <Badge label="Captured" tone="#10B981" tint="rgba(16,185,129,0.14)" />
             </div>
           </div>
           <p style={caption}>

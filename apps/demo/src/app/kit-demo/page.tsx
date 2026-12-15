@@ -155,17 +155,9 @@ function DemoContent() {
       {/* Session Panel */}
       <PLCard style={{ marginBottom: '24px' }}>
         <PLCardHeader>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: session ? c.success : c.slate300,
-            }} />
-            <span style={{ fontSize: '1.25rem', fontWeight: 600, color: c.fg }}>
-              {session ? 'Active Session' : 'Session'}
-            </span>
-          </div>
+          <span style={{ fontSize: '1.25rem', fontWeight: 600, color: c.fg }}>
+            {session ? 'Active Session' : 'Session'}
+          </span>
         </PLCardHeader>
         <div style={{ padding: '20px' }}>
           {session ? (
@@ -680,33 +672,22 @@ function CodeBlock({ network }: { network: DemoNetwork }) {
       boxShadow: shadow.cardHover,
       marginBottom: '40px',
     }}>
-      {/* Browser chrome */}
+      {/* Window bar: the file name as a plain title, no window controls */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '8px',
-        padding: '12px 16px',
+        height: '40px',
+        padding: '0 16px',
         backgroundColor: c.muted,
         borderBottom: `1px solid ${c.border}`,
       }}>
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <span style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#EF4444' }} />
-          <span style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#F59E0B' }} />
-          <span style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#10B981' }} />
-        </div>
-        <div style={{
-          flex: 1,
-          marginLeft: '12px',
-          height: '28px',
-          backgroundColor: c.bg,
-          borderRadius: '6px',
-          border: `1px solid ${c.border}`,
-          display: 'flex',
-          alignItems: 'center',
-          paddingLeft: '12px',
-        }}>
-          <span style={{ fontSize: '12px', color: c.slate400 }}>app.tsx</span>
-        </div>
+        <span style={{
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+          fontSize: '12px',
+          fontWeight: 500,
+          letterSpacing: '0.01em',
+          color: c.slate500,
+        }}>app.tsx</span>
       </div>
       {/* Code content — always dark for readability */}
       <div style={{
@@ -907,7 +888,7 @@ export default function KitDemoPage() {
                       title={sw.label}
                       aria-label={sw.label}
                       style={{
-                        width: '26px', height: '26px', borderRadius: '50%',
+                        width: '26px', height: '26px', borderRadius: '7px',
                         background: sw.color, cursor: 'pointer',
                         border: selected ? `2px solid ${c.fg}` : `2px solid transparent`,
                         boxShadow: selected ? `0 0 0 2px ${c.bg}, 0 0 0 4px ${sw.color}55` : 'none',
@@ -1004,9 +985,9 @@ export default function KitDemoPage() {
                 {FAMILY_CARDS.map((fc) => {
                   const pair = themes[fc.key];
                   const lightBg = pair.light.colors.background;
-                  const lightDot = pair.light.colors.primary;
+                  const lightAccent = pair.light.colors.primary;
                   const darkBg = pair.dark.colors.background;
-                  const darkDot = pair.dark.colors.primary;
+                  const darkAccent = pair.dark.colors.primary;
                   const selected = family === fc.key;
                   return (
                     <button
@@ -1021,23 +1002,23 @@ export default function KitDemoPage() {
                         borderRadius: '10px',
                         border: selected ? `2px solid ${c.fg}` : `2px solid ${c.border}`,
                         background: c.bg,
-                        boxShadow: selected ? `0 0 0 2px ${c.bg}, 0 0 0 4px ${lightDot}55` : 'none',
+                        boxShadow: selected ? `0 0 0 2px ${c.bg}, 0 0 0 4px ${lightAccent}55` : 'none',
                         transform: selected ? 'scale(1.03)' : 'scale(1)',
                         transition: 'transform 120ms, box-shadow 120ms, border-color 120ms',
                         fontFamily: font,
                       }}
                     >
                       {/* Split swatch: light variant on the left, dark on the right,
-                          each showing its background with its accent dot. */}
+                          each showing its background with its accent swatch. */}
                       <div style={{
                         display: 'flex', width: '100%', height: '38px',
                         borderRadius: '8px', overflow: 'hidden', border: `1px solid ${c.border}`,
                       }}>
                         <div style={{ flex: 1, background: lightBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: lightDot }} />
+                          <span style={{ width: '14px', height: '14px', borderRadius: '4px', background: lightAccent }} />
                         </div>
                         <div style={{ flex: 1, background: darkBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: darkDot }} />
+                          <span style={{ width: '14px', height: '14px', borderRadius: '4px', background: darkAccent }} />
                         </div>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
@@ -1115,21 +1096,14 @@ export default function KitDemoPage() {
               <div style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '6px 14px',
+                height: '28px',
+                padding: '0 12px',
                 marginBottom: '20px',
-                borderRadius: '100px',
+                borderRadius: '8px',
                 backgroundColor: c.brand50,
                 border: `1px solid ${c.brand100}`,
               }}>
-                <span style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: c.brand500,
-                  animation: 'kit-pulse 2s ease-in-out infinite',
-                }} />
-                <span style={{ fontSize: '14px', fontWeight: 500, color: c.fg }}>Kit Demo</span>
+                <span style={{ fontSize: '13px', fontWeight: 600, letterSpacing: '0.01em', color: c.fg }}>Kit Demo</span>
               </div>
 
               <h1 style={{
@@ -1231,10 +1205,6 @@ export default function KitDemoPage() {
         <style>{`
           @keyframes kit-spin {
             to { transform: rotate(360deg); }
-          }
-          @keyframes kit-pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.4; }
           }
         `}</style>
       </div>
