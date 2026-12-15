@@ -1,0 +1,26 @@
+{
+  "mainEntryPoints": [
+    "@partylayer/react",
+    "@partylayer/react/query",
+    "@partylayer/sdk",
+    "@partylayer/vue",
+    "@partylayer/react-native",
+    "@partylayer/testing",
+    "@partylayer/provider"
+  ],
+  "otherLibraryHooks": {
+    "useState": "React",
+    "useEffect": "React",
+    "useMemo": "React",
+    "useCallback": "React",
+    "useRef": "React",
+    "useContext": "React",
+    "useSyncExternalStore": "React",
+    "useQuery": "TanStack Query",
+    "useMutation": "TanStack Query",
+    "useQueryClient": "TanStack Query",
+    "useSuspenseQuery": "TanStack Query"
+  },
+  "importPaths": {},
+  "undocumentedExports": {}
+}

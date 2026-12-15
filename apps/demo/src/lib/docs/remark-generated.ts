@@ -17,12 +17,20 @@ import type { Root, RootContent } from 'mdast';
 import type { VFile } from 'vfile';
 import { replaceSource } from 'fumadocs-core/mdx-plugins/stringifier';
 import { type Attributes, toMarkdown } from './generated/mdast';
+import { errorCodes } from './generated/errors';
+import { packageVersions } from './generated/packages';
+import { propsTable } from './generated/props';
+import { sizeBudgets } from './generated/sizes';
 import { walletTable } from './generated/wallets';
 
 type Generator = (attributes: Attributes) => RootContent;
 
 const GENERATORS: Record<string, Generator> = {
   WalletTable: walletTable,
+  PackageVersions: packageVersions,
+  SizeBudgets: sizeBudgets,
+  ErrorCodes: errorCodes,
+  PropsTable: propsTable,
 };
 
 /** Generator names, for the docs gates (a placeholder must name one of these). */
