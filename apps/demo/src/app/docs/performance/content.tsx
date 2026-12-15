@@ -312,6 +312,13 @@ export default function PerformancePage() {
           modules under test dynamically at run time.
         </LI>
       </UL>
+      <P>
+        Popup and hosted wallet runtimes (for example Loop, Walley and Cauri) are separate chunks, but
+        they load when the wallet list is first read (<Code>{'listWallets()'}</Code> /{' '}
+        <Code>{'prewarm()'}</Code>; the React kit reads the list at mount), not when the picker opens. That is
+        deliberate: the connect plan must be ready so the wallet window opens with no await inside the
+        user&apos;s click, or the browser blocks the popup. The largest wallet UI chunk stays deferred.
+      </P>
 
       <PrevNext />
     </>

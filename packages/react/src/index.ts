@@ -81,6 +81,7 @@ export type {
   UseAccountEffectParameters,
   UseSessionReturn,
   SessionChain,
+  NetworkMismatchInfo,
 } from './session-hooks';
 // Party-focused reactive state (the party's view of useAccount; reactive store
 // state via useSyncExternalStore, NOT a TanStack query, so it lives here).

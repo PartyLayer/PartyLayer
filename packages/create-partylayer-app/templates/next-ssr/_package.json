@@ -7,11 +7,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@partylayer/react": "^3.6.0",
-    "@partylayer/sdk": "^0.24.0",
+    "@partylayer/react": "^3.6.1",
+    "@partylayer/sdk": "^0.24.1",
     "@partylayer/session": "^1.1.13",
     "@tanstack/react-query": "^5.0.0",
     "next": "^15.5.28",

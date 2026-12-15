@@ -209,3 +209,9 @@ enter the initial bundle:
   `@partylayer/core` only on the error path.
 - `packages/conformance-runner` loads `@partylayer/provider` and the modules under test
   dynamically at run time.
+
+Popup and hosted wallet runtimes (for example Loop, Walley and Cauri) are separate chunks,
+but they load when the wallet list is first read (`listWallets()` / `prewarm()`; the
+React kit reads the list at mount), not when the picker opens. That is deliberate: the
+connect plan must be ready so the wallet window opens with no await inside the user's
+click, or the browser blocks the popup. The largest wallet UI chunk stays deferred.

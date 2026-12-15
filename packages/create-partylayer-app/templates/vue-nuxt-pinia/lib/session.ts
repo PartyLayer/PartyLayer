@@ -1,6 +1,7 @@
 import {
   createCookieStorage,
   decodeSessionEnvelope,
+  migrateSessionEnvelope,
   type CookieAdapter,
   type PersistedSessionSnapshot,
 } from '@partylayer/session';
@@ -32,6 +33,9 @@ export function nuxtCookieAdapter(cookieRef: Ref<string | null | undefined>): Co
 export function getServerSession(
   cookieRef: Ref<string | null | undefined>,
 ): PersistedSessionSnapshot | null {
+  // A `useCookie()` ref made without `decode` holds the parsed JSON object.
+  const value: unknown = cookieRef.value;
+  if (value !== null && typeof value === 'object') return migrateSessionEnvelope(value);
   const storage = createCookieStorage({ adapter: nuxtCookieAdapter(cookieRef) });
   // Cookie reads are synchronous; narrow the MaybePromise interface type.
   const raw = storage.getItem('pl_session');

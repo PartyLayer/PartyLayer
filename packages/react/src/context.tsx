@@ -77,7 +77,9 @@ interface PartyLayerProviderProps {
    * session-store options merged into the shared store
    * (`reconnect`, `expiry`, `broadcast`, `persistSnapshot`, `onInvalidate`,
    * `storage`). Omitted ⇒ today's default (memory-only snapshot, no
-   * reconnect/broadcast). A provided `storage` overrides the default.
+   * reconnect/broadcast). A provided `storage` overrides the default and holds
+   * the session snapshot (party, network, timestamps) unless
+   * `persistSnapshot: false`, so a server can read it (cookie SSR).
    */
   sessionOptions?: Partial<SessionStoreOptions>;
   /** Opt-in persistence of pending transaction metadata only. Default: memory only. */
@@ -136,10 +138,13 @@ export function PartyLayerProvider({
       key: sessionOptionsKey,
       // This store is a live UI projection of the SDK's provider, with no
       // independent persisted native identity. Explicit storage overrides remain
-      // view caches: restoration still reads the live provider.
+      // view caches: restoration still reads the live provider. A provided
+      // storage holds the session snapshot (party, network, timestamps) by
+      // default, so a server can read it as a display hint (cookie SSR);
+      // `persistSnapshot: false` keeps only the legacy '1' marker.
       store: createSessionStore(client.asProvider(), {
         storage: createMemoryStorage(),
-        persistSnapshot: false,
+        persistSnapshot: sessionOptions?.storage !== undefined,
         ...withLatestCallbacks(sessionOptions, () => sessionOptionsRef.current),
         deferInitialization: true,
       }),

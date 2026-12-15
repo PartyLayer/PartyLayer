@@ -181,3 +181,19 @@ describe('announceConfigFromRegistry: registry data can only switch the baseline
     expect(config.staticMetadata).toEqual({ signingMethod: 'webauthn-prf' });
   });
 });
+
+describe('announced extension in the picker', () => {
+  beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); });
+
+  // The picker's "Detected" chip and "CIP-0103 Native" section read these.
+  it('is listed as a detected CIP-0103 native extension', async () => {
+    const wallet = installResponder({ status: STATUS, getPrimaryAccount: ACCOUNT });
+    const client = makeClient(memStorage());
+    announce();
+    const entry = (await client.listWallets({ includeExperimental: true }))
+      .find((w) => String(w.walletId) === String(WALLET_ID));
+    expect(entry?.metadata).toMatchObject({ announced: 'true', transport: 'extension' });
+    expect(entry?.cip0103).toEqual({ native: true });
+    wallet.off(); client.destroy();
+  });
+});

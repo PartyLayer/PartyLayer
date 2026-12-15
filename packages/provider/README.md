@@ -63,7 +63,7 @@ const account = await provider.request({ method: 'getPrimaryAccount' });
 The bridge projects the active SDK party, retains the legacy `{ response: string }`
 Ledger API result, and emits transaction states only with genuine evidence. It does
 not establish full account/key enumeration or complete native protocol ownership.
-See [alignment and limits](../../docs/CIP-0103-ALIGNMENT.md) before relying on it
+See [alignment and limits](https://github.com/PartyLayer/PartyLayer/blob/main/docs/CIP-0103-ALIGNMENT.md) before relying on it
 as an exact standard wire implementation.
 
 Existing low-level composition:

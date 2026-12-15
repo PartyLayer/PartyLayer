@@ -5,8 +5,8 @@ A [PartyLayer](https://partylayer.xyz) dApp: React + Vite, with Canton wallet in
 ## Develop
 
 The CLI installs dependencies unless `--no-install` was selected. If installation
-was skipped, run `npm install` first. The connection modal shows **Powered by PartyLayer**
-by default.
+was skipped, run `npm install` first. Pass `showAttribution` to `PartyLayerKit` to show
+**Powered by PartyLayer** in the connection modal (off by default).
 
 ```bash
 npm run dev

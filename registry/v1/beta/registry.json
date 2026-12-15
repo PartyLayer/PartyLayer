@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-14T00:00:00Z",
+    "publishedAt": "2026-12-14T12:26:15Z",
     "channel": "beta",
-    "sequence": 23,
+    "sequence": 24,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -407,7 +407,8 @@
       },
       "adapter": {
         "type": "ekiden-wallet",
-        "transport": "announce"
+        "transport": "announce",
+        "config": { "ledgerApi": false }
       },
       "installation": {
         "windowProperty": "ekidenWallet",
@@ -486,7 +487,7 @@
       "adapter": {
         "type": "grofty-announce",
         "transport": "announce",
-        "config": { "restore": true }
+        "config": { "restore": true, "ledgerApi": false }
       },
       "installation": {
         "windowProperty": "cantonWallet",

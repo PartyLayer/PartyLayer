@@ -15,14 +15,14 @@ declare function trackOptimisticRollback<T>(client: QueryClient, key: QueryKey):
 export { type OptimisticRollback, type QueryHarness, type QueryStateView, createQueryHarness, createTestQueryClient, expectInvalidated, getQueryState, trackOptimisticRollback };
 import '@partylayer/core';
 import '@partylayer/provider';
-import { O as OfflineHarness, M as MockWalletConfig } from './offline-DDMnqTYX.js';
+import { O as OfflineHarness, M as MockWalletConfig } from './offline-BuG0uyHx.js';
 import { QueryClient, QueryClientConfig, QueryKey } from '@tanstack/query-core';
 import { SessionStoreOptions } from '@partylayer/session';
 interface OptimisticRollback<T> { readonly snapshot: T | undefined; apply(next: T): void; rollback(): void; current(): T | undefined; }
 interface QueryHarness extends OfflineHarness { readonly queryClient: QueryClient; }
 interface QueryStateView<T> { readonly data: T | undefined; readonly status: 'pending' | 'error' | 'success'; readonly fetchStatus: 'fetching' | 'paused' | 'idle'; readonly isInvalidated: boolean; }
 
-// Local declaration: "offline-DDMnqTYX.d.ts"
+// Local declaration: "offline-BuG0uyHx.d.ts"
 declare const MOCK_SCENARIO_NAMES: MockScenarioName[];
 declare function connectMock(provider: CIP0103Provider): Promise<{ isConnected: boolean; }>;
 declare function createMockWallet(config?: MockWalletConfig): CIP0103Provider;
@@ -31,7 +31,7 @@ declare function createOfflineHarness(config?: { wallet?: MockWalletConfig; sess
 declare function mockUpdateId(commandId: string): string;
 declare function recordTxEvents(provider: CIP0103Provider): TxEventRecorder;
 declare function scenarioToError(scenario: MockScenario): ProviderRpcError;
-export { type MockWalletConfig as M, type OfflineHarness as O, type TxEventRecorder as T, MOCK_SCENARIO_NAMES as a, type MockMethod as b, type MockScenario as c, type MockScenarioName as d, type MockWalletClient as e, connectMock as f, createMockWallet as g, createMockWalletClient as h, createOfflineHarness as i, mockUpdateId as m, recordTxEvents as r, scenarioToError as s };
+export { type MockWalletConfig as M, type OfflineHarness as O, type TxEventRecorder as T, type MockScenario as a, MOCK_SCENARIO_NAMES as b, type MockMethod as c, type MockScenarioName as d, type MockWalletClient as e, connectMock as f, createMockWallet as g, createMockWalletClient as h, createOfflineHarness as i, mockUpdateId as m, recordTxEvents as r, scenarioToError as s };
 import { CIP0103Provider, CIP0103TxChangedEvent } from '@partylayer/core';
 import { ProviderRpcError, createProviderBridge } from '@partylayer/provider';
 import { SessionStore, SessionStoreOptions } from '@partylayer/session';

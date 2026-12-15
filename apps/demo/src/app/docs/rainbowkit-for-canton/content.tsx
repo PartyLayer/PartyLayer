@@ -21,7 +21,7 @@ export default function App() {
     </PartyLayerKit>
   );
 }`}</CodeBlock>
-    <P>The button opens wallet selection and becomes an account menu after connection. The default experience includes Powered by PartyLayer attribution. Follow the <A href="/docs/quick-start">complete React and Next.js quick start</A> for provider placement and troubleshooting.</P>
+    <P>The button opens wallet selection and becomes an account menu after connection. Powered by PartyLayer attribution is off by default; <Code>showAttribution</Code> turns it on. Follow the <A href="/docs/quick-start">complete React and Next.js quick start</A> for provider placement and troubleshooting.</P>
     <H2 id="new-app">Start a new application</H2>
     <CodeBlock language="bash">{'npm create partylayer-app@latest my-dapp -- --template react-vite --pm npm\ncd my-dapp\nnpm run dev'}</CodeBlock>
     <P>For Next.js App Router, select <Code>next-ssr</Code> instead of <Code>react-vite</Code>. Both React starters include the branded connection experience. See <A href="/docs/installation">installation and framework requirements</A>.</P>
@@ -35,7 +35,7 @@ export default function App() {
     </UL>
     <P>RainbowKit documents its own React, wagmi and viem setup in the <A href="https://rainbowkit.com/docs/installation">official installation guide</A>. For data-layer differences, read <A href="/docs/wagmi-for-canton">wagmi concepts on Canton</A>.</P>
     <H2 id="wallets">Choose wallets and networks explicitly</H2>
-    <P>The <A href="/wallets">Canton wallet directory</A> lists actual registry entries, networks and capabilities. Choose devnet, testnet or mainnet in your kit configuration. Match the dApp network in Send Connect. Vala is a Devnet beta opt-in using <Code>channel="beta"</Code>. WalletConnect needs your project ID, and Bron needs your application-owned credentials. Hosted-wallet login and wallet approvals remain user actions.</P>
+    <P>The <A href="/wallets">Canton wallet directory</A> lists actual registry entries, networks and capabilities. Choose devnet, testnet or mainnet in your kit configuration. Match the dApp network in Send Connect. Beta wallets are included and marked with a Beta badge. WalletConnect needs your project ID, and Bron needs your application-owned credentials. Hosted-wallet login and wallet approvals remain user actions.</P>
     <H2 id="transactions">Connection, sign-in, send and swap have different requirements</H2>
     <P>Canton uses party-scoped visibility, Daml contracts and choices. An EVM address, ABI, ENS name or Sign-In with Ethereum flow cannot be substituted for a Canton party or authorization decision.</P>
     <P>A successful connection or message signature does not prove a token transfer or swap succeeded. Your application constructs valid token/protocol commands; the selected wallet must support the required operation, and the resulting ledger outcome must be verified. Read <A href="/docs/token-transfers">token transfers</A> and the <A href="/docs/production-checklist">production checklist</A>.</P>

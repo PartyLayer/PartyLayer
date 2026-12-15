@@ -67,6 +67,15 @@ function Profile() {
         <Code>{'isDisconnected'}</Code> and the actions <Code>{'connect'}</Code>,{' '}
         <Code>{'disconnect'}</Code>, <Code>{'restore'}</Code>, <Code>{'on'}</Code>.
       </P>
+      <P>
+        <Strong>Wrong network:</Strong> when the wallet is on another network than the app,{' '}
+        <Code>{'useSession()'}</Code> and <Code>{'useAccount()'}</Code> keep{' '}
+        <Code>{'isConnected'}</Code> true (so the app can offer a reconnect or disconnect) and set{' '}
+        <Code>{'networkMismatch'}</Code> to <Code>{'{ expected, actual }'}</Code> (CAIP-2 ids); it is{' '}
+        <Code>{'null'}</Code> otherwise. Under the default <Code>{'networkEnforcement'}</Code>,
+        operations are refused with <Code>{'NETWORK_MISMATCH'}</Code>, so gate usable UI on{' '}
+        <Code>{'isConnected && !networkMismatch'}</Code>. Requires React 3.6.1 or later.
+      </P>
       <Callout type="warning">
         <Strong>Migration:</Strong> <Code>{'useSession()'}</Code> was re-pointed from the
         SDK-layer session getter (<Code>{'Session | null'}</Code>) to the reactive store. The old

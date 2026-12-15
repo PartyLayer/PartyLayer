@@ -73,6 +73,7 @@ const SIDEBAR_NAV = [
       { label: 'ConnectButton', href: '/docs/connect-button' },
       { label: 'WalletModal', href: '/docs/wallet-modal' },
       { label: 'Theming', href: '/docs/theming' },
+      { label: 'Localization', href: '/docs/localization' },
     ],
   },
   {
@@ -80,6 +81,9 @@ const SIDEBAR_NAV = [
     items: [
       { label: 'React Hooks', href: '/docs/hooks' },
       { label: 'Vanilla JS', href: '/docs/vanilla-js' },
+      { label: 'Vue', href: '/docs/vue' },
+      { label: 'React Native', href: '/docs/react-native' },
+      { label: 'Testing', href: '/docs/testing' },
       { label: 'Wallets & Adapters', href: '/docs/wallets' },
       { label: 'Send', href: '/docs/wallets/send' },
       { label: 'CIP-0103 Provider', href: '/docs/cip-0103' },
@@ -162,6 +166,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   { title: 'Custom Theme', section: 'Theming', href: '/docs/theming#custom-theme', keywords: ['custom', 'colors', 'borderRadius', 'fontFamily'] },
   { title: 'PartyLayerTheme Interface', section: 'Theming', href: '/docs/theming#theme-interface', keywords: ['interface', 'type', 'colors', 'primary', 'background', 'surface'] },
   { title: 'useTheme', section: 'Theming', href: '/docs/theming#accessing-theme', keywords: ['hook', 'theme', 'access'] },
+  { title: 'UI Language and Direction', href: '/docs/localization', keywords: ['locale', 'language', 'localization', 'i18n', 'translation', 'rtl', 'arabic', 'direction', 'LanguageSelector', 'usePartyLayerLocale'] },
 
   // React Hooks
   { title: 'React Hooks', href: '/docs/hooks', keywords: ['hooks', 'react', 'API'] },
@@ -188,6 +193,11 @@ const SEARCH_INDEX: SearchEntry[] = [
   { title: 'Events', section: 'Vanilla JS', href: '/docs/vanilla-js#events', keywords: ['events', 'on', 'subscribe', 'session:connected', 'tx:status', 'error'] },
   { title: 'CIP-0103 Bridge', section: 'Vanilla JS', href: '/docs/vanilla-js#cip0103-bridge', keywords: ['cip-0103', 'provider', 'bridge', 'asProvider'] },
   { title: 'client.destroy()', section: 'Vanilla JS', href: '/docs/vanilla-js#cleanup', keywords: ['destroy', 'cleanup', 'unmount', 'memory leak'] },
+
+  // Other frameworks and testing
+  { title: 'Vue', href: '/docs/vue', keywords: ['vue', 'nuxt', 'pinia', 'composables', 'useSession', 'createPartyLayerSession', 'vue-query'] },
+  { title: 'React Native', href: '/docs/react-native', keywords: ['react native', 'mobile', 'ios', 'android', 'expo', 'asyncstorage', 'createReactNativeClient'] },
+  { title: 'Testing', href: '/docs/testing', keywords: ['testing', 'mock wallet', 'createMockWallet', 'e2e', 'playwright', 'vitest', 'offline', 'announceMockWallet'] },
 
   // Wallets & Adapters
   { title: 'Wallets & Adapters', href: '/docs/wallets', keywords: ['wallets', 'adapters', 'built-in', 'custom'] },
