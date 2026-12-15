@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import HomeContent from './content';
-import stableRegistry from '../../../../registry/v1/stable/registry.json';
-import type { RegistryCardSummary } from '../lib/demo-registry';
+import { getLandingWallets, getPackageFacts, getRegistryCardSummary } from '../lib/landing-registry';
 
 const title = 'PartyLayer — Canton Wallet SDK & React Connect Kit';
 const description =
@@ -15,31 +14,14 @@ export const metadata: Metadata = {
   openGraph: { title, description, url },
 };
 
-// Read on the server: the card shows the stable registry's real header and
-// first entry without shipping the manifest to the browser.
-const firstStable = stableRegistry.wallets[0] as {
-  id: string;
-  name: string;
-  supportedNetworks?: string[];
-  adapter?: { transport?: string };
-  cip0103?: { native?: boolean };
-};
-const registryCard: RegistryCardSummary = {
-  path: 'registry.partylayer.xyz/v1/stable/registry.json',
-  schemaVersion: stableRegistry.metadata.schemaVersion,
-  channel: stableRegistry.metadata.channel,
-  sequence: stableRegistry.metadata.sequence,
-  publishedAt: stableRegistry.metadata.publishedAt,
-  wallets: stableRegistry.wallets.length,
-  entry: {
-    id: firstStable.id,
-    name: firstStable.name,
-    supportedNetworks: firstStable.supportedNetworks ?? [],
-    transport: firstStable.adapter?.transport,
-    native: firstStable.cip0103?.native === true,
-  },
-};
+// Read on the server at build time: the wallet list (stable, plus any wallet
+// only in beta), the Registry-Backed card's summary and the quickstart's
+// package facts. Only these fields
+// reach the browser, never a manifest file.
+const wallets = getLandingWallets();
+const registryCard = getRegistryCardSummary();
+const packages = getPackageFacts();
 
 export default function HomePage() {
-  return <HomeContent registryCard={registryCard} />;
+  return <HomeContent registryCard={registryCard} wallets={wallets} packages={packages} />;
 }

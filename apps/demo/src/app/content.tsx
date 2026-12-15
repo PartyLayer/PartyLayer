@@ -1,11 +1,11 @@
 'use client';
 
 import { useConnectLayoutParam } from '../lib/connect-layout-param';
-import { useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 // Note: useClientSession = the legacy SDK-layer getter (partyId/walletId here);
 // useAccount = the new reactive session-store hook (the live session indicator).
-import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, PartyAvatar, formatPartyId, ThemeProvider, lightTheme, darkTheme, accentPresets } from '@partylayer/react';
+import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, PartyAvatar, formatPartyId, ThemeProvider, lightTheme, darkTheme, accentPresets, useWallets } from '@partylayer/react';
 import { flushSync } from 'react-dom';
 import styles from './landing.module.css';
 import sx from './sections.module.css';
@@ -17,7 +17,9 @@ import { buildDemoAdapters } from '../lib/canton-demo-adapter';
 import { WC_METADATA, wcProjectId } from '../lib/walletconnect-demo';
 
 import { CANONICAL_WALLET_ORDER } from '../lib/wallet-order';
-import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS, type DemoRegistryWallet, type RegistryCardSummary } from '../lib/demo-registry';
+import type { RegistryCardSummary } from '../lib/demo-registry';
+import type { PackageFacts } from '../lib/landing-registry';
+import { NETWORK_ORDER, KIND_ORDER, walletKinds, walletMatches, facetCounts, type LandingWallet, type NetworkFilter, type WalletKind } from '../lib/landing-wallets';
 import reactPackage from '../../../../packages/react/package.json';
 import { WORDMARK_PATH, WORDMARK_VIEWBOX } from '../lib/brand-wordmark';
 import { useBreakpoint } from './hooks/useBreakpoint';
@@ -31,6 +33,13 @@ const DEMO_WALLET_CONNECT = { projectId: wcProjectId(), metadata: WC_METADATA };
 const GITHUB_URL = 'https://github.com/PartyLayer/PartyLayer';
 const NPM_URL = 'https://www.npmjs.com/package/@partylayer/react';
 const NPM_ORG_URL = 'https://www.npmjs.com/org/partylayer';
+
+/* ─── Registry wallets ─────────────────────────────────────────────────── */
+
+/** The registry's wallets (stable, plus any only in beta), read on the
+ *  server by page.tsx and handed down once; every list on the page uses it. */
+const LandingWalletsContext = createContext<readonly LandingWallet[]>([]);
+const useLandingWallets = () => useContext(LandingWalletsContext);
 
 /* ─── Wallet labels ────────────────────────────────────────────────────── */
 
@@ -569,14 +578,14 @@ function Hero({ stageSuppressed, network, networkLabel }: { stageSuppressed: boo
  * load and is not announced as an open dialog. */
 
 /** The registry's name for a connected wallet id. */
-function walletName(walletId: string | undefined): string | undefined {
+function walletName(wallets: readonly LandingWallet[], walletId: string | undefined): string | undefined {
   if (!walletId) return undefined;
-  return DEMO_REGISTRY_WALLETS.find(w => w.id === walletId)?.name ?? walletId;
+  return wallets.find(w => w.id === walletId)?.name ?? walletId;
 }
 
 /** The first registry wallets that list a network, for the scene's side panel. */
-function stageWallets(network: string) {
-  return DEMO_REGISTRY_WALLETS.filter(w => w.supportedNetworks.includes(network)).slice(0, 6);
+function stageWallets(wallets: readonly LandingWallet[], network: string) {
+  return wallets.filter(w => w.supportedNetworks.includes(network)).slice(0, 6);
 }
 
 function UserGlyph() {
@@ -595,9 +604,15 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
   const wrapRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const tapRef = useRef<{ x: number; y: number } | null>(null);
+  // The picker shows three skeleton rows and no search while the wallet list
+  // loads, then grows to the full list. On a phone it is a bottom sheet, so
+  // that growth moves its top edge: a layout shift with no input behind it.
+  // The scene opens the picker only once the list is in, at its final size.
+  const { isLoading: walletsLoading } = useWallets();
+  const wallets = useLandingWallets();
 
   useEffect(() => {
-    if (phase !== 'idle') return;
+    if (phase !== 'idle' || walletsLoading) return;
     const el = wrapRef.current;
     if (!el) return;
     let timer = 0;
@@ -615,7 +630,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
       if (idle && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
       if (timer) window.clearTimeout(timer);
     };
-  }, [phase]);
+  }, [phase, walletsLoading]);
 
   // A restored session, or the nav's own picker, retires the scene's picker.
   useEffect(() => {
@@ -703,7 +718,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
                     </div>
                   </div>
                   <dl className={styles.facts}>
-                    <dt>Wallet</dt><dd>{isConnected ? (walletName(session?.walletId) ?? '—') : '—'}</dd>
+                    <dt>Wallet</dt><dd>{isConnected ? (walletName(wallets, session?.walletId) ?? '—') : '—'}</dd>
                     <dt>Network</dt><dd>{networkId ?? networkLabel}</dd>
                     <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{status}</dd>
                   </dl>
@@ -716,7 +731,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
                 <div className={styles.panel} aria-hidden="true">
                   <div className={styles.panelTitle}>Wallets on {networkLabel}</div>
                   <div className={styles.rows}>
-                    {stageWallets(network).map(w => (
+                    {stageWallets(wallets, network).map(w => (
                       <div key={w.id} className={styles.row}>
                         <img src={w.icon} alt="" width={28} height={28} loading="lazy" decoding="async" />
                         <span className={styles.rowName}>{w.name}</span>
@@ -758,18 +773,19 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
  * with its final size: no fetch, no layout shift. */
 
 function RegistryBand() {
+  const wallets = useLandingWallets();
   return (
     <div className={styles.band}>
       <div className={styles.container}>
         <div className={styles.bandHead}>
           <p className={styles.bandTitle}>
-            <strong>{DEMO_REGISTRY_WALLETS.length}</strong> Canton wallets in the PartyLayer registry
+            <strong>{wallets.length}</strong> Canton wallets in the PartyLayer registry
           </p>
           <a href="#wallets" className={styles.bandLink}>All wallets <ArrowRight /></a>
         </div>
         <div className={styles.gridFrame}>
           <ul className={styles.grid}>
-            {DEMO_REGISTRY_WALLETS.map(w => (
+            {wallets.map(w => (
               <li key={w.id}>
                 <Link href={`/wallets/${w.id}`} className={styles.cell}>
                   <img src={w.icon} alt="" width={24} height={24} loading="lazy" decoding="async" />
@@ -817,7 +833,7 @@ const archNodes: { id: ArchNodeId; label: string; sub: string; title: string }[]
   { id: 'hooks', label: 'React Hooks', sub: 'useConnect, useSession', title: 'Available Hooks' },
   { id: 'sdk', label: 'PartyLayer SDK', sub: 'CIP-0103 Compliant', title: 'Core Capabilities' },
   { id: 'adapters', label: 'Adapter Layer', sub: 'Auto-detected', title: 'Transport Types' },
-  { id: 'wallets', label: 'Wallets', sub: `${DEMO_REGISTRY_WALLETS.length} in the registry`, title: 'Supported Wallets' },
+  { id: 'wallets', label: 'Wallets', sub: 'in the registry', title: 'Supported Wallets' },
 ];
 
 /**
@@ -868,13 +884,14 @@ function useReveal<T extends HTMLElement>() {
 }
 
 function ArchGlyph({ id }: { id: ArchNodeId }) {
+  const wallets = useLandingWallets();
   if (id === 'dapp') return <span className={sx.mono} style={{ fontSize: 12 }}>{'<ConnectButton />'}</span>;
   if (id === 'hooks') return <span className={sx.mono} style={{ fontSize: 12 }}>use*()</span>;
   if (id === 'adapters') return <span className={sx.mono} style={{ fontSize: 12 }}>5 transports</span>;
   if (id === 'wallets') {
     return (
       <span className={hx.marks}>
-        {DEMO_REGISTRY_WALLETS.slice(0, 4).map(w => <img key={w.id} src={w.icon} alt="" width={20} height={20} loading="lazy" decoding="async" />)}
+        {wallets.slice(0, 4).map(w => <img key={w.id} src={w.icon} alt="" width={20} height={20} loading="lazy" decoding="async" />)}
       </span>
     );
   }
@@ -898,6 +915,7 @@ function TransportIcon({ label }: { label: string }) {
 }
 
 function ArchDetail({ id }: { id: ArchNodeId }) {
+  const wallets = useLandingWallets();
   switch (id) {
     case 'dapp':
       return (
@@ -945,7 +963,7 @@ function ArchDetail({ id }: { id: ArchNodeId }) {
     case 'wallets':
       return (
         <ul className={hx.walletList}>
-          {DEMO_REGISTRY_WALLETS.map(w => (
+          {wallets.map(w => (
             <li key={w.id}><img src={w.icon} alt="" width={22} height={22} loading="lazy" decoding="async" /><span>{w.name}</span></li>
           ))}
         </ul>
@@ -962,6 +980,7 @@ function PlayGlyph({ playing }: { playing: boolean }) {
 }
 
 function ArchitectureShowcase() {
+  const wallets = useLandingWallets();
   const [active, setActive] = useState<ArchNodeId>('dapp');
   const [step, setStep] = useState<number | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -1044,7 +1063,7 @@ function ArchitectureShowcase() {
                         {node.label}
                         {node.id === 'sdk' && <span className={hx.cipBadge}>CIP-0103</span>}
                       </span>
-                      <span className={hx.layerSub}>{node.sub}</span>
+                      <span className={hx.layerSub}>{node.id === 'wallets' ? `${wallets.length} ${node.sub}` : node.sub}</span>
                     </span>
                     <span className={hx.layerGlyph} aria-hidden="true"><ArchGlyph id={node.id} /></span>
                   </button>
@@ -1162,7 +1181,8 @@ function CheckGlyph() {
 
 function MultiWalletArtifact() {
   const [net, setNet] = useState<(typeof NETWORK_TABS)[number]>('devnet');
-  const on = DEMO_REGISTRY_WALLETS.filter(w => w.supportedNetworks.includes(net)).length;
+  const wallets = useLandingWallets();
+  const on = wallets.filter(w => w.supportedNetworks.includes(net)).length;
   return (
     <div className={hx.multi}>
       <div className={hx.netTabs}>
@@ -1171,10 +1191,10 @@ function MultiWalletArtifact() {
             {n[0].toUpperCase() + n.slice(1)}
           </span>
         ))}
-        <em>{on} of {DEMO_REGISTRY_WALLETS.length}</em>
+        <em>{on} of {wallets.length}</em>
       </div>
       <div className={hx.tiles}>
-        {DEMO_REGISTRY_WALLETS.map(w => (
+        {wallets.map(w => (
           <img key={w.id} src={w.icon} alt="" width={44} height={44} loading="lazy" decoding="async" data-off={w.supportedNetworks.includes(net) ? undefined : 'true'} />
         ))}
       </div>
@@ -1446,14 +1466,15 @@ function WalletAccounts() {
 }`;
 
 type QuickFile = { name: string; code: string };
-type QuickStep = { label: string; files: QuickFile[] };
+/** `pkg`: an install step also shows what that package brings, read from its package.json. */
+type QuickStep = { label: string; files: QuickFile[]; pkg?: 'react' | 'sdk' };
 const QUICK_TABS: { id: string; label: string; steps: QuickStep[]; renders: boolean }[] = [
   {
     id: 'react',
     label: 'React',
     renders: true,
     steps: [
-      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_REACT }] },
+      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_REACT }], pkg: 'react' },
       { label: 'Wrap', files: [{ name: 'main.tsx', code: REACT_MAIN }] },
       { label: 'Connect', files: [{ name: 'App.tsx', code: REACT_APP }] },
     ],
@@ -1463,7 +1484,7 @@ const QUICK_TABS: { id: string; label: string; steps: QuickStep[]; renders: bool
     label: 'Next.js',
     renders: true,
     steps: [
-      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_REACT }] },
+      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_REACT }], pkg: 'react' },
       { label: 'Wrap', files: [{ name: 'app/providers.tsx', code: NEXT_PROVIDERS }, { name: 'app/layout.tsx', code: NEXT_LAYOUT }] },
       { label: 'Connect', files: [{ name: 'app/page.tsx', code: NEXT_PAGE }] },
     ],
@@ -1473,7 +1494,7 @@ const QUICK_TABS: { id: string; label: string; steps: QuickStep[]; renders: bool
     label: 'Vanilla JS',
     renders: false,
     steps: [
-      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_SDK }] },
+      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_SDK }], pkg: 'sdk' },
       { label: 'Connect', files: [{ name: 'main.ts', code: VANILLA_MAIN }] },
     ],
   },
@@ -1522,10 +1543,6 @@ async function copyText(text: string): Promise<void> {
  * card is a list item whose name is a heading, so a reader can jump wallet
  * to wallet. Connection types and capabilities are read from each entry. */
 
-const NETWORK_ORDER = ['devnet', 'testnet', 'mainnet'] as const;
-type NetworkFilter = 'all' | (typeof NETWORK_ORDER)[number];
-type WalletKind = 'extension' | 'popup' | 'mobile' | 'remote' | 'script';
-
 const KIND_LABELS: Record<WalletKind, string> = {
   extension: 'Extension',
   popup: 'Popup',
@@ -1533,22 +1550,6 @@ const KIND_LABELS: Record<WalletKind, string> = {
   remote: 'Remote',
   script: 'Script',
 };
-const KIND_ORDER = Object.keys(KIND_LABELS) as WalletKind[];
-
-/** How a wallet connects, from its registry entry: an announced or injected
- *  extension, a wallet-hosted popup (discovery adapter), a mobile connection,
- *  a remote signer or relay, or a script the dApp loads. */
-function walletKinds(w: DemoRegistryWallet): WalletKind[] {
-  const kinds: WalletKind[] = [];
-  const i = w.installation ?? {};
-  if (w.adapter?.transport === 'announce' || i.windowProperty || i.extensionId) kinds.push('extension');
-  if (w.adapter?.transport === 'discovery-adapter') kinds.push('popup');
-  if (w.capabilities.includes('mobileConnect')) kinds.push('mobile');
-  if (i.oauth || i.remote) kinds.push('remote');
-  if (i.scriptTag) kinds.push('script');
-  return kinds;
-}
-
 /** Capability flags worth showing, in reading order, with their labels. */
 const CAPABILITY_LABELS: [string, string][] = [
   ['submitTransaction', 'Submit tx'],
@@ -1560,19 +1561,15 @@ const CAPABILITY_LABELS: [string, string][] = [
   ['remoteSigner', 'Remote signer'],
 ];
 
-const WALLET_KINDS = new Map(DEMO_REGISTRY_WALLETS.map(w => [w.id, walletKinds(w)]));
-
-function walletMatches(w: DemoRegistryWallet, net: NetworkFilter, kind: WalletKind | 'all'): boolean {
-  return (net === 'all' || w.supportedNetworks.includes(net)) && (kind === 'all' || (WALLET_KINDS.get(w.id) ?? []).includes(kind));
-}
-
 function WalletGrid() {
   const [net, setNet] = useState<NetworkFilter>('all');
   const [kind, setKind] = useState<WalletKind | 'all'>('all');
-  const shown = DEMO_REGISTRY_WALLETS.filter(w => walletMatches(w, net, kind)).length;
-  const total = DEMO_REGISTRY_WALLETS.length;
-  const netCount = (n: NetworkFilter) => DEMO_REGISTRY_WALLETS.filter(w => walletMatches(w, n, kind)).length;
-  const kindCount = (k: WalletKind | 'all') => DEMO_REGISTRY_WALLETS.filter(w => walletMatches(w, net, k)).length;
+  const wallets = useLandingWallets();
+  const counts = facetCounts(wallets, net, kind);
+  const shown = counts.shown;
+  const total = wallets.length;
+  const netCount = (n: NetworkFilter) => counts.networks[n];
+  const kindCount = (k: WalletKind | 'all') => counts.kinds[k];
 
   return (
     <section id="wallets" className={`${sx.section} ${sx.ruled}`}>
@@ -1607,8 +1604,8 @@ function WalletGrid() {
         </div>
 
         <ul className={dx.grid}>
-          {DEMO_REGISTRY_WALLETS.map(wallet => {
-            const kinds = WALLET_KINDS.get(wallet.id) ?? [];
+          {wallets.map(wallet => {
+            const kinds = walletKinds(wallet);
             const caps = CAPABILITY_LABELS.filter(([key]) => wallet.capabilities.includes(key));
             return (
               <li key={wallet.id} className={dx.card} hidden={!walletMatches(wallet, net, kind)} data-beta={wallet.beta ? 'true' : undefined}>
@@ -1679,7 +1676,22 @@ function CopyButton({ text, label = 'Copy', className }: { text: string; label?:
   );
 }
 
-function DeveloperQuickstart() {
+/** What an install step brings, from the package's own package.json. */
+function PackagePanel({ pkg }: { pkg: PackageFacts['react'] }) {
+  return (
+    <div className={qx.pkg}>
+      <div className={qx.fileName}>node_modules/{pkg.name}/package.json</div>
+      <dl className={qx.pkgRows}>
+        <dt>{pkg.name}</dt><dd>{pkg.version}</dd>
+        <dt>Includes</dt><dd>{pkg.includes.map((name, i) => <span key={name}>{i > 0 && ', '}<span className={qx.word}>{name}</span></span>)}</dd>
+        {pkg.adapters > 0 && <><dt>Adapters</dt><dd>{pkg.adapters} wallet adapter packages</dd></>}
+        {pkg.peers.length > 0 && <><dt>Peers</dt><dd>{pkg.peers.map(([name, range], i) => <span key={name}>{i > 0 && ', '}<span className={qx.word}>{name} {range}</span></span>)}</dd></>}
+      </dl>
+    </div>
+  );
+}
+
+function DeveloperQuickstart({ packages }: { packages: PackageFacts }) {
   const [activeTab, setActiveTab] = useState(QUICK_TABS[0].id);
   const [stepIndex, setStepIndex] = useState(0);
   const [template, setTemplate] = useState<(typeof CREATE_TEMPLATES)[number]['id']>('react-vite');
@@ -1708,6 +1720,7 @@ function DeveloperQuickstart() {
   const tabIndex = QUICK_TABS.findIndex(t => t.id === activeTab);
   const currentStep = Math.min(stepIndex, tab.steps.length - 1);
   const copyAll = step.files.map(f => f.code).join('\n\n');
+  const nextStep = tab.steps[currentStep + 1];
 
   return (
     <section id="quickstart" className={`${sx.section} ${sx.ruled}`}>
@@ -1797,13 +1810,28 @@ function DeveloperQuickstart() {
               </div>
               <CopyButton text={copyAll} label={`Copy the ${step.label.toLowerCase()} step`} className={qx.copy} />
             </div>
-            <div className={qx.body} role="tabpanel" id="qs-panel" aria-labelledby={`qs-tab-${activeTab} qs-step-${currentStep}`} tabIndex={0}>
-              {step.files.map(file => (
-                <div key={file.name} className={qx.file} data-terminal={file.name === 'terminal' ? 'true' : undefined}>
-                  <div className={qx.fileName}>{file.name}</div>
-                  <HighlightedCode code={file.code} showLineNumbers={file.name !== 'terminal'} />
-                </div>
-              ))}
+            {/* One fixed height for every step, so switching never moves the
+                page. A step that is not the last ends on the way to the next
+                one, which takes the room a short step leaves. */}
+            <div className={qx.stage}>
+              <div className={qx.body} role="tabpanel" id="qs-panel" aria-labelledby={`qs-tab-${activeTab} qs-step-${currentStep}`} tabIndex={0}>
+                {step.files.map(file => (
+                  <div key={file.name} className={qx.file} data-terminal={file.name === 'terminal' ? 'true' : undefined}>
+                    <div className={qx.fileName}>{file.name}</div>
+                    <HighlightedCode code={file.code} showLineNumbers={file.name !== 'terminal'} />
+                  </div>
+                ))}
+                {step.pkg && <PackagePanel pkg={packages[step.pkg]} />}
+              </div>
+              {nextStep && (
+                <button type="button" className={qx.next} onClick={() => setStepIndex(currentStep + 1)}>
+                  <span className={qx.nextLabel}>Next</span>
+                  <span className={qx.stepNo} aria-hidden="true">{currentStep + 2}</span>
+                  <span>{nextStep.label}</span>
+                  <span className={qx.nextFiles}>{nextStep.files.map(f => f.name).join(', ')}</span>
+                  <span className={qx.nextArrow} aria-hidden="true">→</span>
+                </button>
+              )}
             </div>
             <div className={qx.foot}>
               {tab.renders ? (
@@ -1851,9 +1879,10 @@ const PACKAGE_VERSION = reactPackage.version;
 function DemoSession() {
   const { party, networkId } = useAccount();
   const session = useClientSession();
+  const wallets = useLandingWallets();
   if (!party || !session) return null;
   const f = formatPartyId(party);
-  const wallet = DEMO_REGISTRY_WALLETS.find(w => w.id === session.walletId);
+  const wallet = wallets.find(w => w.id === session.walletId);
   const since = new Date(session.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   return (
     <div className={sx.demoSession}>
@@ -1885,7 +1914,8 @@ function DemoSession() {
 function DemoCTA({ networkControl }: { networkControl: DemoNetworkControl }) {
   const theme = useLandingTheme();
   const { status, isConnected } = useAccount();
-  const available = DEMO_REGISTRY_WALLETS.filter(w => w.supportedNetworks.includes(networkControl.network));
+  const wallets = useLandingWallets();
+  const available = wallets.filter(w => w.supportedNetworks.includes(networkControl.network));
 
   return (
     <section id="demo" className={sx.band}>
@@ -2160,7 +2190,7 @@ const faqJsonLd = {
   })),
 };
 
-function LandingContent({ networkControl, registryCard }: { networkControl: DemoNetworkControl; registryCard: RegistryCardSummary }) {
+function LandingContent({ networkControl, registryCard, packages }: { networkControl: DemoNetworkControl; registryCard: RegistryCardSummary; packages: PackageFacts }) {
   const [modalOpen, setModalOpen] = useState(false);
   // Once the nav's picker has opened, the hero scene's own picker steps aside,
   // so the page never holds two open connect dialogs.
@@ -2183,7 +2213,7 @@ function LandingContent({ networkControl, registryCard }: { networkControl: Demo
           <ArchitectureShowcase />
           <ProofBar registry={registryCard} />
           <WalletGrid />
-          <DeveloperQuickstart />
+          <DeveloperQuickstart packages={packages} />
           <DemoCTA networkControl={networkControl} />
           <FAQ />
         </main>
@@ -2212,7 +2242,7 @@ const APEX_SESSION_OPTIONS: Partial<SessionStoreOptions> = {
   broadcast: true,
 };
 
-export default function Home({ registryCard }: { registryCard: RegistryCardSummary }) {
+export default function Home({ registryCard, wallets, packages }: { registryCard: RegistryCardSummary; wallets: readonly LandingWallet[]; packages: PackageFacts }) {
   const networkControl = useDemoNetwork();
   // The kit follows the page's chosen theme, never the OS.
   const theme = useLandingTheme();
@@ -2220,6 +2250,8 @@ export default function Home({ registryCard }: { registryCard: RegistryCardSumma
   // `?layout=wide` shows the two-pane picker; compact is the default.
   const [layout] = useConnectLayoutParam();
   const { network } = networkControl;
+  // The kit's logos come from the same list as every wallet on the page.
+  const walletIcons = useMemo(() => Object.fromEntries(wallets.map(w => [w.id, w.icon])), [wallets]);
   // No mount gate: PartyLayerKit renders server-side in its disconnected state
   // (session restore runs in a mount effect, not during render, so the first
   // client render matches the server's disconnected paint, no hydration mismatch).
@@ -2229,7 +2261,7 @@ export default function Home({ registryCard }: { registryCard: RegistryCardSumma
     <PartyLayerKit
       network={network}
       channel="beta"
-      walletIcons={DEMO_WALLET_ICONS}
+      walletIcons={walletIcons}
       appName="PartyLayer"
       appIcon="/favicon-new.svg"
       walletOrder={CANONICAL_WALLET_ORDER}
@@ -2239,7 +2271,9 @@ export default function Home({ registryCard }: { registryCard: RegistryCardSumma
       sessionOptions={APEX_SESSION_OPTIONS}
       layout={layout}
     >
-      <LandingContent networkControl={networkControl} registryCard={registryCard} />
+      <LandingWalletsContext.Provider value={wallets}>
+        <LandingContent networkControl={networkControl} registryCard={registryCard} packages={packages} />
+      </LandingWalletsContext.Provider>
     </PartyLayerKit>
   );
 }

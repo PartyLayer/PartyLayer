@@ -352,11 +352,101 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
+.stage {
+  display: flex;
+  flex-direction: column;
+  height: 404px;
+}
+
 .body {
-  height: 392px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+/* What the install brings, from the package's own package.json. */
+.pkg {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.pkgRows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 0;
+  padding: 12px 20px 20px;
+  font: 400 12.5px/1.6 var(--lp-mono);
+}
+
+.pkgRows dt {
+  color: #8b949e;
+}
+
+.pkgRows dd {
+  margin: 0;
+  color: #c9d1d9;
+}
+
+.pkgRows dt:first-of-type {
+  color: #79c0ff;
+}
+
+.pkgRows dt:first-of-type + dd {
+  color: #ffcc00;
+}
+
+/* The way on to the next step, at the foot of the code. */
+.next {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: transparent;
+  color: #e6edf3;
+  font: 500 13.5px/1 var(--lp-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms var(--lp-ease);
+}
+
+.next:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.next:focus-visible {
+  outline: 2px solid #f0f3f6;
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+
+.nextLabel {
+  font: 500 12px/1 var(--lp-mono);
+  color: #8b949e;
+}
+
+.nextFiles {
+  overflow: hidden;
+  font: 400 12px/1 var(--lp-mono);
+  color: #8b949e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nextArrow {
+  margin-left: auto;
+  color: #8b949e;
+  transition: transform 150ms var(--lp-ease), color 150ms var(--lp-ease);
+}
+
+.next:hover .nextArrow {
+  color: #ffcc00;
+  transform: translateX(3px);
 }
 
 .file + .file {
@@ -381,7 +471,9 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 76px;
+  box-sizing: border-box;
+  /* One height whether the row holds the rendered button or a note. */
+  height: 77px;
   padding: 12px 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   background: #11151c;
@@ -466,8 +558,18 @@
   .copy span {
     display: none;
   }
-  .body {
-    height: 344px;
+  .stage {
+    height: 372px;
+  }
+  .nextFiles {
+    display: none;
+  }
+  .pkgRows {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .pkgRows dd + dt {
+    margin-top: 8px;
   }
   .file pre {
     font-size: 12.5px;
