@@ -5,16 +5,17 @@ import { useState, useRef, useEffect, useSyncExternalStore, type ReactNode } fro
 import Link from 'next/link';
 // Note: useClientSession = the legacy SDK-layer getter (partyId/walletId here);
 // useAccount = the new reactive session-store hook (the live session indicator).
-import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, PartyAvatar, formatPartyId } from '@partylayer/react';
+import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, PartyAvatar, formatPartyId, ThemeProvider, lightTheme, darkTheme, accentPresets } from '@partylayer/react';
 import { flushSync } from 'react-dom';
 import styles from './landing.module.css';
 import sx from './sections.module.css';
+import hx from './how.module.css';
 import { DEFAULT_RETRY_POLICY, type SessionStoreOptions } from '@partylayer/session';
 import { buildDemoAdapters } from '../lib/canton-demo-adapter';
 import { WC_METADATA, wcProjectId } from '../lib/walletconnect-demo';
 
 import { CANONICAL_WALLET_ORDER } from '../lib/wallet-order';
-import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS } from '../lib/demo-registry';
+import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS, DEMO_REGISTRY_METADATA } from '../lib/demo-registry';
 import reactPackage from '../../../../packages/react/package.json';
 import { WORDMARK_PATH, WORDMARK_VIEWBOX } from '../lib/brand-wordmark';
 import { useBreakpoint } from './hooks/useBreakpoint';
@@ -777,15 +778,25 @@ function RegistryBand() {
   );
 }
 
-/* ─── How it works: the layer stack and its inspector ──────────────────────
- * One request travels down five layers. The left pane is the stack, drawn as
- * a rail with a node per layer (the SDK's node in brand yellow); the right
- * pane inspects the selected layer. Every layer's detail is in the server
- * HTML; only the selected one is shown. Arrow keys move along the stack. */
+/* ─── How it works: one connect, traced through five layers ────────────────
+ * Left, the layer stack: a vertical tablist on a rail whose yellow fill shows
+ * how far a request has travelled. Right, the selected layer's inspector.
+ * Below, the trace of one connect, step by step, with the CIP-0103 methods
+ * and payload shapes the SDK really uses; the steps the selected layer takes
+ * part in are lit, and "Play" walks the trace with the rail following it.
+ * Every layer's detail and every step are in the server HTML. */
 
 type ArchNodeId = 'dapp' | 'hooks' | 'sdk' | 'adapters' | 'wallets';
 
-const ARCH_HOOKS = ['useConnect', 'useSession', 'useDisconnect', 'useWallets', 'useSignMessage', 'usePartyLayer'];
+/** The hooks and what each returns, from packages/react. */
+const ARCH_HOOKS: { name: string; returns: string }[] = [
+  { name: 'useConnect', returns: '{ connect, isConnecting, error, reset }' },
+  { name: 'useSession', returns: '{ status, account, networkId, … }' },
+  { name: 'useDisconnect', returns: '{ disconnect, isDisconnecting, error }' },
+  { name: 'useWallets', returns: '{ wallets, isLoading, error, refetch }' },
+  { name: 'useSignMessage', returns: '{ signMessage, isSigning, error }' },
+  { name: 'usePartyLayer', returns: 'PartyLayerClient' },
+];
 const ARCH_CAPABILITIES = [
   { m: 'connect / disconnect', d: 'Session lifecycle management' },
   { m: 'signMessage', d: 'Arbitrary message signing' },
@@ -802,13 +813,60 @@ const archNodes: { id: ArchNodeId; label: string; sub: string; title: string }[]
   { id: 'wallets', label: 'Wallets', sub: '1 integration', title: 'Supported Wallets' },
 ];
 
+/**
+ * One connect, in order. `at` is the layer doing the step (the rail follows
+ * it during playback); `lanes` are the layers taking part (lit when one of
+ * them is selected). The calls are the SDK's own: the announce handshake,
+ * then `connect`, `getPrimaryAccount` and `status` on the wallet's CIP-0103
+ * provider (sdk/src/announce-adapter.ts), and the shapes are those of
+ * core/src/cip0103-types.ts.
+ */
+const CONNECT_TRACE: { at: ArchNodeId; lanes: ArchNodeId[]; route: string; call: string; result: string }[] = [
+  { at: 'dapp', lanes: ['dapp'], route: 'dApp', call: '<ConnectButton /> click', result: 'WalletModal opens' },
+  { at: 'hooks', lanes: ['dapp', 'hooks'], route: 'dApp → hooks', call: "connect({ walletId: 'console' })", result: 'Promise<Session>' },
+  { at: 'sdk', lanes: ['sdk'], route: 'SDK → registry', call: 'GET /v1/stable/registry.json', result: '{ metadata, wallets }' },
+  { at: 'sdk', lanes: ['sdk', 'wallets'], route: 'SDK → wallets', call: 'canton:requestProvider', result: 'canton:announceProvider { id, name, icon }' },
+  { at: 'adapters', lanes: ['adapters', 'wallets'], route: 'adapter → wallet', call: "request({ method: 'connect' })", result: '{ isConnected: true }' },
+  { at: 'wallets', lanes: ['adapters', 'wallets'], route: 'adapter → wallet', call: "request({ method: 'getPrimaryAccount' })", result: "{ partyId, status: 'allocated' }" },
+  { at: 'wallets', lanes: ['adapters', 'wallets'], route: 'adapter → wallet', call: "request({ method: 'status' })", result: '{ connection, provider, network }' },
+  { at: 'sdk', lanes: ['sdk', 'dapp'], route: 'SDK → dApp', call: 'Session', result: '{ sessionId, walletId, partyId, network }' },
+  { at: 'dapp', lanes: ['hooks', 'dapp'], route: 'hooks → dApp', call: 'useAccount().status', result: "'connected'" },
+];
+
+const TRACE_STEP_MS = 1100;
+
+/**
+ * Plays a one-time entrance for the children marked `data-reveal-item` when
+ * the element first scrolls into view: opacity and transform only, so nothing
+ * moves in layout. Skipped under reduced motion and for anything already on
+ * screen at mount, so content is never hidden while it is being read.
+ */
+function useReveal<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
+    el.dataset.reveal = 'pending';
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      el.dataset.reveal = 'in';
+    }, { threshold: 0.15 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return ref;
+}
+
 function ArchGlyph({ id }: { id: ArchNodeId }) {
   if (id === 'dapp') return <span className={sx.mono} style={{ fontSize: 12 }}>{'<ConnectButton />'}</span>;
   if (id === 'hooks') return <span className={sx.mono} style={{ fontSize: 12 }}>use*()</span>;
   if (id === 'adapters') return <span className={sx.mono} style={{ fontSize: 12 }}>5 transports</span>;
   if (id === 'wallets') {
     return (
-      <span className={sx.marks}>
+      <span className={hx.marks}>
         {DEMO_REGISTRY_WALLETS.slice(0, 4).map(w => <img key={w.id} src={w.icon} alt="" width={20} height={20} loading="lazy" decoding="async" />)}
       </span>
     );
@@ -837,41 +895,49 @@ function ArchDetail({ id }: { id: ArchNodeId }) {
     case 'dapp':
       return (
         <>
-          <div className={sx.codeCard}>
+          <div className={hx.codeCard}>
             <HighlightedCode code={LANDING_INTEGRATION_EXAMPLE} showLineNumbers />
           </div>
           {/* What those nine lines render: the shipped button, live. */}
-          <div className={sx.result}>
-            <span className={sx.resultLabel}>Renders</span>
+          <div className={hx.result}>
+            <span className={hx.resultLabel}>Renders</span>
             <ConnectButton />
           </div>
         </>
       );
     case 'hooks':
       return (
-        <ul className={sx.hookGrid}>
-          {ARCH_HOOKS.map(h => <li key={h}>{h}<span>()</span></li>)}
+        <ul className={hx.hookList}>
+          {ARCH_HOOKS.map(h => (
+            <li key={h.name}>
+              <span className={hx.hookName}>{h.name}<span>()</span></span>
+              <span className={hx.hookReturns}>{h.returns}</span>
+            </li>
+          ))}
         </ul>
       );
     case 'sdk':
       return (
-        <dl className={sx.capList}>
+        <dl className={hx.capList}>
           {ARCH_CAPABILITIES.map(({ m, d }) => (
-            <div key={m} className={sx.capRow}><dt>{m}</dt><dd>{d}</dd></div>
+            <div key={m} className={hx.capRow}><dt>{m}</dt><dd>{d}</dd></div>
           ))}
         </dl>
       );
     case 'adapters':
       return (
-        <div className={sx.chips}>
+        <ul className={hx.transports}>
           {ARCH_TRANSPORTS.map(label => (
-            <span key={label} className={sx.chip} data-accent={label === 'CIP-0103 Native' ? 'true' : undefined}><TransportIcon label={label} />{label}</span>
+            <li key={label} data-accent={label === 'CIP-0103 Native' ? 'true' : undefined}>
+              <TransportIcon label={label} />
+              <span>{label}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       );
     case 'wallets':
       return (
-        <ul className={sx.walletMiniGrid}>
+        <ul className={hx.walletList}>
           {DEMO_REGISTRY_WALLETS.map(w => (
             <li key={w.id}><img src={w.icon} alt="" width={22} height={22} loading="lazy" decoding="async" /><span>{w.name}</span></li>
           ))}
@@ -880,18 +946,58 @@ function ArchDetail({ id }: { id: ArchNodeId }) {
   }
 }
 
+function PlayGlyph({ playing }: { playing: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      {playing ? <path d="M4 3.5h3v9H4zM9 3.5h3v9H9z" /> : <path d="M5 3.2v9.6a.5.5 0 00.76.43l7.6-4.8a.5.5 0 000-.86l-7.6-4.8A.5.5 0 005 3.2z" />}
+    </svg>
+  );
+}
+
 function ArchitectureShowcase() {
   const [active, setActive] = useState<ArchNodeId>('dapp');
+  const [step, setStep] = useState<number | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const traceRef = useReveal<HTMLDivElement>();
   const index = archNodes.findIndex(n => n.id === active);
+  const playing = step !== null;
+
+  // Playback: one step per tick, the rail and inspector following the layer
+  // doing the step; it ends on the last step and gives control back.
+  useEffect(() => {
+    if (step === null) return;
+    const timer = window.setTimeout(() => {
+      if (step >= CONNECT_TRACE.length - 1) {
+        setStep(null);
+        return;
+      }
+      setStep(step + 1);
+      setActive(CONNECT_TRACE[step + 1].at);
+    }, step >= CONNECT_TRACE.length - 1 ? TRACE_STEP_MS * 1.6 : TRACE_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [step]);
+
+  const select = (id: ArchNodeId) => {
+    setStep(null);
+    setActive(id);
+  };
+
+  const togglePlay = () => {
+    if (playing) {
+      setStep(null);
+      return;
+    }
+    setStep(0);
+    setActive(CONNECT_TRACE[0].at);
+  };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    const delta = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
     const jump = e.key === 'Home' ? 0 : e.key === 'End' ? archNodes.length - 1 : null;
-    if (!step && jump === null) return;
+    if (!delta && jump === null) return;
     e.preventDefault();
-    const next = jump ?? (index + step + archNodes.length) % archNodes.length;
-    setActive(archNodes[next].id);
+    const next = jump ?? (index + delta + archNodes.length) % archNodes.length;
+    select(archNodes[next].id);
     tabRefs.current[next]?.focus();
   };
 
@@ -903,11 +1009,11 @@ function ArchitectureShowcase() {
           <p className={sx.lede}>From your first line of code to a connected wallet: the entire flow, abstracted.</p>
         </div>
 
-        <div className={sx.archPanel}>
-          <div className={sx.stack}>
-            <p className={sx.paneTitle}>Architecture</p>
-            <span className={sx.rail} aria-hidden="true" />
-            <div role="tablist" aria-orientation="vertical" aria-label="PartyLayer layers" onKeyDown={onKeyDown} style={{ display: 'contents' }}>
+        <div className={hx.panel}>
+          <div className={hx.stack} style={{ '--hx-progress': index / (archNodes.length - 1) } as React.CSSProperties}>
+            <p className={hx.paneTitle}>Architecture</p>
+            <span className={hx.rail} aria-hidden="true"><span className={hx.railFill} /></span>
+            <div role="tablist" aria-orientation="vertical" aria-label="PartyLayer layers" onKeyDown={onKeyDown} className={hx.tabs}>
               {archNodes.map((node, i) => {
                 const selected = node.id === active;
                 return (
@@ -920,49 +1026,80 @@ function ArchitectureShowcase() {
                     aria-selected={selected}
                     aria-controls={`arch-panel-${node.id}`}
                     tabIndex={selected ? 0 : -1}
-                    className={sx.layer}
+                    className={hx.layer}
                     data-core={node.id === 'sdk' ? 'true' : undefined}
-                    onClick={() => setActive(node.id)}
+                    data-passed={i < index ? 'true' : undefined}
+                    onClick={() => select(node.id)}
                   >
-                    <span className={sx.station} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-                    <span className={sx.layerText}>
-                      <span className={sx.layerLabel}>
+                    <span className={hx.station} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                    <span className={hx.layerText}>
+                      <span className={hx.layerLabel}>
                         {node.label}
-                        {node.id === 'sdk' && <span className={sx.cipBadge}>CIP-0103</span>}
+                        {node.id === 'sdk' && <span className={hx.cipBadge}>CIP-0103</span>}
                       </span>
-                      <span className={sx.layerSub} style={{ display: 'block' }}>{node.sub}</span>
+                      <span className={hx.layerSub}>{node.sub}</span>
                     </span>
-                    <span className={sx.layerGlyph} aria-hidden="true"><ArchGlyph id={node.id} /></span>
+                    <span className={hx.layerGlyph} aria-hidden="true"><ArchGlyph id={node.id} /></span>
                   </button>
                 );
               })}
             </div>
-            <p className={sx.stackHint}>Click any node to explore</p>
+            <p className={hx.stackHint}>Click any node to explore</p>
           </div>
 
-          {archNodes.map((node, i) => (
-            <div
-              key={node.id}
-              role="tabpanel"
-              id={`arch-panel-${node.id}`}
-              aria-labelledby={`arch-tab-${node.id}`}
-              hidden={node.id !== active}
-              className={sx.inspector}
-            >
-              <div className={sx.inspectorHead}>
-                <span className={sx.inspectorTitle}>{node.title}</span>
-                <span className={sx.inspectorMeta} aria-hidden="true">{String(i + 1).padStart(2, '0')} / 05</span>
+          <div className={hx.inspectorCol}>
+            {archNodes.map((node, i) => (
+              <div
+                key={node.id}
+                role="tabpanel"
+                id={`arch-panel-${node.id}`}
+                aria-labelledby={`arch-tab-${node.id}`}
+                hidden={node.id !== active}
+                className={hx.inspector}
+              >
+                <div className={hx.inspectorHead}>
+                  <span className={hx.inspectorTitle}>{node.title}</span>
+                  <span className={hx.inspectorMeta} aria-hidden="true">{String(i + 1).padStart(2, '0')} / 05</span>
+                </div>
+                <ArchDetail id={node.id} />
               </div>
-              <ArchDetail id={node.id} />
+            ))}
+          </div>
+
+          <div className={hx.trace} ref={traceRef}>
+            <div className={hx.traceHead}>
+              <p className={hx.traceTitle}>Connect trace <span>{CONNECT_TRACE.length} steps, one connect</span></p>
+              <button type="button" className={hx.play} onClick={togglePlay} data-playing={playing ? 'true' : undefined}>
+                <PlayGlyph playing={playing} />
+                {playing ? 'Stop' : 'Play the trace'}
+              </button>
             </div>
-          ))}
+            <ol className={hx.traceList}>
+              {CONNECT_TRACE.map((row, i) => {
+                const state = playing ? (i < step ? 'done' : i === step ? 'current' : 'todo') : row.lanes.includes(active) ? 'lit' : 'rest';
+                return (
+                  <li key={i} data-state={state} data-reveal-item="" style={{ '--hx-i': i } as React.CSSProperties}>
+                    <span className={hx.traceStep} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                    <span className={hx.traceRoute}>{row.route}</span>
+                    <code className={hx.traceCall}>{row.call}</code>
+                    <code className={hx.traceResult}><span aria-hidden="true">← </span>{row.result}</code>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-/* ─── Features: a ruled bento, each claim shown with a real artifact ─────── */
+/* ─── Features: a bento of real artifacts ───────────────────────────────────
+ * Six cards on a 12-column grid in a 5/7, 7/5, 5/7 rhythm, each with its own
+ * artifact built from real data: the repository's layout, the bundled
+ * registry's header and first entry, the wallets per network, the ten
+ * methods CIP-0103 makes mandatory, the PartyId brand caught by the compiler,
+ * and the shipped ConnectButton under the kit's own themes and accent presets. */
 
 const proofItems: { key: string; title: string; description: string }[] = [
   { key: 'oss', title: 'Open Source', description: 'MIT licensed. View, fork, and contribute on GitHub.' },
@@ -977,85 +1114,206 @@ const proofItems: { key: string; title: string; description: string }[] = [
 // first wallet in the bundled manifest.
 const SAMPLE_ENTRY = DEMO_REGISTRY_WALLETS[0];
 
+/** The methods the CIP-0103 specification mandates (core CIP0103_MANDATORY_METHODS). */
+const CIP_MANDATORY = ['connect', 'disconnect', 'isConnected', 'status', 'getActiveNetwork', 'listAccounts', 'getPrimaryAccount', 'signMessage', 'prepareExecute', 'ledgerApi'];
+const CIP_EVENTS = ['statusChanged', 'accountsChanged', 'txChanged'];
+
+/** The kit's accent presets (packages/react theme.tsx accentPresets). */
+const ACCENTS: { key: keyof typeof accentPresets; label: string }[] = [
+  { key: 'partyYellow', label: 'partyYellow' },
+  { key: 'blue', label: 'blue' },
+  { key: 'green', label: 'green' },
+  { key: 'purple', label: 'purple' },
+  { key: 'orange', label: 'orange' },
+  { key: 'pink', label: 'pink' },
+  { key: 'red', label: 'red' },
+];
+
+const NETWORK_TABS = ['devnet', 'testnet', 'mainnet'] as const;
+
+function FolderGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" aria-hidden="true">
+      <path d="M1.8 4.2a1 1 0 011-1h3.3l1.4 1.6h5.7a1 1 0 011 1v6.5a1 1 0 01-1 1H2.8a1 1 0 01-1-1z" />
+    </svg>
+  );
+}
+
+function FileGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 1.8h5l3 3v9.4H4z" /><path d="M9 1.8v3h3" />
+    </svg>
+  );
+}
+
+function CheckGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.5 8.5l3 3 6-7" />
+    </svg>
+  );
+}
+
+function MultiWalletArtifact() {
+  const [net, setNet] = useState<(typeof NETWORK_TABS)[number]>('devnet');
+  const on = DEMO_REGISTRY_WALLETS.filter(w => w.supportedNetworks.includes(net)).length;
+  return (
+    <div className={hx.multi}>
+      <div className={hx.netTabs}>
+        {NETWORK_TABS.map(n => (
+          <span key={n} data-on={n === net ? 'true' : undefined} onPointerEnter={() => setNet(n)} onClick={() => setNet(n)}>
+            {n[0].toUpperCase() + n.slice(1)}
+          </span>
+        ))}
+        <em>{on} of {DEMO_REGISTRY_WALLETS.length}</em>
+      </div>
+      <div className={hx.tiles}>
+        {DEMO_REGISTRY_WALLETS.map(w => (
+          <img key={w.id} src={w.icon} alt="" width={44} height={44} loading="lazy" decoding="async" data-off={w.supportedNetworks.includes(net) ? undefined : 'true'} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ThemeArtifact() {
+  const [accent, setAccent] = useState<keyof typeof accentPresets>('partyYellow');
+  const preset = accentPresets[accent];
+  return (
+    <div className={hx.themeArt}>
+      <div className={hx.themeTiles}>
+        {(['light', 'dark'] as const).map(mode => (
+          <div key={mode} className={hx.themeTile} data-mode={mode}>
+            {/* The shipped button under the kit's own theme; inert, so it is a
+                picture of the component, not a second control. */}
+            <div inert>
+              <ThemeProvider theme={(mode === 'light' ? lightTheme : darkTheme)({ ...preset })}>
+                <ConnectButton showNetwork="never" />
+              </ThemeProvider>
+            </div>
+            <code>{mode}Theme</code>
+          </div>
+        ))}
+      </div>
+      <div className={hx.themeBar}>
+        <div className={hx.swatches}>
+          {ACCENTS.map(a => (
+            <span
+              key={a.key}
+              data-on={a.key === accent ? 'true' : undefined}
+              style={{ background: accentPresets[a.key].accentColor }}
+              onPointerEnter={() => setAccent(a.key)}
+              onClick={() => setAccent(a.key)}
+            />
+          ))}
+        </div>
+        <code className={hx.themeCode}>accentPresets.{accent}</code>
+      </div>
+    </div>
+  );
+}
+
 function FeatureArtifact({ k }: { k: string }) {
   switch (k) {
     case 'oss':
       return (
-        <div className={sx.artTerm}>
-          <div><span className={sx.dim}>$</span> <b>git clone</b> github.com/PartyLayer/PartyLayer</div>
-          <div className={sx.tree}>
-            <div><b>packages/</b><span className={sx.dim}>react · sdk · core · provider · session</span></div>
-            <div><b>registry/</b><span className={sx.dim}>v1/stable · v1/beta</span></div>
-            <div><b>apps/</b><span className={sx.dim}>demo · tokenization · dvp</span></div>
-            <div><b>LICENSE</b><span className={sx.dim}>MIT</span></div>
+        <div className={hx.repo}>
+          <div className={hx.repoHead}>
+            <GitHubIcon size={16} />
+            <span>PartyLayer / <b>PartyLayer</b></span>
+            <em>MIT</em>
           </div>
+          <ul className={hx.repoTree}>
+            <li data-reveal-item="" style={{ '--hx-i': 0 } as React.CSSProperties}><FolderGlyph /><b>packages</b><span>react  sdk  core  provider  session</span></li>
+            <li data-reveal-item="" style={{ '--hx-i': 1 } as React.CSSProperties}><FolderGlyph /><b>registry</b><span>v1/stable  v1/beta</span></li>
+            <li data-reveal-item="" style={{ '--hx-i': 2 } as React.CSSProperties}><FolderGlyph /><b>apps</b><span>demo  tokenization  dvp</span></li>
+            <li data-reveal-item="" style={{ '--hx-i': 3 } as React.CSSProperties}><FileGlyph /><b>LICENSE</b><span>MIT</span></li>
+          </ul>
+          <div className={hx.repoClone}><span>$</span> git clone github.com/PartyLayer/PartyLayer</div>
         </div>
       );
     case 'registry':
       return (
-        <div className={sx.json}>
-          {'{\n'}
-          {'  '}<span className={sx.k}>&quot;id&quot;</span>: <span className={sx.s}>&quot;{SAMPLE_ENTRY.id}&quot;</span>,{'\n'}
-          {'  '}<span className={sx.k}>&quot;name&quot;</span>: <span className={sx.s}>&quot;{SAMPLE_ENTRY.name}&quot;</span>,{'\n'}
-          {'  '}<span className={sx.k}>&quot;supportedNetworks&quot;</span>: [{'\n    '}{SAMPLE_ENTRY.supportedNetworks.map((n, i) => <span key={n}>{i ? ', ' : ''}<span className={sx.s}>&quot;{n}&quot;</span></span>)}{'\n  '}],{'\n'}
-          {'  '}<span className={sx.k}>&quot;cip0103&quot;</span>: {'{ '}<span className={sx.k}>&quot;native&quot;</span>: <span className={sx.b}>{String(SAMPLE_ENTRY.native)}</span>{' }\n'}
-          {'}'}
+        <div className={hx.registry}>
+          <div className={hx.regUrl}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></svg>
+            registry.partylayer.xyz/v1/{DEMO_REGISTRY_METADATA.channel}/registry.json
+          </div>
+          <div className={hx.regBody}>
+            <dl className={hx.regMeta}>
+              <div><dt>schemaVersion</dt><dd>{DEMO_REGISTRY_METADATA.schemaVersion}</dd></div>
+              <div><dt>channel</dt><dd>{DEMO_REGISTRY_METADATA.channel}</dd></div>
+              <div><dt>sequence</dt><dd>{DEMO_REGISTRY_METADATA.sequence}</dd></div>
+              <div><dt>publishedAt</dt><dd>{DEMO_REGISTRY_METADATA.publishedAt.slice(0, 10)}</dd></div>
+              <div><dt>wallets</dt><dd>{DEMO_REGISTRY_WALLETS.length}</dd></div>
+            </dl>
+            <div className={hx.json}>
+              {'{\n'}
+              {'  '}<span className={hx.k}>&quot;id&quot;</span>: <span className={hx.s}>&quot;{SAMPLE_ENTRY.id}&quot;</span>,{'\n'}
+              {'  '}<span className={hx.k}>&quot;name&quot;</span>: <span className={hx.s}>&quot;{SAMPLE_ENTRY.name}&quot;</span>,{'\n'}
+              {'  '}<span className={hx.k}>&quot;supportedNetworks&quot;</span>: [{'\n    '}{SAMPLE_ENTRY.supportedNetworks.map((n, i) => <span key={n}>{i ? ', ' : ''}<span className={hx.s}>&quot;{n}&quot;</span></span>)}{'\n  '}],{'\n'}
+              {'  '}<span className={hx.k}>&quot;adapter&quot;</span>: {'{ '}<span className={hx.k}>&quot;transport&quot;</span>: <span className={hx.s}>&quot;{SAMPLE_ENTRY.adapter?.transport}&quot;</span>{' }'},{'\n'}
+              {'  '}<span className={hx.k}>&quot;cip0103&quot;</span>: {'{ '}<span className={hx.k}>&quot;native&quot;</span>: <span className={hx.b}>{String(SAMPLE_ENTRY.native)}</span>{' }\n'}
+              {'}'}
+            </div>
+          </div>
         </div>
       );
     case 'multi':
-      return (
-        <div className={sx.stackMarks}>
-          <div className={sx.stackRow}>{DEMO_REGISTRY_WALLETS.slice(0, 7).map(w => <img key={w.id} src={w.icon} alt="" width={40} height={40} loading="lazy" decoding="async" />)}</div>
-          <div className={sx.stackRow}>{DEMO_REGISTRY_WALLETS.slice(7, 14).map(w => <img key={w.id} src={w.icon} alt="" width={40} height={40} loading="lazy" decoding="async" />)}</div>
-        </div>
-      );
+      return <MultiWalletArtifact />;
     case 'cip':
       return (
-        <ul className={sx.trace}>
-          {[['connect', 'session'], ['status', 'state'], ['listAccounts', 'accounts'], ['signMessage', 'signature'], ['prepareExecute', 'transaction']].map(([m, r]) => (
-            <li key={m}><span className={sx.dimText}>→</span><span><span className={sx.dimText}>request </span>{m}</span><span>{r}</span></li>
-          ))}
-        </ul>
+        <div className={hx.cip}>
+          <div className={hx.cipHead}><span>CIP-0103</span>mandatory methods</div>
+          <ul className={hx.cipMethods}>
+            {CIP_MANDATORY.map((m, i) => (
+              <li key={m} data-reveal-item="" style={{ '--hx-i': i } as React.CSSProperties}><CheckGlyph />{m}</li>
+            ))}
+          </ul>
+          <div className={hx.cipEvents}>
+            <span>events</span>
+            {CIP_EVENTS.map(e => <code key={e}>{e}</code>)}
+          </div>
+        </div>
       );
     case 'ts':
       return (
-        <div className={sx.typeArt}>
-          <div><span className={sx.kw}>const</span> party: <span className={sx.ty} style={{ textDecoration: 'underline dotted', textUnderlineOffset: 3 }}>PartyId</span> = session.partyId;</div>
-          <div className={sx.hover}><span className={sx.kw}>type</span> <span className={sx.ty}>PartyId</span> = string &amp; {'{\n  readonly __brand: '}&apos;PartyId&apos;{'\n}'}</div>
-          <div className={sx.typeFoot}><span className={sx.kw}>import type</span> {'{ '}<span className={sx.ty}>PartyId</span>{' }'} <span className={sx.kw}>from</span> &apos;@partylayer/core&apos;</div>
+        <div className={hx.editor}>
+          <div className={hx.editorTab}><span>TS</span>wallet.ts</div>
+          <ol className={hx.editorCode}>
+            <li><span className={hx.kw}>import type</span> {'{ '}<span className={hx.ty}>PartyId</span>{' }'} <span className={hx.kw}>from</span> <span className={hx.str}>&apos;@partylayer/react&apos;</span>;</li>
+            <li />
+            <li><span className={hx.kw}>const</span> party: <span className={hx.ty}>PartyId</span> = session.partyId;</li>
+            <li><span className={hx.kw}>const</span> typo: <span className={hx.ty}>PartyId</span> = <span className={hx.squiggle}><span className={hx.str}>&apos;alice::1220&apos;</span></span>;</li>
+          </ol>
+          <div className={hx.tsError}>
+            <span className={hx.tsCode}>ts(2322)</span>
+            Type &apos;string&apos; is not assignable to type &apos;<span className={hx.ty}>PartyId</span>&apos;.
+          </div>
         </div>
       );
     case 'theme':
-      return (
-        <div className={sx.themes}>
-          {['light', 'dark'].map(mode => (
-            <div key={mode} className={sx.themeTile}>
-              <span className={sx.kitButton}><WalletIcon />Connect Wallet</span>
-              <span>theme=&quot;{mode}&quot;</span>
-            </div>
-          ))}
-        </div>
-      );
+      return <ThemeArtifact />;
   }
   return null;
 }
 
 function ProofBar() {
+  const bentoRef = useReveal<HTMLDivElement>();
   return (
     <section id="features" className={sx.section} style={{ paddingTop: 0 }}>
       <div className={styles.container}>
-        <div className={sx.bentoFrame}>
-          <div className={sx.bento}>
-            {proofItems.map(item => (
-              <div key={item.key} className={sx.feature}>
-                <div className={sx.artifact} aria-hidden="true"><FeatureArtifact k={item.key} /></div>
-                <div className={sx.featureText}>
-                  <h3 className={sx.featureTitle}>{item.title}</h3>
-                  <p className={sx.featureBody}>{item.description}</p>
-                </div>
+        <div className={hx.bento} ref={bentoRef}>
+          {proofItems.map((item, i) => (
+            <div key={item.key} className={hx.card} data-k={item.key} style={{ '--hx-i': i } as React.CSSProperties}>
+              <div className={hx.art} aria-hidden="true"><FeatureArtifact k={item.key} /></div>
+              <div className={hx.cardText}>
+                <h3 className={hx.cardTitle}>{item.title}</h3>
+                <p className={hx.cardBody}>{item.description}</p>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
 
         <div className={sx.badges}>

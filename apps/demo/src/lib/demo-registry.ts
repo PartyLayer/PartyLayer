@@ -48,3 +48,12 @@ export const DEMO_REGISTRY_WALLETS: readonly DemoRegistryWallet[] = sortByCanoni
   })),
   wallet => wallet.id,
 );
+
+/** The bundled manifest's own header (channel, schema and sequence), as published. */
+export const DEMO_REGISTRY_METADATA: {
+  readonly registryVersion: string;
+  readonly schemaVersion: string;
+  readonly channel: string;
+  readonly sequence: number;
+  readonly publishedAt: string;
+} = registry.metadata;
