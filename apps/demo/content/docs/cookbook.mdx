@@ -8,7 +8,7 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-Copy-paste-ready recipes for the most common Canton wallet flows, built on the real PartyLayer hooks. Every recipe has a matching **live, editable scenario** in [PartyLayer Studio](https://studio.partylayer.xyz), open it, edit the code, and watch it run against a mock CIP-0103 wallet, plus a frank **“When not to use”** note so you reach for the right tool. PartyLayer is MIT-licensed and fully open source.
+Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in [PartyLayer Studio](https://studio.partylayer.xyz), where you can edit the code and run it against a mock CIP-0103 wallet (the links open Studio's home; pick the named scenario there), and ends with a **“When not to use”** note. PartyLayer is MIT-licensed and open source.
 
 ## 1. Connect a wallet [#connect-a-wallet]
 
@@ -92,7 +92,7 @@ A signed message proves control of a key at a **single moment**, it is not an on
 
 ## 3. Submit a transaction [#submit-a-transaction]
 
-`useSubmitTransaction()` submits a signed transaction and resolves a receipt (\{ transactionHash, commandId, updateId \}). The wallet also emits a `txChanged` lifecycle (`pending → signed → executed`) you can subscribe to for a live status.
+`useSubmitTransaction()` asks the wallet to sign and execute your command payload (`signedTx`, which your app builds: `commands` and any disclosures) in one approval, and resolves a receipt whose fields (`updateId`, `commandId`, `transactionHash`) are each optional. After an `unknown` outcome the hook refuses further submits until you call `acknowledgeUnknown()`; [`useTransactionFlow`](/docs/transaction-lifecycle) tracks and reconciles that for you. The wallet also emits a `txChanged` lifecycle (`pending → signed → executed`) you can subscribe to for a live status.
 
 ```tsx
 import { useState } from 'react';
@@ -123,7 +123,7 @@ function SubmitButton({ signedTx }: { signedTx: unknown }) {
 
 <Callout type="warning" title="When not to use">
 
-Submit is **capability-gated**: it only works when the connected wallet’s adapter implements it, otherwise it throws `CapabilityNotSupportedError`. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2.
+Submit is **capability-gated**: it works only when the connected wallet supports it. Otherwise the call resolves `null` and `error` is a `CapabilityNotSupportedError`. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2.
 
 </Callout>
 
@@ -180,24 +180,31 @@ Use this only for a **user-intended** sign-out. Don’t call `disconnect()` on a
 
 ## 6. PartyLayer + React Query [#react-query]
 
-PartyLayer has no React Query dependency, but it composes cleanly with it (the wagmi pattern): model the session as a `useQuery` and connect/sign/submit as `useMutation`, then `invalidateQueries` to refetch.
+`@partylayer/react` uses TanStack Query as a peer dependency, and the `@partylayer/react/query` entry point provides mutation and query versions of the hooks. Use them when your app already manages server state with React Query: connect is a mutation, the wallet list is a query, and both share your `QueryClient`.
 
 ```tsx
-import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { PartyLayerKit, usePartyLayer, useConnect } from '@partylayer/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PartyLayerKit, useAccount } from '@partylayer/react';
+import { useConnect, useWallets } from '@partylayer/react/query';
 
-function Session() {
-  const client = usePartyLayer();
-  const qc = useQueryClient();
-  const { connect } = useConnect();
+function ConnectWithQuery() {
+  const { wallets = [], isLoading } = useWallets();
+  const { connect, isPending, error } = useConnect();
+  const { party } = useAccount();
 
-  const session = useQuery({ queryKey: ['session'], queryFn: () => client.getActiveSession() });
-  const connectMut = useMutation({
-    mutationFn: (walletId: string) => connect({ walletId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['session'] }),
-  });
+  if (party) return <p>Connected, {party}</p>;
+  if (isLoading) return <p>Loading wallets…</p>;
 
-  return <pre>{session.data ? String(session.data.partyId) : 'no session'}</pre>;
+  return (
+    <>
+      {wallets.map((w) => (
+        <button key={String(w.walletId)} disabled={isPending} onClick={() => connect({ walletId: w.walletId })}>
+          {w.name}
+        </button>
+      ))}
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
 }
 
 const queryClient = new QueryClient();
@@ -205,7 +212,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <PartyLayerKit network="devnet" appName="My dApp">
-        <Session />
+        <ConnectWithQuery />
       </PartyLayerKit>
     </QueryClientProvider>
   );
@@ -268,11 +275,11 @@ The toggle is a **teaching device**, not a runtime switch. Pick one binding for 
 
 ## 8. Error handling [#error-handling]
 
-`useConnect()` never throws, it resolves `null` and exposes a typed `error` (a `PartyLayerError` subclass). Branch on the class (or `error.code`), and clear it with `reset()`.
+`useConnect()` never throws: it resolves `null` and exposes the failure in `error` (typed `Error`; failures the SDK classifies are `PartyLayerError` subclasses). Branch on the class (or `error.code`), and clear it with `reset()`.
 
 ```tsx
 import { useConnect } from '@partylayer/react';
-import { UserRejectedError, WalletNotInstalledError } from '@partylayer/core';
+import { UserRejectedError, WalletNotInstalledError } from '@partylayer/sdk';
 
 function ConnectWithErrors({ walletId }: { walletId: string }) {
   const { connect, isConnecting, error, reset } = useConnect();
@@ -307,15 +314,14 @@ Don’t swallow errors silently, and don’t surface a raw `error.code` to end u
 
 ## 9. Capability gating [#capability-gating]
 
-Not every wallet supports every operation. Capability-gated calls like submit throw `CapabilityNotSupportedError` when the connected adapter lacks the capability, so check up front (or handle the error) rather than assuming.
+Not every wallet supports every operation. When the connected wallet does not support a capability, a gated call such as submit resolves `null` and its `error` is a `CapabilityNotSupportedError`, so check up front rather than assuming.
 
 ```tsx
 import { usePartyLayer, useSubmitTransaction } from '@partylayer/react';
-import { CapabilityNotSupportedError } from '@partylayer/core';
 
 function SubmitIfSupported({ signedTx }: { signedTx: unknown }) {
   const client = usePartyLayer();
-  const { submitTransaction } = useSubmitTransaction();
+  const { submitTransaction, error } = useSubmitTransaction();
 
   async function onSubmit() {
     const session = await client.getActiveSession();
@@ -323,20 +329,19 @@ function SubmitIfSupported({ signedTx }: { signedTx: unknown }) {
     if (!caps.includes('submitTransaction')) {
       return alert('This wallet can’t submit transactions.');
     }
-    try {
-      await submitTransaction({ signedTx });
-    } catch (e) {
-      if (e instanceof CapabilityNotSupportedError) {
-        alert('This wallet can’t submit transactions.');
-      }
-    }
+    await submitTransaction({ signedTx }); // resolves null on failure and sets `error`
   }
 
-  return <button onClick={onSubmit}>Submit (if supported)</button>;
+  return (
+    <>
+      <button onClick={onSubmit}>Submit (if supported)</button>
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
 }
 ```
 
-[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz) (the demo wallet supports submit; a wallet without it throws here).
+[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz) (the demo wallet supports submit; with a wallet without it, the call resolves `null`).
 
 <Callout type="warning" title="When not to use">
 

@@ -339,7 +339,7 @@ if (discovered) {
 }
 
 // Duck-type check
-if (isCIP0103Provider(window.canton?.console)) {
+if (isCIP0103Provider((window as { canton?: Record<string, unknown> }).canton?.console)) {
   console.log('Console wallet is CIP-0103 compliant');
 }
 ```

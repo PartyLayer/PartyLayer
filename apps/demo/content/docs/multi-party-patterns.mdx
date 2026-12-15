@@ -11,7 +11,7 @@ Multi-party flows on Canton are expressed as on-ledger workflows between parties
 
 PartyLayer types each step of these workflows so a dApp does not hand-roll the request shapes. This guide documents four patterns. For each: the problem, the on-ledger shape, the kit surface, and a pointer to the working vertical that implements it.
 
-A note on Model 2, which runs through all four: PartyLayer types the request and the dApp owns the submit. The ledger read and the exercise both go through the dApp's own transport, as described in the [topology guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/partylayer-and-canton-topology.md). The kit does not submit for you.
+One rule runs through all four: PartyLayer types the request and the dApp owns the submit. The ledger read and the exercise both go through the dApp's own transport, as described in the [topology guide](/docs/partylayer-and-canton-topology). The kit does not submit for you.
 
 ---
 
@@ -34,7 +34,7 @@ type TokenTransferInstructionStatus =
 
 The transfer factory also reports a `transferKind` of `offer`, `direct`, or `self`: `offer` waits for the receiver to accept, `direct` transfers straight through and is only chosen when the receiver has pre-approved direct transfers, and `self` is a self-transfer where sender and receiver are the same party and no approval is needed.
 
-**Example.** The tokenization vertical (`apps/tokenization`).
+**Example.** The [tokenization demo](https://github.com/PartyLayer/PartyLayer/tree/main/apps/tokenization).
 
 ---
 
@@ -48,7 +48,7 @@ The transfer factory also reports a `transferKind` of `offer`, `direct`, or `sel
 
 Two deadlines on the request bound the flow: `allocateBefore`, by which the senders must have allocated, and `settleBefore`, by which the executor must settle. And the settle step is not a rehearsal: executing the transfer moves real assets on the ledger, so the matching check and the deadlines matter before you submit it.
 
-**Example.** The dvp vertical (`apps/dvp`), whose `src/lib/match.ts` is a thin adapter over `allocationMatchesRequestLeg`.
+**Example.** The [delivery-versus-payment demo](https://github.com/PartyLayer/PartyLayer/tree/main/apps/dvp), whose `src/lib/match.ts` is a thin wrapper over `allocationMatchesRequestLeg`.
 
 ---
 
@@ -68,9 +68,9 @@ Two deadlines on the request bound the flow: `allocateBefore`, by which the send
 
 **Problem.** The registry-specific part of a write (which factory contract to use, what reference data to disclose, what context a choice needs) is off-ledger and not standardized in the ledger transaction itself. The client cannot invent it.
 
-**On-ledger shape.** Every write goes through a registry factory or a per-action choice context. The dApp fetches that context from the registry's off-ledger API and passes it into the exercise as `extraArgs.context`, alongside the `disclosedContracts` the choice references. This is why the kit types the request but the dApp owns the submit: the registry context is fetched by the dApp's own fetcher, so PartyLayer cannot and does not supply it. That is Model 2.
+**On-ledger shape.** Every write goes through a registry factory or a per-action choice context. The dApp fetches that context from the registry's off-ledger API and passes it into the exercise as `extraArgs.context`, alongside the `disclosedContracts` the choice references. This is why the kit types the request but the dApp owns the submit: the registry context is fetched by the dApp's own fetcher, so PartyLayer cannot and does not supply it.
 
-**Kit surface.** The disclosure helpers are the shared plumbing here. `TokenDisclosedContract` and `TokenChoiceContext` are the typed shapes the registry returns. When a submission combines more than one context, `mergeDisclosedContracts` folds their disclosures into one set, and `assertSingleSynchronizer` checks that set is consistent on a single synchronizer before you build the command. `attachDisclosedContracts` then writes that set onto the command payload, merging through `mergeDisclosedContracts` and never mutating the input, so you do not hand write the `disclosedContracts` field. Model 2 still holds: the helper only builds the command, the dApp submits it through its own fetcher. A sketch of where they sit in a submit fetcher:
+**Kit surface.** The disclosure helpers are the shared plumbing here. `TokenDisclosedContract` and `TokenChoiceContext` are the typed shapes the registry returns. When a submission combines more than one context, `mergeDisclosedContracts` folds their disclosures into one set, and `assertSingleSynchronizer` checks that set is consistent on a single synchronizer before you build the command. `attachDisclosedContracts` then writes that set onto the command payload, merging through `mergeDisclosedContracts` and never mutating the input, so you do not hand write the `disclosedContracts` field. The helper only builds the command; the dApp submits it through its own fetcher. A sketch of where they sit in a submit fetcher:
 
 ```ts
 import {
@@ -82,7 +82,8 @@ import {
 // ctxA, ctxB: TokenChoiceContext values fetched from the registry
 const disclosed = mergeDisclosedContracts(ctxA.disclosedContracts, ctxB.disclosedContracts);
 assertSingleSynchronizer(disclosed); // throws if the contexts span synchronizers
-// Attach onto the command, then submit it with your own fetcher (Model 2).
+// Attach onto the command, then submit it with your own fetcher.
+// baseCommand: the exercise command your app built for this choice.
 const command = attachDisclosedContracts(baseCommand, disclosed);
 // ...exercise the choice with extraArgs.context filled and `command` submitted.
 ```

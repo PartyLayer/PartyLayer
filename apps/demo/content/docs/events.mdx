@@ -7,9 +7,9 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-This document defines the event payloads emitted by PartyLayer SDK.
+This page defines the typed events the PartyLayer SDK emits in a Canton dApp: their payloads, what triggers them, which metric each one counts and what the telemetry bridge sends.
 
-## Event System Overview [#event-system-overview]
+## How do PartyLayer events work? [#event-system-overview]
 
 PartyLayer uses a typed event system for state changes:
 
@@ -25,7 +25,7 @@ unsubscribe();
 
 ---
 
-## Event Types [#event-types]
+## Which events are there? [#event-types]
 
 ### session:connected
 
@@ -59,7 +59,7 @@ interface Session {
 
 Use `reason` to skip welcome messages and connect analytics on a reload or an account change.
 
-A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, an adapter the app registers after an `await`) is kept, not expired. It is restored, with `reason: 'restore'`, once the wallet can be reached: when its adapter is registered, the extension announces, `listWallets()` runs again, or the page comes back online or becomes visible.
+A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, a wallet integration the app registers after an `await`) is kept, not expired. It is restored, with `reason: 'restore'`, once the wallet can be reached: when its wallet integration is registered, the extension announces, `listWallets()` runs again, or the page comes back online or becomes visible.
 
 **Metrics mapping:**
 
@@ -77,7 +77,7 @@ Emitted when a wallet is disconnected.
 interface SessionDisconnectedEvent {
   type: 'session:disconnected';
   sessionId: SessionId;
-  reason?: string; // 'disconnect' | 'switched'; absent when the wallet ended it
+  reason?: string; // 'disconnect' | 'switched' | 'other_tab'; absent when the wallet ended it
 }
 ```
 
@@ -85,6 +85,7 @@ interface SessionDisconnectedEvent {
 
 - `client.disconnect()` call (`reason: 'disconnect'`). The session always ends locally, even when the wallet cannot revoke it. A PartyLayer session store (React, Vue, React Native) reports every such logout to its other tabs, also after a connect made through the client or the modal, and does not reconnect until the next connect.
 - A connection to another wallet replacing the session (`reason: 'switched'`)
+- Another tab of this origin connecting a different session or logging out (`reason: 'other_tab'`); this tab follows it, and the wallet is not disconnected
 - The wallet ending the session (no `reason`)
 
 **Metrics mapping:**
@@ -186,6 +187,18 @@ interface RegistryStatus {
 
 ---
 
+### registry:updated
+
+Emitted when the client loads a registry version, after a fetch.
+
+```ts
+interface RegistryUpdatedEvent {
+  type: 'registry:updated';
+  channel: 'stable' | 'beta';
+  version: string;
+}
+```
+
 ### error
 
 Emitted when an error occurs during any operation.
@@ -244,7 +257,7 @@ A wallet that reports no network (nothing, or `canton:unknown`) and is not tied 
 
 ### wallets:changed
 
-Emitted when the available wallet list changes: late or inject-time announce discovery, or an adapter added at runtime.
+Emitted when the available wallet list changes: late or inject-time announce discovery, or a wallet integration added at runtime.
 
 ```ts
 interface WalletsChangedEvent {
@@ -264,7 +277,7 @@ interface WalletsChangedEvent {
 
 ---
 
-## Event → Metric Mapping Table [#event-metric-mapping-table]
+## Which metric does each event count? [#event-metric-mapping-table]
 
 | Event | Condition | Metric |
 | --- | --- | --- |
@@ -280,9 +293,9 @@ interface WalletsChangedEvent {
 
 ---
 
-## Event telemetry bridge [#event-telemetry-bridge]
+## What does the telemetry bridge send? [#event-telemetry-bridge]
 
-Separately from the increment-based metrics above, every emitted event is forwarded once to the configured telemetry adapter through `track(name, properties)`, from a single central path in the client. The telemetry name is the event's own `type` string. This is additive: the increment metrics are unchanged, and when no telemetry adapter is configured the bridge is a no-op.
+Separately from the increment-based metrics above, every emitted event is forwarded once to the configured telemetry sink (`TelemetryAdapter`) through `track(name, properties)`, from a single central path in the client. The telemetry name is the event's own `type` string. This is additive: the increment metrics are unchanged, and when no telemetry sink is configured the bridge is a no-op.
 
 Only privacy-safe, non-identifying properties are sent. Session ids, party ids, transaction hashes, origins, and raw wallet payloads are never included; where an event's only distinguishing field is such an identifier, the property set is empty and the event count itself is the signal.
 
@@ -300,34 +313,32 @@ Only privacy-safe, non-identifying properties are sent. Session ids, party ids, 
 
 ---
 
-## Privacy Guarantees [#privacy-guarantees]
+## What stays private? [#privacy-guarantees]
 
-Event payloads are designed to be privacy-safe:
+The events your handlers receive carry what the app needs, including the session and its party. What leaves the app through telemetry is narrower:
 
-### Never Included in Events
+### Never sent by the telemetry bridge or the bundled metrics
 
-- Wallet addresses
-- Raw party IDs in external payloads
-- Transaction payloads
+- Session ids, party ids and wallet addresses
+- Transaction payloads and hashes
 - Signed message content
 - User identifiers
 
-### Included (Safe)
+### Sent
 
-- Session IDs (random, not user-identifiable)
-- Wallet IDs (e.g., 'console', 'loop')
-- Network names (e.g., 'devnet', 'mainnet')
-- Error codes (generic categories)
-- Timestamps
+- Wallet ids (for example `console`, `loop`)
+- Network names (for example `devnet`, `mainnet`)
+- Error codes
+- Counts and timestamps
 
-### Opt-in (Hashed)
+### Opt-in (hashed)
 
 - App identifier (SHA-256 hashed)
 - Origin (SHA-256 hashed, if enabled)
 
 ---
 
-## Subscribing to Events [#subscribing-to-events]
+## How do I subscribe to events? [#subscribing-to-events]
 
 ### Basic Usage
 
@@ -373,12 +384,12 @@ client.on('error', handleError);
 
 ---
 
-## Event Handler Best Practices [#event-handler-best-practices]
+## How should I write handlers? [#event-handler-best-practices]
 
-1. **Keep handlers fast**, Don't block on async operations
-2. **Handle errors**, Wrap handlers in try-catch
-3. **Clean up**, Always unsubscribe when component unmounts
-4. **Type safety**, Use TypeScript for event payload types
+1. **Keep handlers short:** start long work elsewhere, and do not leave a promise unhandled.
+2. **Handle errors:** wrap handlers in `try`/`catch`.
+3. **Clean up:** unsubscribe when the component unmounts.
+4. **Type safety:** use the TypeScript event payload types.
 
 ```ts
 // Good
@@ -390,26 +401,26 @@ client.on('error', (event) => {
   }
 });
 
-// Bad - blocks event loop
+// Risky: an unhandled rejection, and work that can outlive the component
 client.on('session:connected', async (event) => {
-  await longRunningOperation(); // Don't do this
+  await longRunningOperation();
 });
 ```
 
 ---
 
-## Event to lifecycle phase mapping [#event-phase-mapping]
+## How do events map to lifecycle phases? [#event-phase-mapping]
 
-The observability deliverable names six lifecycle phases: connect, authorize, prepare, submit, confirm, and error. The shipped SDK does not emit six phase named events. It emits the nine domain events above on the `PartyLayerEvent` union, and the phases are a reading of those events, not a separate event set. This table is the mapping, so an operator instrumenting by phase knows which event to watch.
+Operators often instrument six lifecycle phases: connect, authorize, prepare, submit, confirm and error. PartyLayer emits the nine domain events above on the `PartyLayerEvent` union, and each phase maps to one or more of them. This table is the mapping, so an operator instrumenting by phase knows which event to watch.
 
-| Shipped event | Lifecycle phase | Mapping |
+| Event | Lifecycle phase | Mapping |
 | --- | --- | --- |
 | session:connected | connect | The terminal event of a connect: a wallet session is established. |
 | session:disconnected | connect | The connect teardown, the inverse of a connect. |
 | wallets:changed | connect | A pre connect discovery signal: the listable wallet set changed, so the picker re reads before a connect. |
 | registry:updated | connect | Setup within connect: a new registry channel or version loaded before wallets are listed. |
 | registry:status | connect | Setup and health within connect: fetch source, verification, and staleness. Its error field feeds the error phase when set. |
-| tx:status | prepare, submit, confirm | The single transaction lifecycle event. Its status field is the phase: pending or prepared is prepare, submitted is submit, committed is confirm. |
+| tx:status | prepare, submit, confirm | The single transaction lifecycle event. Its status field is the phase: pending is prepare, submitted is submit, committed is confirm. |
 | session:expired | error | An error class condition: the session is no longer valid and the dApp must reconnect. |
 | session:networkMismatch | error | An error class condition: the wallet is on the wrong network, enforced under the guard or strict policy. |
 | error | error | The dedicated error phase event. |
@@ -417,4 +428,4 @@ The observability deliverable names six lifecycle phases: connect, authorize, pr
 **Phases with no dedicated event.** Three of the six phases have no event of their own. They are covered by an existing event, by design.
 
 - **authorize** is covered by `session:connected`. CIP-0103 folds authorization into the connect grant: the wallet's approval to connect is the authorization, so there is no separate authorize step or event.
-- **prepare**, **submit**, and **confirm** are covered by `tx:status`. The kit models the transaction lifecycle as one event whose `status` field moves through prepared, submitted, and committed, rather than three separately named events.
+- **prepare**, **submit**, and **confirm** are covered by `tx:status`. The kit models the transaction lifecycle as one event whose `status` field moves through pending, submitted and committed, rather than three separately named events.

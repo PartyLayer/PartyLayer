@@ -33,14 +33,15 @@ The built-in themes and accent presets are checked for 4.5:1 text contrast. When
 Call a theme with the values you want to change. PartyLayer derives the hover shade and a readable label colour from your accent:
 
 ```tsx
+import type { ReactNode } from 'react';
 import { PartyLayerKit, darkTheme, accentPresets } from '@partylayer/react';
 
-export function BrandedKit() {
-  return <PartyLayerKit theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large' })} network="devnet" appName="My dApp" />;
+export function BrandedKit({ children }: { children: ReactNode }) {
+  return <PartyLayerKit theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large' })} network="devnet" appName="My dApp">{children}</PartyLayerKit>;
 }
 
-export function PresetKit() {
-  return <PartyLayerKit theme={darkTheme({ ...accentPresets.purple })} network="devnet" appName="My dApp" />;
+export function PresetKit({ children }: { children: ReactNode }) {
+  return <PartyLayerKit theme={darkTheme({ ...accentPresets.purple })} network="devnet" appName="My dApp">{children}</PartyLayerKit>;
 }
 ```
 
@@ -89,7 +90,7 @@ const myTheme = {
 function App() {
   return (
     <PartyLayerKit theme={myTheme} network="mainnet" appName="My dApp">
-      {/* Components will use your custom theme */}
+      {children}
     </PartyLayerKit>
   );
 }
@@ -224,7 +225,7 @@ function App() {
   return (
     <ThemeProvider theme={darkTheme}>
       <PartyLayerProvider client={client}>
-        {/* Your app */}
+        {children}
       </PartyLayerProvider>
     </ThemeProvider>
   );

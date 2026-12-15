@@ -36,7 +36,7 @@ PartyLayer's typed read hooks map one to one onto those views:
 
 Each hook returns contract refs, not bare views: a `{ cid, view }` pair where `cid` is the ACS contract id and the view is the typed disclosed shape (for holdings the ref is `{ cid, holding }`, for instructions `{ cid, instruction }`, and so on). The `cid` is kept because the write side needs it: it is what a later choice is exercised on, or what feeds `inputHoldingCids` on a transfer. The view is what you render.
 
-These hooks are Model 2 reads: they wrap a fetcher you supply, so the ledger read runs through your own Ledger API or JSON API, and the ledger scopes it. PartyLayer is not a ledger client and does not widen what the fetcher returns.
+These hooks (from `@partylayer/react/query`) wrap a fetcher you supply, so the ledger read runs through your own Ledger API, JSON API or the wallet's ledger proxy, and the ledger scopes it. PartyLayer holds no ledger credentials and does not widen what the fetcher returns.
 
 ---
 

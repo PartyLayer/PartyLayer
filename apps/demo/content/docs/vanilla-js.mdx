@@ -39,7 +39,7 @@ const client = createPartyLayer({
 | `bron` | `BronAdapterConfig` | — | Bron OAuth and API settings. Without it, Bron is hidden. |
 | `supanova` | `{ projectId: string }` | — | Optional public Supanova project ID, for the dApp identity shown during approval. |
 | `discovery` | `{ announce?: boolean; announceTimeoutMs?: number }` | announce on in the browser | CIP-0103 announce discovery (`canton:requestProvider` / `canton:announceProvider`). |
-| `storage` | `StorageAdapter` | encrypted browser storage | Storage for the SDK's session cache; cached state is not wallet authorization. |
+| `storage` | `StorageAdapter` | browser `localStorage` | Storage for the SDK's session cache. Its origin-derived encoding is not a secret vault, and cached state is not wallet authorization. |
 | `crypto` | `CryptoAdapter` | WebCrypto | Custom crypto implementation. |
 | `registryPublicKeys` | `string[]` | — | Trust roots for a signed registry. |
 | `telemetry` | `TelemetryConfig \| TelemetryAdapter` | off | Opt-in telemetry. See [Observability](/docs/observability). |

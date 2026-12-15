@@ -37,13 +37,13 @@ Connection and signing are close enough that porting is mechanical.
 
 Side by side, the connect flow you already know:
 
-```typescript
-// wagmi 3.x
+```js title="wagmi 3.x"
 import { WagmiProvider, createConfig, http } from 'wagmi';
 import { useConnection, useConnect } from 'wagmi';
+```
 
-// PartyLayer
-import { PartyLayerKit, ConnectButton, useAccount, useConnect } from '@partylayer/react';
+```tsx title="PartyLayer"
+import { PartyLayerKit, ConnectButton, useAccount } from '@partylayer/react';
 
 function App() {
   return (
