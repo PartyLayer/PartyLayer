@@ -38,6 +38,11 @@ test('the landing wallet list and Mainnet picker show the same Ekiden entry', as
   await expect(page.locator('#wallets').getByRole('heading', { name: 'Ekiden Wallet', exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' });
+  // The app router writes its own history entry when it hydrates, replacing
+  // the URL with the one it rendered. A hash set before that is lost, so wait
+  // for the page load and for that entry (marked __NA) before adding #demo.
+  await page.waitForLoadState('load');
+  await page.waitForFunction(() => (window.history.state as { __NA?: boolean } | null)?.__NA === true);
   await page.evaluate(() => window.history.replaceState(window.history.state, '', '#demo'));
 
   const demo = page.locator('#demo');

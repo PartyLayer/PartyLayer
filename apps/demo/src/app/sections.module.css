@@ -1152,13 +1152,6 @@ a:hover > .arrow {
   color: var(--band-fg-2);
 }
 
-.consoleCaption {
-  margin: 0;
-  max-width: 26em;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--lp-fg-3);
-}
 
 
 
@@ -1772,13 +1765,10 @@ a:hover > .arrow {
 }
 
 .consoleTitle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.011em;
+  font-weight: 650;
+  letter-spacing: -0.022em;
   color: var(--lp-fg);
 }
 

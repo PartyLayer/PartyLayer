@@ -720,25 +720,10 @@
 }
 
 .appBrand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
   font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 650;
+  letter-spacing: -0.022em;
   color: var(--lp-fg);
-}
-
-.monogram {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--lp-fg);
-  color: var(--lp-canvas);
-  font: 800 14px/1 var(--lp-font);
-  letter-spacing: -0.04em;
 }
 
 .appEnd {

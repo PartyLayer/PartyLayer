@@ -677,7 +677,7 @@ function HeroStage({ suppressed, network, networkLabel }: { suppressed: boolean;
           >
             <div className={styles.app} inert={modalShown}>
               <div className={styles.appBar}>
-                <span className={styles.appBrand}><span className={styles.monogram} aria-hidden="true">Y</span>Your dApp</span>
+                <span className={styles.appBrand}>Your dApp</span>
                 <span className={styles.appEnd}>
                   <ConnectButton showNetwork="never" accountStatus="full" />
                 </span>
@@ -1361,7 +1361,7 @@ function DemoCTA({ networkControl }: { networkControl: DemoNetworkControl }) {
 
           <div className={sx.app}>
             <div className={sx.appHeader}>
-              <h4 className={sx.consoleTitle}><span className={styles.monogram} aria-hidden="true">Y</span>Your dApp</h4>
+              <h4 className={sx.consoleTitle}>Your dApp</h4>
               <div className={sx.appControls}>
                 <DemoNetworkSelector {...networkControl} dark={theme === 'dark'} variant="pill" />
                 <ConnectButton showNetwork="never" />
@@ -1376,9 +1376,6 @@ function DemoCTA({ networkControl }: { networkControl: DemoNetworkControl }) {
                   </div>
                   <p className={sx.demoCount}>{available.length} registry wallets on {networkControl.networkLabel}</p>
                   <ConnectButton className={sx.heroConnect} label="Choose a wallet" />
-                  <p className={sx.consoleCaption}>
-                    Select a wallet, see the connecting animation, and get a success confirmation
-                  </p>
                 </div>
               )}
             </div>
