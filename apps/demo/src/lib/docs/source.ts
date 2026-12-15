@@ -2,9 +2,6 @@ import { docs } from 'collections/server';
 import { loader } from 'fumadocs-core/source';
 import type * as PageTree from 'fumadocs-core/page-tree';
 
-/** content/docs/introduction.mdx is the docs home, served at /docs (/docs/introduction 301s there). */
-export const INTRODUCTION_SLUG = 'introduction';
-
 /** Replace a folder that holds only its index page by that page (content/docs/wallets). */
 function flattenLoneIndex(nodes: PageTree.Node[]): PageTree.Node[] {
   return nodes.map((node) => {
@@ -26,7 +23,9 @@ function flattenLoneIndex(nodes: PageTree.Node[]): PageTree.Node[] {
 export const source = loader({
   baseUrl: '/docs',
   source: docs.toFumadocsSource(),
-  url: (slugs) => (slugs.join('/') === INTRODUCTION_SLUG ? '/docs' : `/docs/${slugs.join('/')}`),
+  // Area separators in meta.json carry an icon key ("---[start]Get started---");
+  // the nav renders its own icon for each key, so the key passes through.
+  icon: (icon) => icon,
   pageTree: {
     transformers: [{
       file(node, filePath) {

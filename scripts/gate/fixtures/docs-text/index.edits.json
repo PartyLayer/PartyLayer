@@ -1,18 +1,11 @@
 {
   "page": "/docs",
   "legacy": "index.legacy.txt",
-  "head": {
-    "title": "Introduction | PartyLayer",
-    "description": "The Canton wallet connection kit: one installation, included wallet runtimes, branded React UI and CIP-0103 integrations. Start with Next.js, Vite or the TypeScript SDK.",
-    "canonical": "https://partylayer.xyz/docs",
-    "ogUrl": "https://partylayer.xyz/docs"
-  },
-  "headEdits": [
+  "edits": [
     {
-      "field": "description",
-      "to": "PartyLayer connects Canton dApps to wallets: CIP-0103 wallets are detected automatically, with a branded React connect UI and SDKs for Vue and TypeScript.",
-      "reason": "The description was 169 characters; search results show 120-160, so it is rewritten to 154."
+      "reason": "The install command became npm/pnpm/yarn tabs, like every other install command; only the tab labels are new.",
+      "remove": [],
+      "add": ["npm", "pnpm", "yarn"]
     }
-  ],
-  "edits": []
+  ]
 }

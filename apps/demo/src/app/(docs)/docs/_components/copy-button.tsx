@@ -9,7 +9,7 @@ import { CheckIcon, CopyIcon } from './icons';
  * not sent twice (once as HTML, once as a prop). Always visible, a 28px
  * target, and "Copied" is announced to screen readers.
  */
-export function CopyButton({ floating }: { floating?: boolean }) {
+export function CopyButton({ floating, withLabel }: { floating?: boolean; withLabel?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -33,13 +33,14 @@ export function CopyButton({ floating }: { floating?: boolean }) {
       ref={ref}
       type="button"
       data-docs-chrome=""
-      className={`${styles.copy}${floating ? ` ${styles.copyFloat}` : ''}`}
+      className={`${styles.copy}${floating ? ` ${styles.copyFloat}` : ''}${withLabel ? ` ${styles.copyWide}` : ''}`}
       data-copied={copied}
       aria-label={copied ? 'Copied' : 'Copy code'}
       onClick={copy}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      <span className={styles.srOnly} aria-live="polite">{copied ? 'Copied' : ''}</span>
+      {withLabel ? <span className={styles.copyLabel} aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+        : <span className={styles.srOnly} aria-live="polite">{copied ? 'Copied' : ''}</span>}
     </button>
   );
 }

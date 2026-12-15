@@ -872,7 +872,7 @@ exact bug it was built to end.
 ### Docs pages are MDX
 
 Every page of the docs site lives in `apps/demo/content/docs/<slug>.mdx` (the
-introduction at `/docs` is `introduction.mdx`). The site renders it, and
+docs home at `/docs` is `index.mdx`). The site renders it, and
 `/docs/<slug>.md`, `/llms.txt` and `/llms-full.txt` are generated from it at build
 time. The sidebar order is `apps/demo/content/docs/meta.json`.
 

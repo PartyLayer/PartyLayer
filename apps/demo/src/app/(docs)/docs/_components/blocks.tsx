@@ -29,6 +29,11 @@ export function Step({ children }: { children: ReactNode }) {
   return <li className={styles.step}>{children}</li>;
 }
 
+/** A list whose items lead with a bold term, laid out as term and description rows. */
+export function Pairs({ children }: { children: ReactNode }) {
+  return <div className={styles.pairs}>{children}</div>;
+}
+
 export function Cards({ children }: { children: ReactNode }) {
   return <div className={styles.cards}>{children}</div>;
 }
@@ -62,12 +67,13 @@ export function heading(Tag: 'h2' | 'h3' | 'h4') {
 }
 
 /** Internal links use the Next router; external ones open in a new tab, as before. */
-export function DocLink({ href = '', children, ...rest }: ComponentProps<'a'>) {
+export function DocLink({ href = '', children, className, ...rest }: ComponentProps<'a'>) {
+  const cls = className ? `${styles.link} ${className}` : styles.link;
   if (/^https?:\/\//.test(href)) {
-    return <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>{children}</a>;
+    return <a href={href} target="_blank" rel="noopener noreferrer" className={cls} {...rest}>{children}</a>;
   }
-  if (href.startsWith('#')) return <a href={href} {...rest}>{children}</a>;
-  return <Link href={href} prefetch={false} {...rest}>{children}</Link>;
+  if (href.startsWith('#')) return <a href={href} className={cls} {...rest}>{children}</a>;
+  return <Link href={href} prefetch={false} className={cls} {...rest}>{children}</Link>;
 }
 
 export function Table(props: ComponentProps<'table'>) {

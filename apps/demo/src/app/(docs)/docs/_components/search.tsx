@@ -56,18 +56,18 @@ function isMac() {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 }
 
-export function SearchTrigger({ variant = 'header' }: { variant?: 'header' | 'inline' }) {
+export function SearchTrigger({ variant = 'header', label = 'Search documentation' }: { variant?: 'header' | 'inline' | 'hero'; label?: string }) {
   const [mod, setMod] = useState('Ctrl K');
   useEffect(() => { if (isMac()) setMod('⌘K'); }, []);
   return (
     <button
       type="button"
-      className={`${styles.searchButton}${variant === 'inline' ? ` ${styles.notFoundSearch}` : ''}`}
+      className={`${styles.searchButton}${variant === 'inline' ? ` ${styles.notFoundSearch}` : variant === 'hero' ? ` ${styles.searchHero}` : ''}`}
       onClick={() => openSearch()}
       aria-keyshortcuts="Meta+K Control+K"
     >
       <SearchIcon />
-      <span className={styles.searchLabel}>Search documentation</span>
+      <span className={styles.searchLabel}>{label}</span>
       <kbd className={styles.kbd} aria-hidden="true">{mod}</kbd>
     </button>
   );

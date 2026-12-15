@@ -145,3 +145,43 @@ export function Tabs({ items, defaultValue, groupId, children }: { items: string
 export function Tab({ value, children }: { value: string; children: ReactNode }) {
   return <CodeBlockTab value={value}>{children}</CodeBlockTab>;
 }
+
+/* ─── The page-level framework switch ─────────────────────────────────────── */
+
+/**
+ * One control for every framework sample on the page: it sets the same
+ * persisted, synced value as the framework code tabs (tab-group="framework"),
+ * so choosing Next.js here switches each Vite/Next.js group at once and is
+ * remembered on other pages.
+ */
+export function FrameworkSwitch({ values, groupId = 'framework', label = 'Framework for every sample on this page' }: { values: string[]; groupId?: string; label?: string }) {
+  const { value, setValue } = useTabsState(values[0], groupId, values);
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const at = values.indexOf(value);
+    const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? values[(at + 1) % values.length]
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? values[(at - 1 + values.length) % values.length]
+      : undefined;
+    if (!next) return;
+    e.preventDefault();
+    setValue(next);
+    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next)}"]`) as HTMLElement | null)?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label={label} className={styles.fwSwitch}>
+      {values.map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          data-value={v}
+          aria-checked={v === value}
+          tabIndex={v === value ? 0 : -1}
+          onClick={() => setValue(v)}
+          onKeyDown={onKey}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}

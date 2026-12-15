@@ -54,6 +54,13 @@ test('docs descriptions are unique', () => {
   }
 });
 
+test('pages with an over-long description say why (descriptionException)', () => {
+  // Listed in the output so the exceptions stay visible until content review.
+  const exceptions = pages.filter((p) => p.frontmatter?.descriptionException);
+  for (const p of exceptions) console.log(`description exception: ${p.file}: ${p.frontmatter.descriptionException}`);
+  assert.ok(exceptions.every((p) => p.frontmatter.description.length > 160), 'a descriptionException on a description that fits; remove it');
+});
+
 test('MDX page titles are unique', () => {
   const titles = pages.map((p) => p.frontmatter.metaTitle ?? p.frontmatter.title);
   assert.deepEqual(titles.filter((t, i) => titles.indexOf(t) !== i), []);
@@ -62,9 +69,9 @@ test('MDX page titles are unique', () => {
 test('the page tree names every docs page exactly once, and only pages that exist', () => {
   // Root meta.json entries are page paths relative to content/docs; a nested
   // page is listed by its path ("wallets/send"), right after its parent.
-  const entries = meta.pages.filter((e) => !/^(---|\.\.\.|!)/.test(e));
+  const entries = meta.pages.filter((e) => !/^(---|\.\.\.|!)/.test(e)).map((e) => (e === 'index' ? '' : e));
   assert.deepEqual(entries.filter((e) => e.startsWith('[')), [], 'link entries are for pages outside the docs; every docs page is an MDX page entry');
-  for (const slug of entries) assert.ok(pages.some((p) => p.slug === slug), `meta.json lists "${slug}" but content/docs/${slug}.mdx (or ${slug}/index.mdx) does not exist`);
+  for (const slug of entries) assert.ok(pages.some((p) => p.slug === slug), `meta.json lists "${slug || 'index'}" but content/docs/${slug || 'index'}.mdx (or ${slug}/index.mdx) does not exist`);
   for (const page of pages) assert.ok(entries.includes(page.slug), `content/docs/${page.slug}.mdx is not in meta.json, so it has no place in the sidebar`);
   assert.deepEqual(entries.filter((e, i) => entries.indexOf(e) !== i), [], 'a page appears twice in the page tree');
 });

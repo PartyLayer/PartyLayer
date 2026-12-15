@@ -89,14 +89,14 @@ function TocList({ items, active, withThumb }: { items: TocEntry[]; active?: str
 export function Toc({ items, children }: { items: TocEntry[]; children?: ReactNode }) {
   const active = useActiveHeading(items);
   return (
-    <aside className={styles.toc} aria-label="On this page">
+    <aside className={styles.toc} aria-label="On this page" data-docs-chrome="">
+      {children}
       {items.length > 0 && (
-        <>
+        <div>
           <p className={styles.tocLabel}>On this page</p>
           <TocList items={items} active={active} withThumb />
-        </>
+        </div>
       )}
-      {children}
     </aside>
   );
 }
@@ -107,7 +107,7 @@ export function TocBar({ items }: { items: TocEntry[] }) {
   const current = items.find((i) => i.url === active);
   if (!items.length) return null;
   return (
-    <details ref={ref} className={styles.tocBar} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) ref.current?.removeAttribute('open'); }}>
+    <details ref={ref} className={styles.tocBar} data-docs-chrome="" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) ref.current?.removeAttribute('open'); }}>
       <summary>
         <ChevronRightIcon />
         <span>On this page</span>

@@ -7,11 +7,8 @@ import { parse as parseYaml } from 'yaml';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONTENT = join(ROOT, 'apps/demo/content/docs');
 
-/** content/docs/introduction.mdx is the docs home, served at /docs (apps/demo/src/lib/docs/source.ts). */
-export const INTRODUCTION_SLUG = 'introduction';
-
-/** The URL a page slug is served at. */
-export const pageUrl = (slug) => (slug === INTRODUCTION_SLUG ? '/docs' : `/docs/${slug}`);
+/** The URL a page slug is served at; content/docs/index.mdx (slug '') is the docs home at /docs. */
+export const pageUrl = (slug) => (slug ? `/docs/${slug}` : '/docs');
 
 /** content/docs/**\/*.mdx as { slug, url, file, frontmatter, body }. */
 export function mdxPages() {

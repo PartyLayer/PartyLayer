@@ -24,23 +24,45 @@
     },
     {
       "reason": "The file name moved from a code comment into the code window's title bar (src/main.tsx).",
-      "remove": ["code: // src/main.tsx"],
+      "remove": [
+        "code: // src/main.tsx"
+      ],
       "add": []
     },
     {
       "reason": "The file name moved into the title bar (app/layout.tsx); the instruction stays in the code.",
-      "remove": ["code: // app/layout.tsx — keep this a Server Component"],
-      "add": ["code: // Keep this a Server Component"]
+      "remove": [
+        "code: // app/layout.tsx — keep this a Server Component"
+      ],
+      "add": [
+        "code: // Keep this a Server Component"
+      ]
     },
     {
       "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": ["ℹ️ Note"],
-      "add": ["Note"]
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
     },
     {
       "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": ["ℹ️ Note"],
-      "add": ["Note"]
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Step 3's code shows its real file per framework (src/App.tsx for Vite, app/page.tsx for Next.js) as synced framework tabs; only the tab labels are new.",
+      "remove": [],
+      "add": [
+        "Vite + React",
+        "Next.js"
+      ]
     }
   ]
 }
