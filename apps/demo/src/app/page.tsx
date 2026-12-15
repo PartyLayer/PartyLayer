@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import HomeContent from './content';
+import { getLandingWallets, getPackageFacts, getRegistryCardSummary } from '../lib/landing-registry';
 
 const title = 'PartyLayer — Canton Wallet SDK & React Connect Kit';
 const description =
@@ -13,6 +14,14 @@ export const metadata: Metadata = {
   openGraph: { title, description, url },
 };
 
+// Read on the server at build time: the wallet list (stable, plus any wallet
+// only in beta), the Registry-Backed card's summary and the quickstart's
+// package facts. Only these fields
+// reach the browser, never a manifest file.
+const wallets = getLandingWallets();
+const registryCard = getRegistryCardSummary();
+const packages = getPackageFacts();
+
 export default function HomePage() {
-  return <HomeContent />;
+  return <HomeContent registryCard={registryCard} wallets={wallets} packages={packages} />;
 }

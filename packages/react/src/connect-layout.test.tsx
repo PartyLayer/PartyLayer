@@ -71,7 +71,7 @@ describe('layout', () => {
     state.connect.mockReturnValue(new Promise(() => {}));
     vi.useFakeTimers();
     render(<WalletModal isOpen onClose={() => {}} layout="wide" />);
-    expect(screen.getByText('What is a Canton wallet?')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'What is a Canton wallet?' })).toBeTruthy();
     const sections = Array.from(document.querySelectorAll('.pl-sec > span:first-child')).map((el) => el.textContent);
     expect(sections).toEqual(['Wallets']);
     // The same Detected chip as compact, on the detected wallet's row.
@@ -145,7 +145,7 @@ describe('wallet explainer', () => {
     expect(screen.getByRole('heading', { name: 'What is a Canton wallet?' })).toBeTruthy();
     expect(Array.from(document.querySelectorAll('.pl-points b')).map((b) => b.textContent))
       .toEqual(['Your party ID', 'You approve every transaction', 'Private by design']);
-    expect(screen.getByRole('link', { name: 'Learn More' }).getAttribute('target')).toBe('_blank');
+    expect(screen.getByRole('link', { name: /^Learn More\s*,\s*What is a Canton wallet\?$/ }).getAttribute('target')).toBe('_blank');
     fireEvent.click(screen.getByRole('button', { name: 'Get a Wallet' }));
     act(() => { vi.advanceTimersByTime(400); });
     const get = screen.getByRole('link', { name: 'Get: Alpha Wallet' }) as HTMLAnchorElement;

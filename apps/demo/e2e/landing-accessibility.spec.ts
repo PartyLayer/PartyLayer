@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+// The landing page in both of its themes: light by default, dark when chosen.
+// The product window in the hero is excluded: it hosts the kit's own modal,
+// which accessibility.spec.ts scans on /kit-demo.
+for (const theme of ['light', 'dark'] as const) {
+  test(`landing page has no WCAG A/AA violations in the ${theme} theme`, async ({ page }) => {
+    if (theme === 'dark') {
+      await page.addInitScript(() => localStorage.setItem('partylayer:landing-theme', 'dark'));
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    // The architecture stack is a vertical tablist driven by the arrow keys.
+    const tabs = page.getByRole('tablist', { name: 'PartyLayer layers' }).getByRole('tab');
+    await tabs.first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#arch-panel-hooks')).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa'])
+      .exclude('[class*="viewport"]')
+      .analyze();
+    expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  });
+}
+
+test('the theme is light by default whatever the OS prefers, and a choice persists', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.locator('html')).not.toHaveAttribute('data-lp-theme', 'dark');
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-lp-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-lp-theme', 'dark');
+  await expect(page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+});

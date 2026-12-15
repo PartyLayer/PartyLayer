@@ -1,0 +1,593 @@
+/*
+ * Developer quickstart: the scaffolder and the guides on the left, a code
+ * window on the right with one tab per stack, the steps of the path inside
+ * it, and the rendered result under the code. The code window is ink in
+ * both themes; its body has a fixed height so switching tabs never moves
+ * the page.
+ */
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 64px;
+  align-items: start;
+}
+
+.copyCol {
+  display: grid;
+  gap: 16px;
+  position: sticky;
+  top: 112px;
+}
+
+/* ─── Start from a template ───────────────────────────────────────────────── */
+
+.create {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line), var(--lp-shadow-card);
+}
+
+.createHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.createTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+  color: var(--lp-fg);
+}
+
+.createMeta {
+  font: 400 12px/1 var(--lp-mono);
+  color: var(--lp-fg-3);
+}
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--lp-muted);
+}
+
+.templates button {
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--lp-fg-2);
+  font: 500 13px/1 var(--lp-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--lp-ease), color 150ms var(--lp-ease);
+}
+
+.templates button:hover {
+  color: var(--lp-fg);
+}
+
+.templates button[aria-pressed="true"] {
+  background: var(--lp-surface);
+  color: var(--lp-fg);
+  box-shadow: 0 0 0 1px var(--lp-line), 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.templates button:focus-visible,
+.commandCopy:focus-visible {
+  outline: 2px solid var(--lp-focus);
+  outline-offset: 1px;
+}
+
+.command {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 8px 10px 12px;
+  border-radius: 10px;
+  background: #0d1016;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  padding-top: 6px;
+  font: 400 12.5px/1.6 var(--lp-mono);
+  color: #e6edf3;
+}
+
+.prompt {
+  color: #6e7681;
+  user-select: none;
+}
+
+/* The command wraps only between its words. */
+.word {
+  white-space: nowrap;
+}
+
+.commandCopy {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #c9d1d9;
+  font: 500 12.5px/1 var(--lp-font);
+  cursor: pointer;
+  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.commandCopy:hover {
+  color: #f0f3f6;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.commandCopy[data-copied="true"],
+.copy[data-copied="true"] {
+  color: #4ade80;
+}
+
+.commandCopy svg,
+.copy svg {
+  width: 14px;
+  height: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.guides {
+  display: grid;
+  margin-top: 12px;
+  border-top: 1px solid var(--lp-line);
+}
+
+.guides a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  border-bottom: 1px solid var(--lp-line);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--lp-fg);
+  text-decoration: none;
+}
+
+.arrow {
+  color: var(--lp-fg-3);
+  transition: transform 150ms var(--lp-ease), color 150ms var(--lp-ease);
+}
+
+.guides a:hover .arrow {
+  color: var(--lp-fg);
+  transform: translateX(3px);
+}
+
+/* ─── Code window ─────────────────────────────────────────────────────────── */
+
+.window {
+  border-radius: 16px;
+  background: #0d1016;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.9), 0 24px 48px -16px rgba(15, 23, 42, 0.35), 0 2px 4px rgba(15, 23, 42, 0.2);
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  height: 48px;
+  padding: 0 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: #11151c;
+}
+
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  flex-shrink: 0;
+  height: 100%;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: #8b949e;
+  font: 500 13.5px/1 var(--lp-font);
+  cursor: pointer;
+  transition: color 150ms var(--lp-ease);
+}
+
+.tab:hover {
+  color: #e6edf3;
+}
+
+.tab[aria-selected="true"] {
+  color: #f0f3f6;
+}
+
+.tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffcc00;
+}
+
+/* The path: numbered steps joined by a hairline. */
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.stepList {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.step {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #8b949e;
+  font: 500 13px/1 var(--lp-font);
+  cursor: pointer;
+  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.step + .step {
+  margin-left: 22px;
+}
+
+.step + .step::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 50%;
+  width: 18px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.step:hover {
+  color: #e6edf3;
+}
+
+.step[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.07);
+  color: #f0f3f6;
+}
+
+.stepNo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font: 600 11.5px/1 var(--lp-mono);
+  color: #c9d1d9;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.step[data-done="true"] .stepNo {
+  color: #ffcc00;
+  box-shadow: inset 0 0 0 1px rgba(255, 204, 0, 0.45);
+}
+
+.step[aria-selected="true"] .stepNo {
+  background: #ffcc00;
+  color: #0b0f1a;
+  box-shadow: none;
+}
+
+.tab:focus-visible,
+.step:focus-visible,
+.copy:focus-visible,
+.body:focus-visible {
+  outline: 2px solid #f0f3f6;
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #8b949e;
+  font: 500 12.5px/1 var(--lp-font);
+  cursor: pointer;
+  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
+}
+
+.copy:hover {
+  color: #f0f3f6;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  height: 404px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+/* What the install brings, from the package's own package.json. */
+.pkg {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.pkgRows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 0;
+  padding: 12px 20px 20px;
+  font: 400 12.5px/1.6 var(--lp-mono);
+}
+
+.pkgRows dt {
+  color: #8b949e;
+}
+
+.pkgRows dd {
+  margin: 0;
+  color: #c9d1d9;
+}
+
+.pkgRows dt:first-of-type {
+  color: #79c0ff;
+}
+
+.pkgRows dt:first-of-type + dd {
+  color: #ffcc00;
+}
+
+/* The way on to the next step, at the foot of the code. */
+.next {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: transparent;
+  color: #e6edf3;
+  font: 500 13.5px/1 var(--lp-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms var(--lp-ease);
+}
+
+.next:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.next:focus-visible {
+  outline: 2px solid #f0f3f6;
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+
+.nextLabel {
+  font: 500 12px/1 var(--lp-mono);
+  color: #8b949e;
+}
+
+.nextFiles {
+  overflow: hidden;
+  font: 400 12px/1 var(--lp-mono);
+  color: #8b949e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nextArrow {
+  margin-left: auto;
+  color: #8b949e;
+  transition: transform 150ms var(--lp-ease), color 150ms var(--lp-ease);
+}
+
+.next:hover .nextArrow {
+  color: #ffcc00;
+  transform: translateX(3px);
+}
+
+.file + .file {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.fileName {
+  padding: 14px 20px 0;
+  font: 400 12px/1 var(--lp-mono);
+  color: #8b949e;
+}
+
+.file pre {
+  padding: 12px 20px 20px 8px;
+}
+
+.file[data-terminal="true"] pre {
+  padding-left: 20px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  /* One height whether the row holds the rendered button or a note. */
+  height: 77px;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: #11151c;
+}
+
+.footLabel {
+  flex-shrink: 0;
+  font: 500 12px/1 var(--lp-mono);
+  color: #8b949e;
+}
+
+.footMeta {
+  font-size: 13px;
+  color: #8b949e;
+}
+
+/* A slice of the app the code renders, on the page's own canvas. */
+.preview {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 52px;
+  padding: 0 8px 0 16px;
+  border-radius: 10px;
+  background: var(--lp-canvas);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.previewTitle {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  color: var(--lp-fg);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ─── Responsive ──────────────────────────────────────────────────────────── */
+
+@media (max-width: 1023px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .copyCol {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .window {
+    margin-inline: -8px;
+  }
+  .tab {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .tab[aria-selected="true"]::after {
+    left: 10px;
+    right: 10px;
+  }
+  .steps {
+    padding: 0 6px;
+  }
+  .step {
+    padding-right: 8px;
+  }
+  .step + .step {
+    margin-left: 10px;
+  }
+  .step + .step::before {
+    left: -10px;
+    width: 8px;
+  }
+  .copy span {
+    display: none;
+  }
+  .stage {
+    height: 372px;
+  }
+  .nextFiles {
+    display: none;
+  }
+  .pkgRows {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .pkgRows dd + dt {
+    margin-top: 8px;
+  }
+  .file pre {
+    font-size: 12.5px;
+  }
+  .previewTitle {
+    display: none;
+  }
+  .preview {
+    justify-content: flex-end;
+  }
+}
+
+/* ─── Dark ────────────────────────────────────────────────────────────────── */
+
+:global(html[data-lp-theme="dark"]) .window {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
+}
+
+:global(html[data-lp-theme="dark"]) .command {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
