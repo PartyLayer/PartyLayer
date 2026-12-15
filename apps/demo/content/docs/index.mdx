@@ -1,19 +1,18 @@
 ---
 title: Introduction
 heading: The Canton wallet connection kit
-description: 'The Canton wallet connection kit: one installation, included wallet runtimes, branded React UI and CIP-0103 integrations. Start with Next.js, Vite or the TypeScript SDK.'
-descriptionException: Carried over unchanged from the legacy /docs page (169 characters) until its content review; the URL, title and description of /docs are kept as they are.
+description: 'PartyLayer connects Canton dApps to wallets: CIP-0103 wallets are detected automatically, with a branded React connect UI and SDKs for Vue and TypeScript.'
 appliesTo:
-  - '@partylayer/react >=3.1.0'
-  - '@partylayer/sdk >=0.20.0'
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
 lastVerified: '2026-12-15'
 ---
 
 <HomeHero heading="The Canton wallet connection kit">
 
-PartyLayer is an open-source TypeScript SDK and React UI for connecting Canton dApps to
-supported wallets. Install the kit once, mount it at your application boundary and render
-the default Connect Wallet button.
+PartyLayer is the open-source connection layer between Canton Network dApps and wallets.
+Wallets that implement CIP-0103, the Canton dApp standard, are detected automatically. Install
+the kit once, mount it at your application boundary and render the Connect Wallet button.
 
 </HomeHero>
 
@@ -37,60 +36,66 @@ export default function App() {
 
 [Follow the quick start](/docs/quick-start) for complete Vite and Next.js setup,
 or [generate a new app](/docs/installation#new-app). The [installation guide](/docs/installation)
-records the target release versions and release verification. Use its
-[framework support table](/docs/installation#framework-support) to choose the UI and runtime for your application.
+covers every framework and its requirements; use its
+[framework support table](/docs/installation#framework-support) to pick one.
 
 </HomeStart>
 
 <StackGrid />
 
-## What comes with the kit [#features]
+## What comes with the kit? [#features]
 
 <Features>
-  <Feature title="Wallets included">Reviewed wallet runtimes load as needed. No per-wallet package installation or registration for the default catalog.</Feature>
+  <Feature title="Wallets included">Reviewed wallet runtimes load when they are needed. The default wallet list needs no per-wallet package or registration.</Feature>
   <Feature title="Branded connection UI">Wallet picker, search, connection states, account menu and optional Powered by PartyLayer attribution.</Feature>
-  <Feature title="CIP-0103 integration">Official discovery owns browser-native connections. Accounts, events and provider requests follow the connected wallet.</Feature>
-  <Feature title="Application controls">Choose network, channel, themes and wallet order. Extend the catalog or build a custom UI when needed.</Feature>
-  <Feature title="Account and operation UI">Reactive party/network state, optional backend sign-in, transaction activity and authorized holdings integration.</Feature>
-  <Feature title="Language and theming">14 UI languages, searchable language selection, automatic Arabic RTL, light/dark/auto themes, keyboard navigation and typed React APIs.</Feature>
+  <Feature title="CIP-0103 integration">Wallets that implement CIP-0103 are detected and connected through one standard path. Accounts, events and requests follow the connected wallet.</Feature>
+  <Feature title="Application controls">Choose the network, registry channel, theme and wallet order. Add wallets to the list, or build your own UI.</Feature>
+  <Feature title="Account and operation UI">Reactive party and network state, optional backend sign-in, transaction activity and authorized holdings.</Feature>
+  <Feature title="Language and theming">14 UI languages with a searchable selector, automatic right-to-left layout for Arabic, light, dark and auto themes, keyboard navigation and typed React APIs.</Feature>
 </Features>
 
 <ComponentCards />
 
-## Wallet availability [#wallets]
+## Which wallets will my users see? [#wallets]
 
 <WalletStrip />
 
-The selected network, registry channel and effective capabilities determine the wallet list.
-Vala is Devnet beta. Select the same Canton network in Send Connect and the dApp. WalletConnect needs your project
-ID and Bron needs your OAuth/API configuration. Users still log in to or install their wallet.
+Your network, registry channel and each wallet's capabilities decide which wallets appear. Some
+wallets are marked Beta, and some run on only one network. WalletConnect needs your own project ID,
+and Bron needs your OAuth and API configuration. Users still sign in to, or install, their wallet.
 
-See [the wallet directory](/wallets) for integrations and [the capability matrix](/docs/wallets)
-before offering a particular operation. A catalog listing is not proof of completed live wallet or ledger acceptance.
+See [Wallets](/docs/wallets) for each wallet's networks, capabilities and setup, and the
+[Canton wallet directory](/wallets) for a page per wallet. A wallet's listing shows what it
+declares: check its capabilities before you offer an operation, and test the flows you depend on
+with that wallet.
 
-## What your application supplies [#application-boundary]
+## What does my application still provide? [#application-boundary]
 
-- **Authentication:** a backend challenge and independent signature/key verification for application login.
-- **Data:** authorized, party/network-bound ledger reads for holdings and application state.
-- **Transactions:** valid Canton/protocol commands and independent verification of final settlement.
+- **Authentication:** a backend challenge and independent signature or key verification for application login.
+- **Data:** authorized ledger reads, bound to the party and network, for holdings and application state.
+- **Transactions:** valid Canton commands and independent verification of final settlement.
 
 Connecting a wallet or signing a message does not establish a successful transfer or swap.
 Start with [authentication](/docs/authentication), [transaction lifecycle](/docs/transaction-lifecycle) and
-[wallet balances](/docs/wallet-balances) when building those features.
+[wallet balances](/docs/wallet-balances) when you build those features.
 
-## Choose your integration [#packages]
+## Which package should I use? [#packages]
 
-- `@partylayer/react`: ready-made kit, ConnectButton and React hooks. Includes the SDK and supported wallet runtimes.
-- `@partylayer/sdk`: framework-independent client for custom application stacks.
-- `@partylayer/vue`: Vue composables and Nuxt patterns; custom connection UI.
-- `@partylayer/provider`: advanced provider infrastructure; not a prerequisite for using the kit.
+- `@partylayer/react`: the ready-made kit, ConnectButton and React hooks. Includes the SDK and the wallet runtimes.
+- `@partylayer/sdk`: the framework-independent client, for other application stacks.
+- `@partylayer/vue`: Vue composables and Nuxt patterns, with your own connection UI. See [Vue](/docs/vue).
+- `@partylayer/react-native`: the React Native client, hooks and native connect UI. See [React Native](/docs/react-native).
+- `@partylayer/testing`: a mock CIP-0103 wallet and test helpers for offline tests. See [Testing](/docs/testing).
+- `@partylayer/provider`: the raw CIP-0103 provider interface; you do not need it to use the kit. See [CIP-0103](/docs/cip-0103).
+- `create-partylayer-app`: scaffolds one of six starter apps. See [Installation](/docs/installation#new-app).
 
 Coming from Ethereum? [The Canton comparison guide](/docs/wagmi-for-canton)
-explains familiar concepts and where Canton party, ledger and authentication models differ.
+explains familiar concepts and where the Canton party, ledger and authentication models differ.
 
-## Build with an AI coding assistant [#ai-reference]
+## How do I build with an AI coding assistant? [#ai-reference]
 
 Give your assistant the [plain-text integration reference](/llms-full.txt) for
 complete React setup, SDK usage and wallet network requirements, or start with the
-[documentation index](/llms.txt). These references follow the maintained guides;
-check your installed version and the selected wallet's capabilities when applying an example.
+[documentation index](/llms.txt). Both are generated from these pages; check your installed
+version and the selected wallet's capabilities when you apply an example. See
+[AI integration](/docs/ai-integration).

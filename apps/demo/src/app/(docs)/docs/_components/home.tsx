@@ -94,10 +94,10 @@ export function ComponentCards() {
   const cards: [string, string, string, ReactNode][] = [
     ['ConnectButton', '/docs/connect-button', 'Opens the wallet picker; connected, the account panel.', <span key="b" className={styles.miniStack}><ConnectButtonPicture /><AccountPicture /></span>],
     ['WalletModal', '/docs/wallet-modal', 'Compact or wide, and a bottom sheet on phones.', <span key="m" className={styles.miniModal}><ModalPicture count={3} /></span>],
-    ['Theming', '/docs/theming', 'Light, dark and auto themes.', <span key="t" className={styles.miniTheme}><span className={styles.kitBtn}>Light</span><span className={`${styles.kitBtn} ${styles.kitBtnDark}`}>Dark</span></span>],
+    ['Theming', '/docs/theming', 'Light, dark and auto modes, six theme families, accent presets.', <span key="t" className={styles.miniTheme}><span className={styles.kitBtn}>Light</span><span className={`${styles.kitBtn} ${styles.kitBtnDark}`}>Dark</span></span>],
     ['React hooks', '/docs/hooks', 'useAccount and the optional data hooks.', <span key="h" className={styles.miniCode}><span>const</span> {'{ party, networkId }'} =<br />{'  '}<span>useAccount</span>();</span>],
     ['CIP-0103 provider', '/docs/cip-0103', 'The provider methods, events and errors.', <span key="c" className={styles.miniMethods}>{METHODS.map((m) => <span key={m}><CheckIcon />{m}</span>)}</span>],
-    ['Wallets and adapters', '/docs/wallets', 'Capabilities per wallet, network and channel.', <WalletLogos key="w" />],
+    ['Wallets', '/docs/wallets', 'Networks, capabilities and setup for every registry wallet.', <WalletLogos key="w" />],
   ];
   return (
     <section className={styles.hSec} data-docs-chrome="" aria-labelledby="home-components">

@@ -167,7 +167,7 @@ export function WalletStrip() {
           </li>
         ))}
       </ul>
-      <p className={styles.wsNote}>Availability follows your network, channel and application configuration. A listing is not proof of completed live testing.</p>
+      <p className={styles.wsNote}>Availability follows your network, channel and application configuration. A listing shows what a wallet declares; test the flows you rely on.</p>
     </figure>
   );
 }

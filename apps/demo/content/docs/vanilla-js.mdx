@@ -40,7 +40,7 @@ const client = createPartyLayer({
 | `supanova` | `{ projectId: string }` | — | Optional public Supanova project ID, for the dApp identity shown during approval. |
 | `discovery` | `{ announce?: boolean; announceTimeoutMs?: number }` | announce on in the browser | CIP-0103 announce discovery (`canton:requestProvider` / `canton:announceProvider`). |
 | `storage` | `StorageAdapter` | encrypted browser storage | Storage for the SDK's session cache; cached state is not wallet authorization. |
-| `crypto` | `CryptoAdapter` | WebCrypto | Custom crypto adapter. |
+| `crypto` | `CryptoAdapter` | WebCrypto | Custom crypto implementation. |
 | `registryPublicKeys` | `string[]` | — | Trust roots for a signed registry. |
 | `telemetry` | `TelemetryConfig \| TelemetryAdapter` | off | Opt-in telemetry. See [Observability](/docs/observability). |
 | `logger` | `LoggerAdapter` | — | Custom logger. |
@@ -49,7 +49,7 @@ const client = createPartyLayer({
 
 ## How do I list and add wallets? [#wallet-management]
 
-### listWallets [#list-wallets]
+### `listWallets` [#list-wallets]
 
 List the wallets the app can offer: registry wallets, CIP-0103 wallets announced on the page, and any wallets you added. If the registry cannot be reached, the list falls back to the wallets the client already knows.
 
@@ -71,7 +71,7 @@ const signingWallets = await client.listWallets({
 
 ---
 
-### registerAdapter [#register-adapter]
+### `registerAdapter` [#register-adapter]
 
 Add a wallet at runtime, for example a remote CIP-0103 wallet whose URL the user saved. `registerAdapter` accepts the same forms as the `adapters` option, replaces a wallet with the same id, and emits `wallets:changed`, so a picker that listens lists it again without a new client.
 
@@ -87,7 +87,7 @@ Bron has no CIP-0103 provider. Enable it with the `bron` option of `createPartyL
 
 ## How do I connect and disconnect? [#session-management]
 
-### connect [#connect]
+### `connect` [#connect]
 
 Connect to a wallet. Returns a `Session` on success.
 
@@ -101,7 +101,7 @@ Without `walletId`, `connect()` connects a wallet that is already installed on t
 
 ---
 
-### disconnect [#disconnect]
+### `disconnect` [#disconnect]
 
 Disconnect the active session.
 
@@ -111,7 +111,7 @@ await client.disconnect();
 
 ---
 
-### getActiveSession [#get-active-session]
+### `getActiveSession` [#get-active-session]
 
 Get the current active session, if any.
 
@@ -127,7 +127,7 @@ if (session) {
 
 ## How do I sign and submit? [#signing]
 
-### signMessage [#sign-message]
+### `signMessage` [#sign-message]
 
 ```typescript
 const signed = await client.signMessage({
@@ -142,7 +142,7 @@ console.log('Signed by:', signed.partyId);
 
 ---
 
-### submitTransaction [#submit-transaction]
+### `submitTransaction` [#submit-transaction]
 
 ```typescript
 const receipt = await client.submitTransaction({
@@ -155,7 +155,7 @@ The wallet signs and executes the command in one approval. A receipt is the wall
 
 ---
 
-### signTransaction [#sign-transaction]
+### `signTransaction` [#sign-transaction]
 
 Sign without submitting. Only some wallets declare `signTransaction`, and the payload format is wallet-specific.
 

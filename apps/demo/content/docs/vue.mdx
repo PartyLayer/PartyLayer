@@ -6,9 +6,9 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-`@partylayer/vue` provides Vue 3 composables and components for PartyLayer, with API parity to `@partylayer/react`. Session state comes from the framework-agnostic `@partylayer/session` store. The cost and DAML composables use a TanStack vue-query cache, mirroring how the React package uses react-query.
+`@partylayer/vue` connects a Vue 3 or Nuxt 3 app to Canton wallets with PartyLayer. It provides session composables over the shared `@partylayer/session` store, TanStack vue-query composables for cost and Daml reads and writes, and a few presentational components. It mirrors the session and data API of `@partylayer/react`, but has no connect modal: your app renders the wallet list.
 
-## Install [#install]
+## How do I install it? [#install]
 
 ```bash
 npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query
@@ -16,9 +16,9 @@ npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-qu
 npm install pinia
 ```
 
-Peers: `vue` (\>=3.4), `@tanstack/vue-query` (\>=5), and `pinia` (\>=2, optional). `@partylayer/sdk` supplies the wallet provider (`createPartyLayer().asProvider()`) and the wallet list. `@partylayer/session` is installed with `@partylayer/vue`; list it yourself because you import from it (`createCookieStorage`, storage options), and a strict package manager such as pnpm only lets an app import what it declares.
+Peers: `vue` (\>=3.4), `@tanstack/vue-query` (\>=5), and `pinia` (\>=2, optional). `@partylayer/sdk` is not a peer of `@partylayer/vue`, but the setup below uses it to create the client that lists and connects wallets (`createPartyLayer().asProvider()`). `@partylayer/session` is installed with `@partylayer/vue`; list it yourself because you import from it (`createCookieStorage`, storage options), and a strict package manager such as pnpm only lets an app import what it declares.
 
-## Setup [#setup]
+## How do I set it up? [#setup]
 
 Provide the session store near the root, and set up `VueQueryPlugin` (the QueryClient). The session store is for the wallet connection; vue-query is the cache for the cost and DAML composables.
 
@@ -46,7 +46,7 @@ createApp(App)
 
 You can also provide the store from a root `setup()` with `provideSessionStore(config)` instead of the plugin. `config` is either a pre-built `SessionStore` or `{ provider: CIP0103Provider } & SessionStoreOptions`.
 
-### Connect a wallet [#connect]
+### How do I connect a wallet? [#connect]
 
 `@partylayer/vue` has no connect modal: your app renders the wallet list. Read it from `client.listWallets()` and pass the chosen `walletId` to `connect`.
 
@@ -80,7 +80,7 @@ A connection that fails (the wallet is not installed, the user declined, it time
 
 The `vue-nuxt-pinia` template of `create-partylayer-app` wires exactly this.
 
-## Composables [#composables]
+## Which composables are there? [#composables]
 
 ### Reactive session state [#session-state]
 
@@ -126,7 +126,7 @@ const { exerciseChoice, exerciseChoiceAsync } = useChoice<MyResult, MyVars>({ ex
 
 PartyLayer does not own ledger transport: you supply the `read` / `exercise` fetcher, and the composable wraps it in vue-query `useQuery` / `useMutation`.
 
-## Components [#components]
+## Which components are there? [#components]
 
 The components are presentational and prop-driven: they call no composables, and the consumer owns the state. They accept `class` and `style` fallthrough.
 
@@ -135,24 +135,26 @@ The components are presentational and prop-driven: they call no composables, and
 - `SynchronizerSwitcher`: a select over consumer-provided synchronizers; emits `switch`.
 - `TransactionToast`: a status toast (pending, success, error, unknown) driven by props. An error with code `SUBMISSION_OUTCOME_UNKNOWN` is shown as an unknown outcome, never as a failure.
 
-## Nuxt SSR, Suspense and Pinia [#ssr-suspense-pinia]
+## How do I use it with Nuxt SSR, Suspense and Pinia? [#ssr-suspense-pinia]
 
 - Nuxt 3 SSR: the package is SSR-safe, with server-side fetching of query data via `onServerPrefetch` + `suspense()` and dehydrate/hydrate. See [Nuxt 3 SSR and hydration](https://github.com/PartyLayer/PartyLayer/blob/main/docs/vue-nuxt-ssr.md).
 - Suspense: the query composables expose `suspense()` for use in an `async setup()` inside `<Suspense>`. See [Suspense with the Vue query composables](https://github.com/PartyLayer/PartyLayer/blob/main/docs/vue-suspense.md).
 - Pinia (optional): a centralized store wrapping the same session store, on the `@partylayer/vue/pinia` subpath. See [Pinia integration](https://github.com/PartyLayer/PartyLayer/blob/main/docs/vue-pinia.md).
 
-## Store lifecycle [#lifecycle]
+## How long does the store live? [#lifecycle]
 
 When the store is built from config, `@partylayer/vue` owns its lifecycle: `init()` runs client-only (on mount) and `destroy()` runs on scope or app teardown. A pre-built store's lifecycle belongs to you; it is never initialized or destroyed by the package. With no provided store, the composables report a disconnected session and the actions are no-ops.
 
-## Differences from @partylayer/react [#react-parity]
+## How does it differ from @partylayer/react? [#react-parity]
 
 - Composables return `ComputedRef` rather than plain values: access `.value`, or rely on auto-unwrap in templates.
 - There are no separate suspense composables: `await suspense()` in `async setup()`.
 - Instead of a wrapper component (`PartyLayerProvider` / `PartyLayerKit`), Vue uses `provideSessionStore()` or the `createPartyLayerSession()` plugin.
 - `useClientSession()` is not ported.
 - The exported `partyLayerKeys` factory produces the same cache keys as React.
+- There is no connect UI (`PartyLayerKit`, `ConnectButton`, `WalletModal`): render the list from `client.listWallets()`.
+- The session composables have no `networkMismatch` field: compare `networkId` with your app's network yourself.
 
-## Full reference [#reference]
+## Where is the full reference? [#reference]
 
 The package README is the complete reference: [packages/vue/README.md](https://github.com/PartyLayer/PartyLayer/blob/main/packages/vue/README.md).
