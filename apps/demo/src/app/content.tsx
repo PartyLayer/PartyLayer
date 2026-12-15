@@ -2150,7 +2150,7 @@ const faqItems = [
   },
   {
     question: 'How do I add a new wallet to the registry?',
-    answer: 'Wallet providers can apply for registry inclusion by submitting a pull request to the PartyLayer repository. Use the generic CIP-0103 announce path or the wallet's official provider SDK, provide registry metadata, and run conformance checks. No new PartyLayer-specific wallet package is required. See the generic provider guide in our docs.',
+    answer: 'Wallet providers can apply for registry inclusion by submitting a pull request to the PartyLayer repository. Use the generic CIP-0103 announce path or the wallet\'s official provider SDK, provide registry metadata, and run conformance checks. No new PartyLayer-specific wallet package is required. See the generic provider guide in our docs.',
   },
 ];
 
