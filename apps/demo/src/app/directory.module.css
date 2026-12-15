@@ -1,0 +1,364 @@
+/*
+ * Supported wallets: a filterable directory of the bundled registry.
+ *
+ * Every card is in the server HTML and visible; the filters only set the
+ * `hidden` attribute once the page is interactive. Card heights come from
+ * the grid, so filtering reflows only after a click (never on load).
+ */
+
+/* ─── Toolbar: two filter groups and the live count ───────────────────────── */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-bottom: 20px;
+}
+
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filterLabel {
+  margin-right: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-fg-3);
+  white-space: nowrap;
+}
+
+.chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  color: var(--lp-fg-2);
+  font: 500 13.5px/1 var(--lp-font);
+  letter-spacing: -0.006em;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+  transition: background-color 150ms var(--lp-ease), color 150ms var(--lp-ease), box-shadow 150ms var(--lp-ease);
+}
+
+.chip:hover {
+  color: var(--lp-fg);
+  box-shadow: inset 0 0 0 1px var(--lp-slate-400);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  box-shadow: none;
+}
+
+/* No wallet matches this chip with the other filter: still pressable, quieter. */
+.chip[data-empty="true"]:not([aria-pressed="true"]) {
+  color: var(--lp-fg-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--lp-focus);
+  outline-offset: 2px;
+}
+
+.count {
+  min-width: 1ch;
+  font: 500 12px/1 var(--lp-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--lp-fg-3);
+}
+
+.chip[aria-pressed="true"] .count {
+  color: color-mix(in srgb, var(--lp-ink-btn-fg) 62%, transparent);
+}
+
+.status {
+  margin: 0 0 0 auto;
+  font: 500 12.5px/1 var(--lp-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--lp-fg-3);
+  white-space: nowrap;
+}
+
+/* ─── Cards ───────────────────────────────────────────────────────────────── */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px 20px 0;
+  border-radius: 14px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line), var(--lp-shadow-card);
+  transition: box-shadow 150ms var(--lp-ease), transform 150ms var(--lp-ease);
+}
+
+.card[hidden] {
+  display: none;
+}
+
+.card:hover {
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong), var(--lp-shadow-card-hover);
+}
+
+.card:has(.link:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong), 0 0 0 2px var(--lp-focus);
+}
+
+.cardHead {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  row-gap: 3px;
+  align-items: center;
+}
+
+.cardHead img {
+  grid-row: 1 / span 2;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--lp-line);
+}
+
+.name {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.014em;
+  color: var(--lp-fg);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.beta {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: end;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--lp-brand-100);
+  color: #6b5000;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lp-brand-600) 30%, transparent);
+}
+
+.kinds {
+  grid-column: 2 / span 2;
+  grid-row: 2;
+  align-self: start;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--lp-fg-3);
+}
+
+.desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--lp-fg-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 3em;
+}
+
+.caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.caps li {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--lp-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.003em;
+  color: var(--lp-fg-2);
+  white-space: nowrap;
+}
+
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--lp-line);
+}
+
+.nets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Networks as text chips, the kit's network-chip treatment. */
+.net {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font: 500 11.5px/1 var(--lp-mono);
+  color: var(--lp-fg);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+
+.net[data-net="mainnet"] {
+  background: var(--lp-muted);
+}
+
+.link {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--lp-fg);
+  white-space: nowrap;
+  text-decoration: none;
+  outline: none;
+}
+
+/* The whole card opens the wallet's page; the link stays the only control. */
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.card:hover .link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 28px 24px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+  font-size: 14.5px;
+  color: var(--lp-fg-2);
+}
+
+.empty p {
+  margin: 0;
+}
+
+/* ─── Responsive ──────────────────────────────────────────────────────────── */
+
+@media (max-width: 1023px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  /* Each group scrolls sideways on a phone, so the chips keep their size. */
+  .filter {
+    overflow-x: auto;
+    margin-inline: -20px;
+    padding: 2px 20px;
+    scrollbar-width: none;
+  }
+  .filter::-webkit-scrollbar {
+    display: none;
+  }
+  .filterLabel {
+    min-width: 76px;
+  }
+  .status {
+    margin: 4px 0 0;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    padding: 18px 18px 0;
+  }
+  /* Networks, then the link on its own row, the same in every card. */
+  .cardFoot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+/* ─── Dark ────────────────────────────────────────────────────────────────── */
+
+:global(html[data-lp-theme="dark"]) .beta {
+  background: rgba(255, 204, 0, 0.12);
+  color: #ffd84d;
+  box-shadow: inset 0 0 0 1px rgba(255, 204, 0, 0.22);
+}
+
+:global(html[data-lp-theme="dark"]) .cardHead img {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* ─── Registry inclusion line ─────────────────────────────────────────────── */
+
+.foot {
+  margin-top: 24px;
+  font-size: 14.5px;
+  color: var(--lp-fg-2);
+}
+
+.foot p {
+  margin: 0;
+}

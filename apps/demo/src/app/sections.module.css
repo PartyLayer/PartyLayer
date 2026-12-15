@@ -2,8 +2,9 @@
  * Landing sections below the hero. Tokens (--lp-*) come from landing.module.css
  * (.root); dark is opt-in through html[data-lp-theme="dark"].
  *
- * Each section has its own composition (split header, ruled table, code
- * window, ink band, two-column FAQ) on one shared scale: H2 30-44px at
+ * Each section has its own composition (split header, ink band, two-column
+ * FAQ; the wallet directory and the quickstart have their own modules) on
+ * one shared scale: H2 30-44px at
  * -0.032em, 18px ledes, 1px hairlines at ~9% ink, 128px section rhythm
  * (80px on phones), 150ms state transitions.
  */
@@ -88,20 +89,6 @@ a:hover > .arrow {
   transform: translateX(2px);
 }
 
-.betaTag {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--lp-fg-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
-}
-
 /* ─── Code (always ink, in both themes) ────────────────────────────────────── */
 
 .code {
@@ -179,162 +166,7 @@ a:hover > .arrow {
   height: 17px;
 }
 
-/* ─── Supported wallets: ruled table ─────────────────────────────────────── */
-
-.table {
-  border-top: 1px solid var(--lp-fg);
-}
-
-.tableHead,
-.walletRow {
-  display: grid;
-  grid-template-columns: minmax(0, 2.1fr) minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1.9fr) 140px;
-  gap: 24px;
-  align-items: center;
-}
-
-.tableHead {
-  height: 44px;
-  border-bottom: 1px solid var(--lp-line);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--lp-fg-3);
-}
-
-.walletList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.walletRow {
-  min-height: 76px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--lp-line);
-  transition: background-color 150ms var(--lp-ease);
-}
-
-.walletRow:hover {
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lp-surface) 80%, transparent) 8%, color-mix(in srgb, var(--lp-surface) 80%, transparent) 92%, transparent);
-}
-
-.walletCell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.walletCell img {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: #fff;
-  object-fit: cover;
-  box-shadow: 0 0 0 1px var(--lp-line);
-}
-
-.walletName {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.011em;
-  line-height: 1.3;
-  color: var(--lp-fg);
-}
-
-.walletDesc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--lp-fg-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.transport {
-  font-size: 13.5px;
-  color: var(--lp-fg-2);
-}
-
-.nets {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-/* Networks as text chips, the kit's network-chip treatment, no dots. */
-.net {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
-  font: 500 11.5px/1 var(--lp-mono);
-  color: var(--lp-fg);
-  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
-}
-
-.net[data-net="mainnet"] {
-  background: var(--lp-muted);
-}
-
-.rowLink {
-  justify-self: end;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--lp-fg);
-  white-space: nowrap;
-  text-decoration: none;
-  padding: 6px 0;
-}
-
-.rowLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.tableFoot {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 24px;
-  font-size: 14.5px;
-  color: var(--lp-fg-2);
-}
-
-.tableFoot p {
-  margin: 0;
-}
-
-/* ─── Quickstart: copy left, code window right ────────────────────────────── */
-
-.quickGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 64px;
-  align-items: start;
-}
-
-.quickCopy {
-  display: grid;
-  gap: 16px;
-  position: sticky;
-  top: 112px;
-}
-
-.quickActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 16px;
-}
+/* ─── Buttons shared by the quickstart, the FAQ and the footer ───────────── */
 
 .inkButton {
   display: inline-flex;
@@ -379,136 +211,6 @@ a:hover > .arrow {
 .ghostButton:hover {
   background: var(--lp-surface);
   box-shadow: inset 0 0 0 1px var(--lp-slate-400);
-}
-
-.guideLinks {
-  display: grid;
-  margin-top: 28px;
-  border-top: 1px solid var(--lp-line);
-}
-
-.guideLinks a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 48px;
-  border-bottom: 1px solid var(--lp-line);
-  font-size: 14.5px;
-  font-weight: 500;
-  color: var(--lp-fg);
-  text-decoration: none;
-  transition: color 150ms var(--lp-ease), padding 150ms var(--lp-ease);
-}
-
-.guideLinks a:hover {
-  padding-left: 4px;
-}
-
-.window {
-  border-radius: 16px;
-  background: #0d1016;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.9), 0 24px 48px -16px rgba(15, 23, 42, 0.35), 0 2px 4px rgba(15, 23, 42, 0.2);
-  overflow: hidden;
-}
-
-.windowBar {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  height: 48px;
-  padding: 0 8px 0 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  background: #11151c;
-}
-
-.tabs {
-  display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tab {
-  position: relative;
-  flex-shrink: 0;
-  height: 100%;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
-  color: #8b949e;
-  font: 500 13px/1 var(--lp-font);
-  cursor: pointer;
-  transition: color 150ms var(--lp-ease);
-}
-
-.tab:hover {
-  color: #e6edf3;
-}
-
-.tab[aria-selected="true"] {
-  color: #f0f3f6;
-}
-
-.tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: #ffcc00;
-}
-
-.tab:focus-visible,
-.copyBtn:focus-visible {
-  outline: 2px solid #f0f3f6;
-  outline-offset: -4px;
-  border-radius: 8px;
-}
-
-.copyBtn {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #8b949e;
-  font: 500 12.5px/1 var(--lp-font);
-  cursor: pointer;
-  transition: color 150ms var(--lp-ease), background-color 150ms var(--lp-ease);
-}
-
-.copyBtn:hover {
-  color: #f0f3f6;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.copyBtn[data-copied="true"] {
-  color: #4ade80;
-}
-
-.copyBtn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.windowBody {
-  height: 488px;
-  padding: 22px 20px 24px 12px;
-  overflow: auto;
-}
-
-.windowFoot {
-  display: flex;
-  justify-content: space-between;
-  padding: 10px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font: 400 12px/1 var(--lp-mono);
-  color: #8b949e;
 }
 
 /* ─── Interactive demo: ink band ──────────────────────────────────────────── */
@@ -801,34 +503,11 @@ a:hover > .arrow {
   .splitHead .lede {
     justify-self: start;
   }
-  .tableHead {
-    display: none;
-  }
-  .walletRow {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "who link"
-      "desc desc"
-      "meta meta";
-    gap: 10px 16px;
-    padding: 20px 0;
-  }
-  .walletRow > :nth-child(1) { grid-area: who; }
-  .walletRow > :nth-child(2) { grid-area: desc; }
-  .walletRow > :nth-child(3) { grid-area: meta; }
-  .walletRow > :nth-child(4) { grid-area: meta; justify-self: end; }
-  .walletRow > :nth-child(5) { grid-area: link; }
-  .nets {
-    display: flex;
-    gap: 14px;
-  }
-  .quickGrid,
   .bandGrid,
   .faqGrid {
     grid-template-columns: 1fr;
     gap: 40px;
   }
-  .quickCopy,
   .faqAside {
     position: static;
   }
@@ -849,26 +528,8 @@ a:hover > .arrow {
   .lede {
     font-size: 16.5px;
   }
-  .walletRow > :nth-child(4) {
-    justify-self: start;
-    grid-area: auto;
-  }
-  .walletRow {
-    grid-template-areas:
-      "who link"
-      "desc desc"
-      "meta meta"
-      "nets nets";
-  }
-  .walletRow > :nth-child(4) { grid-area: nets; }
-  .windowBody {
-    height: 420px;
-  }
   .code {
     font-size: 12.5px;
-  }
-  .window {
-    margin-inline: -8px;
   }
   .faqQ {
     font-size: 16px;
@@ -897,40 +558,13 @@ a:hover > .arrow {
 }
 
 /* Dark: the light-only accents in the artifacts. */
-:global(html[data-lp-theme="dark"]) .table,
 :global(html[data-lp-theme="dark"]) .faqList {
   border-top-color: var(--lp-line-strong);
-}
-:global(html[data-lp-theme="dark"]) .window {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
 }
 /* ─── Iteration 2 details ─────────────────────────────────────────────────── */
 
 .dimText {
   color: var(--lp-fg-3);
-}
-
-@media (max-width: 1023px) {
-  .nets > span:empty {
-    display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .tab {
-    padding: 0 10px;
-    font-size: 12.5px;
-  }
-  .tab[aria-selected="true"]::after {
-    left: 10px;
-    right: 10px;
-  }
-  .copyLabel {
-    display: none;
-  }
-  .windowBody {
-    height: 380px;
-  }
 }
 
 /* ─── Interactive demo (milestone 3) ──────────────────────────────────────── */

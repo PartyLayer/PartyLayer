@@ -10,12 +10,14 @@ import { flushSync } from 'react-dom';
 import styles from './landing.module.css';
 import sx from './sections.module.css';
 import hx from './how.module.css';
+import dx from './directory.module.css';
+import qx from './quickstart.module.css';
 import { DEFAULT_RETRY_POLICY, type SessionStoreOptions } from '@partylayer/session';
 import { buildDemoAdapters } from '../lib/canton-demo-adapter';
 import { WC_METADATA, wcProjectId } from '../lib/walletconnect-demo';
 
 import { CANONICAL_WALLET_ORDER } from '../lib/wallet-order';
-import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS, DEMO_REGISTRY_METADATA } from '../lib/demo-registry';
+import { DEMO_WALLET_ICONS, DEMO_REGISTRY_WALLETS, type DemoRegistryWallet, type RegistryCardSummary } from '../lib/demo-registry';
 import reactPackage from '../../../../packages/react/package.json';
 import { WORDMARK_PATH, WORDMARK_VIEWBOX } from '../lib/brand-wordmark';
 import { useBreakpoint } from './hooks/useBreakpoint';
@@ -167,7 +169,6 @@ function ThemeSegmented() {
 function Background({ children }: { children: ReactNode }) {
   return (
     <div className={styles.root}>
-      <div className={styles.glow} aria-hidden="true" />
       <div className={styles.content}>{children}</div>
     </div>
   );
@@ -540,6 +541,12 @@ function Hero({ stageSuppressed, network, networkLabel }: { stageSuppressed: boo
           </Link>
           <CopyInstallButton />
         </div>
+
+        <ul className={styles.heroFacts} aria-label="Package facts">
+          <li>MIT licensed</li>
+          <li>React, Next.js, Vue and React Native</li>
+          <li><span className={styles.heroFactsMono}>@partylayer/react</span> {PACKAGE_VERSION}</li>
+        </ul>
 
         <HeroStage suppressed={stageSuppressed} network={network} networkLabel={networkLabel} />
       </div>
@@ -1096,8 +1103,9 @@ function ArchitectureShowcase() {
 
 /* ─── Features: a bento of real artifacts ───────────────────────────────────
  * Six cards on a 12-column grid in a 5/7, 7/5, 5/7 rhythm, each with its own
- * artifact built from real data: the repository's layout, the bundled
- * registry's header and first entry, the wallets per network, the ten
+ * artifact built from real data: the repository's layout, the published
+ * stable registry's header and first entry (read on the server), the
+ * wallets per network, the ten
  * methods CIP-0103 makes mandatory, the PartyId brand caught by the compiler,
  * and the shipped ConnectButton under the kit's own themes and accent presets. */
 
@@ -1110,9 +1118,6 @@ const proofItems: { key: string; title: string; description: string }[] = [
   { key: 'theme', title: 'Theme System', description: 'Light, dark, and auto themes with fully customizable design tokens.' },
 ];
 
-// The registry entry shown in the Registry-Backed artifact: real fields of the
-// first wallet in the bundled manifest.
-const SAMPLE_ENTRY = DEMO_REGISTRY_WALLETS[0];
 
 /** The methods the CIP-0103 specification mandates (core CIP0103_MANDATORY_METHODS). */
 const CIP_MANDATORY = ['connect', 'disconnect', 'isConnected', 'status', 'getActiveNetwork', 'listAccounts', 'getPrimaryAccount', 'signMessage', 'prepareExecute', 'ledgerApi'];
@@ -1214,7 +1219,7 @@ function ThemeArtifact() {
   );
 }
 
-function FeatureArtifact({ k }: { k: string }) {
+function FeatureArtifact({ k, registry }: { k: string; registry: RegistryCardSummary }) {
   switch (k) {
     case 'oss':
       return (
@@ -1238,23 +1243,23 @@ function FeatureArtifact({ k }: { k: string }) {
         <div className={hx.registry}>
           <div className={hx.regUrl}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></svg>
-            registry.partylayer.xyz/v1/{DEMO_REGISTRY_METADATA.channel}/registry.json
+            {registry.path}
           </div>
           <div className={hx.regBody}>
             <dl className={hx.regMeta}>
-              <div><dt>schemaVersion</dt><dd>{DEMO_REGISTRY_METADATA.schemaVersion}</dd></div>
-              <div><dt>channel</dt><dd>{DEMO_REGISTRY_METADATA.channel}</dd></div>
-              <div><dt>sequence</dt><dd>{DEMO_REGISTRY_METADATA.sequence}</dd></div>
-              <div><dt>publishedAt</dt><dd>{DEMO_REGISTRY_METADATA.publishedAt.slice(0, 10)}</dd></div>
-              <div><dt>wallets</dt><dd>{DEMO_REGISTRY_WALLETS.length}</dd></div>
+              <div><dt>schemaVersion</dt><dd>{registry.schemaVersion}</dd></div>
+              <div><dt>channel</dt><dd>{registry.channel}</dd></div>
+              <div><dt>sequence</dt><dd>{registry.sequence}</dd></div>
+              <div><dt>publishedAt</dt><dd>{registry.publishedAt.slice(0, 10)}</dd></div>
+              <div><dt>wallets</dt><dd>{registry.wallets}</dd></div>
             </dl>
             <div className={hx.json}>
               {'{\n'}
-              {'  '}<span className={hx.k}>&quot;id&quot;</span>: <span className={hx.s}>&quot;{SAMPLE_ENTRY.id}&quot;</span>,{'\n'}
-              {'  '}<span className={hx.k}>&quot;name&quot;</span>: <span className={hx.s}>&quot;{SAMPLE_ENTRY.name}&quot;</span>,{'\n'}
-              {'  '}<span className={hx.k}>&quot;supportedNetworks&quot;</span>: [{'\n    '}{SAMPLE_ENTRY.supportedNetworks.map((n, i) => <span key={n}>{i ? ', ' : ''}<span className={hx.s}>&quot;{n}&quot;</span></span>)}{'\n  '}],{'\n'}
-              {'  '}<span className={hx.k}>&quot;adapter&quot;</span>: {'{ '}<span className={hx.k}>&quot;transport&quot;</span>: <span className={hx.s}>&quot;{SAMPLE_ENTRY.adapter?.transport}&quot;</span>{' }'},{'\n'}
-              {'  '}<span className={hx.k}>&quot;cip0103&quot;</span>: {'{ '}<span className={hx.k}>&quot;native&quot;</span>: <span className={hx.b}>{String(SAMPLE_ENTRY.native)}</span>{' }\n'}
+              {'  '}<span className={hx.k}>&quot;id&quot;</span>: <span className={hx.s}>&quot;{registry.entry.id}&quot;</span>,{'\n'}
+              {'  '}<span className={hx.k}>&quot;name&quot;</span>: <span className={hx.s}>&quot;{registry.entry.name}&quot;</span>,{'\n'}
+              {'  '}<span className={hx.k}>&quot;supportedNetworks&quot;</span>: [{'\n    '}{registry.entry.supportedNetworks.map((n, i) => <span key={n}>{i ? ', ' : ''}<span className={hx.s}>&quot;{n}&quot;</span></span>)}{'\n  '}],{'\n'}
+              {'  '}<span className={hx.k}>&quot;adapter&quot;</span>: {'{ '}<span className={hx.k}>&quot;transport&quot;</span>: <span className={hx.s}>&quot;{registry.entry.transport}&quot;</span>{' }'},{'\n'}
+              {'  '}<span className={hx.k}>&quot;cip0103&quot;</span>: {'{ '}<span className={hx.k}>&quot;native&quot;</span>: <span className={hx.b}>{String(registry.entry.native)}</span>{' }\n'}
               {'}'}
             </div>
           </div>
@@ -1299,7 +1304,7 @@ function FeatureArtifact({ k }: { k: string }) {
   return null;
 }
 
-function ProofBar() {
+function ProofBar({ registry }: { registry: RegistryCardSummary }) {
   const bentoRef = useReveal<HTMLDivElement>();
   return (
     <section id="features" className={sx.section} style={{ paddingTop: 0 }}>
@@ -1307,7 +1312,7 @@ function ProofBar() {
         <div className={hx.bento} ref={bentoRef}>
           {proofItems.map((item, i) => (
             <div key={item.key} className={hx.card} data-k={item.key} style={{ '--hx-i': i } as React.CSSProperties}>
-              <div className={hx.art} aria-hidden="true"><FeatureArtifact k={item.key} /></div>
+              <div className={hx.art} aria-hidden="true"><FeatureArtifact k={item.key} registry={registry} /></div>
               <div className={hx.cardText}>
                 <h3 className={hx.cardTitle}>{item.title}</h3>
                 <p className={hx.cardBody}>{item.description}</p>
@@ -1331,38 +1336,84 @@ function ProofBar() {
   );
 }
 
-/* ─── Developer quickstart data ───────────────────────────────────────────── */
+/* ─── Quickstart data ───────────────────────────────────────────────────────
+ * Every file below is real: the React and Next.js files are the quick-start
+ * guide's own (docs/quick-start.md), the install lines are the packages'
+ * documented commands, and every snippet that imports @partylayer compiles
+ * in gate:docs-snippets. */
 
-const codeTabs = [
-  {
-    id: 'install',
-    label: 'Install',
-    code: `npm install @partylayer/react @tanstack/react-query
+const INSTALL_REACT = `npm install @partylayer/react @tanstack/react-query
 
 # or with yarn
 yarn add @partylayer/react @tanstack/react-query
 
 # or with pnpm
-pnpm add @partylayer/react @tanstack/react-query`,
-  },
-  {
-    id: 'react',
-    label: 'React Setup',
-    code: `import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+pnpm add @partylayer/react @tanstack/react-query`;
 
-function App() {
+const REACT_MAIN = `import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { PartyLayerKit } from '@partylayer/react';
+import App from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <PartyLayerKit network="devnet" appName="My dApp">
+      <App />
+    </PartyLayerKit>
+  </StrictMode>,
+);`;
+
+const REACT_APP = `import { ConnectButton } from '@partylayer/react';
+
+export default function App() {
   return (
-    <PartyLayerKit network="devnet" appName="My dApp" theme="auto">
+    <main>
+      <h1>My Canton dApp</h1>
       <ConnectButton />
-      <main>My Canton dApp</main>
+    </main>
+  );
+}`;
+
+const NEXT_PROVIDERS = `'use client';
+
+import type { ReactNode } from 'react';
+import { PartyLayerKit } from '@partylayer/react';
+
+export function Providers({ children }: { children: ReactNode }) {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp">
+      {children}
     </PartyLayerKit>
   );
-}`,
-  },
-  {
-    id: 'vanilla',
-    label: 'Vanilla JS',
-    code: `import { createPartyLayer } from '@partylayer/sdk';
+}`;
+
+const NEXT_LAYOUT = `import type { ReactNode } from 'react';
+import { Providers } from './providers';
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body><Providers>{children}</Providers></body>
+    </html>
+  );
+}`;
+
+const NEXT_PAGE = `'use client';
+
+import { ConnectButton } from '@partylayer/react';
+
+export default function Home() {
+  return (
+    <main>
+      <h1>My Canton dApp</h1>
+      <ConnectButton />
+    </main>
+  );
+}`;
+
+const INSTALL_SDK = 'npm install @partylayer/sdk';
+
+const VANILLA_MAIN = `import { createPartyLayer } from '@partylayer/sdk';
 
 const client = createPartyLayer({
   network: 'devnet',
@@ -1380,12 +1431,9 @@ for (const wallet of wallets) {
       .catch(console.error);
   };
   document.body.append(button);
-}`,
-  },
-  {
-    id: 'cip0103',
-    label: 'CIP-0103',
-    code: `import { usePartyLayer } from '@partylayer/react';
+}`;
+
+const CIP_ACCOUNTS = `import { usePartyLayer } from '@partylayer/react';
 
 // Render inside PartyLayerKit after connecting a wallet.
 function WalletAccounts() {
@@ -1395,18 +1443,137 @@ function WalletAccounts() {
     console.log(accounts);
   };
   return <button onClick={readAccounts}>Read connected accounts</button>;
-}`,
+}`;
+
+type QuickFile = { name: string; code: string };
+type QuickStep = { label: string; files: QuickFile[] };
+const QUICK_TABS: { id: string; label: string; steps: QuickStep[]; renders: boolean }[] = [
+  {
+    id: 'react',
+    label: 'React',
+    renders: true,
+    steps: [
+      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_REACT }] },
+      { label: 'Wrap', files: [{ name: 'main.tsx', code: REACT_MAIN }] },
+      { label: 'Connect', files: [{ name: 'App.tsx', code: REACT_APP }] },
+    ],
+  },
+  {
+    id: 'next',
+    label: 'Next.js',
+    renders: true,
+    steps: [
+      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_REACT }] },
+      { label: 'Wrap', files: [{ name: 'app/providers.tsx', code: NEXT_PROVIDERS }, { name: 'app/layout.tsx', code: NEXT_LAYOUT }] },
+      { label: 'Connect', files: [{ name: 'app/page.tsx', code: NEXT_PAGE }] },
+    ],
+  },
+  {
+    id: 'vanilla',
+    label: 'Vanilla JS',
+    renders: false,
+    steps: [
+      { label: 'Install', files: [{ name: 'terminal', code: INSTALL_SDK }] },
+      { label: 'Connect', files: [{ name: 'main.ts', code: VANILLA_MAIN }] },
+    ],
+  },
+  {
+    id: 'cip0103',
+    label: 'CIP-0103',
+    renders: false,
+    steps: [
+      { label: 'Request', files: [{ name: 'WalletAccounts.tsx', code: CIP_ACCOUNTS }] },
+    ],
   },
 ];
 
-/* ─── Supported wallets: a ruled table from the bundled registry ────────────
+/** The create-partylayer-app templates (packages/create-partylayer-app). */
+const CREATE_TEMPLATES = [
+  { id: 'react-vite', label: 'React + Vite' },
+  { id: 'next-ssr', label: 'Next.js' },
+  { id: 'vue-nuxt-pinia', label: 'Nuxt' },
+  { id: 'vanilla', label: 'Vanilla TS' },
+] as const;
+
+function createCommand(template: string): string {
+  return `npm create partylayer-app@latest my-dapp -- --template ${template} --pm npm`;
+}
+
+/** Copies text, with a textarea fallback where the async clipboard is refused. */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+}
+
+/* ─── Supported wallets: a filterable directory of the bundled registry ─────
  * Rendered on the server from the same manifest the picker reads, so every
- * wallet is in the HTML with its final layout. Each row is a list item whose
- * name is a heading, so a reader can jump wallet to wallet. */
+ * wallet is in the HTML with its final layout; the filters only hide cards
+ * once the page is interactive, and with no script every card shows. Each
+ * card is a list item whose name is a heading, so a reader can jump wallet
+ * to wallet. Connection types and capabilities are read from each entry. */
 
 const NETWORK_ORDER = ['devnet', 'testnet', 'mainnet'] as const;
+type NetworkFilter = 'all' | (typeof NETWORK_ORDER)[number];
+type WalletKind = 'extension' | 'popup' | 'mobile' | 'remote' | 'script';
+
+const KIND_LABELS: Record<WalletKind, string> = {
+  extension: 'Extension',
+  popup: 'Popup',
+  mobile: 'Mobile',
+  remote: 'Remote',
+  script: 'Script',
+};
+const KIND_ORDER = Object.keys(KIND_LABELS) as WalletKind[];
+
+/** How a wallet connects, from its registry entry: an announced or injected
+ *  extension, a wallet-hosted popup (discovery adapter), a mobile connection,
+ *  a remote signer or relay, or a script the dApp loads. */
+function walletKinds(w: DemoRegistryWallet): WalletKind[] {
+  const kinds: WalletKind[] = [];
+  const i = w.installation ?? {};
+  if (w.adapter?.transport === 'announce' || i.windowProperty || i.extensionId) kinds.push('extension');
+  if (w.adapter?.transport === 'discovery-adapter') kinds.push('popup');
+  if (w.capabilities.includes('mobileConnect')) kinds.push('mobile');
+  if (i.oauth || i.remote) kinds.push('remote');
+  if (i.scriptTag) kinds.push('script');
+  return kinds;
+}
+
+/** Capability flags worth showing, in reading order, with their labels. */
+const CAPABILITY_LABELS: [string, string][] = [
+  ['submitTransaction', 'Submit tx'],
+  ['signMessage', 'Sign message'],
+  ['signTransaction', 'Sign tx'],
+  ['transactionStatus', 'Tx status'],
+  ['ledgerApi', 'Ledger API'],
+  ['events', 'Events'],
+  ['remoteSigner', 'Remote signer'],
+];
+
+const WALLET_KINDS = new Map(DEMO_REGISTRY_WALLETS.map(w => [w.id, walletKinds(w)]));
+
+function walletMatches(w: DemoRegistryWallet, net: NetworkFilter, kind: WalletKind | 'all'): boolean {
+  return (net === 'all' || w.supportedNetworks.includes(net)) && (kind === 'all' || (WALLET_KINDS.get(w.id) ?? []).includes(kind));
+}
 
 function WalletGrid() {
+  const [net, setNet] = useState<NetworkFilter>('all');
+  const [kind, setKind] = useState<WalletKind | 'all'>('all');
+  const shown = DEMO_REGISTRY_WALLETS.filter(w => walletMatches(w, net, kind)).length;
+  const total = DEMO_REGISTRY_WALLETS.length;
+  const netCount = (n: NetworkFilter) => DEMO_REGISTRY_WALLETS.filter(w => walletMatches(w, n, kind)).length;
+  const kindCount = (k: WalletKind | 'all') => DEMO_REGISTRY_WALLETS.filter(w => walletMatches(w, net, k)).length;
+
   return (
     <section id="wallets" className={`${sx.section} ${sx.ruled}`}>
       <div className={styles.container}>
@@ -1415,32 +1582,68 @@ function WalletGrid() {
           <p className={sx.lede}>Canton wallets in the PartyLayer registry, with beta integrations marked below.</p>
         </div>
 
-        <div className={sx.table}>
-          <div className={sx.tableHead} aria-hidden="true">
-            <span>Wallet</span><span>Description</span><span>Transport</span><span>Networks</span><span />
-          </div>
-          <ul className={sx.walletList}>
-            {DEMO_REGISTRY_WALLETS.map(wallet => (
-              <li key={wallet.id} className={sx.walletRow}>
-                <div className={sx.walletCell}>
-                  <img src={wallet.icon} alt={`${wallet.name} logo`} width={36} height={36} loading="lazy" decoding="async" />
-                  <h3 className={sx.walletName}>{wallet.name}</h3>
-                  {wallet.beta && <span className={sx.betaTag}>Beta</span>}
-                </div>
-                <p className={sx.walletDesc}>{cardDescription(wallet)}</p>
-                <span className={sx.transport}>{transportLabel(wallet)}</span>
-                <span className={sx.nets}>
-                  {NETWORK_ORDER.map(net => wallet.supportedNetworks.includes(net)
-                    ? <span key={net} className={sx.net} data-net={net}>{net}</span>
-                    : <span key={net} aria-hidden="true" />)}
-                </span>
-                <Link href={`/wallets/${wallet.id}`} className={sx.rowLink}>Integration details →</Link>
-              </li>
+        <div className={dx.toolbar}>
+          <div className={dx.filter} role="group" aria-label="Filter by network">
+            <span className={dx.filterLabel} aria-hidden="true">Network</span>
+            {(['all', ...NETWORK_ORDER] as NetworkFilter[]).map(n => (
+              <button key={n} type="button" className={dx.chip} aria-pressed={net === n} data-empty={netCount(n) === 0 ? 'true' : undefined} onClick={() => setNet(n)}>
+                {n === 'all' ? 'All' : n[0].toUpperCase() + n.slice(1)}
+                <span className={dx.count}>{netCount(n)}</span>
+              </button>
             ))}
-          </ul>
+          </div>
+          <div className={dx.filter} role="group" aria-label="Filter by connection">
+            <span className={dx.filterLabel} aria-hidden="true">Connection</span>
+            {(['all', ...KIND_ORDER] as (WalletKind | 'all')[]).map(k => (
+              <button key={k} type="button" className={dx.chip} aria-pressed={kind === k} data-empty={kindCount(k) === 0 ? 'true' : undefined} onClick={() => setKind(k)}>
+                {k === 'all' ? 'All' : KIND_LABELS[k]}
+                <span className={dx.count}>{kindCount(k)}</span>
+              </button>
+            ))}
+          </div>
+          <p className={dx.status} role="status" aria-live="polite">
+            {shown === total ? `${total} wallets` : `${shown} of ${total} wallets`}
+          </p>
         </div>
 
-        <div className={sx.tableFoot}>
+        <ul className={dx.grid}>
+          {DEMO_REGISTRY_WALLETS.map(wallet => {
+            const kinds = WALLET_KINDS.get(wallet.id) ?? [];
+            const caps = CAPABILITY_LABELS.filter(([key]) => wallet.capabilities.includes(key));
+            return (
+              <li key={wallet.id} className={dx.card} hidden={!walletMatches(wallet, net, kind)} data-beta={wallet.beta ? 'true' : undefined}>
+                <div className={dx.cardHead}>
+                  <img src={wallet.icon} alt={`${wallet.name} logo`} width={44} height={44} loading="lazy" decoding="async" />
+                  <h3 className={dx.name}>{wallet.name}</h3>
+                  {wallet.beta && <span className={dx.beta} title="A beta integration: available, still being validated">Beta</span>}
+                  <span className={dx.kinds}>{kinds.map(k => KIND_LABELS[k]).join(' / ') || transportLabel(wallet)}</span>
+                </div>
+                <p className={dx.desc}>{cardDescription(wallet)}</p>
+                {caps.length > 0 && (
+                  <ul className={dx.caps} aria-label={`${wallet.name} capabilities`}>
+                    {caps.map(([key, label]) => <li key={key}>{label}</li>)}
+                  </ul>
+                )}
+                <div className={dx.cardFoot}>
+                  <span className={dx.nets}>
+                    {NETWORK_ORDER.filter(n => wallet.supportedNetworks.includes(n)).map(n => (
+                      <span key={n} className={dx.net} data-net={n}>{n}</span>
+                    ))}
+                  </span>
+                  <Link href={`/wallets/${wallet.id}`} className={dx.link}>Integration details →</Link>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {shown === 0 && (
+          <div className={dx.empty}>
+            <p>No wallet in the registry matches both filters.</p>
+            <button type="button" className={dx.chip} onClick={() => { setNet('all'); setKind('all'); }}>Clear filters</button>
+          </div>
+        )}
+
+        <div className={dx.foot}>
           <p>
             Wallet providers can apply for registry inclusion.{' '}
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={sx.textLink}>Learn more →</a>
@@ -1451,83 +1654,174 @@ function WalletGrid() {
   );
 }
 
-/* ─── Developer quickstart: copy on the left, a code window on the right ── */
+/* ─── Developer quickstart ──────────────────────────────────────────────────
+ * Left: the scaffolder first (one command, a template picker), then the
+ * guides. Right: a code window with one tab per stack and the steps of the
+ * path (install, wrap, connect) inside it, copy per step, and for the React
+ * stacks the shipped button the code renders, live. */
 
-function DeveloperQuickstart() {
-  const [activeTab, setActiveTab] = useState('install');
+function CopyButton({ text, label = 'Copy', className }: { text: string; label?: string; className?: string }) {
   const [copied, setCopied] = useState(false);
-  const tab = codeTabs.find(c => c.id === activeTab)!;
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const handleCopy = () => {
-    void navigator.clipboard.writeText(tab.code).then(() => {
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const onCopy = () => {
+    void copyText(text).then(() => {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1800);
     });
   };
+  return (
+    <button type="button" onClick={onCopy} className={className} data-copied={copied ? 'true' : 'false'} aria-label={copied ? 'Copied' : label}>
+      <CopyGlyph done={copied} />
+      <span aria-hidden="true">{copied ? 'Copied' : 'Copy'}</span>
+    </button>
+  );
+}
 
-  const onTabKey = (e: React.KeyboardEvent) => {
-    const i = codeTabs.findIndex(c => c.id === activeTab);
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (i + step + codeTabs.length) % codeTabs.length;
-    setActiveTab(codeTabs[next].id);
-    tabRefs.current[next]?.focus();
+function DeveloperQuickstart() {
+  const [activeTab, setActiveTab] = useState(QUICK_TABS[0].id);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [template, setTemplate] = useState<(typeof CREATE_TEMPLATES)[number]['id']>('react-vite');
+  const tab = QUICK_TABS.find(t => t.id === activeTab)!;
+  const step = tab.steps[Math.min(stepIndex, tab.steps.length - 1)];
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const stepRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const selectTab = (id: string) => {
+    const next = QUICK_TABS.find(t => t.id === id)!;
+    setActiveTab(id);
+    // Keep the reader on the same step where the stack has it.
+    setStepIndex(i => Math.min(i, next.steps.length - 1));
   };
 
-  const fileName = activeTab === 'install' ? 'terminal' : activeTab === 'vanilla' ? 'main.ts' : 'App.tsx';
+  const roving = (count: number, current: number, onMove: (i: number) => void, refs: React.MutableRefObject<(HTMLButtonElement | null)[]>) => (e: React.KeyboardEvent) => {
+    const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    const jump = e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 : null;
+    if (!delta && jump === null) return;
+    e.preventDefault();
+    const next = jump ?? (current + delta + count) % count;
+    onMove(next);
+    refs.current[next]?.focus();
+  };
+
+  const tabIndex = QUICK_TABS.findIndex(t => t.id === activeTab);
+  const currentStep = Math.min(stepIndex, tab.steps.length - 1);
+  const copyAll = step.files.map(f => f.code).join('\n\n');
 
   return (
     <section id="quickstart" className={`${sx.section} ${sx.ruled}`}>
       <div className={styles.container}>
-        <div className={sx.quickGrid}>
-          <div className={sx.quickCopy}>
+        <div className={qx.grid}>
+          <div className={qx.copyCol}>
             <h2 className={sx.h2}>Developer quickstart</h2>
             <p className={sx.lede}>Add wallet connectivity to your Canton dapp in minutes.</p>
-            <div className={sx.quickActions}>
+
+            <div className={qx.create}>
+              <div className={qx.createHead}>
+                <span className={qx.createTitle}>Start from a template</span>
+                <span className={qx.createMeta}>create-partylayer-app</span>
+              </div>
+              <div className={qx.templates} role="group" aria-label="Template">
+                {CREATE_TEMPLATES.map(t => (
+                  <button key={t.id} type="button" aria-pressed={template === t.id} onClick={() => setTemplate(t.id)}>{t.label}</button>
+                ))}
+              </div>
+              <div className={qx.command}>
+                <code>
+                  <span className={qx.prompt} aria-hidden="true">$ </span>
+                  {createCommand(template).split(' ').map((word, i) => (
+                    <span key={i}>{i > 0 && ' '}<span className={qx.word}>{word}</span></span>
+                  ))}
+                </code>
+                <CopyButton text={createCommand(template)} label="Copy the create command" className={qx.commandCopy} />
+              </div>
+            </div>
+
+            <div className={qx.actions}>
               <Link href="/docs" className={sx.inkButton}><BookIcon size={16} /> Full Documentation</Link>
               <Link href="/kit-demo" className={sx.ghostButton}>
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" /></svg>
                 Interactive Demo
               </Link>
             </div>
-            <nav className={sx.guideLinks} aria-label="Guides">
-              <a href="/docs/quick-start">React and Next.js quickstart →</a>
-              <a href="/docs/integration-support">Get integration help →</a>
+            <nav className={qx.guides} aria-label="Guides">
+              <a href="/docs/quick-start">React and Next.js quickstart <span className={qx.arrow}>→</span></a>
+              <a href="/docs/vue">Vue and Nuxt guide <span className={qx.arrow}>→</span></a>
+              <a href="/docs/react-native">React Native guide <span className={qx.arrow}>→</span></a>
+              <a href="/docs/integration-support">Get integration help <span className={qx.arrow}>→</span></a>
             </nav>
           </div>
 
-          <div className={sx.window}>
-            <div className={sx.windowBar}>
-              <div className={sx.tabs} role="tablist" aria-label="Quickstart examples" onKeyDown={onTabKey}>
-                {codeTabs.map((ct, i) => (
+          <div className={qx.window}>
+            <div className={qx.bar}>
+              <div className={qx.tabs} role="tablist" aria-label="Quickstart examples" onKeyDown={roving(QUICK_TABS.length, tabIndex, i => selectTab(QUICK_TABS[i].id), tabRefs)}>
+                {QUICK_TABS.map((t, i) => (
                   <button
-                    key={ct.id}
+                    key={t.id}
                     ref={el => { tabRefs.current[i] = el; }}
                     type="button"
                     role="tab"
-                    id={`qs-tab-${ct.id}`}
-                    aria-selected={activeTab === ct.id}
+                    id={`qs-tab-${t.id}`}
+                    aria-selected={activeTab === t.id}
                     aria-controls="qs-panel"
-                    tabIndex={activeTab === ct.id ? 0 : -1}
-                    className={sx.tab}
-                    onClick={() => setActiveTab(ct.id)}
+                    tabIndex={activeTab === t.id ? 0 : -1}
+                    className={qx.tab}
+                    onClick={() => selectTab(t.id)}
                   >
-                    {ct.label}
+                    {t.label}
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={handleCopy} className={sx.copyBtn} data-copied={copied ? 'true' : 'false'} aria-label={copied ? 'Copied' : 'Copy code'}>
-                <CopyGlyph done={copied} /><span className={sx.copyLabel}>{copied ? 'Copied' : 'Copy'}</span>
-              </button>
             </div>
-            <div className={sx.windowBody} role="tabpanel" id="qs-panel" aria-labelledby={`qs-tab-${activeTab}`} tabIndex={0}>
-              <HighlightedCode code={tab.code} showLineNumbers />
+            <div className={qx.steps}>
+              <div className={qx.stepList} role="tablist" aria-label={`${tab.label} steps`} onKeyDown={roving(tab.steps.length, currentStep, setStepIndex, stepRefs)}>
+                {tab.steps.map((s, i) => (
+                  <button
+                    key={s.label}
+                    ref={el => { stepRefs.current[i] = el; }}
+                    type="button"
+                    role="tab"
+                    id={`qs-step-${i}`}
+                    aria-selected={currentStep === i}
+                    aria-controls="qs-panel"
+                    tabIndex={currentStep === i ? 0 : -1}
+                    className={qx.step}
+                    data-done={i < currentStep ? 'true' : undefined}
+                    onClick={() => setStepIndex(i)}
+                  >
+                    <span className={qx.stepNo} aria-hidden="true">{i + 1}</span>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <CopyButton text={copyAll} label={`Copy the ${step.label.toLowerCase()} step`} className={qx.copy} />
             </div>
-            <div className={sx.windowFoot} aria-hidden="true">
-              <span>{fileName}</span>
-              <span>{tab.code.split('\n').length} lines</span>
+            <div className={qx.body} role="tabpanel" id="qs-panel" aria-labelledby={`qs-tab-${activeTab} qs-step-${currentStep}`} tabIndex={0}>
+              {step.files.map(file => (
+                <div key={file.name} className={qx.file} data-terminal={file.name === 'terminal' ? 'true' : undefined}>
+                  <div className={qx.fileName}>{file.name}</div>
+                  <HighlightedCode code={file.code} showLineNumbers={file.name !== 'terminal'} />
+                </div>
+              ))}
+            </div>
+            <div className={qx.foot}>
+              {tab.renders ? (
+                <>
+                  <span className={qx.footLabel}>Renders</span>
+                  {/* The shipped button inside the same kit; inert, so it is a
+                      picture of what the code renders, not a second control. */}
+                  <div className={qx.preview} inert>
+                    <span className={qx.previewTitle} aria-hidden="true">My Canton dApp</span>
+                    <ConnectButton showNetwork="never" />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className={qx.footLabel}>{tab.id === 'vanilla' ? '@partylayer/sdk' : 'CIP-0103'}</span>
+                  <span className={qx.footMeta}>{tab.id === 'vanilla' ? 'Your own buttons, the SDK\u2019s connection.' : 'client.asProvider() is the connected wallet\u2019s provider.'}</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1866,7 +2160,7 @@ const faqJsonLd = {
   })),
 };
 
-function LandingContent({ networkControl }: { networkControl: DemoNetworkControl }) {
+function LandingContent({ networkControl, registryCard }: { networkControl: DemoNetworkControl; registryCard: RegistryCardSummary }) {
   const [modalOpen, setModalOpen] = useState(false);
   // Once the nav's picker has opened, the hero scene's own picker steps aside,
   // so the page never holds two open connect dialogs.
@@ -1887,7 +2181,7 @@ function LandingContent({ networkControl }: { networkControl: DemoNetworkControl
         <main>
           <Hero stageSuppressed={navPickerUsed} network={networkControl.network} networkLabel={networkControl.networkLabel} />
           <ArchitectureShowcase />
-          <ProofBar />
+          <ProofBar registry={registryCard} />
           <WalletGrid />
           <DeveloperQuickstart />
           <DemoCTA networkControl={networkControl} />
@@ -1918,7 +2212,7 @@ const APEX_SESSION_OPTIONS: Partial<SessionStoreOptions> = {
   broadcast: true,
 };
 
-export default function Home() {
+export default function Home({ registryCard }: { registryCard: RegistryCardSummary }) {
   const networkControl = useDemoNetwork();
   // The kit follows the page's chosen theme, never the OS.
   const theme = useLandingTheme();
@@ -1945,7 +2239,7 @@ export default function Home() {
       sessionOptions={APEX_SESSION_OPTIONS}
       layout={layout}
     >
-      <LandingContent networkControl={networkControl} />
+      <LandingContent networkControl={networkControl} registryCard={registryCard} />
     </PartyLayerKit>
   );
 }

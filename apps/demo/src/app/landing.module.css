@@ -38,7 +38,6 @@
   --lp-skel: rgba(15, 23, 42, 0.06);
   --lp-skel-2: rgba(15, 23, 42, 0.035);
   --lp-focus: #0b0f1a;
-  --lp-glow: rgba(255, 204, 0, 0.10);
   --lp-wash: rgba(245, 246, 248, 0.3);
   --lp-wash-2: rgba(245, 246, 248, 0.5);
   --lp-link: #806000;
@@ -91,7 +90,6 @@
   --lp-skel: rgba(255, 255, 255, 0.07);
   --lp-skel-2: rgba(255, 255, 255, 0.04);
   --lp-focus: #f4f5f7;
-  --lp-glow: rgba(255, 204, 0, 0.06);
   --lp-wash: rgba(255, 255, 255, 0.015);
   --lp-wash-2: rgba(255, 255, 255, 0.03);
   --lp-link: #ffd43b;
@@ -108,15 +106,6 @@
 }
 
 
-
-/* One quiet glow behind the hero; no grid, no noise. */
-.glow {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 720px;
-  pointer-events: none;
-  background: radial-gradient(60% 55% at 50% 0%, var(--lp-glow), transparent 70%);
-}
 
 .content {
   position: relative;
@@ -625,11 +614,75 @@
   }
 }
 
+/* Package facts under the actions: plain, checkable, hairline-separated. */
+.heroFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 0;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  letter-spacing: -0.003em;
+  color: var(--lp-fg-3);
+}
+
+.heroFacts li {
+  display: inline-flex;
+  align-items: center;
+}
+
+.heroFacts li + li::before {
+  content: "";
+  width: 1px;
+  height: 12px;
+  margin: 0 14px;
+  background: var(--lp-line-strong);
+}
+
+.heroFactsMono {
+  margin-right: 0.4em;
+  font: 400 12.5px/1 var(--lp-mono);
+  color: var(--lp-fg-2);
+}
+
+@media (max-width: 640px) {
+  .heroFacts {
+    margin-top: 18px;
+    font-size: 13px;
+  }
+  .heroFacts {
+    gap: 6px 18px;
+  }
+  /* Wrapped lines would start on a rule; on a phone the gap separates. */
+  .heroFacts li + li::before {
+    display: none;
+  }
+}
+
 /* ─── Product stage ───────────────────────────────────────────────────────── */
 
+/* The stage fades in once, after the headline has painted: the H1 and lede
+   never move, so the largest paint stays the headline. Opacity only: a
+   transform on this wrapper would move the live picker inside it while it
+   opens (a layout shift) and make the wrapper its containing block. */
 .stageWrap {
   position: relative;
-  margin-top: 72px;
+  margin-top: 64px;
+  animation: lpStageIn 640ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms backwards;
+}
+
+@keyframes lpStageIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stageWrap {
+    animation: none;
+  }
 }
 
 .tray {
