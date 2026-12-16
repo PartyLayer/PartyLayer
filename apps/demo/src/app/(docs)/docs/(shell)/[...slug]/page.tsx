@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { findNeighbour } from 'fumadocs-core/page-tree';
 import { locate, navAreas } from '@/src/lib/docs/nav';
 import {
-  REPOSITORY, SITE, canonicalUrl, githubSourceUrl, pageTitle, source, type DocsPage,
+  REPOSITORY, SITE, canonicalUrl, docsSocialMetadata, githubSourceUrl, pageTitle, source, type DocsPage,
 } from '@/src/lib/docs/source';
 import styles from '../../docs.module.css';
 import { getMDXComponents } from '../../_components/mdx';
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       // <link rel="alternate" type="text/markdown">: the same page for agents.
       types: { 'text/markdown': `${url}.md` },
     },
-    openGraph: { title, description, url },
+    ...docsSocialMetadata(page, title, description, url),
   };
 }
 

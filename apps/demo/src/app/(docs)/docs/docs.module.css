@@ -2389,7 +2389,7 @@
 .hHead {
   display: flex;
   justify-content: space-between;
-  align-items: end;
+  align-items: flex-end;
   gap: 16px;
   margin-bottom: 20px;
   font-size: 14px;

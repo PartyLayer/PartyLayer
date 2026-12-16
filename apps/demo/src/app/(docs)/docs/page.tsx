@@ -5,7 +5,7 @@
  */
 import type { Metadata } from 'next';
 import { navAreas } from '@/src/lib/docs/nav';
-import { SITE, source } from '@/src/lib/docs/source';
+import { SITE, docsSocialMetadata, source } from '@/src/lib/docs/source';
 import styles from './docs.module.css';
 import { getMDXComponents } from './_components/mdx';
 import { DocsNav } from './_components/nav';
@@ -25,7 +25,7 @@ export function generateMetadata(): Metadata {
     title,
     description,
     alternates: { canonical: url, types: { 'text/markdown': `${SITE}/docs.md` } },
-    openGraph: { title, description, url },
+    ...docsSocialMetadata(page, title, description, url),
   };
 }
 

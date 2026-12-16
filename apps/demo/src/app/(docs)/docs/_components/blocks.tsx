@@ -77,5 +77,8 @@ export function DocLink({ href = '', children, className, ...rest }: ComponentPr
 }
 
 export function Table(props: ComponentProps<'table'>) {
-  return <div className={styles.tableWrap}><table {...props} /></div>;
+  // A wide table scrolls sideways inside this wrapper on narrow screens.
+  // tabIndex lets a keyboard user focus and scroll it (WCAG 2.1.1, axe
+  // scrollable-region-focusable), the same as code blocks.
+  return <div className={styles.tableWrap} tabIndex={0}><table {...props} /></div>;
 }
