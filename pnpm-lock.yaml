@@ -289,24 +289,6 @@ importers:
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@partylayer/provider':
-        specifier: workspace:^
-        version: link:../../packages/provider
-      '@partylayer/react':
-        specifier: workspace:^
-        version: link:../../packages/react
-      '@partylayer/sdk':
-        specifier: workspace:^
-        version: link:../../packages/sdk
-      '@partylayer/session':
-        specifier: workspace:^
-        version: link:../../packages/session
-      '@tanstack/react-query':
-        specifier: ^5.105.0
-        version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
-      '@tanstack/react-query-devtools':
-        specifier: ^5.105.0
-        version: 5.105.0(@tanstack/react-query@5.105.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.1)
       next:
         specifier: ^15.5.28
         version: 15.5.28(@opentelemetry/api@1.9.1)(@playwright/test@1.58.0)(@types/node@20.19.30)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -317,9 +299,33 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@axe-core/playwright':
+        specifier: 4.14.0
+        version: 4.14.0(playwright-core@1.58.0)
+      '@partylayer/react':
+        specifier: workspace:^
+        version: link:../../packages/react
+      '@partylayer/sdk':
+        specifier: workspace:^
+        version: link:../../packages/sdk
       '@partylayer/testing':
         specifier: workspace:^
         version: link:../../packages/testing
+      '@partylayer/vue':
+        specifier: workspace:^
+        version: link:../../packages/vue
+      '@playwright/test':
+        specifier: ^1.58.0
+        version: 1.58.0
+      '@tanstack/react-query':
+        specifier: ^5.105.0
+        version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
+      '@tanstack/react-query-devtools':
+        specifier: ^5.105.0
+        version: 5.105.0(@tanstack/react-query@5.105.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(csstype@3.2.3)(react@19.3.1)
+      '@tanstack/vue-query':
+        specifier: ^5.101.0
+        version: 5.101.2(vue@3.5.38(typescript@5.9.3))
       '@types/node':
         specifier: ^20.11.0
         version: 20.19.30
@@ -332,6 +338,9 @@ importers:
       typescript:
         specifier: ^5.3.3
         version: 5.9.3
+      vue:
+        specifier: ^3.4.0
+        version: 3.5.38(typescript@5.9.3)
 
   apps/tokenization:
     dependencies:
@@ -637,7 +646,7 @@ importers:
     dependencies:
       '@canton-network/dapp-sdk':
         specifier: 1.8.0
-        version: 1.8.0(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)
+        version: 1.8.0(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)
       '@partylayer/core':
         specifier: workspace:^
         version: link:../../core
@@ -8229,7 +8238,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@canton-network/dapp-sdk@1.8.0(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)':
+  '@canton-network/dapp-sdk@1.8.0(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)':
     dependencies:
       '@canton-network/core-provider-dapp': 1.14.0
       '@canton-network/core-rpc-errors': 1.13.0
@@ -10168,7 +10177,7 @@ snapshots:
       pathe: 1.1.2
       picocolors: 1.1.1
       sirv: 2.0.4
-      vitest: 1.6.1(@types/node@20.19.30)(@vitest/ui@1.6.1)(happy-dom@14.12.3)(jsdom@24.1.3)(terser@5.49.0)
+      vitest: 1.6.1(@types/node@25.9.5)(@vitest/ui@1.6.1)(happy-dom@14.12.3)(jsdom@24.1.3)(terser@5.49.0)
 
   '@vitest/utils@1.6.1':
     dependencies:
