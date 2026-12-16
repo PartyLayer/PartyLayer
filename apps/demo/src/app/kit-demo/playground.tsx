@@ -11,13 +11,8 @@ import {
   LanguageSelector,
   PartyAvatar,
   accentPresets,
-  formatPartyId,
   partyLayerLocales,
   themes,
-  useClientSession,
-  useDisconnect,
-  usePartyLayer,
-  useSignMessage,
   useWallets,
   type ConnectLayout,
   type WalletInfo,
@@ -25,7 +20,6 @@ import {
 import { isCip0103Native } from '@partylayer/sdk';
 import { sortByCanonicalOrder } from '../../lib/wallet-order';
 import { registryIconUrl } from '../../lib/registry-icon';
-import type { DemoNetworkControl } from '../components/DemoNetworkSelector';
 import {
   ACCENT_PRESETS, ACCOUNT_STATUSES, BLURS, COLOR_KEYS, DEFAULT_RADIUS, FAMILIES, MOTIONS, RADIUS_KEYWORDS,
   TEMPLATES, cliCommand, codeText, exportTheme, importTheme, isHex,
@@ -438,30 +432,6 @@ export function SampleAvatars() {
   );
 }
 
-/** Copy the real party id and end the real session, when there is one. */
-export function LiveAccountActions() {
-  const session = useClientSession();
-  const { disconnect, isDisconnecting } = useDisconnect();
-  const [copied, copy] = useCopy();
-  if (!session) {
-    return <p className={s.muted}>Connect with the button in the preview to use these.</p>;
-  }
-  const id = String(session.partyId);
-  const f = formatPartyId(id);
-  return (
-    <div className={s.liveAccount}>
-      <span className={s.liveId} title={id}>{f.short}</span>
-      <div className={s.row}>
-        <button type="button" className={s.reset} onClick={() => copy(id)}>
-          <CopyIcon done={copied} /><span>{copied ? 'Copied' : 'Copy ID'}</span>
-        </button>
-        <button type="button" className={s.reset} onClick={() => void disconnect()} disabled={isDisconnecting}>End session</button>
-        <span className={s.srOnly} role="status">{copied ? 'Party ID copied' : ''}</span>
-      </div>
-    </div>
-  );
-}
-
 // ─── Language ───────────────────────────────────────────────────────────────
 
 export function LanguageControl({ config, set }: { config: Config; set: SetFn }) {
@@ -553,127 +523,6 @@ export function LiveConnectButton({ config, network }: { config: Config; network
   return (
     <ConnectButton key={network} accountStatus={config.accountStatus} connectedLabel={config.connectedLabel}
       showDisconnect={config.showDisconnect} label={config.label || undefined} showNetwork="never" />
-  );
-}
-
-export function SessionPanel({ className }: { className?: string }) {
-  const session = useClientSession();
-  return (
-    <section className={`${s.panel} ${className ?? ''}`} aria-labelledby="kd-session">
-      <header className={s.panelHead}>
-        <h3 id="kd-session" className={s.panelTitle}>{session ? 'Active Session' : 'Session'}</h3>
-        <span className={s.panelMeta}>{session ? 'useClientSession()' : 'Not connected'}</span>
-      </header>
-      {session ? (
-        <dl className={s.facts}>
-          <div><dt>Party ID</dt><dd className={s.mono}>{String(session.partyId)}</dd></div>
-          <div><dt>Wallet</dt><dd>{String(session.walletId)}</dd></div>
-          <div><dt>Session ID</dt><dd className={s.mono}>{String(session.sessionId)}</dd></div>
-          <div><dt>Network</dt><dd>{session.network || 'devnet'}</dd></div>
-        </dl>
-      ) : (
-        <p className={s.empty}>Connect a wallet to start your session</p>
-      )}
-    </section>
-  );
-}
-
-export function SignPanel({ className }: { className?: string }) {
-  const { signMessage, isSigning, error } = useSignMessage();
-  const [result, setResult] = useState<string | null>(null);
-  const sign = async () => {
-    setResult(null);
-    const r = await signMessage({ message: 'Hello Canton from PartyLayerKit!' });
-    if (r) setResult(String(r.signature));
-  };
-  return (
-    <section className={`${s.panel} ${className ?? ''}`} aria-labelledby="kd-sign">
-      <header className={s.panelHead}>
-        <h3 id="kd-sign" className={s.panelTitle}>Sign Message</h3>
-        <span className={s.panelMeta}>useSignMessage()</span>
-      </header>
-      <button type="button" className={s.primary} onClick={sign} disabled={isSigning}>
-        {isSigning ? 'Signing…' : 'Sign "Hello Canton"'}
-      </button>
-      {result && (
-        <div className={s.result} data-tone="ok">
-          <div className={s.resultLabel}>Signature</div>
-          <div className={s.resultValue}>{result}</div>
-        </div>
-      )}
-      {error && <div className={s.result} data-tone="error" role="alert">{error.message}</div>}
-    </section>
-  );
-}
-
-export function BridgePanel({ className }: { className?: string }) {
-  const client = usePartyLayer();
-  const [out, setOut] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const query = async () => {
-    setLoading(true);
-    setOut(null);
-    try {
-      const provider = (client as unknown as { asProvider: () => { request: (a: { method: string }) => Promise<unknown> } }).asProvider();
-      setOut(JSON.stringify(await provider.request({ method: 'status' }), null, 2));
-    } catch (err) {
-      setOut(`Error: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-  return (
-    <section className={`${s.panel} ${className ?? ''}`} aria-labelledby="kd-bridge">
-      <header className={s.panelHead}>
-        <h3 id="kd-bridge" className={s.panelTitle}>CIP-0103 Bridge</h3>
-        <span className={s.panelMeta}>client.asProvider()</span>
-      </header>
-      <button type="button" className={s.secondary} onClick={query} disabled={loading}>
-        {loading ? 'Querying…' : 'Query provider.request("status")'}
-      </button>
-      {out && (
-        <div className={s.result}>
-          <div className={s.resultLabel}>Response</div>
-          <pre className={s.resultPre}>{out}</pre>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** Sign and bridge appear once a session exists. */
-export function ConnectedTools({ className }: { className?: string }) {
-  const session = useClientSession();
-  if (!session) return null;
-  return (
-    <div className={className}>
-      <SignPanel />
-      <BridgePanel />
-    </div>
-  );
-}
-
-/**
- * The real transfer test for the selected network. A full page load, not
- * client-side navigation: some wallet SDKs (Loop) bind to one Canton network
- * per page.
- */
-export function TransferTest({ control, className }: { control: DemoNetworkControl; className?: string }) {
-  const { network, networkLabel } = control;
-  return (
-    <section aria-label="Transfer test" className={`${s.transfer} ${className ?? ''}`}>
-      <div className={s.transferText}>
-        <span className={s.transferTitle}>Transfer test</span>
-        <span className={s.transferBody}>
-          Send up to 1 CC from your own {networkLabel} wallet, approve it in the wallet, and verify the result on the ledger.
-          {network === 'mainnet' ? ' Mainnet transfers move real Canton Coin.' : ''}
-        </span>
-      </div>
-      <a className={s.transferLink} href={`/kit-demo/transfer/${network}`}>
-        Open {networkLabel} transfer test
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 8h8M8.5 4.5L12 8l-3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </a>
-    </section>
   );
 }
 
