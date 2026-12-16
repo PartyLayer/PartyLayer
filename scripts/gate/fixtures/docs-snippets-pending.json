@@ -1,0 +1,148 @@
+{
+  "apps/demo/content/docs/advanced.mdx": [
+    {
+      "hash": "dd23b8fe82b9",
+      "first": "import { createPartyLayer } from '@partylayer/sdk';",
+      "reason": "Fragment: myCustomStorage stands for the reader's own storage backend."
+    },
+    {
+      "hash": "0957ed4fa0b4",
+      "first": "<PartyLayerKit",
+      "reason": "JSX excerpt (an opening tag with its props), not a complete component."
+    },
+    {
+      "hash": "d1f39f9d0c29",
+      "first": "import { PartyLayerProvider, ThemeProvider } from '@partylayer/react';",
+      "reason": "Fragment: customStorageAdapter and customLogger stand for the reader's own implementations."
+    }
+  ],
+  "apps/demo/content/docs/authentication.mdx": [
+    {
+      "hash": "a03485f70c10",
+      "first": "import { randomBytes } from 'node:crypto';",
+      "reason": "Server excerpt: the request body, challenge store and verifier are the reader's own backend values."
+    }
+  ],
+  "apps/demo/content/docs/cip-0103.mdx": [
+    {
+      "hash": "ca8515949704",
+      "first": "await provider.request({",
+      "reason": "Fragment: preparedSubmission stands for the command payload the app built."
+    },
+    {
+      "hash": "20d6185df185",
+      "first": "import { resolveReportedNetwork, detectNetworkMismatch } from '@partylayer/core'",
+      "reason": "Fragment: status and account stand for CIP-0103 responses read earlier on the page."
+    }
+  ],
+  "apps/demo/content/docs/connect-button.mdx": [
+    {
+      "hash": "308828b6d6fd",
+      "first": "// Party short form (default)",
+      "reason": "JSX excerpts: three alternative ConnectButton usages side by side, not one component."
+    }
+  ],
+  "apps/demo/content/docs/error-handling.mdx": [
+    {
+      "hash": "b14f878d4b4f",
+      "first": "class PartyLayerError extends Error {",
+      "reason": "Type outline of PartyLayerError (fields and toJSON signature), not runnable code."
+    }
+  ],
+  "apps/demo/content/docs/generic-bridge.mdx": [
+    {
+      "hash": "1b5b4e74cad9",
+      "first": "import { createPartyLayer } from '@partylayer/sdk';",
+      "reason": "Imports an illustrative wallet package (@walletx/dapp-sdk) that does not exist."
+    }
+  ],
+  "apps/demo/content/docs/privacy-and-reads.mdx": [
+    {
+      "hash": "0569c60c47df",
+      "first": "// apps/tokenization/src/context/DemoContext.tsx",
+      "reason": "Excerpt from the tokenization demo; DemoPartyKey is that demo's own type."
+    }
+  ],
+  "apps/demo/content/docs/production-checklist.mdx": [
+    {
+      "hash": "db6fb24cd0a5",
+      "first": "const { error } = useSubmitTransaction();",
+      "reason": "Fragment: Notice and messageFor stand for the reader's own UI components."
+    },
+    {
+      "hash": "0711fca4d831",
+      "first": "const drift = trafficCostToBigInt(paid) - trafficCostToBigInt(estimate.totalTraf",
+      "reason": "Fragment: paid and estimate stand for cost values read earlier."
+    }
+  ],
+  "apps/demo/content/docs/react-native.mdx": [
+    {
+      "hash": "454972044fd3",
+      "first": "const client = createReactNativeClient({ network: 'devnet', app: { name: 'My RN ",
+      "reason": "Fragment: assumes the AsyncStorage import shown in the minimal app above."
+    },
+    {
+      "hash": "a87718fd3807",
+      "first": "import { createAsyncStorage } from '@partylayer/react-native/async-storage';",
+      "reason": "JSX excerpt: a provider opening tag, not a complete component."
+    },
+    {
+      "hash": "a8acac14be80",
+      "first": "// One line per hook; each is a separate example, not one component.",
+      "reason": "Reference listing: one line per hook, each a separate example."
+    },
+    {
+      "hash": "3076147adad9",
+      "first": "import { ThemeProvider, themes, toReactNativeTheme, applyAccent } from '@partyla",
+      "reason": "JSX excerpt: alternative ThemeProvider usages side by side."
+    }
+  ],
+  "apps/demo/content/docs/testing.mdx": [
+    {
+      "hash": "5c6ffed8848c",
+      "first": "import { createSessionHarness } from '@partylayer/testing';",
+      "reason": "Fragment: onReauthRequired stands for the reader's own callback."
+    },
+    {
+      "hash": "b50feaf69f4a",
+      "first": "import {",
+      "reason": "Fragment: wallet, session and query stand for harness inputs built earlier."
+    },
+    {
+      "hash": "138bf6ddf4e4",
+      "first": "await page.addInitScript({",
+      "reason": "Playwright excerpt: page is the test's Page object."
+    }
+  ],
+  "apps/demo/content/docs/token-transfers.mdx": [
+    {
+      "hash": "0ba868bc6898",
+      "first": "const TRANSFER_INSTRUCTION_INTERFACE =",
+      "reason": "Fragment: instruction id, choice context and disclosures come from the registry calls shown above."
+    }
+  ],
+  "apps/demo/content/docs/transaction-lifecycle.mdx": [
+    {
+      "hash": "6786e998290f",
+      "first": "import { TransactionToast, useTransactionFlow } from '@partylayer/react';",
+      "reason": "Fragment: commands stands for the command payload the app built."
+    }
+  ],
+  "apps/demo/content/docs/vue.mdx": [
+    {
+      "hash": "0e2498205753",
+      "first": "// main.ts",
+      "reason": "Imports ./partylayer, the client module shown in the previous code block."
+    },
+    {
+      "hash": "593726766953",
+      "first": "import { useTransactionCostEstimate, usePaidTrafficCost } from '@partylayer/vue'",
+      "reason": "Fragment: fetchEstimate, fetchPaid and txRef stand for the reader's own fetchers and state."
+    },
+    {
+      "hash": "b62a3c4f01f8",
+      "first": "import { useDamlContract, useChoice } from '@partylayer/vue';",
+      "reason": "Fragment: fetchContract, tmplRef and exercise stand for the reader's own fetchers and state."
+    }
+  ]
+}

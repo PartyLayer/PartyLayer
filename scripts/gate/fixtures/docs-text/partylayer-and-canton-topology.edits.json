@@ -1,0 +1,119 @@
+{
+  "page": "/docs/partylayer-and-canton-topology",
+  "legacy": "partylayer-and-canton-topology.legacy.txt",
+  "head": {
+    "title": "PartyLayer and Canton Topology | PartyLayer",
+    "description": "Where DAR files need to live when integrating PartyLayer. DAR placement is governed entirely by Canton topology, not by PartyLayer: PartyLayer is a CIP-0103 wallet connection SDK, not a validator and not a ledger bridge.",
+    "canonical": "https://partylayer.xyz/docs/partylayer-and-canton-topology",
+    "ogUrl": "https://partylayer.xyz/docs/partylayer-and-canton-topology"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Where DAR files go when a Canton dApp uses PartyLayer: package vetting follows Canton topology, and PartyLayer is the wallet connection layer, not a validator.",
+      "reason": "The description was 220 characters; search results show 120-160, so it is rewritten to 159."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "When integrating PartyLayer alongside your own DAML templates, a natural point of confusion is where DAR files need to be published: to the wallets' validators, or to a PartyLayer validator that then bridges them to the wallets. Neither is correct. DAR placement is governed entirely by Canton's topology, not by PartyLayer."
+      ],
+      "add": [
+        "When a Canton dApp uses PartyLayer with its own Daml templates, its DAR files go where Canton's topology requires: to the participants that host the parties involved, not to the wallets' validators and not to PartyLayer. PartyLayer is the wallet connection layer, not a validator, so DAR placement is the same with or without it."
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "What PartyLayer is, and what it is not",
+        "PartyLayer is a CIP-0103 wallet connection SDK. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet, which submits it through the wallet's own validator."
+      ],
+      "add": [
+        "What is PartyLayer, and what is it not?",
+        "PartyLayer is the CIP-0103 connection layer for Canton wallets. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet, which submits it through the wallet's own validator."
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "ℹ️ Two senses of the word bridge",
+        "PartyLayer uses \"bridge\" in one specific and unrelated place. The generic bridge is the wallet discovery handshake: the CIP-0103 announce mechanism (the Canton analog of EIP-6963) by which wallets announce themselves to the dApp. That is a front-end discovery bridge between a dApp and browser wallets. It is not a ledger bridge, and it has nothing to do with where DARs live or how transactions synchronize. Do not let the two senses of the word collide.",
+        "Where your DAML packages (DARs) must live"
+      ],
+      "add": [
+        "Two senses of the word bridge",
+        "PartyLayer uses \"bridge\" in one unrelated place. The generic bridge is the single CIP-0103 code path that discovers announced wallets (the Canton analog of EIP-6963) and drives them in the browser. It is not a ledger bridge, and it has nothing to do with where DARs live or how transactions synchronize. Do not let the two senses of the word collide.",
+        "Where must your Daml packages (DARs) live?"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "Where PartyLayer fits in this picture",
+        "Once your packages are vetted on the participants that need them, PartyLayer handles the front-end connection and signing flow. Its role, in Model 2 terms (the data model where the dApp owns ledger transport):"
+      ],
+      "add": [
+        "Where does PartyLayer fit in this picture?",
+        "Once your packages are vetted on the participants that need them, PartyLayer handles the front-end connection and signing flow. Its role, when your dApp owns the ledger connection:"
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "Read your contracts through your own Ledger API or JSON API. PartyLayer's query hooks, useDamlContract and useChoice in the /query entrypoint, are schema-agnostic wrappers around a fetcher that you supply. They wrap your read and exercise calls in TanStack Query for caching and state, but the actual ledger read goes through your transport, not through PartyLayer. PartyLayer is not a ledger client."
+      ],
+      "add": [
+        "Read your contracts through a ledger connection you control. PartyLayer's query hooks (useDamlContract, useChoice) wrap a fetcher you supply. The ready readers (createApplicationLedgerReader, createWalletLedgerReader) call your own same-origin endpoint or the connected wallet's ledgerApi proxy. PartyLayer never holds participant credentials and never picks a participant for you."
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "The picture"
+      ],
+      "add": [
+        "What does the topology look like?"
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "code:         |   (Model 2: you supply the        |                                |"
+      ],
+      "add": [
+        "code:         |   (you supply the                 |                                |"
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "Common misconceptions"
+      ],
+      "add": [
+        "What are the common misconceptions?"
+      ]
+    },
+    {
+      "reason": "Content pass on the topology page: the first paragraph answers the question (DARs go where Canton topology requires) and names PartyLayer and Canton; headings answer a question; 'Model 2' (undefined internal vocabulary) is replaced by 'when your dApp owns the ledger connection'; 'PartyLayer is not a ledger client' no longer describes the SDK, which ships wallet and application ledger readers (createWalletLedgerReader, createApplicationLedgerReader) that hold no participant credentials; the generic bridge is described as the CIP-0103 code path, not only a discovery handshake; terminology: 'the CIP-0103 connection layer for Canton wallets'. docs/partylayer-and-canton-topology.md is now a pointer.",
+      "remove": [
+        "Misconception: that PartyLayer reads contracts on the dApp's behalf. PartyLayer's hooks wrap a fetcher the dApp supplies. The read goes through the dApp's Ledger API or JSON API. PartyLayer is not a ledger client.",
+        "See also"
+      ],
+      "add": [
+        "Misconception: that PartyLayer reads contracts with its own ledger access. Every read goes through your backend, your fetcher or the connected wallet's ledger proxy. PartyLayer runs no participant and holds no ledger credentials.",
+        "Where do I go next?"
+      ]
+    }
+  ]
+}

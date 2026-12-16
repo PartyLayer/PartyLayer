@@ -1,0 +1,92 @@
+{
+  "mainEntryPoints": [
+    "@partylayer/react",
+    "@partylayer/react/query",
+    "@partylayer/sdk",
+    "@partylayer/vue",
+    "@partylayer/react-native",
+    "@partylayer/testing",
+    "@partylayer/provider"
+  ],
+  "otherLibraryHooks": {
+    "useState": "React",
+    "useEffect": "React",
+    "useMemo": "React",
+    "useCallback": "React",
+    "useRef": "React",
+    "useContext": "React",
+    "useSyncExternalStore": "React",
+    "useQuery": "TanStack Query",
+    "useMutation": "TanStack Query",
+    "useQueryClient": "TanStack Query",
+    "useSuspenseQuery": "TanStack Query",
+    "useConnection": "wagmi hook, named on the wagmi comparison page",
+    "useReadContract": "wagmi hook, named on the wagmi comparison page",
+    "useWriteContract": "wagmi hook, named on the wagmi comparison page",
+    "useEstimateFeesPerGas": "wagmi hook, named on the wagmi comparison page",
+    "useSwitchChain": "wagmi hook, named on the wagmi comparison page",
+    "useConnectors": "wagmi hook, named on the wagmi comparison page",
+    "useSendTransaction": "wagmi hook, named on the wagmi comparison page",
+    "useWaitForTransactionReceipt": "wagmi hook, named on the wagmi comparison page",
+    "useBalance": "wagmi hook, named on the wagmi comparison page",
+    "useChainId": "wagmi hook, named on the wagmi comparison page"
+  },
+  "importPaths": {
+    "@partylayer/conformance-runner/dist/cip0103-tests": "The conformance runner has no exports map; its CIP-0103 suite is a second build entry imported by path (see the CIP-0103 page)."
+  },
+  "undocumentedExports": {
+    "@partylayer/react": {
+      "/^Use\\w+(Parameters|Return|ReturnType|Result)$/": "Parameter and return types of hooks the docs document by their fields.",
+      "/Props$/": "Props types of components; PartyLayerKit, ConnectButton and WalletModal props are generated tables, the rest are listed in the React README.",
+      "/^(Cookie\\w+|documentCookieAdapter)$/": "Cookie SSR storage helpers, documented in the cookie SSR guide (docs/react-cookie-ssr.md).",
+      "/^(TransactionJournal\\w*|TransactionFlow\\w+|TransactionToastStatus|ClearRecentTransactionsOptions)$/": "Transaction-flow and journal types; the transaction lifecycle page documents the hooks and statuses they describe.",
+      "/^(Authentication\\w+)$/": "Authentication payload types; the authentication page documents the flow.",
+      "/^(FormatPartyIdOptions|FormattedPartyId|TrafficCost|AccountHoldings|SessionChain|NetworkMismatchInfo|SynchronizerOption|WalletIconMap|WalletConnectSetup\\w+)$/": "Value types of documented fields (party formatting, cost, holdings, chain, network mismatch, icons, WalletConnect setup).",
+      "/^(gold|midnight|slate|teal|warm)(Light|Dark)Theme$/": "Theme family constants; the theming page names every family and the themes catalog.",
+      "/^(CantonConnectProvider|useCantonConnect)$/": "Deprecated aliases of PartyLayerProvider and usePartyLayer, kept for compatibility.",
+      "/^(NativeCIP0103Adapter|createNativeAdapter|createSyntheticWalletInfo|usePartyLayerContext|truncatePartyId)$/": "Low-level building blocks and a deprecated helper (truncatePartyId; use formatPartyId), documented in JSDoc and the React README.",
+      "/^(CallableTheme|DynamicTheme|ThemeInput|ThemeOverrides|PartyLayerShadows|PartyLayerDirection|ConnectLayout)$/": "Theme, direction and layout types; the theming, localization and PartyLayerKit pages document their values."
+    },
+    "@partylayer/react/query": {
+      "/^Use\\w+(Parameters|Return|ReturnType|Result)$/": "Parameter and return types of query hooks the docs document by their fields.",
+      "/^(Any)?Token\\w+$/": "CIP-0056 token data types returned by the documented token hooks.",
+      "/^(Allocation|TransferInstruction)\\w*(Request|Status)$/": "Request and status types of the token action hooks.",
+      "/^(ConnectVariables|DisconnectVariables|OptimisticContext|OptimisticMutationConfig|PartyLayerKeys|TrafficCost)$/": "Mutation-variable, optimistic-update and cache-key types; the hooks page documents the hooks and partyLayerKeys.",
+      "/^token\\w+Equals$/": "Exact-match helpers for token settlement data, used by the multi-party patterns the docs describe."
+    },
+    "@partylayer/sdk": {
+      "/Error$/": "Error classes; the generated error-code table on Error handling lists every class with its code.",
+      "/^CantonConnect\\w*$|^createCantonConnect$/": "Deprecated aliases of PartyLayer names, kept for compatibility.",
+      "/^(ApplicationLedgerReaderOptions|WalletLedger\\w+|WalletHoldings\\w+|LedgerTransactionView|CommandResolution|CompletionsBudget|ConfirmTransactionOptions|ResolveCommandOptions|WalletTransaction\\w+)$/": "Ledger reader and confirmation types; the wallet ledger reader guide (docs/wallet-ledger-reader.md) is their reference.",
+      "/^(ENABLEMENT_METRICS|ERROR_METRICS|REGISTRY_METRICS|MetricName|MetricsPayload|errorMetricName|isTelemetryConfig)$/": "Metric names and telemetry helpers, listed in the metrics reference (docs/METRICS.md).",
+      "/^(assertReceiptCorrelation|normalizeWalletReceipt|isCantonUpdateId|NormalizedTxReceipt|WalletReceiptOptions|parseLedgerApiResponse|readLedgerOffset|LedgerApiParams|SubmitTransactionParams|NetworkHosts)$/": "Receipt and Ledger API helpers for custom wallet integrations; their contract is in JSDoc.",
+      "/^(Cip0103StatusForDetection|Cip0103Support|ProviderMatcher|deriveGenericWalletName|findMatchingWallet\\w*|isCip0103Native|matchesProviderDetection|ANNOUNCED_WALLET_ID_PREFIX|announcedWalletId|getDiscoveryCapabilities)$/": "Provider-detection helpers used by custom wallet integrations.",
+      "/^(Bron\\w+|Cantor8Adapter|completeBronAuthorization)$/": "Dedicated-integration classes; the docs enable Bron with the bron option, and Cantor8 loads by default.",
+      "/^(CANTON_NETWORKS|CIP0103\\w+|DiscoveredProvider|JSON_RPC_ERRORS|PartyLayerProviderOptions|RPC_ERRORS|createProviderBridge)$/": "Re-exports of @partylayer/provider; the CIP-0103 page documents them there.",
+      "/^(GenericAnnounceAdapterArgs|GenericDiscoveryAdapterArgs|GenericWindowRules|RemoteWalletAdapterOptions|isOfficialAdapterFactory|isOfficialProviderAdapter)$/": "Option types and guards of the generic CIP-0103 paths; the generic bridge page documents the paths.",
+      "/^(TRANSFER_INTENT_FIELDS|TokenInstrumentId|TransferIntent|TransferResult|toTransferIntent)$/": "Typed transfer types; the typed transfer guide (docs/typed-transfer.md) is their reference.",
+      "/^(DEFAULT_REGISTRY_URL|EventHandler|PartyLayerEventListener|PartyLayerEventType|WalletFilter|PartyLayerConfig|WALLETCONNECT_SETUP_DOCS_URL|WALLETCONNECT_SETUP_URL|WalletConnectSetup|WalletConnectSetupIssue|_PartyLayerClientInternal)$/": "Config, event-listener and constant types of documented APIs; _PartyLayerClientInternal is internal."
+    },
+    "@partylayer/provider": {
+      "/^(CANTON_NETWORKS|CIP0103\\w+)$/": "CIP-0103 protocol types and network constants; the CIP-0103 page documents the methods, events and networks they describe.",
+      "/^(JSON_RPC_ERRORS|RPC_ERRORS|chainDisconnected|internalError|invalidParams|methodNotFound|resourceNotFound|resourceUnavailable|transactionRejected|unsupportedMethod|ToPartyLayerErrorOptions)$/": "JSON-RPC error codes and factories; the CIP-0103 page lists the codes.",
+      "/^(AnnounceDiscoveryOptions|AnnounceSubscribeOptions|DiscoveredProvider|WaitForAnnouncedOptions|discoverAnnouncedProviders|discoverProviders|subscribeAnnouncedProviders|waitForAnnouncedProvider|ExtensionChannelOptions|ExtensionChannelProvider|createExtensionChannelProvider)$/": "Announce-discovery and extension-channel helpers for raw-provider apps; the provider README is their reference.",
+      "/^(AsyncConnectOptions|AsyncPrepareExecuteOptions|handleAsyncConnect|handleAsyncPrepareExecute|BridgeableClient|CIP0103EventBus|MethodHandler|MethodRouter|PartyLayerProviderOptions|createProviderBridge)$/": "Provider implementation building blocks for wallet authors; the provider README is their reference."
+    },
+    "@partylayer/react-native": {
+      "/^Use\\w+(Parameters|Return|ReturnType|Result)$/": "Parameter and result types of hooks the React Native page documents.",
+      "/Props$/": "Props types of documented components.",
+      "/^(AccentOverrides|AccentPreset|DEFAULT_BORDER_RADIUS|REM_BASE_PX|ThemeFamily|parseBorderRadius|toThemeTokens|DynamicReactNativeTheme|ReactNativeThemeInput)$/": "Theme-bridge types and helpers; the React Native README is their reference.",
+      "/^(IconFormat|deriveIconFormat|walletIconInfo|WalletIconInfo)$/": "Wallet icon helpers; the React Native README is their reference.",
+      "/^(ReactNativeClientConfig|ConnectStatus|PartyLayerContextValue|RNAsyncStorage|RNLinking|SessionChain|createAsyncStorageAdapter|usePartyLayerContext)$/": "Client config, context and storage types; the React Native README is their reference."
+    },
+    "@partylayer/testing": {
+      "/.*/": "Test helper types and constants; the testing README is the full reference, and the Testing page covers the main helpers."
+    },
+    "@partylayer/vue": {
+      "/^Use\\w+(Parameters|Return|ReturnType|Result)$/": "Parameter and return types of composables the Vue page documents.",
+      "/Props$/": "Props types of the Vue presentational components.",
+      "/^(PartyLayerKeys|ProvideSessionConfig|SESSION_STORE_KEY|SessionChain|SynchronizerOption|TransactionToastStatus|injectSessionStore)$/": "Store injection, cache-key and value types; the Vue README is their reference."
+    }
+  }
+}

@@ -1,0 +1,185 @@
+---
+title: 'Wallets'
+description: 'The 14 Canton wallets in the PartyLayer registry: networks, capabilities and setup for each, CIP-0103 auto-detection, and custom wallet integrations.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer connects Canton dApps to the wallets in its registry out of the box. Most of them implement CIP-0103, the Canton dApp standard, and PartyLayer reaches them through its generic CIP-0103 paths, so you install nothing per wallet. The few wallets without CIP-0103 support connect through a dedicated integration that ships inside the kit.
+
+The list comes from the PartyLayer wallet registry and is filtered by your network and registry channel. For a page per wallet, see the [Canton wallet directory](/wallets).
+
+## Which wallets are included? [#built-in-wallets]
+
+<WalletTable kind="networks" />
+
+Wallets marked **(Beta)** are still in testing and carry a Beta badge in the connect modal; test them on your target network before you rely on them in production. A network marked **(additional)** comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
+
+<Callout type="note">
+
+WalletConnect and Bron need your own configuration: pass `walletConnect` with your Cloud project ID, and `bron` with your OAuth and API settings. Their runtime code is included. Every other wallet in this table is offered automatically on its networks.
+
+</Callout>
+
+## What can each wallet do? [#capability-matrix]
+
+Not every wallet supports every operation. This matrix shows what the SDK enables for each wallet, generated from the SDK and the registry when the site is built. It can be narrower than the capabilities a wallet lists in the registry. Check it before you build a feature that depends on a capability.
+
+<WalletTable kind="capabilities" />
+
+### Capability notes [#capability-notes]
+
+- **Loop / Nightly / Send, signTransaction:** these wallets combine signing and submission into a single step. Use `submitTransaction` directly instead of the separate sign-then-submit pattern. Calling `signTransaction` on any of them throws `CapabilityNotSupportedError` (`CAPABILITY_NOT_SUPPORTED`).
+- **Send:** connects through the CIP-0103 announce path. In the Send Connect browser extension, select Devnet, Testnet or Mainnet to match the dApp; Send Connect handles login and passkey approval. See [the Send guide](/docs/wallets/send).
+- **Loop:** PartyLayer connects Loop through Loop's own CIP-0103 provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its `ledgerApi` goes through Loop's proxy, and `requestTransfer` through the profile's typed-transfer hook. A session saved by the deprecated `LoopAdapter` signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.
+- **Nightly:** PartyLayer connects the Nightly extension (1.51.54 and later) through CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer method, so build transfers as Ledger commands and use `submitTransaction`. Nightly starts disconnected after a reload, so a saved session expires and the user approves a new connect in Nightly.
+- **Cantor8:** hosted popup integration. Use `submitTransaction` for its combined sign-and-execute flow and `signMessage` for message signing. Separate transaction signing and Ledger API access are not exposed by this integration.
+- **Bron:** a remote signer reached over OAuth. It signs commands but does not submit them to the ledger: pair `signTransaction` with your own participant submission. Requires the `bron` configuration with `auth` and `api`.
+- **Restore:** the **restore attempt** column means PartyLayer tries to resume a saved session on reload. Whether it succeeds depends on the wallet's own live login: a stored PartyLayer session alone is not a wallet connection, and popup providers are checked before a session is restored. Nightly starts disconnected after every reload and OneSwap asks for a new connection, so for both the user approves a new connect. See [Advanced: session persistence](/docs/advanced#session-persistence).
+
+## How do I check what a wallet supports at runtime? [#runtime-capabilities]
+
+Read the capabilities before you offer an operation: `wallet.capabilities` on each entry of `useWallets()` (or `client.listWallets()`), and `capabilitiesSnapshot` on the connected `Session`.
+
+```tsx
+import { useWallets } from '@partylayer/react';
+
+export function TransferCapableWallets() {
+  const { wallets } = useWallets();
+  const names = wallets.filter((w) => w.capabilities.includes('submitTransaction')).map((w) => w.name);
+  return <p>Can submit transactions: {names.join(', ')}</p>;
+}
+```
+
+## How do I enable Bron? [#adding-bron]
+
+```tsx
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+const bron = {
+  auth: {
+    clientId: 'your-client-id',
+    redirectUri: 'https://your-app.com/auth/callback',
+    authorizationUrl: 'https://auth.bron.example/authorize',
+    tokenUrl: 'https://auth.bron.example/token',
+  },
+  api: { baseUrl: 'https://api.bron.example' },
+};
+
+export function App() {
+  return (
+    <PartyLayerKit network="mainnet" appName="My dApp" bron={bron}>
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+Bron stays hidden until you pass `bron`. To enable WalletConnect as well, add `walletConnect={{ projectId }}` (see the [quick start](/docs/quick-start#enable-walletconnect)).
+
+## How are wallets discovered? [#discovery]
+
+### 1. The registry
+
+On initialization, the SDK fetches the wallet registry from `registry.partylayer.xyz`: wallet names, icons, capabilities, install hints and supported networks. Every entry is checked against the registry schema before it is published. The public registry is served over HTTPS and is not signed; if you host your own signed registry, pass its trust roots with `registryPublicKeys`.
+
+If the registry cannot be reached, the SDK keeps using the copy it last fetched in this session, and wallets that announce themselves are still discovered. Hosted wallets still need their own services to sign in and reach the ledger.
+
+### 2. CIP-0103 auto-detection
+
+On page load, PartyLayer asks installed extensions to identify themselves with the CIP-0103 `canton:requestProvider` and `canton:announceProvider` events, and also checks the known `window.canton` injection points. An installed wallet is marked **Detected** in the connect modal. Wallets whose registry entry declares CIP-0103 support are grouped under **CIP-0103 Native** and carry a **CIP-0103** badge. An extension that announces itself but is not in the registry still appears, connected through the same generic path.
+
+Older releases exported per-wallet classes (`LoopAdapter`, `NightlyAdapter`, `ConsoleAdapter`, `SendAdapter`). The default client no longer uses them; see [Migration](/docs/migration#deprecated-wallet-classes) to remove them.
+
+## How do I write a custom wallet integration? [#custom-adapter]
+
+New wallets should follow [CIP-0103 Path A or B](/docs/generic-bridge). This advanced example shows the `WalletAdapter` contract for application-owned integrations and test fixtures:
+
+```typescript
+import type {
+  WalletAdapter, WalletId, CapabilityKey, Signature, AdapterContext, AdapterDetectResult,
+  AdapterConnectResult, Session, SignMessageParams, SignTransactionParams,
+} from '@partylayer/core';
+
+// Your wallet's injected API; declare its real type in your app.
+declare const myWallet: {
+  connect(o: { appName: string; network: string }): Promise<{ partyId: string; metadata?: Record<string, string> }>;
+  disconnect(): Promise<void>;
+  sign(message: string): Promise<string>;
+  signTx(tx: unknown): Promise<{ signedPayload: unknown }>;
+} | undefined;
+
+class MyWalletAdapter implements WalletAdapter {
+  readonly walletId = 'my-wallet' as WalletId;
+  readonly name = 'My Custom Wallet';
+
+  getCapabilities(): CapabilityKey[] {
+    return ['connect', 'disconnect', 'signMessage', 'signTransaction'];
+  }
+
+  async detectInstalled(): Promise<AdapterDetectResult> {
+    const installed = typeof window !== 'undefined' && !!myWallet;
+    return { installed, reason: installed ? undefined : 'Extension not found' };
+  }
+
+  async connect(ctx: AdapterContext): Promise<AdapterConnectResult> {
+    if (!myWallet) throw new Error('Extension not found');
+    const result = await myWallet.connect({ appName: ctx.appName, network: ctx.network });
+    return {
+      partyId: result.partyId as Session['partyId'],
+      session: { metadata: result.metadata },
+      capabilities: this.getCapabilities(),
+    };
+  }
+
+  async disconnect(): Promise<void> {
+    await myWallet?.disconnect();
+  }
+
+  async signMessage(_ctx: AdapterContext, session: Session, params: SignMessageParams) {
+    if (!myWallet) throw new Error('Extension not found');
+    const sig = await myWallet.sign(params.message);
+    return { signature: sig as Signature, partyId: session.partyId, message: params.message };
+  }
+
+  async signTransaction(_ctx: AdapterContext, session: Session, params: SignTransactionParams) {
+    if (!myWallet) throw new Error('Extension not found');
+    const result = await myWallet.signTx(params.tx);
+    return { signedTx: result.signedPayload, partyId: session.partyId };
+  }
+}
+```
+
+## How do I add a wallet integration at runtime? [#register-adapter]
+
+```typescript
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({ network: 'mainnet', app: { name: 'My dApp' } });
+
+// Register your custom wallet integration
+client.registerAdapter(new MyWalletAdapter());
+
+// Now it appears in listWallets(); the client emits 'wallets:changed'
+const wallets = await client.listWallets();
+```
+
+It accepts the same forms as the `adapters` option, including a remote wallet from `createRemoteWalletAdapter` for a URL the user saved. The client emits `wallets:changed`, so the React provider lists the wallets again without a new client.
+
+## What does the `WalletAdapter` interface contain? [#adapter-interface]
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `walletId` | `readonly WalletId` | — | Unique wallet identifier. |
+| `name` | `readonly string` | — | Human-readable wallet name. |
+| `getCapabilities()` | `() => CapabilityKey[]` | — | Return supported capabilities. |
+| `detectInstalled()` | `() => Promise<AdapterDetectResult>` | — | Check if wallet is installed. Returns \{ installed, reason? \}. |
+| `connect()` | `(ctx, opts?) => Promise<AdapterConnectResult>` | — | Establish wallet connection. Returns \{ partyId, session, capabilities \}. |
+| `disconnect()` | `(ctx, session) => Promise<void>` | — | Close connection. Required. |
+| `restore?()` | `(ctx, persisted) => Promise<Session \| null>` | `optional` | Restore a persisted session. |
+| `signMessage?()` | `(ctx, session, params) => Promise<SignedMessage>` | `optional` | Sign arbitrary message. |
+| `signTransaction?()` | `(ctx, session, params) => Promise<SignedTransaction>` | `optional` | Sign transaction. |
+| `submitTransaction?()` | `(ctx, session, params) => Promise<TxReceipt>` | `optional` | Sign and submit transaction. |
+| `ledgerApi?()` | `(ctx, session, params) => Promise<LedgerApiResult>` | `optional` | Proxy a JSON Ledger API request. |

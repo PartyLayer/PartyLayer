@@ -9,7 +9,7 @@ One installation. Supported wallet runtimes included. A ready-made Connect Walle
 [![npm](https://img.shields.io/npm/v/@partylayer/react.svg?style=flat-square)](https://www.npmjs.com/package/@partylayer/react)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](./LICENSE)
 
-[Documentation](https://partylayer.xyz/docs) · [Quick start](./docs/quick-start.md) · [Wallets](https://partylayer.xyz/wallets) · [Live demo](https://partylayer.xyz/kit-demo) · [Integration help](https://partylayer.xyz/docs/integration-support) · [Contributing](./CONTRIBUTING.md)
+[Documentation](https://partylayer.xyz/docs) · [Quick start](https://partylayer.xyz/docs/quick-start) · [Wallets](https://partylayer.xyz/wallets) · [Live demo](https://partylayer.xyz/kit-demo) · [Integration help](https://partylayer.xyz/docs/integration-support) · [Contributing](./CONTRIBUTING.md)
 
 </div>
 
@@ -60,7 +60,7 @@ export default function App() {
 
 No stylesheet import or wallet-specific imports are required. The kit owns the client lifecycle and supplies theme, session and discovery context. `ConnectButton` opens the wallet picker and displays the account menu after connection. Read the connected party and network with `useAccount()`.
 
-Follow the [complete quick start](./docs/quick-start.md) for Next.js App Router, Vite, configuration and troubleshooting.
+Follow the [complete quick start](https://partylayer.xyz/docs/quick-start) for Next.js App Router, Vite, configuration and troubleshooting.
 
 ### Starting a new app?
 
@@ -81,7 +81,7 @@ Read the [Canton React wallet connection guide](https://partylayer.xyz/docs/rain
 | Supported wallets on your network | Set `network="devnet"`, `"testnet"` or `"mainnet"` |
 | Beta wallets | Included; the picker marks them with a Beta badge |
 | Send | Select the same Canton network in your dApp and Send Connect |
-| WalletConnect | Pass a stable `walletConnect={{ projectId }}` with your own id from [dashboard.reown.com](https://dashboard.reown.com) ([setup](docs/quick-start.md#enable-walletconnect)) |
+| WalletConnect | Pass a stable `walletConnect={{ projectId }}` with your own id from [dashboard.reown.com](https://dashboard.reown.com) ([setup](https://partylayer.xyz/docs/quick-start#enable-walletconnect)) |
 | Bron | Pass application-owned OAuth/API configuration through `bron` |
 | Extend the catalog | Use `additionalAdapters` |
 | Replace the catalog | Use `adapters` explicitly |

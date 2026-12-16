@@ -53,7 +53,14 @@ test('playground exposes useful initial HTML and hydrates into the working conne
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(errors.filter(message => /hydrat|server.render|did not match/i.test(message))).toEqual([]);
   const sitemap = await request.get('/sitemap.xml');
-  expect(await sitemap.text()).not.toMatch(/<lastmod>|<priority>|<changefreq>/);
+  const xml = await sitemap.text();
+  expect(xml).not.toMatch(/<priority>|<changefreq>/);
+  // lastmod appears only on docs pages (all MDX, the /docs home included), dated
+  // from git (never the build time), and only when git can tell (not on a
+  // shallow clone).
+  for (const [, loc] of xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>[^<]+<\/lastmod>/g)) {
+    expect(loc).toMatch(/^https:\/\/partylayer\.xyz\/docs(\/|$)/);
+  }
 });
 
 test('AI references expose the current installation and wallet scope as plain text', async ({ page, request }) => {

@@ -79,7 +79,7 @@ type WalletConnectSetup =
 The client offers WalletConnect only when the result is `ready`. In a development build
 (`NODE_ENV=development`) it logs `message` once with `console.warn`; production builds print nothing.
 `new WalletConnectAdapter(config)` throws `WalletConnectSetupError` (with `issue` and `setupUrl`) for
-the same ids. See [Enable WalletConnect](./quick-start.md#enable-walletconnect).
+the same ids. See [Enable WalletConnect](https://partylayer.xyz/docs/quick-start#enable-walletconnect).
 
 ### Session cryptography
 

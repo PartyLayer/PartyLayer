@@ -1,0 +1,77 @@
+{
+  "page": "/docs/localization",
+  "legacy": "localization.legacy.txt",
+  "head": {
+    "title": "UI Language and Direction | PartyLayer",
+    "description": "Choose the language and text direction of the PartyLayer wallet UI: 14 languages, English by default, opt-in browser detection, Arabic RTL, LanguageSelector and usePartyLayerLocale.",
+    "canonical": "https://partylayer.xyz/docs/localization",
+    "ogUrl": "https://partylayer.xyz/docs/localization"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Set the language and text direction of the PartyLayer wallet UI for Canton: 14 languages, English by default, opt-in browser detection and Arabic RTL.",
+      "reason": "The description was 181 characters; search results show 120-160, so it is rewritten to 150."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton. Heading phrased as a question (writing rule).",
+      "remove": [
+        "PartyLayerKit renders its wallet UI in 14 languages. There is no separate localization package to install: the locale and direction props are part of @partylayer/react.",
+        "Supported languages"
+      ],
+      "add": [
+        "PartyLayer renders its Canton wallet UI in 14 languages. Set locale and direction on PartyLayerKit; there is no separate localization package to install.",
+        "Which languages are supported?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Choosing the language"
+      ],
+      "add": [
+        "How do I choose the language?"
+      ]
+    },
+    {
+      "reason": "Version policy: one 'since' note where the version matters (locale=\"auto\"); the usePartyLayerLocale floor (3.4.0) is long past. Heading phrased as a question (writing rule).",
+      "remove": [
+        "ℹ️ Version requirements",
+        "locale=\"auto\" requires @partylayer/react 3.6.0 or later (React 3.4 and 3.5 used the browser language when no locale was set). usePartyLayerLocale requires 3.4.0 or later.",
+        "Text direction"
+      ],
+      "add": [
+        "Since 3.6.0",
+        "locale=\"auto\" exists since @partylayer/react 3.6.0. Before 3.6.0, the UI followed the browser language when no locale was set.",
+        "How is text direction set?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Language selector"
+      ],
+      "add": [
+        "How do I add a language selector?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; a seven-fact paragraph became a list. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Loading and server rendering",
+        "Changing language preserves the SDK client and the active wallet connection. English and Turkish render synchronously; the other catalogs load on demand in separate chunks. During initial server rendering and hydration, a lazy locale starts in English, then updates after loading. When a user switches languages, the previous catalog stays visible until the new one is ready. A late download cannot replace a newer selection; a failed load keeps the current language and the selector announces the failure. Server output and initial hydration are deterministic in English when locale is omitted.",
+        "What is translated"
+      ],
+      "add": [
+        "What happens while a language loads?",
+        "English and Turkish are bundled; the other languages load on demand in separate chunks.",
+        "The server render and hydration use English, then switch when the language is ready.",
+        "Switching language keeps the SDK client and the wallet connection; the previous language stays visible until the new one loads, and a late download never replaces a newer choice.",
+        "If a language fails to load, the current one stays and the selector says so.",
+        "What is translated?"
+      ]
+    }
+  ]
+}

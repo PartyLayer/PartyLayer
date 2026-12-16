@@ -6,7 +6,7 @@ chosen protocol, supported token pair/network, current quote, explicit user inte
 and proof of output or refund. A successful message signature or deposit transaction
 does not complete that journey.
 
-## Keep wallet and protocol responsibilities explicit
+## Who does what in a swap?
 
 1. Authenticate the application user and bind the intended wallet party/network.
 2. Obtain a protocol quote on the server. Resolve both instruments by issuer and id,
@@ -27,7 +27,7 @@ defines the token workflows, while the venue defines its execution rules. See
 [multi-party patterns](./multi-party-patterns.md) and
 [transaction lifecycle](./transaction-lifecycle.md).
 
-## Concrete example: OneSwap's deposit workflow
+## What does a deposit-based swap look like?
 
 The [official OneSwap quickstart](https://docs.oneswap.cc/quickstart) and
 [swap lifecycle](https://docs.oneswap.cc/guides/swaps) describe a deposit-based
@@ -51,7 +51,7 @@ See the vendor's current guides for supported pairs, quote limits, tolerance,
 deadlines and cancellation rules; do not hardcode those commercial parameters
 as permanent PartyLayer guarantees.
 
-## Acceptance evidence
+## How do I know a swap completed?
 
 Use funded test accounts and a documented valid protocol transaction. Record:
 
@@ -66,5 +66,5 @@ Use funded test accounts and a documented valid protocol transaction. Record:
 
 Do not expose a generic participant-admin forwarding endpoint to make a demo pass.
 An app-local participant demo is not proof of connected-wallet signing. Automated
-fixtures and this recipe are preparation; live protocol acceptance requires the
-vendor configuration, test funding and user approval, which are tracked separately.
+fixtures and this recipe are preparation; a live swap also needs the vendor
+configuration, test funding and user approval.

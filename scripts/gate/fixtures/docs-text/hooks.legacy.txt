@@ -1,0 +1,292 @@
+React Hooks
+PartyLayer provides React hooks for accessing wallet state, performing operations, and managing sessions. The hooks below are the main entrypoint (@partylayer/react): they use useSyncExternalStore and must be used within a PartyLayerKit or PartyLayerProvider. v2 also adds a TanStack Query powered @partylayer/react/query entrypoint for ledger data and cost, documented in Data hooks at the end of this page.
+Core Hooks
+usePartyLayer
+Access the underlying PartyLayerClient instance directly.
+code: import { usePartyLayer } from '@partylayer/react';
+code: 
+code: function Advanced() {
+code:   const client = usePartyLayer();
+code: 
+code:   // Access any client method
+code:   const wallets = await client.listWallets();
+code:   const provider = client.asProvider();
+code: }
+ℹ️ Note
+Use this hook when you need direct access to the SDK client for operations not covered by the other hooks (e.g., asProvider(), registerAdapter()).
+useSession
+Reactive session state and actions. Re-renders on every session change. This returns UseSessionReturn (the reactive store), not the legacy SDK session getter.
+code: import { useSession } from '@partylayer/react';
+code: 
+code: function Profile() {
+code:   const { status, account, networkId, isConnected, disconnect } = useSession();
+code: 
+code:   if (!isConnected) return <p>Not connected ({status})</p>;
+code: 
+code:   return (
+code:     <div>
+code:       <p>Party ID: {account?.partyId}</p>
+code:       <p>Network: {networkId}</p>
+code:       <button onClick={() => disconnect()}>Disconnect</button>
+code:     </div>
+code:   );
+code: }
+Return type: UseSessionReturn, the reactive SessionState (status, account, accounts, networkId, lastError) plus isConnected/isConnecting/isReconnecting/isDisconnected and the actions connect, disconnect, restore, on.
+Wrong network: when the wallet is on another network than the app, useSession() and useAccount() keep isConnected true (so the app can offer a reconnect or disconnect) and set networkMismatch to { expected, actual } (CAIP-2 ids); it is null otherwise. Under the default networkEnforcement, operations are refused with NETWORK_MISMATCH, so gate usable UI on isConnected && !networkMismatch. Requires React 3.6.1 or later.
+⚠️ Warning
+Migration: useSession() was re-pointed from the SDK-layer session getter (Session | null) to the reactive store. The old getter is preserved VERBATIM as useClientSession() (deprecated): it still returns the Session object (sessionId, walletId, partyId, network, …). Migrate useSession() → useClientSession() if you need that shape.
+useAccountEffect
+Side effects on session transitions, with no re-render: onConnect (once per session, when the account is available), onDisconnect and onPartyChanged. A wallet switch from A to B keeps the session store connected, and still fires onDisconnect for A and then onConnect for B, also when both wallets use the same party. The store reports the switch as session:switched.
+useWallets
+Fetch and list all available wallets (from both the registry and registered adapters).error is the last wallet-list failure, cleared once a list loads (a failed connect, signature or transaction never appears here), and refetch() loads the list again.
+code: import { useWallets } from '@partylayer/react';
+code: 
+code: function WalletList() {
+code:   const { wallets, isLoading, error, refetch } = useWallets();
+code: 
+code:   if (isLoading) return <p>Loading wallets...</p>;
+code:   if (error) return <button onClick={() => refetch()}>Could not load wallets. Try again</button>;
+code: 
+code:   return (
+code:     <ul>
+code:       {wallets.map(w => (
+code:         <li key={w.walletId}>
+code:           {w.name}: {w.capabilities.join(', ')}
+code:         </li>
+code:       ))}
+code:     </ul>
+code:   );
+code: }
+Return type: { wallets: WalletInfo[], isLoading: boolean, error: Error | null }
+Connection Hooks
+useConnect
+Connect to a wallet programmatically.
+code: import { useConnect } from '@partylayer/react';
+code: 
+code: function CustomConnect() {
+code:   const { connect, isConnecting, error, reset } = useConnect();
+code: 
+code:   const handleConnect = async () => {
+code:     const session = await connect({ walletId: 'console' });
+code:     if (session) {
+code:       console.log('Connected:', session.partyId);
+code:     }
+code:   };
+code: 
+code:   return (
+code:     <div>
+code:       <button onClick={handleConnect} disabled={isConnecting}>
+code:         {isConnecting ? 'Connecting...' : 'Connect Console'}
+code:       </button>
+code:       {error && (
+code:         <div>
+code:           <p>Error: {error.message}</p>
+code:           <button onClick={reset}>Reset</button>
+code:         </div>
+code:       )}
+code:     </div>
+code:   );
+code: }
+Return type: { connect: (options?) => Promise<Session | null>, isConnecting: boolean, error: Error | null, reset: () => void }
+The options parameter accepts: walletId (optional: if omitted, opens the modal).
+useDisconnect
+Disconnect the active wallet session.
+code: import { useDisconnect } from '@partylayer/react';
+code: 
+code: function DisconnectButton() {
+code:   const { disconnect, isDisconnecting, error } = useDisconnect();
+code: 
+code:   return (
+code:     <button onClick={() => disconnect()} disabled={isDisconnecting}>
+code:       {isDisconnecting ? 'Disconnecting...' : 'Disconnect'}
+code:     </button>
+code:   );
+code: }
+Return type: { disconnect: () => Promise<void>, isDisconnecting: boolean, error: Error | null }
+Signing Hooks
+useSignMessage
+Sign an arbitrary message with the connected wallet.
+code: import { useSignMessage } from '@partylayer/react';
+code: 
+code: function SignDemo() {
+code:   const { signMessage, isSigning, error } = useSignMessage();
+code: 
+code:   const handleSign = async () => {
+code:     const result = await signMessage({
+code:       message: 'Hello from PartyLayer!',
+code:       nonce: crypto.randomUUID(),
+code:     });
+code: 
+code:     if (result) {
+code:       console.log('Signature:', result.signature);
+code:       console.log('Signed by:', result.partyId);
+code:     }
+code:   };
+code: 
+code:   return (
+code:     <button onClick={handleSign} disabled={isSigning}>
+code:       {isSigning ? 'Signing...' : 'Sign Message'}
+code:     </button>
+code:   );
+code: }
+Return type: { signMessage: (params) => Promise<SignedMessage | null>, isSigning: boolean, error: Error | null }
+SignedMessage includes: signature, partyId, message, nonce, domain.
+useSignTransaction
+Sign a transaction without submitting it.
+code: import { useSignTransaction } from '@partylayer/react';
+code: 
+code: function SignTx() {
+code:   const { signTransaction, isSigning, error } = useSignTransaction();
+code: 
+code:   const handleSign = async () => {
+code:     const result = await signTransaction({
+code:       tx: { templateId: '...', choiceId: '...', argument: { /* ... */ } },
+code:     });
+code: 
+code:     if (result) {
+code:       console.log('Transaction hash:', result.transactionHash);
+code:       console.log('Signed payload:', result.signedTx);
+code:     }
+code:   };
+code: 
+code:   return <button onClick={handleSign}>{isSigning ? 'Signing...' : 'Sign Transaction'}</button>;
+code: }
+Return type: { signTransaction: (params) => Promise<SignedTransaction | null>, isSigning: boolean, error: Error | null }
+useSubmitTransaction
+Sign and submit a transaction to the ledger in one step.
+code: import { useSubmitTransaction } from '@partylayer/react';
+code: 
+code: function SubmitTx() {
+code:   const { submitTransaction, isSubmitting, error } = useSubmitTransaction();
+code: 
+code:   const handleSubmit = async () => {
+code:     const receipt = await submitTransaction({
+code:       signedTx: signedPayload,  // Pass the signed transaction
+code:     });
+code: 
+code:     if (receipt) {
+code:       console.log('TX Hash:', receipt.transactionHash);
+code:       console.log('Submitted at:', new Date(receipt.submittedAt));
+code:       console.log('Command ID:', receipt.commandId);
+code:     }
+code:   };
+code: 
+code:   return <button onClick={handleSubmit}>{isSubmitting ? 'Submitting...' : 'Submit'}</button>;
+code: }
+Return type: { submitTransaction: (params) => Promise<TxReceipt | null>, isSubmitting: boolean, error: Error | null, outcome, hasUnresolved: boolean, acknowledgeUnknown: () => void }
+After an unknown outcome the transaction may still commit, so hasUnresolved is true and every later call returns null without reaching the wallet (with an UNRESOLVED_TRANSACTION error) until acknowledgeUnknown() is called, once the app has checked on the ledger that it did not commit. useTransactionFlow tracks and reconciles such outcomes for you.
+useLedgerApi
+Call the Canton Ledger API through the connected wallet.
+code: import { useLedgerApi, useAccount } from '@partylayer/react';
+code: 
+code: function BalanceQuery() {
+code:   const { isConnected, party } = useAccount();
+code:   const { ledgerApi, isLoading, error } = useLedgerApi();
+code: 
+code:   const fetchBalance = async () => {
+code:     if (!isConnected || !party) return;
+code: 
+code:     const result = await ledgerApi({
+code:       requestMethod: 'POST',
+code:       resource: '/v2/state/active-contracts',
+code:       body: JSON.stringify({
+code:         filter: {
+code:           filtersByParty: {
+code:             [party]: {
+code:               inclusive: {
+code:                 templateFilters: [{ templateId: 'Splice.Amulet:Amulet' }],
+code:               },
+code:             },
+code:           },
+code:         },
+code:       }),
+code:     });
+code: 
+code:     if (result) {
+code:       const { activeContracts = [] } = JSON.parse(result.response);
+code:       console.log('Contracts:', activeContracts.length);
+code:     }
+code:   };
+code: 
+code:   return (
+code:     <button onClick={fetchBalance} disabled={isLoading}>
+code:       {isLoading ? 'Loading...' : 'Fetch Balance'}
+code:     </button>
+code:   );
+code: }
+Return type: { ledgerApi: (params) => Promise<LedgerApiResult | null>, isLoading: boolean, error: Error | null }
+Requires a wallet with ledgerApi capability, see Capability Matrix. Throws CapabilityNotSupportedError for wallets that don't support it (e.g. Cantor8).
+Utility Hooks
+useRegistryStatus
+Get the current wallet registry status and refresh it.
+code: import { useRegistryStatus } from '@partylayer/react';
+code: 
+code: function RegistryInfo() {
+code:   const { status, refresh } = useRegistryStatus();
+code: 
+code:   if (!status) return <p>No registry data</p>;
+code: 
+code:   return (
+code:     <div>
+code:       <p>Source: {status.source}</p>
+code:       <p>Verified: {status.verified ? 'Yes' : 'No'}</p>
+code:       <p>Channel: {status.channel}</p>
+code:       <p>Stale: {status.stale ? 'Yes' : 'No'}</p>
+code:       <button onClick={refresh}>Refresh</button>
+code:     </div>
+code:   );
+code: }
+Return type: { status: RegistryStatus | null, refresh: () => Promise<void> }
+useWalletIcons
+Access the wallet icon overrides provided by PartyLayerKit.
+code: import { useWalletIcons, resolveWalletIcon } from '@partylayer/react';
+code: 
+code: function WalletIcon({ walletId, registryIcon }: { walletId: string; registryIcon?: string }) {
+code:   const walletIcons = useWalletIcons();
+code:   const iconUrl = resolveWalletIcon(walletId, walletIcons, registryIcon);
+code: 
+code:   if (!iconUrl) return <div className="fallback-icon" />;
+code:   return <img src={iconUrl} alt={walletId} width={32} height={32} />;
+code: }
+Return type: Record<string, string>
+useTheme
+Access the current PartyLayer theme.
+code: import { useTheme } from '@partylayer/react';
+code: 
+code: function ThemedComponent() {
+code:   const theme = useTheme();
+code: 
+code:   return (
+code:     <div style={{
+code:       background: theme.colors.background,
+code:       color: theme.colors.text,
+code:       fontFamily: theme.fontFamily,
+code:     }}>
+code:       Current mode: {theme.mode}
+code:     </div>
+code:   );
+code: }
+Return type: PartyLayerTheme, see Theming for the full interface.
+Data hooks (@partylayer/react/query)
+v2 adds a TanStack Query powered entrypoint for reading and writing ledger data and for cost estimation. These hooks import from @partylayer/react/query and require a QueryClientProvider (see Quick Start). PartyLayer does not own ledger transport: you supply the fetcher, and the hook wraps it in useQuery / useMutation.
+ℹ️ Requires QueryClientProvider
+The hooks above (the main entrypoint) work without TanStack Query. The data hooks here need a QueryClient in context, so wrap your app in QueryClientProvider (in addition to PartyLayerKit / PartyLayerProvider). The entrypoint also exports query-backed variants of useConnect, useWallets, useDisconnect, useSignMessage, and useSubmitTransaction.
+useDamlContract / useChoice (DAML, Model 2)
+Read a contract (generic over its type) and exercise a choice. You supply the fetcher.
+code: import { useDamlContract, useChoice } from '@partylayer/react/query';
+code: 
+code: // read: you supply the `read` fetcher; null is a valid (absent) value, not an error.
+code: const { contract, isLoading } = useDamlContract<MyContract>({ read: fetchContract });
+code: 
+code: // write: exposes exerciseChoice / exerciseChoiceAsync.
+code: const { exerciseChoice, exerciseChoiceAsync } = useChoice<MyResult, MyVars>({ exercise });
+useTransactionCostEstimate / usePaidTrafficCost (CIP-0104)
+code: import { useTransactionCostEstimate, usePaidTrafficCost } from '@partylayer/react/query';
+code: 
+code: const { costEstimate } = useTransactionCostEstimate({ estimate: fetchEstimate });
+code: const { paidTrafficCost } = usePaidTrafficCost({ fetch: fetchPaid });
+useTransactionCostEstimate is the pre-submission CostEstimation; usePaidTrafficCost is the post-execution paid cost.
+Suspense twins
+The query hooks have useSuspense* twins (useSuspenseTransactionCostEstimate, useSuspensePaidTrafficCost, useSuspenseWallets) for declarative loading inside a React <Suspense> boundary: the value is always present (no loading flag), and the boundary shows the fallback while it resolves.
+Optimistic updates
+optimisticMutationOptions wires an optimistic cache update with automatic rollback on error into useChoice. The partyLayerKeys factory (also exported here) produces the hierarchical cache keys, so manual cache reads/writes line up with the hooks. See the Pattern Cookbook for full recipes.

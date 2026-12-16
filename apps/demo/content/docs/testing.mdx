@@ -1,0 +1,144 @@
+---
+title: 'Testing'
+description: 'Test a PartyLayer Canton integration offline with @partylayer/testing: a mock CIP-0103 wallet, failure scenarios, session harnesses and browser e2e helpers.'
+appliesTo:
+  - '@partylayer/testing >=1.1.15'
+lastVerified: '2026-12-15'
+---
+
+`@partylayer/testing` lets you test a PartyLayer integration for Canton without DevNet or a live wallet. It provides a mock CIP-0103 wallet with failure scenarios, a simulated transaction lifecycle, a harness over the real session store, TanStack Query helpers and scripts for browser tests.
+
+## How do I install it? [#install]
+
+```bash
+npm install --save-dev @partylayer/testing
+```
+
+The TanStack Query utilities live in the `@partylayer/testing/query` subpath, where `@tanstack/query-core` is an optional peer, so the main entry stays dependency-free for tests that do not use Query.
+
+## How do I create a mock wallet? [#mock-wallet]
+
+`createMockWallet(config?)` returns a real `CIP0103Provider`. By default every submission commits, and the receipt carries a well-formed Canton update id (`1220` + 64 hex digits), so `client.submitTransaction` resolves with `updateId` and `useTransactionFlow` reaches `confirmed`.
+
+```ts
+import { createMockWallet } from '@partylayer/testing';
+
+const provider = createMockWallet();                 // happy path: commits with a 1220… update id
+await provider.request({ method: 'connect' });        // { isConnected: true }
+
+// connect succeeds, the ledger rejects the submission (TRANSACTION_REJECTED):
+const rejecting = createMockWallet({ scenarios: { submitTransaction: 'ledgerRejected' } });
+// connect succeeds, the user declines the submission (USER_REJECTED):
+const declining = createMockWallet({ scenarios: { submitTransaction: 'userRejected' } });
+```
+
+<Callout type="note">
+
+The default fixture passes the local conformance suite. This does not certify a live wallet or external standard compliance.
+
+</Callout>
+
+`createMockWalletClient(config?)` returns the client object behind the mock, for tests that wrap or inspect it. Most tests use `createMockWallet`.
+
+### Which failure scenarios are there? [#scenarios]
+
+Scenarios are set per method and map only to error codes that already exist in `@partylayer/provider`. You may also pass a raw `ProviderRpcError` or a `{ code, message }`. When set on `submitTransaction`, the SDK reports:
+
+- `userRejected` (`4001`): `USER_REJECTED`, definite.
+- `ledgerRejected` (`-32003`): `TRANSACTION_REJECTED`, definite: it did not commit.
+- `insufficientTraffic` (`-32003`, message names traffic): `INSUFFICIENT_TRAFFIC`, definite.
+- `outcomeUnknown` (`-32002`): `SUBMISSION_OUTCOME_UNKNOWN`: it may still commit.
+- `transactionTimeout` (`-32603`, timeout data): `SUBMISSION_OUTCOME_UNKNOWN`.
+- `synchronizerError` (`4901`): `SUBMISSION_OUTCOME_UNKNOWN`: a disconnect after sending proves nothing.
+- `genericError` (`-32603`): `SUBMISSION_OUTCOME_UNKNOWN`.
+
+On a method that sends no transaction (`connect`, `signMessage`, `ledgerApi`) the same codes surface as `USER_REJECTED`, `TRANSACTION_REJECTED`, `INSUFFICIENT_TRAFFIC` or `TRANSPORT_ERROR`.
+
+## How do I simulate a transaction lifecycle? [#transaction-lifecycle]
+
+`createTransactionLifecycle(config?)` steps through `isPreparing → isSubmitting → isConfirming → isFinalized` plus a `failed` terminal, emitting the same CIP-0103 `txChanged` events the real provider does. CIP-0103 has no confirming status, so the confirming phase emits no event.
+
+```ts
+import { createTransactionLifecycle } from '@partylayer/testing';
+
+// manual stepping, deterministic, phase by phase
+const lc = createTransactionLifecycle({ commandId: 'cmd-1' });
+lc.on('txChanged', (e) => console.log(e.status));
+lc.advance();   // → 'preparing'  emits { status: 'pending' }
+lc.advance();   // → 'submitting' emits { status: 'signed', payload }
+lc.advance();   // → 'confirming' (no CIP-0103 event)
+lc.advance();   // → 'finalized'  emits { status: 'executed', payload }
+// or lc.fail() at any point → emits { status: 'failed' }
+
+// auto mode, fake-timer friendly
+const auto = createTransactionLifecycle({ delays: { preparing: 10, finalized: 50 } });
+await auto.start();   // walks every phase using the delays
+```
+
+To record the events a provider emits, use `recordTxEvents(provider)` together with `connectMock(provider)`. Optional `delays` use `setTimeout`, so `vi.useFakeTimers()` + `vi.advanceTimersByTimeAsync()` give tests full control over time.
+
+## How do I test session lifecycles? [#session-harness]
+
+`createSessionHarness(config?)` drives a real `@partylayer/session` store through a controllable provider, so each scenario exercises the store's own machinery.
+
+```ts
+import { createSessionHarness } from '@partylayer/testing';
+import { vi } from 'vitest';
+
+vi.useFakeTimers();
+const h = createSessionHarness({ ttlMs: 30_000, onReauthRequired, advanceTimers: vi.advanceTimersByTimeAsync });
+await h.connect();
+await h.expire();             // advances the store's REAL expiry timer → session:expired
+h.switchParty('party::b');    // real accountsChanged → party:changed
+h.dropConnection();           // real statusChanged(false) → transient reconnect
+const tabB = h.openTab();     // a 2nd store sharing the broadcast hub (multi-tab)
+h.destroy(); tabB.destroy();  // per-harness teardown (children are separate)
+```
+
+`expire()` advances the store's real expiry timer rather than emitting a fake event, so install fake timers and pass `advanceTimers`. `createOfflineHarness({ wallet?, session? })` wires a mock wallet to a real session store, fully offline.
+
+## How do I test TanStack Query code? [#query]
+
+```ts
+import {
+  createTestQueryClient, getQueryState, expectInvalidated, trackOptimisticRollback, createQueryHarness,
+} from '@partylayer/testing/query';
+
+const qc = createTestQueryClient();                     // no retries, gcTime 0
+const t = trackOptimisticRollback<number>(qc, ['count']);
+t.apply(99); /* assert */ t.rollback(); /* assert restore */
+const h = createQueryHarness({ wallet, session, query }); // offline harness + QueryClient
+```
+
+## How do I plug the mock into my app? [#announce]
+
+`announceMockWallet(config?)` installs the mock as an in-page wallet that announces itself over CIP-0103 discovery, as a browser-extension wallet does. `PartyLayerKit` and `createPartyLayer()` find it with no integration code: the picker lists Mock Wallet as `browser:ext:mock`. It takes every `createMockWallet` option and needs a `window` (a browser, or a jsdom test).
+
+```ts
+import { createPartyLayer } from '@partylayer/sdk';
+import { announceMockWallet } from '@partylayer/testing';
+
+const mock = announceMockWallet({ scenarios: { submitTransaction: 'ledgerRejected' } });
+const client = createPartyLayer({ network: 'devnet', app: { name: 'My dApp' } });
+await client.connect({ walletId: mock.walletId }); // or pick it in the ConnectButton
+mock.dispose();
+```
+
+## How do I test in a real browser? [#browser-e2e]
+
+Framework-agnostic script strings, with no Playwright dependency, for a real-browser smoke test. `mockWalletInjectionScript()` installs the same announcing mock wallet before the page loads; `idbEntryCountScript(db)` and `sessionKeyDbName(origin)` check encrypted session storage.
+
+```ts
+await page.addInitScript({
+  content: mockWalletInjectionScript({ persist: true, scenarios: { submitTransaction: 'outcomeUnknown' } }),
+});
+```
+
+- Options: `walletId`, `name`, `partyId`, `networkId`.
+- `connected: true` starts the wallet connected.
+- `persist: true` keeps its connection across reloads and tabs of the origin (in `localStorage`), so a reload or second-tab restore test works.
+- `scenarios` fails chosen methods (`connect`, `disconnect`, `signMessage`, `submitTransaction`, `ledgerApi`) with a preset name such as `'userRejected'` or `'outcomeUnknown'`.
+
+## Where is the full reference? [#reference]
+
+The package README is the complete reference: [packages/testing/README.md](https://github.com/PartyLayer/PartyLayer/blob/main/packages/testing/README.md).

@@ -1,0 +1,52 @@
+---
+title: 'Performance'
+description: 'PartyLayer bundle budgets for Canton dApps, read from the size gate: the connect surface, data hooks, SDK and React Native, tree shaking and lazy loading.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+  - '@partylayer/react-native >=4.0.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer keeps the JavaScript a Canton dApp downloads small and checks it on every change: each budget below is a ceiling that `pnpm gate:size` enforces in CI. The numbers are minified and gzipped, with peers (React, React Query, React Native) excluded, so each is PartyLayer's own contribution.
+
+## What are the bundle budgets? [#budgets-and-where-they-are-enforced]
+
+<SizeBudgets />
+
+This table is read from `.size-limit.js` each time the site is built. Budgets sit slightly above the measured size, so they act as regression guards: a change that grows a bundle past its budget fails locally and in CI instead of reaching your users. Run the check with `pnpm gate:size`.
+
+## What does the connect surface cost? [#the-connect-surface-initial-bundle-picker-chunk-ceiling]
+
+The wallet picker is its own chunk. `ConnectButton` loads it on the first click and prefetches it on hover, focus and when the browser is idle, so the page pays for the button only. That is why the connect surface has three budgets above: the initial bundle (dynamic imports excluded), the bundle after the first open (with the picker chunk), and a ceiling with every lazy chunk inlined, so total bytes cannot drift unseen. No page loads the ceiling: a visitor downloads at most one of the 12 lazily loaded language catalogs.
+
+The React Native `./ui` entry imports `react-native` and `react-native-svg`, which resolve only inside a React Native bundler. The size check treats them as external, so its budget is the cost of PartyLayer's own UI code, not a runnable React Native bundle.
+
+## How do I keep my bundle small? [#tree-shaking-requirements-for-consumers]
+
+The budgets above are only achievable if the consuming app lets the bundler shake the tree.
+
+- Import named exports from the package or its subpath, for example `import { useTokenHoldings } from '@partylayer/react/query'`. Every publishable library package declares `"sideEffects": false`, so a bundler may drop any module whose exports you do not use.
+- Do not use namespace imports such as `import * as PartyLayer from '@partylayer/react'`. A namespace import references the whole module object and prevents the bundler from dropping unused exports.
+- Use the ESM build. The packages ship both CommonJS and ESM through the `exports` map, and bundlers pick ESM automatically. A CommonJS `require` cannot be tree shaken.
+- Prefer the narrowest subpath. `@partylayer/react/query` carries the data hooks without the connect UI, and `@partylayer/react-native` (headless) carries no SVG renderer, which lives behind `@partylayer/react-native/ui`.
+- The three command line packages (`create-partylayer-app`, `@partylayer/registry-cli`, `@partylayer/conformance-runner`) do not declare `sideEffects` because their entry runs on load by design. They are run as commands, not imported, so tree shaking does not apply.
+
+## How is the wallet registry cached? [#caching-already-provided-by-the-registry-client]
+
+`@partylayer/registry-client` implements stale while revalidate caching, so an app never waits on the network for a cached registry. It is configurable through `RegistryClientOptions`:
+
+- `cacheTtl` (default 1 hour): while the cached registry is younger than this, it is returned at once, and a read starts a background revalidation (one at a time; the SDK's background warm-up revalidates at most once per `cacheTtl`).
+- `staleTtl` (default 24 hours): once older than `cacheTtl` but younger than `staleTtl`, the cached copy is served and marked stale while a refresh happens.
+- `storage`: a pluggable storage implementation, so the cache can persist across sessions rather than living only in memory.
+
+These are knobs on the existing client, not something an app has to build.
+
+## What loads on demand? [#lazy-loading-already-in-place]
+
+Heavy or rarely needed modules are loaded on demand with dynamic `import`, so they never enter the initial bundle:
+
+- `packages/react/src/modal.tsx` imports `qrcode` only when a QR code is about to render.
+- `packages/conformance-runner` loads `@partylayer/provider` and the modules under test dynamically at run time.
+
+Popup and hosted wallet runtimes (for example Loop, Walley and Cauri) are separate chunks, but they load when the wallet list is first read (`listWallets()` / `prewarm()`; the React kit reads the list at mount), not when the picker opens. That is deliberate: the connect plan must be ready so the wallet window opens with no await inside the user's click, or the browser blocks the popup. The largest wallet UI chunk stays deferred.

@@ -1,0 +1,230 @@
+{
+  "page": "/docs/events",
+  "legacy": "events.legacy.txt",
+  "head": {
+    "title": "Event Spec | PartyLayer",
+    "description": "Typed event payloads emitted by the PartyLayer SDK, with triggers, metric mappings, telemetry properties, and privacy guarantees for Canton dApps.",
+    "canonical": "https://partylayer.xyz/docs/events",
+    "ogUrl": "https://partylayer.xyz/docs/events"
+  },
+  "edits": [
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "This document defines the event payloads emitted by PartyLayer SDK.",
+        "Event System Overview"
+      ],
+      "add": [
+        "This page defines the typed events the PartyLayer SDK emits in a Canton dApp: their payloads, what triggers them, which metric each one counts and what the telemetry bridge sends.",
+        "How do PartyLayer events work?"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Event Types"
+      ],
+      "add": [
+        "Which events are there?"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, an adapter the app registers after an await) is kept, not expired. It is restored, with reason: 'restore', once the wallet can be reached: when its adapter is registered, the extension announces, listWallets() runs again, or the page comes back online or becomes visible."
+      ],
+      "add": [
+        "A saved session whose wallet cannot be reached at reload (offline, a slow gateway, an extension that has not announced yet, a wallet integration the app registers after an await) is kept, not expired. It is restored, with reason: 'restore', once the wallet can be reached: when its wallet integration is registered, the extension announces, listWallets() runs again, or the page comes back online or becomes visible."
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "code:   reason?: string; // 'disconnect' | 'switched'; absent when the wallet ended it"
+      ],
+      "add": [
+        "code:   reason?: string; // 'disconnect' | 'switched' | 'other_tab'; absent when the wallet ended it"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [],
+      "add": [
+        "Another tab of this origin connecting a different session or logging out (reason: 'other_tab'); this tab follows it, and the wallet is not disconnected"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [],
+      "add": [
+        "registry:updated",
+        "Emitted when the client loads a registry version, after a fetch.",
+        "code: interface RegistryUpdatedEvent {",
+        "code:   type: 'registry:updated';",
+        "code:   channel: 'stable' | 'beta';",
+        "code:   version: string;",
+        "code: }"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Emitted when the available wallet list changes: late or inject-time announce discovery, or an adapter added at runtime."
+      ],
+      "add": [
+        "Emitted when the available wallet list changes: late or inject-time announce discovery, or a wallet integration added at runtime."
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Event → Metric Mapping Table"
+      ],
+      "add": [
+        "Which metric does each event count?"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Event telemetry bridge",
+        "Separately from the increment-based metrics above, every emitted event is forwarded once to the configured telemetry adapter through track(name, properties), from a single central path in the client. The telemetry name is the event's own type string. This is additive: the increment metrics are unchanged, and when no telemetry adapter is configured the bridge is a no-op."
+      ],
+      "add": [
+        "What does the telemetry bridge send?",
+        "Separately from the increment-based metrics above, every emitted event is forwarded once to the configured telemetry sink (TelemetryAdapter) through track(name, properties), from a single central path in the client. The telemetry name is the event's own type string. This is additive: the increment metrics are unchanged, and when no telemetry sink is configured the bridge is a no-op."
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Privacy Guarantees",
+        "Event payloads are designed to be privacy-safe:",
+        "Never Included in Events",
+        "Wallet addresses",
+        "Raw party IDs in external payloads",
+        "Transaction payloads"
+      ],
+      "add": [
+        "What stays private?",
+        "The events your handlers receive carry what the app needs, including the session and its party. What leaves the app through telemetry is narrower:",
+        "Never sent by the telemetry bridge or the bundled metrics",
+        "Session ids, party ids and wallet addresses",
+        "Transaction payloads and hashes"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Included (Safe)",
+        "Session IDs (random, not user-identifiable)",
+        "Wallet IDs (e.g., 'console', 'loop')",
+        "Network names (e.g., 'devnet', 'mainnet')",
+        "Error codes (generic categories)",
+        "Timestamps",
+        "Opt-in (Hashed)"
+      ],
+      "add": [
+        "Sent",
+        "Wallet ids (for example console, loop)",
+        "Network names (for example devnet, mainnet)",
+        "Error codes",
+        "Counts and timestamps",
+        "Opt-in (hashed)"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Subscribing to Events"
+      ],
+      "add": [
+        "How do I subscribe to events?"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Event Handler Best Practices",
+        "Keep handlers fast, Don't block on async operations",
+        "Handle errors, Wrap handlers in try-catch",
+        "Clean up, Always unsubscribe when component unmounts",
+        "Type safety, Use TypeScript for event payload types"
+      ],
+      "add": [
+        "How should I write handlers?",
+        "Keep handlers short: start long work elsewhere, and do not leave a promise unhandled.",
+        "Handle errors: wrap handlers in try/catch.",
+        "Clean up: unsubscribe when the component unmounts.",
+        "Type safety: use the TypeScript event payload types."
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "code: // Bad - blocks event loop"
+      ],
+      "add": [
+        "code: // Risky: an unhandled rejection, and work that can outlive the component"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "code:   await longRunningOperation(); // Don't do this"
+      ],
+      "add": [
+        "code:   await longRunningOperation();"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "Event to lifecycle phase mapping",
+        "The observability deliverable names six lifecycle phases: connect, authorize, prepare, submit, confirm, and error. The shipped SDK does not emit six phase named events. It emits the nine domain events above on the PartyLayerEvent union, and the phases are a reading of those events, not a separate event set. This table is the mapping, so an operator instrumenting by phase knows which event to watch.",
+        "Shipped event"
+      ],
+      "add": [
+        "How do events map to lifecycle phases?",
+        "Operators often instrument six lifecycle phases: connect, authorize, prepare, submit, confirm and error. PartyLayer emits the nine domain events above on the PartyLayerEvent union, and each phase maps to one or more of them. This table is the mapping, so an operator instrumenting by phase knows which event to watch.",
+        "Event"
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "The single transaction lifecycle event. Its status field is the phase: pending or prepared is prepare, submitted is submit, committed is confirm."
+      ],
+      "add": [
+        "The single transaction lifecycle event. Its status field is the phase: pending is prepare, submitted is submit, committed is confirm."
+      ]
+    },
+    {
+      "reason": "Content pass on Events: the first paragraph names PartyLayer and Canton; headings answer a question; session:disconnected gains the other_tab reason (events.ts); registry:updated gets its own section; the privacy list contradicted the bridge section (it listed session ids as sent, while event-telemetry.ts never sends them) and now separates what handlers receive from what telemetry sends; 'prepared' is not a transaction status (core types.ts); the best-practice list used commas for colons and claimed an async handler blocks the event loop; the phase section dropped internal 'deliverable' wording; 'adapter' kept only for code.",
+      "remove": [
+        "prepare, submit, and confirm are covered by tx:status. The kit models the transaction lifecycle as one event whose status field moves through prepared, submitted, and committed, rather than three separately named events."
+      ],
+      "add": [
+        "prepare, submit, and confirm are covered by tx:status. The kit models the transaction lifecycle as one event whose status field moves through pending, submitted and committed, rather than three separately named events."
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code:   error?: PartyLayerError;"
+      ],
+      "add": [
+        "code:   error?: Error;"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Phases with no dedicated event. Three of the six phases have no event of their own. They are covered by an existing event, by design."
+      ],
+      "add": [
+        "Phases with no dedicated event. Four of the six phases have no event of their own. They are covered by an existing event, by design."
+      ]
+    }
+  ]
+}

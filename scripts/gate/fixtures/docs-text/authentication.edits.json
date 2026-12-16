@@ -1,0 +1,61 @@
+{
+  "page": "/docs/authentication",
+  "legacy": "authentication.legacy.txt",
+  "head": {
+    "title": "Canton Application Authentication | PartyLayer",
+    "description": "Add server-verified Canton sign-in to PartyLayer with single-use challenges, exact origin and account binding, and explicit logout.",
+    "canonical": "https://partylayer.xyz/docs/authentication",
+    "ogUrl": "https://partylayer.xyz/docs/authentication"
+  },
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph says what the reader gets and names PartyLayer and Canton; 'wallet adapter' wording removed.",
+      "remove": [
+        "Wallet connection and application sign-in are separate. Add your backend to the ready-made ConnectButton without installing another wallet adapter or package. This uses a backend integration like RainbowKit custom authentication. The readable PartyLayer Canton Sign-In message is an application format; CIP-0103 does not standardize an application session or a universal signature algorithm."
+      ],
+      "add": [
+        "Connecting a Canton wallet is not the same as signing in to your app. PartyLayer adds an optional sign-in step to the ready-made ConnectButton: your backend issues a single-use challenge, the user signs it in the wallet, and your backend verifies the signature and starts its own session. The flow works like RainbowKit custom authentication. The sign-in message format belongs to PartyLayer, not to CIP-0103, which standardizes neither an application session nor a signature algorithm."
+      ]
+    },
+    {
+      "reason": "Names the provider prop so the advanced composition is usable.",
+      "remove": [
+        "Keep the integration object stable. After connecting, the button offers Sign in. It never automatically prompts for a signature on mount. Sign out of app preserves the wallet connection. Omit authentication for connection-only apps. Advanced compositions nest PartyLayerAuthenticationProvider inside PartyLayerProvider."
+      ],
+      "add": [
+        "Keep the integration object stable. After connecting, the button offers Sign in. It never automatically prompts for a signature on mount. Sign out of app preserves the wallet connection. Omit authentication for connection-only apps. Advanced compositions nest PartyLayerAuthenticationProvider (with an adapter prop) inside PartyLayerProvider."
+      ]
+    },
+    {
+      "reason": "The server snippet imports @partylayer/core/authentication; the server project must install it.",
+      "remove": [
+        "Use the existing server-safe core helpers. Generate the nonce on the server and store the full challenge bound to a pre-auth browser session. The requested identity remains unverified until proof acceptance. Rate-limit challenge and verification endpoints."
+      ],
+      "add": [
+        "Install the core package in your server project (npm install @partylayer/core) and use its server-safe helpers. Generate the nonce on the server and store the full challenge bound to a pre-auth browser session. The requested identity remains unverified until proof acceptance. Rate-limit challenge and verification endpoints."
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Internal test-plan wording ('validate the vendor profile', 'Automated checks cover ...', 'final live-wallet acceptance') replaced by what to do before enabling sign-in, a verification step, and a fixed missing space. Internal test-plan wording replaced by what to do before enabling sign-in. Task-page order: a verification step. Plain statement of what a login signature does not prove.",
+      "remove": [
+        "The runnable PostgreSQL server referenceimplements all four endpoints, browser-bound atomic nonce consumption, configured signature verification and opaque server sessions. It tests real SQL and generated keys. Supply trusted party/key bindings and validate the vendor profile before enabling it.",
+        "Automated checks cover exact signed fields, actual test-key cryptography and independent party authorization, concurrent replay, tampering, wrong origin/party/network, expiry, rejection, duplicate requests, account changes, late responses, disconnect/unmount and StrictMode restoration. Test keys do not describe a vendor wallet algorithm. Backend-specific key verification and final live-wallet acceptance are still required. Login signatures do not prove token transfers or swaps work."
+      ],
+      "add": [
+        "The PostgreSQL server reference implements all four endpoints, browser-bound single-use nonces, signature verification and opaque server sessions.",
+        "Before you enable sign-in, supply the trusted mapping from each party to its signing key, and confirm the signature algorithm of each wallet you support: wallets do not share one algorithm, and CIP-0103 does not fix one. Test sign-in with each wallet on your target network.",
+        "To check that it works, connect a wallet and click Sign in. The wallet shows a message with your origin, party, network and expiry. After you approve, useAuthentication().status is 'authenticated', and your session endpoint returns the party and network.",
+        "A sign-in signature proves control of a party. It does not prove that the wallet can submit transfers or swaps."
+      ]
+    }
+  ]
+}

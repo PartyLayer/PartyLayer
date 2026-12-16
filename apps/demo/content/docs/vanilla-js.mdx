@@ -1,0 +1,318 @@
+---
+title: 'Vanilla JS'
+metaTitle: 'Vanilla JS SDK'
+description: 'Use PartyLayer without React: create the TypeScript client, list Canton wallets, connect, sign, submit, call the Ledger API and subscribe to events.'
+appliesTo:
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+Use PartyLayer without React. The `@partylayer/sdk` client lists Canton wallets, connects one through CIP-0103, and signs, submits and reads through it. The React, Vue and React Native packages are built on it.
+
+## How do I create a client? [#create-client]
+
+```typescript
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'mainnet',
+  app: {
+    name: 'My dApp',
+    origin: window.location.origin,
+  },
+});
+```
+
+## Which options does createPartyLayer take? [#config]
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `network` | `"devnet" \| "testnet" \| "mainnet" \| "local"` | required | Canton network to connect to. A CAIP-2 id of a known Canton network (`canton:da-devnet`, `canton:devnet`) is accepted and read as its short name. |
+| `app.name` | `string` | required | Your application name, shown during wallet connection. |
+| `app.origin` | `string` | `window.location.origin` | Origin used for session binding checks. |
+| `networkEnforcement` | `"off" \| "guard" \| "strict"` | `"guard"` | What happens when the wallet is on another network: `guard` refuses wallet operations, `strict` also refuses the connection, `off` only reports it. |
+| `registryUrl` | `string` | `"https://registry.partylayer.xyz"` | Wallet registry URL. |
+| `channel` | `"stable" \| "beta"` | `"stable"` | Registry channel. |
+| `adapters` | `(WalletAdapter \| AdapterClass \| OfficialProviderAdapter \| OfficialAdapterFactory)[]` | the default wallet list | Replaces the default wallet list. Omit it to offer every registry wallet. |
+| `additionalAdapters` | same as `adapters` | — | Adds wallets (for example a remote CIP-0103 wallet or a test wallet) without replacing the list. |
+| `walletConnect` | `WalletConnectAdapterConfig` | — | `{ projectId }` from your WalletConnect Cloud project. Without it, WalletConnect is hidden. |
+| `bron` | `BronAdapterConfig` | — | Bron OAuth and API settings. Without it, Bron is hidden. |
+| `supanova` | `{ projectId: string }` | — | Optional public Supanova project ID, for the dApp identity shown during approval. |
+| `discovery` | `{ announce?: boolean; announceTimeoutMs?: number }` | announce on in the browser | CIP-0103 announce discovery (`canton:requestProvider` / `canton:announceProvider`). |
+| `storage` | `StorageAdapter` | browser `localStorage` | Storage for the SDK's session cache. Its origin-derived encoding is not a secret vault, and cached state is not wallet authorization. |
+| `crypto` | `CryptoAdapter` | WebCrypto | Custom crypto implementation. |
+| `registryPublicKeys` | `string[]` | — | Trust roots for a signed registry. |
+| `telemetry` | `TelemetryConfig \| TelemetryAdapter` | off | Opt-in telemetry. See [Observability](/docs/observability). |
+| `logger` | `LoggerAdapter` | — | Custom logger. |
+| `logLevel` | `"debug" \| "info" \| "warn" \| "error" \| "silent"` | `"info"` with a logger | Log verbosity, filtered before the logger is called. |
+| `deferInitialization` | `boolean` | `false` | Delay browser subscriptions and session restore until `initialize()` or the first client call (for render safety). |
+
+## How do I list and add wallets? [#wallet-management]
+
+### `listWallets` [#list-wallets]
+
+List the wallets the app can offer: registry wallets, CIP-0103 wallets announced on the page, and any wallets you added. If the registry cannot be reached, the list falls back to the wallets the client already knows.
+
+```typescript
+const wallets = await client.listWallets();
+
+for (const wallet of wallets) {
+  console.log(wallet.name, wallet.walletId);
+  console.log('  Capabilities:', wallet.capabilities);
+  console.log('  Networks:', wallet.networks);
+}
+
+// With filter
+const signingWallets = await client.listWallets({
+  requiredCapabilities: ['signTransaction'],
+  includeExperimental: false,
+});
+```
+
+---
+
+### `registerAdapter` [#register-adapter]
+
+Add a wallet at runtime, for example a remote CIP-0103 wallet whose URL the user saved. `registerAdapter` accepts the same forms as the `adapters` option, replaces a wallet with the same id, and emits `wallets:changed`, so a picker that listens lists it again without a new client.
+
+```typescript
+import { createRemoteWalletAdapter } from '@partylayer/sdk';
+
+client.registerAdapter(
+  createRemoteWalletAdapter({ id: 'my-gateway', name: 'My Wallet Gateway', url: 'https://gateway.example.com/api/v0/dapp' }),
+);
+```
+
+Bron has no CIP-0103 provider. Enable it with the `bron` option of `createPartyLayer` (`{ auth: { clientId, redirectUri, authorizationUrl, tokenUrl }, api: { baseUrl } }`); without that option, Bron stays hidden.
+
+## How do I connect and disconnect? [#session-management]
+
+### `connect` [#connect]
+
+Connect to a wallet. Returns a `Session` on success.
+
+```typescript
+const session = await client.connect({ walletId: 'console' });
+console.log('Connected:', session.partyId);
+console.log('Session ID:', session.sessionId);
+```
+
+Without `walletId`, `connect()` connects a wallet that is already installed on the page, and rejects with `WALLET_NOT_INSTALLED` when there is none. To let the user choose, render your own list from `listWallets()` and pass the chosen `walletId`.
+
+---
+
+### `disconnect` [#disconnect]
+
+Disconnect the active session.
+
+```typescript
+await client.disconnect();
+```
+
+---
+
+### `getActiveSession` [#get-active-session]
+
+Get the current active session, if any.
+
+```typescript
+const session = await client.getActiveSession();
+
+if (session) {
+  console.log('Active session:', session.walletId, session.partyId);
+} else {
+  console.log('No active session');
+}
+```
+
+## How do I sign and submit? [#signing]
+
+### `signMessage` [#sign-message]
+
+```typescript
+const signed = await client.signMessage({
+  message: 'Hello Canton!',
+  nonce: crypto.randomUUID(),
+  domain: 'my-dapp.example.com',
+});
+
+console.log('Signature:', signed.signature);
+console.log('Signed by:', signed.partyId);
+```
+
+---
+
+### `submitTransaction` [#submit-transaction]
+
+```typescript
+const receipt = await client.submitTransaction({
+  signedTx: { commands: [/* ExerciseCommand or CreateCommand */] },
+});
+console.log('Update id:', receipt.updateId ?? 'not reported');
+```
+
+The wallet signs and executes the command in one approval. A receipt is the wallet's acknowledgement, not ledger confirmation: see [Transaction lifecycle](/docs/transaction-lifecycle). For token transfers, prefer `client.requestTransfer(intent)` on wallets that declare `transfer`; see [Token transfers](/docs/token-transfers).
+
+---
+
+### `signTransaction` [#sign-transaction]
+
+Sign without submitting. Only some wallets declare `signTransaction`, and the payload format is wallet-specific.
+
+## How do I call the Ledger API? [#ledger-api]
+
+Send a Canton JSON Ledger API request through the connected wallet. The result's `response` is the raw JSON as a string; `client.ledgerApiJson(params)` returns it parsed.
+
+```typescript
+// Query active contracts (wallet balances)
+const result = await client.ledgerApi({
+  requestMethod: 'POST',
+  resource: '/v2/state/active-contracts',
+  body: JSON.stringify({
+    filter: {
+      filtersByParty: {
+        [session.partyId]: {
+          inclusive: {
+            templateFilters: [{ templateId: 'Splice.Amulet:Amulet' }],
+          },
+        },
+      },
+    },
+  }),
+});
+
+const { activeContracts = [] } = JSON.parse(result.response);
+console.log('Contracts found:', activeContracts.length);
+```
+
+**Params:** `{ requestMethod: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', resource: string, query?: object, path?: object, body?: string | object }`. The method case and the body form are normalized for each wallet.
+
+**Returns:** `{ response: string }`, raw JSON from the Canton Ledger API.
+
+<Callout type="note">
+
+Not every wallet declares `ledgerApi`; check `wallet.capabilities` or the [capability matrix](/docs/wallets#capability-matrix). Cantor8 does not declare it, and a wallet may limit which endpoints it proxies. Submit transactions with `submitTransaction`, which guards against duplicate and unknown outcomes. See [Wallet balances](/docs/wallet-balances) for a read example.
+
+</Callout>
+
+---
+
+## How do I subscribe to events? [#events]
+
+Subscribe to SDK events with `on`. The method returns an unsubscribe function.
+
+```typescript
+// Session events
+const unsub1 = client.on('session:connected', (event) => {
+  console.log('Connected:', event.session.partyId);
+});
+
+const unsub2 = client.on('session:disconnected', (event) => {
+  console.log('Disconnected:', event.sessionId);
+});
+
+const unsub3 = client.on('session:expired', (event) => {
+  console.log('Session expired:', event.sessionId);
+});
+
+// Transaction status
+const unsub4 = client.on('tx:status', (event) => {
+  console.log('TX', event.txId, '→', event.status);
+  // status: 'pending' | 'submitted' | 'committed' | 'rejected' | 'failed'
+});
+
+// Registry updates
+const unsub5 = client.on('registry:status', (event) => {
+  console.log('Registry:', event.status.source, event.status.verified);
+});
+
+// Errors
+const unsub6 = client.on('error', (event) => {
+  console.error('SDK error:', event.error.message);
+});
+
+// Unsubscribe when done
+unsub1();
+unsub2();
+```
+
+Other events: `session:networkMismatch` (`expected`, `actual`, `enforced`), `wallets:changed` (a wallet was announced or registered) and `registry:updated`. `tx:status` also carries `commandId` and `updateId` when the wallet reports them, and `txId` is optional. See [Events](/docs/events) for every payload.
+
+## How do I get a CIP-0103 provider? [#cip0103-bridge]
+
+Get a CIP-0103 compliant provider wrapping the client:
+
+```typescript
+const provider = client.asProvider();
+
+// Use CIP-0103 standard methods
+const result = await provider.request({ method: 'connect' });
+const accounts = await provider.request({ method: 'listAccounts' });
+
+// Subscribe to CIP-0103 events
+provider.on('statusChanged', (status) => {
+  console.log('Provider status:', status);
+});
+```
+
+See [CIP-0103 Provider](/docs/cip-0103) for the complete provider API.
+
+## How do I clean up? [#cleanup]
+
+```typescript
+// Always destroy the client when done
+// Flushes telemetry, removes event listeners, cleans up resources
+client.destroy();
+```
+
+<Callout type="warning">
+
+Call `client.destroy()` when the client is no longer needed, for example in tests or when a micro-frontend unmounts. It removes listeners and flushes telemetry.
+
+</Callout>
+
+## What does a complete app look like? [#complete-example]
+
+```typescript title="vanilla-wallet-app.ts"
+import { createPartyLayer } from '@partylayer/sdk';
+
+async function main() {
+  // 1. Create client
+  const client = createPartyLayer({
+    network: 'mainnet',
+    app: { name: 'My Vanilla dApp' },
+  });
+
+  // 2. Listen for events
+  client.on('session:connected', (e) => {
+    console.log('Connected to', e.session.walletId);
+  });
+
+  client.on('error', (e) => {
+    console.error('Error:', e.error.message);
+  });
+
+  // 3. List available wallets
+  const wallets = await client.listWallets();
+  console.log('Available wallets:', wallets.map(w => w.name));
+
+  // 4. Connect
+  const session = await client.connect({ walletId: 'console' });
+  console.log('Party ID:', session.partyId);
+
+  // 5. Sign a message
+  const signed = await client.signMessage({
+    message: 'Verify ownership',
+    nonce: crypto.randomUUID(),
+  });
+  console.log('Signature:', signed.signature);
+
+  // 6. Disconnect
+  await client.disconnect();
+
+  // 7. Cleanup
+  client.destroy();
+}
+
+main().catch(console.error);
+```

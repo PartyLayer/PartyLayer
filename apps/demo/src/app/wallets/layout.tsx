@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
  *
  * A server component with no client JavaScript: these pages are read, not
  * operated, and everything on them is known at build time. Design values mirror
- * the docs layout's tokens (apps/demo/src/app/docs/layout.tsx) so the two trees
+ * the tokens of the original docs layout so the two trees
  * look like one site without importing a client component into a server one.
  */
 

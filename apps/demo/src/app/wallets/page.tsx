@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getRegistrySnapshot, CAPABILITY_API } from '../../lib/wallet-directory';
+import { socialMetadata } from '../../lib/og/card';
 
 /**
  * /wallets, the Canton wallet directory, generated from the registry.
@@ -19,8 +20,7 @@ export const metadata: Metadata = {
   title: { absolute: title },
   description,
   alternates: { canonical: url },
-  openGraph: { title, description, url },
-  twitter: { title, description },
+  ...socialMetadata({ title, description, url, image: '/og/wallets', alt: 'Canton wallets in the PartyLayer registry' }),
 };
 
 const t = {

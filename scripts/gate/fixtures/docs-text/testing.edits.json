@@ -1,0 +1,114 @@
+{
+  "page": "/docs/testing",
+  "legacy": "testing.legacy.txt",
+  "head": {
+    "title": "Testing | PartyLayer",
+    "description": "Test PartyLayer integrations offline with @partylayer/testing: a mock CIP-0103 wallet, failure scenarios, a simulated transaction lifecycle, session harnesses and browser e2e primitives.",
+    "canonical": "https://partylayer.xyz/docs/testing",
+    "ogUrl": "https://partylayer.xyz/docs/testing"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Test a PartyLayer Canton integration offline with @partylayer/testing: a mock CIP-0103 wallet, failure scenarios, session harnesses and browser e2e helpers.",
+      "reason": "The description was 186 characters; search results show 120-160, so it is rewritten to 156."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton; a 50-word sentence became two. Heading phrased as a question (writing rule).",
+      "remove": [
+        "@partylayer/testing is an offline test foundation for PartyLayer: a mock CIP-0103 wallet provider with configurable failure scenarios, a controllable transaction lifecycle, a session-lifecycle harness over the real @partylayer/session store, TanStack Query test utilities, and browser/e2e primitives. Unit, integration and real-browser tests run with no DevNet or live-wallet dependency.",
+        "Install"
+      ],
+      "add": [
+        "@partylayer/testing lets you test a PartyLayer integration for Canton without DevNet or a live wallet. It provides a mock CIP-0103 wallet with failure scenarios, a simulated transaction lifecycle, a harness over the real session store, TanStack Query helpers and scripts for browser tests.",
+        "How do I install it?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Mock CIP-0103 wallet"
+      ],
+      "add": [
+        "How do I create a mock wallet?"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "createMockWalletClient is public and was not mentioned (packages/testing index.ts). Heading phrased as a question (writing rule).",
+      "remove": [
+        "Failure scenarios"
+      ],
+      "add": [
+        "createMockWalletClient(config?) returns the client object behind the mock, for tests that wrap or inspect it. Most tests use createMockWallet.",
+        "Which failure scenarios are there?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Simulated transaction lifecycle"
+      ],
+      "add": [
+        "How do I simulate a transaction lifecycle?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Session-lifecycle harness"
+      ],
+      "add": [
+        "How do I test session lifecycles?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "TanStack Query utilities"
+      ],
+      "add": [
+        "How do I test TanStack Query code?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "remove": [
+        "Plug the mock into your app",
+        "announceMockWallet(config?) installs the mock as an in-page wallet that announces itself over CIP-0103 discovery, as a browser-extension wallet does. PartyLayerKit and createPartyLayer() find it with no adapter code: the picker lists Mock Wallet as browser:ext:mock. It takes every createMockWallet option and needs a window (a browser, or a jsdom test)."
+      ],
+      "add": [
+        "How do I plug the mock into my app?",
+        "announceMockWallet(config?) installs the mock as an in-page wallet that announces itself over CIP-0103 discovery, as a browser-extension wallet does. PartyLayerKit and createPartyLayer() find it with no integration code: the picker lists Mock Wallet as browser:ext:mock. It takes every createMockWallet option and needs a window (a browser, or a jsdom test)."
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Browser and e2e primitives"
+      ],
+      "add": [
+        "How do I test in a real browser?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Full reference"
+      ],
+      "add": [
+        "Where is the full reference?"
+      ]
+    }
+  ]
+}

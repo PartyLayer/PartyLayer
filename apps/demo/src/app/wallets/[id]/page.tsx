@@ -7,6 +7,8 @@ import {
   getWallet,
   CAPABILITY_API,
 } from '../../../lib/wallet-directory';
+import { baseName, walletSeo } from '../../../lib/wallet-seo';
+import { socialMetadata } from '../../../lib/og/card';
 
 /**
  * /wallets/<id>, one integration page per registry wallet, from one template.
@@ -30,48 +32,39 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!w) return {};
 
   const url = `https://partylayer.xyz/wallets/${w.id}`;
+  const { title, description } = walletSeo(w);
+  const social = socialMetadata({ title, description, url, image: `/og/wallets/${w.id}`, alt: `${title} | PartyLayer` });
 
   if (w.documentedAt) {
     // Already documented elsewhere. Point the canonical at that page so the two
     // URLs never compete, and keep this one out of the index.
     return {
-      title: { absolute: `${w.name} on Canton · PartyLayer` },
-      description: `Registry entry for ${w.name}. The integration guide lives at ${w.documentedAt}.`,
+      title: { absolute: `${title} · PartyLayer` },
+      description,
       alternates: { canonical: `https://partylayer.xyz${w.documentedAt}` },
       robots: { index: false, follow: true },
+      ...social,
     };
   }
 
   if (!w.indexable) {
     return {
-      title: { absolute: `${w.name} on Canton · PartyLayer` },
-      description: `Registry entry for ${w.name}: transport, networks and capability flags.`,
+      title: { absolute: `${title} · PartyLayer` },
+      description,
       alternates: { canonical: url },
       // No integration notes written yet, so nothing here earns a place in the
       // index. See lib/wallet-notes.ts.
       robots: { index: false, follow: true },
+      ...social,
     };
   }
-
-  const title = `${baseName(w.name)} wallet integration for Canton dApps`;
-  const description = `Connect ${w.name} on Canton with PartyLayer's React kit. Wallet runtimes are included; check supported networks, application setup and capability limits.`;
 
   return {
     title: { absolute: `${title} · PartyLayer` },
     description,
     alternates: { canonical: url },
-    openGraph: { title, description, url },
-    twitter: { title, description },
+    ...social,
   };
-}
-
-/**
- * Several registry names already end in "Wallet" (Console Wallet, Cauri Wallet,
- * OneSwap V2 Wallet). Appending the word again reads as a typo in the title and
- * the H1, so strip it before composing.
- */
-function baseName(name: string): string {
-  return name.replace(/\s+Wallet$/i, '');
 }
 
 const t = {

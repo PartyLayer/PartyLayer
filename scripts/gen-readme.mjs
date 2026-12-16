@@ -5,8 +5,8 @@
  * Reads registry/v1/stable/registry.json and generates:
  *   1. A markdown wallet table, injected between WALLETS markers in:
  *        README.md, packages/sdk/README.md, packages/react/README.md
- *   2. A typed data module the docs wallet page imports (Table 1):
- *        apps/demo/src/app/docs/wallets/wallets.generated.ts
+ *   2. A typed data module for the docs wallet tables (<WalletTable />) and /wallets:
+ *        apps/demo/src/lib/wallets.generated.ts
  *
  * Modes (mirrors scripts/gate/api-snapshot.mjs):
  *   node scripts/gen-readme.mjs           # --check: regenerate in memory, diff
@@ -147,7 +147,7 @@ const targets = [
   injectMarkers('packages/sdk/README.md', table),
   injectMarkers('packages/react/README.md', table),
 ];
-const moduleRel = 'apps/demo/src/app/docs/wallets/wallets.generated.ts';
+const moduleRel = 'apps/demo/src/lib/wallets.generated.ts';
 const moduleFile = join(ROOT, moduleRel);
 const moduleNext = dataModule();
 targets.push({ file: moduleFile, relPath: moduleRel, next: moduleNext });

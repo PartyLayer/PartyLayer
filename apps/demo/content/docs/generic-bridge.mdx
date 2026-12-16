@@ -1,0 +1,380 @@
+---
+title: 'Connect a CIP-0103 wallet through the two generic paths'
+metaTitle: 'Generic Bridge'
+navTitle: 'Generic bridge'
+description: 'How a Canton wallet joins PartyLayer through CIP-0103 with no per-wallet package: announced in the page, or an official provider SDK for popup wallets.'
+appliesTo:
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer connects Canton dApps to wallets through CIP-0103 first. A wallet that implements CIP-0103 joins through one of two generic paths, with no PartyLayer-specific package: an in-page wallet announces itself, and a popup or remote wallet ships its own official provider SDK. A dedicated integration exists only for the few wallets without CIP-0103 support.
+
+<Callout type="tip" title="The short version">
+
+A wallet never writes a PartyLayer-specific package. An in-page wallet that announces over CIP-0103 works with no registry entry and no change in PartyLayer ([Path A](#path-a-announce-in-page-wallets)). A popup or remote wallet ships its own standard `ProviderAdapter` package and adds a registry entry; a dApp can pass that SDK to PartyLayer today, and for the wallet to appear in every PartyLayer app by default, the maintainers add the package to the default wallet list after review ([Path B](#path-b-discovery-adapter-remote-and-popup-wallets)).
+
+</Callout>
+
+## Which path is mine? [#the-two-paths-and-how-to-tell-which-is-yours]
+
+- **Path A, announce.** The wallet lives in the page: a browser extension that announces itself over `canton:announceProvider`. PartyLayer discovers it and drives it directly.
+- **Path B, official provider SDK.** The wallet is a remote service or opens a popup, so it is not in the page to announce. The wallet ships its own SDK, an object with the official `ProviderAdapter` shape, and PartyLayer wraps it. This is the path for gateways, hosted wallets, and desktop and mobile apps reached out of process.
+
+**If the wallet lives in the page, Path A; if it is a remote service or opens a popup, Path B.** A wallet service that speaks the CIP-0103 remote dApp API at a URL, such as a Splice Wallet Gateway, needs no SDK at all: the dApp connects it with `createRemoteWalletAdapter` (see [below](#wallet-gateways-and-saved-wallet-urls)).
+
+### Which path does each wallet shape take? [#which-path-each-wallet-shape-takes]
+
+- **Browser extension** (Path A): it runs in the page, so it announces and PartyLayer drives it directly.
+- **Remote or gateway service** (Path B): it is out of the page, so it ships an official provider SDK. Its `detect()` returns `true` because a gateway is always reachable.
+- **Mobile wallet (deep link)** (Path A or B): a deep link is how the wallet is opened, not a third path. If the wallet presents an in-page surface, Path A; if it is reached as a remote or gateway, Path B.
+- **Desktop app** (usually Path B): typically reached as a local gateway or service. Path A only if it injects into the page.
+
+### What does a wallet team do? [#a-checklist-a-wallet-team-can-work-through]
+
+<Steps>
+  <Step>Pick your path from the list above.</Step>
+  <Step>Implement the CIP-0103 request methods. The [CIP-0103 reference](/docs/cip-0103#methods) gives the exact request and result shape of each.</Step>
+  <Step>Path A: announce over `canton:announceProvider`. Path B: publish a small package that exports an object with the official `ProviderAdapter` shape.</Step>
+  <Step>Path B only: handle the remote concerns in [their own section](#remote-and-gateway-wallets-the-recurring-questions): popup policy, session survival, event streams and origin validation.</Step>
+  <Step>Add a registry entry as described in [Submitting your registry entry](#submitting-your-registry-entry). It is optional on Path A and expected on Path B, and it is metadata only.</Step>
+  <Step>Check your wallet with the conformance runner ([Verifying your wallet](#verifying-your-wallet)), then connect through a live dApp built on `@partylayer/sdk`.</Step>
+  <Step>Path B only: to be in the default wallet list, open an issue or pull request. A maintainer reviews your package, pins its version and adds it to the list.</Step>
+</Steps>
+
+## Path A: announce (in-page wallets) [#path-a-announce-in-page-wallets]
+
+Discovery follows the same pattern as EIP-6963 in Ethereum, adapted to Canton.
+
+1. The dApp dispatches a `canton:requestProvider` event on `window`.
+2. Each installed wallet replies with a `canton:announceProvider` event carrying its metadata.
+3. PartyLayer collects the replies, deduplicates them by stable id, and lists each wallet under the provider id `browser:ext:<id>`. A wallet the registry knows is listed under its registry entry instead, unless that entry does not list the dApp's network: an installed extension is never hidden by the registry.
+
+The announce payload is:
+
+```typescript
+interface AnnouncedWallet {
+  id: string;       // stable provider id (the extension id)
+  name?: string;    // display name shown in the wallet picker
+  icon?: string;    // data: URI or URL
+  target?: string;  // routing key for the extension postMessage channel
+}
+```
+
+`target` is the channel the bridge talks to. When omitted it defaults to `id`, so an announce with no explicit target still routes to the announcing wallet's own channel, never a shared or last-one-wins slot. Because every call is scoped to that channel, a pick in the wallet list can only reach the wallet that announced it. The implementation is `GenericAnnounceAdapter` in [`packages/sdk/src/announce-adapter.ts`](https://github.com/PartyLayer/PartyLayer/blob/main/packages/sdk/src/announce-adapter.ts).
+
+When an announcing wallet matches a registry entry, PartyLayer uses that entry's name, icon and settings (for example Console's base64 message signing). The connection still runs through the same generic announce path.
+
+### What does a Path A wallet implement? [#what-a-path-a-wallet-implements]
+
+Announce over `canton:announceProvider`, and implement the CIP-0103 request methods. With these three working, the wallet is useful through PartyLayer: `connect` (establish the session and return the connected party), `signMessage` (sign a message) and `prepareExecute` (prepare and submit a transaction, which is what a transfer maps to). They give the `connect`, `signMessage` and `submitTransaction` capabilities.
+
+CIP-0103 also makes the following mandatory, so every announced wallet gets them too, including one the registry does not know. A registry entry can switch one off for a wallet that does not honor it; it is never needed to switch one on.
+
+- `ledgerApi`: proxy Canton Ledger API reads and writes through the wallet. Adds the `ledgerApi` capability. A query string in `resource` is sent as `query`, with keys you pass in `query` winning, so every wallet receives the path and its parameters separately. The discovery bridge does the same for a factory-form wallet (registry `networkHosts`). A wallet SDK instance passed to the discovery bridge receives `resource` unchanged, because one built on an older dApp SDK may ignore `query`.
+- `status` plus `getPrimaryAccount`: used for silent session restore on reload. Adds the `restore` capability.
+- `txChanged` event: lets the dApp observe transaction status transitions. Adds the `events` capability.
+
+The session's network is the wallet's own: from `status`, the primary account, or `getActiveNetwork`. A network the SDK cannot map is kept as reported, so the client raises `session:networkMismatch` instead of assuming the dApp's network.
+
+### How do capabilities map to CIP-0103 methods? [#capability-mapping-reference]
+
+How each PartyLayer capability maps to the CIP-0103 method or methods it calls:
+
+- **`connect`** calls `connect` (plus `getPrimaryAccount` and `status`). Baseline.
+- **`signMessage`** calls `signMessage`. Baseline.
+- **`submitTransaction`** calls `prepareExecute`. Baseline.
+- **`ledgerApi`** calls `ledgerApi`. On by default; can be switched off.
+- **`restore`** calls `status` and `getPrimaryAccount`. On by default; can be switched off.
+- **`events`** uses `txChanged`. On by default; can be switched off.
+
+### Does a Path A wallet need a registry entry? [#optional-registry-entry]
+
+A Path A wallet works with no registry presence at all. A small entry is additive: it adds the wallet's name and icon to the picker and can switch off a capability the wallet does not honor, declaratively, still with no code.
+
+```json
+{
+  "name": "Your Wallet",
+  "icon": "https://...",
+  "capabilities": { "events": true },
+  "adapter": { "transport": "announce" },
+  "cip0103": { "native": true }
+}
+```
+
+- `adapter.transport: "announce"` routes the entry through the generic announce path.
+- `cip0103.native: true` is the canonical marker that the wallet speaks CIP-0103.
+- `capabilities.events: false`, `capabilities.signMessage: false`, `adapter.config.restore: false` or `adapter.config.ledgerApi: false` switch that capability off. Leaving a flag out keeps it on.
+- `adapter.config.announceChannel: true` makes the SDK talk to the wallet only over the target channel it announced, even when the wallet also owns `window.canton`. Use it for a wallet whose injected object throws errors without JSON-RPC codes: over the channel, a failure after the wallet had a command is reported as an unknown outcome, and a submit the wallet never answers ends at the channel's 10-minute approval limit. Leaving it out keeps the provider discovery found.
+- `adapter.config.pushedFailureNotFinal: true` says the wallet's pushed `failed` or `rejected` (`txChanged`) is not proof that a command did not commit. Use it for a wallet that pushes `failed` from a catch-all on any error, including after the user signed. The SDK then never reports such a push as the command's terminal `tx:status`: the call's own answer decides, and anything short of a refusal, a -32003 or a committed receipt is an unknown outcome to confirm on the ledger.
+
+## Path B: official provider SDK (remote and popup wallets) [#path-b-discovery-adapter-remote-and-popup-wallets]
+
+This is the path for a wallet that is not in the page to announce: a gateway, a hosted wallet, a popup, or a desktop or mobile app reached out of process.
+
+### What does the wallet ship? [#what-the-wallet-ships]
+
+A small package that exports an object with the official `ProviderAdapter` shape from `@canton-network/core-wallet-discovery`. There is no PartyLayer-specific package: PartyLayer matches the shape structurally rather than importing any `@canton-network` package. The generic host is `GenericDiscoveryAdapter` in [`packages/sdk/src/discovery-adapter.ts`](https://github.com/PartyLayer/PartyLayer/blob/main/packages/sdk/src/discovery-adapter.ts); it delegates every call to the provider the wallet's SDK returns.
+
+### Which members does a `ProviderAdapter` have? [#the-provideradapter-members]
+
+Taken from the official `ProviderAdapter` interface, with what each member is for:
+
+- `providerId`: stable id for the wallet. Aligns with the registry entry's `id`.
+- `name`, `icon`: display in the wallet picker.
+- `type`: one of `browser`, `desktop`, `mobile`, `remote`.
+- `getInfo(): WalletInfo`: wallet metadata for the picker, including capabilities and the popup-policy flag described [below](#popup-policy).
+- `detect(): Promise<boolean>`: whether the wallet is currently available. A gateway always returns `true`; an extension probes for itself.
+- `provider(): Provider<DappRpcTypes>`: returns the provider that carries the RPC. A remote wallet may return a provider that bridges its remote API to the dApp API surface. The caller invokes `provider.request({ method: 'connect' })` and, later, `disconnect`.
+- `teardown(): void`: clean up the wallet's own resources, for example closing popup windows. Called after disconnect; it does not itself call disconnect on the provider.
+- `restore?(): Promise<Provider<DappRpcTypes> | null>`: optional. Attempt to reinstate a previous session, returning a ready-to-use provider or `null`. See [session survival](#session-survival) for how PartyLayer's bridge treats this.
+- `requestTransfer?(intent, { partyId, network })`: optional, and a PartyLayer hook rather than part of the official interface, because CIP-0103 has no transfer-intent method. A wallet that can build, show, sign and execute a transfer from an intent implements it; the bridge then offers `client.requestTransfer` and the `transfer` capability, and offers neither without it. The hook receives only the allowlisted intent fields and the session's party and network. Resolve with the ledger `updateId` and the `commandId` when known: only a Canton `1220…` update id is reported as committed, anything less is an unknown outcome. Reject with 4001 for the user's refusal and -32003 for a definite ledger rejection; any other failure after the wallet had the request is an unknown outcome. Never retry inside the hook.
+
+The bridge reports `restore` for the factory form and for a wallet SDK with its own `restore`, `events` only when the registry entry declares `capabilities.events: true`, and `transfer` only with the hook above. When the wallet's primary account reports `hasPreapproval` or `utilityPreapprovalAdmins`, the session carries them; the announce bridge does the same. Absent values stay absent.
+
+### What does the provider look like? [#the-provider-shape-which-is-the-crux]
+
+`Provider` has exactly four members:
+
+- `request(args)`: the one you write. It dispatches an RPC call to the wallet.
+- `on(event, listener)`, `emit(event, ...args)`, `removeListener(event, listener)`: event handling.
+
+The official provider package ships an `AbstractProvider` base class that implements the three event methods, so an implementer writes only `request`. A minimal remote wallet SDK is therefore short:
+
+```typescript
+import { AbstractProvider } from '@canton-network/core-splice-provider';
+import type { ProviderAdapter } from '@canton-network/core-wallet-discovery';
+import type { RpcTypes as DappRpcTypes } from '@canton-network/core-wallet-dapp-rpc-client';
+import type { RequestArgs } from '@canton-network/core-types';
+
+// Only request() is yours. on/emit/removeListener come from AbstractProvider.
+class WalletXProvider extends AbstractProvider<DappRpcTypes> {
+  async request<M extends keyof DappRpcTypes>(
+    args: RequestArgs<DappRpcTypes, M>,
+  ): Promise<DappRpcTypes[M]['result']> {
+    // Dispatch args to the wallet's own RPC (gateway call, popup postMessage, ...)
+    // and return the CIP-0103 result. Reaching the gateway, opening and validating the
+    // popup, and persisting the session are the wallet's business, not PartyLayer's.
+    throw new Error('send args to your wallet transport and return its result');
+  }
+}
+
+// The object the wallet ships and the app hands to PartyLayer.
+export const walletXAdapter: ProviderAdapter = {
+  providerId: 'walletx',
+  name: 'Wallet X',
+  type: 'remote',
+  icon: 'https://walletx.example/icon.svg',
+  getInfo() {
+    return { providerId: 'walletx', name: 'Wallet X', type: 'remote' };
+  },
+  detect() {
+    return Promise.resolve(true); // a gateway is always reachable
+  },
+  provider() {
+    return new WalletXProvider();
+  },
+  teardown() {
+    // close the popup window this SDK opened
+  },
+  restore() {
+    return Promise.resolve(null); // reinstate a saved session, or null
+  },
+};
+```
+
+The four imports resolve against the published `@canton-network` packages (`core-splice-provider`, `core-wallet-discovery`, `core-wallet-dapp-rpc-client`, and `core-types`); `DappRpcTypes` is the `RpcTypes` request-and-result map re-exported under that name. Copy the block into a `.ts` file and it typechecks as is.
+
+Everything inside `request`, and how the wallet's SDK reaches its gateway, opens and validates its popup, and persists a session, is the wallet's own business. PartyLayer only ever calls `request(args)`.
+
+### How does a dApp use the wallet's SDK? [#how-the-dapp-wires-it]
+
+The wallet SDKs in the default wallet list are included in `@partylayer/react` and `@partylayer/sdk`: a dApp chooses a network and channel with no per-wallet imports. Each one is a reviewed, pinned dependency that PartyLayer loads on demand. A few popup wallets, such as OneSwap, are reached through a small protocol profile inside the SDK instead of the wallet's own package; they use the same generic bridge.
+
+A dApp can also add a wallet SDK itself. Pass it in `additionalAdapters`, which adds it to the default list (`adapters` would replace the whole list). The SDK detects the official shape and wraps it through the generic discovery bridge:
+
+```typescript
+import { createPartyLayer } from '@partylayer/sdk';
+import { walletXAdapter } from '@walletx/dapp-sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [walletXAdapter], // added to the default wallet list
+});
+```
+
+There are two supply forms. An instance with a host baked in at construction is used as is. A factory form, `create(host)`, lets the SDK build the integration with the host resolved from the registry entry's `adapter.networkHosts` for the active network, which is how a single registry entry serves devnet, testnet and mainnet.
+
+### What goes in the registry entry? [#the-registry-entry]
+
+For a Path B wallet the registry entry is expected, because it tells the dApp which package to load and which host to use per network. Walley's entry in the stable registry is an example:
+
+```json
+{
+  "id": "walley",
+  "name": "Walley",
+  "adapter": {
+    "type": "@k2flabs/walley-dapp-sdk",
+    "transport": "discovery-adapter",
+    "config": { "providerId": "walley" },
+    "networkHosts": {
+      "devnet": "https://dev.walley.cc",
+      "testnet": "https://staging.walley.cc",
+      "mainnet": "https://walley.cc"
+    }
+  },
+  "cip0103": { "native": true }
+}
+```
+
+- `adapter.type` names the wallet's own published package, not a PartyLayer package.
+- `adapter.transport: "discovery-adapter"` routes the entry through the generic host.
+- `adapter.networkHosts` supplies the per-network host for the factory form. It also decides network support: a factory-form wallet is offered on a network, including one of the entry's `additionalNetworks`, only when it has a host for it.
+
+Walley's own `@k2flabs/walley-dapp-sdk` depends on the official discovery and provider packages, `@canton-network/core-wallet-discovery` and `@canton-network/core-splice-provider`, and on nothing from PartyLayer.
+
+## Which questions do remote and gateway wallets raise? [#remote-and-gateway-wallets-the-recurring-questions]
+
+Path B wallets share concerns that in-page wallets do not.
+
+### Does a session survive a reload? [#session-survival]
+
+A page reload tears down the provider. The official `ProviderAdapter.restore` member exists for this: a wallet reinstates a previous session, for example from `localStorage`, and returns a ready-to-use provider or `null`.
+
+PartyLayer's generic discovery bridge calls your `restore` on reload. The SDK revives its saved session record, checks it against the configured network, then asks the wallet's SDK to restore; when `restore` returns a live provider, the bridge adopts it, so the first request after the reload uses the restored session. Put your restoration logic in `restore`: read your session from your own storage and return the live provider.
+
+`restore` runs on the reload path, outside any user gesture, so keep it gesture-free: a storage read rather than a popup. If a wallet needs a fresh interaction to reconnect, it falls back to a fresh connect.
+
+The bridge silently probes the primary account and compares it with the saved party. An expired restore, an unavailable provider or a different account needs a reconnect. A wallet SDK without its own `restore` survives a reload only when its own persistence passes that same live probe.
+
+### Which popup rules apply? [#popup-policy]
+
+A wallet declares `reuseGlobalWalletPopup` on its `WalletInfo`. When set, the wallet picker keeps its global popup open after the user picks, so the wallet can reuse it for asynchronous navigations. The documented case for this is an HTTP wallet gateway; it is not used for synchronous dApp-API wallets even when `type` is `remote`.
+
+The practical constraint is the browser's user-gesture requirement: a popup opens only from the synchronous call stack of a user action. PartyLayer's connect path is built to reach the wallet's `provider()` and the popup with no awaits in front of it, so the popup survives the gesture. Your SDK must not insert an `await` before it opens the popup, or the browser will block it.
+
+The bridge applies the same window rules to every factory-form wallet it reaches, so a wallet needs no PartyLayer-specific code for them:
+
+- **A blocked window is `POPUP_BLOCKED`**, never the vendor's own rejection. Retry from a new click.
+- **A login window closed before approval ends the attempt** as `USER_REJECTED` after a 400 ms grace, instead of holding the picker until the vendor's own timeout. An approval message from that window (`SPLICE_WALLET_IDP_AUTH_SUCCESS`, or a JSON-RPC answer with a `result`) keeps the attempt alive. Only messages from the wallet's own host in `adapter.networkHosts` count.
+- **A connect that is cancelled, times out or fails closes the window it opened**, so nothing can be approved there after the dApp gave up.
+- **A transaction window that closes never makes a definite failure.** If the wallet reports its window closed, the submit is `SUBMISSION_OUTCOME_UNKNOWN`: confirm it on the ledger and do not resubmit. A refusal (4001) after the window posted its transaction approval is `SUBMISSION_OUTCOME_UNKNOWN` too; only a -32003 stays definite.
+
+The closed-window rule is on by default. A wallet that approves outside its window (over its own socket, or from another origin such as an auth subdomain) and may close the window itself after approval would see a successful connect end as `USER_REJECTED`. For such a wallet, turn the rule off on the factory you pass in `additionalAdapters`:
+
+```typescript
+import { createPartyLayer, configureWindowRules } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [configureWindowRules(walletXFactory, { closedWindow: false })], // walletXFactory: the wallet's create(host) factory
+});
+```
+
+`POPUP_BLOCKED` detection stays on, and a closed transaction window stays `SUBMISSION_OUTCOME_UNKNOWN`. Wallets in the default list apply their own window rules and ignore this setting.
+
+### How are event streams handled? [#event-streams]
+
+Remote wallets often deliver status over a stream. If the server does not attach event ids, a client cannot resume with `Last-Event-ID` after a dropped connection, so the right behavior is to re-read state after a reconnect. PartyLayer's discovery bridge does not depend on a wallet emitting events: it reports the `events` capability for a Path B wallet only when the wallet's registry entry or its default-list entry declares that the wallet emits them, and it re-probes state rather than trusting continuity.
+
+When a Path B wallet does emit `txChanged`, the bridge forwards each event that names a command to the client's `tx:status`. `txChanged` is session-wide, so an event without a command id is dropped: it could belong to any command. A wallet that assigns its own command id is reported under the application's `commandId` once the bridge has proven both name the same command. A dropped stream is not a disconnect: the session ends only when the wallet confirms it. For Cauri and Supanova, a transaction whose outcome event never arrives after approval ends as `SUBMISSION_OUTCOME_UNKNOWN` after 60 seconds; other wallets wait for their own SDK's answer.
+
+While a submit call is still running, PartyLayer waits for the call's own answer before it reports a `failed` or `rejected` status the wallet pushed for the same command id. The call's answer (a refusal, a definite failure or a committed receipt) decides the final status; if the call ends without a verdict, the pushed status is reported. A pushed failure for a command that was submitted again after an earlier attempt may have committed is never reported, because it may belong to the earlier attempt.
+
+### How should a popup validate messages? [#origin-validation]
+
+A popup that returns its result to the opener by `postMessage` must validate both the event `origin` and the `source` window before trusting the message. Validate `origin` against the exact expected wallet origin, and confirm `source` is the popup window the SDK opened. This belongs in the wallet's SDK, because that is where the popup is opened and where the expected origin and window reference are known. Getting it wrong is not cosmetic: any window that can post to the opener, including an unrelated page or a malicious frame, could otherwise supply a forged result and the opener would accept it as the wallet's answer.
+
+### How do wallet gateways and saved wallet URLs connect? [#wallet-gateways-and-saved-wallet-urls]
+
+Some remote wallets ship no SDK at all: a Splice Wallet Gateway, or any wallet service that speaks the CIP-0103 remote dApp API (JSON-RPC over HTTP, events over SSE) at a URL. For those, the dApp creates the integration from the URL with `createRemoteWalletAdapter` and passes it in `additionalAdapters`. No second discovery client is needed next to PartyLayer.
+
+```typescript
+import { createPartyLayer, createRemoteWalletAdapter } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  additionalAdapters: [
+    createRemoteWalletAdapter({
+      id: 'my-gateway',                               // PartyLayer wallet id
+      name: 'My Wallet Gateway',                      // picker label
+      url: 'https://gateway.example.com/api/v0/dapp', // remote dApp API endpoint
+      networks: ['devnet'],                           // optional: devnet, testnet, mainnet, local
+    }),
+  ],
+});
+```
+
+A URL a user saved works the same way: create one integration per saved URL, each with its own `id`. Pass the URLs saved before startup in `additionalAdapters`, and add one the user saves during the session with `client.registerAdapter(createRemoteWalletAdapter({ ... }))`. That call emits `wallets:changed`, so the picker lists the wallet without a new client. Its `configKey` names the URL and networks it reaches; `PartyLayerKit` builds a new client when a saved URL is edited under the same `id`. What it guarantees:
+
+- **The login window opens inside the click.** It opens synchronously, before the `connect` request is answered, and navigates to the login page the wallet names, so browsers do not block it.
+- **A closed window ends the attempt.** Closing the login window before approval ends the connect as `USER_REJECTED` after a 400 ms grace. An auth-success message from that same window keeps the attempt alive, because a wallet may close its own window once it is done. When the session token is already known, it checks `status` for up to 3 seconds before it ends the attempt.
+- **A blocked window is `POPUP_BLOCKED`**, never a cancellation. Retry from a new click.
+- **The session token comes from either place a wallet puts it:** the `connect` result (`sessionToken`) or the login window's `SPLICE_WALLET_IDP_AUTH_SUCCESS` message (`token`). Only messages from the window it opened, and from the wallet's origin, count.
+- **Every wait is bounded.** After approval, the wallet has 15 seconds to report a live session through `status`; there is no five-minute wait for a `statusChanged` event.
+- **Its session is its own.** The token is stored under a key scoped to the integration's `id` and `url`, and the page reload restores it silently through `status`. The page-global `splice_discovery_client_session` key is never read or cleared. A new login revokes the earlier session, and a token whose connect fails the identity check is revoked and not kept.
+- **Events arrive over a `fetch` stream.** The token goes in the protocol's `token` query parameter and in an `Authorization` header, with no referrer and no cookies. A dropped stream is reopened up to three times. If the wallet refuses the stream as unauthorized, the session ends.
+- **Ledger API calls keep `query` and `path`**, so `/v2/commands/completions` reads work.
+- **Transactions use the shared receipt contract.** It sends `prepareExecute`, opens the approval page, and waits for the wallet's `txChanged` outcome. Only a Canton update id (`1220…`) becomes `updateId`; a UUID never does. A wallet-reported failure is terminal. A refusal before the wallet created the command carries `details.submitted: false`: `SESSION_EXPIRED` when the wallet no longer accepts the session, otherwise `WALLET_REFUSED`. Once the wallet has accepted the command, a closed window, a lost connection or a timeout is `SUBMISSION_OUTCOME_UNKNOWN`: confirm on the ledger and do not resubmit. After the wallet reports the command signed, a closed window waits up to two more minutes for the outcome.
+- **The URL must be `https:`.** `http:` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for a local development gateway. A login or approval page that is not `https:` is never opened.
+
+With `networks`, connecting on another network fails with `WALLET_NOT_FOUND` before any window opens, and a saved session from another network is not restored; `canton:devnet` and `devnet` name the same network. Wallets added with `createRemoteWalletAdapter` support connection, transactions and Ledger API reads; message signing is not available through this integration.
+
+## How do I verify my wallet? [#verifying-your-wallet]
+
+Before you ship, check your wallet with the published [`@partylayer/conformance-runner`](https://www.npmjs.com/package/@partylayer/conformance-runner). Its CLI loads a wallet integration, runs the suite, writes a JSON report, prints a summary and exits non-zero on any failure, so it drops into CI.
+
+```bash
+npm install -g @partylayer/conformance-runner
+
+# Check a wallet package or a built path.
+partylayer-conformance run --adapter <package-name-or-path>
+
+# Run the CIP-0103 provider suite against PartyLayer's own provider.
+partylayer-conformance run-cip0103
+
+# Full flag list.
+partylayer-conformance --help
+```
+
+`run` takes `--adapter` (an npm package name or a path to your built wallet SDK) and an optional `--network` (default `devnet`), and writes `conformance-report.json`. To run the CIP-0103 suite against your own provider object, call `runCIP0103ConformanceTests(provider)` (see [CIP-0103](/docs/cip-0103#conformance)).
+
+Then connect through a live dApp built on `@partylayer/sdk` (or the prebuilt `ConnectButton`) and exercise connect, sign and submit by hand; for a Path A wallet this is the main check. Passing the suite does not certify a wallet.
+
+## How do I submit a registry entry? [#submitting-your-registry-entry]
+
+The registry is a JSON file the SDK fetches over HTTPS from `https://registry.partylayer.xyz`, one file per channel: `registry/v1/beta/registry.json` and `registry/v1/stable/registry.json` in this repository. Your wallet is one entry in the `wallets` array. New wallets land in **beta** first and are promoted to **stable** later; stable is the default channel every dApp sees.
+
+<Steps>
+  <Step>Build your entry against the schema in the [registry onboarding guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/registry-onboarding.md), the authoritative field list. The snippets on this page show only the transport and `cip0103` fields; a full entry also needs `supportedNetworks` and the `capabilities` booleans.</Step>
+  <Step>Open a pull request that adds your entry to `registry/v1/beta/registry.json`. The `pnpm gate:registry` check validates it against the schema on the pull request.</Step>
+  <Step>A maintainer reviews the entry: the schema, that the capabilities are accurate, and your `cip0103` evidence. When the pull request merges, the entry is published to `https://registry.partylayer.xyz` and apps on the beta channel see it. A maintainer promotes it to stable later.</Step>
+</Steps>
+
+If you would rather not open a pull request, open a [GitHub issue](https://github.com/PartyLayer/PartyLayer/issues) with your entry and a maintainer will add it.
+
+## Which CIP-0103 methods does the bridge use? [#cip-0103-method-coverage]
+
+The bridge speaks the standard CIP-0103 surface, and it is **identical on both paths**. A wallet implements CIP-0103 once; whether PartyLayer reaches it by announce or through its SDK does not change the method set.
+
+- Requests: `connect`, `disconnect`, `isConnected`, `status`, `getActiveNetwork`, `listAccounts`, `getPrimaryAccount`, `signMessage`, `prepareExecute`, `ledgerApi`.
+- Events: `statusChanged`, `accountsChanged`, `txChanged`, `connected`.
+
+CIP-0103 requires a wallet to answer all ten methods; `4200` (Unsupported Method) is for methods outside that list, and PartyLayer's conformance suite fails a mandatory method that answers `4200` or `-32601`. For PartyLayer, three working methods are enough to be useful: `connect`, `signMessage` and `prepareExecute`. The [CIP-0103 provider reference](/docs/cip-0103) gives the exact request and result shape of every method and event.
+
+## Which wallets still use a dedicated integration? [#a-note-on-the-five-wallets-with-a-partylayer-specific-adapter]
+
+The PartyLayer registry lists 14 wallets. Eleven declare CIP-0103 support and connect through the generic paths: Console, Nightly, Send, Ekiden and Grofty by announce (Path A), and 5N Loop, Cauri, OneSwap, Walley, Vala and Supanova through their official provider SDKs (Path B). Three connect through a dedicated integration because they do not offer a CIP-0103 provider to the page: Cantor8, Bron (an OAuth remote signer) and WalletConnect (which wraps the official Canton WalletConnect integration). [Wallets](/docs/wallets) lists each wallet's path.
+
+New wallets use Path A or Path B; the `packages/adapters` folder in the repository is closed to new wallet packages. A wallet with a dedicated integration can move to a generic path by announcing over `canton:announceProvider` (Path A), or by shipping an official provider SDK and switching its registry entry to `adapter.transport: "discovery-adapter"` (Path B).
+
+## What does the bridge not do? [#scope-and-limits]
+
+The generic bridge normalizes the connection handshake and the call surface: one API mapped to each wallet's CIP-0103 methods, on either path, with no per-wallet code.
+
+Neither path changes how a wallet marshals commands internally. If a wallet's own prepare or submit path diverges from the specification, for example decoding a `TextMap` choice context as a record, that is a wallet-side fix, independent of the bridge. The bridge delivers the correct, specification-shaped payload either way.
+
+Neither path invents capabilities a wallet does not have. Capabilities are detected and reported as they are, so check `session.capabilitiesSnapshot` before you rely on an optional one.

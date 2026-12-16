@@ -1,0 +1,147 @@
+---
+title: 'Observability'
+description: 'Send PartyLayer events and logs to OpenTelemetry, Sentry or Datadog through your own telemetry sink, keep Canton party data private, and instrument token reads.'
+appliesTo:
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer sends no telemetry from a Canton dApp unless you plug in a telemetry sink, and it is vendor neutral about which one. It defines a small interface (`TelemetryAdapter`), ships one reference implementation, and forwards every event it emits to the sink you configure. This guide covers what exists, how to connect your vendor, what stays private, and how a dApp instruments its own token-standard reads and writes.
+
+---
+
+## What does PartyLayer provide? [#what-exists]
+
+- `TelemetryAdapter` (from `@partylayer/core`): the vendor-neutral interface every telemetry sink implements.
+- `MetricsTelemetryAdapter` (from `@partylayer/sdk`, with `createTelemetryAdapter`): a privacy-safe reference sink that buffers canonical metric counters and can post them to a backend.
+- The canonical metric counters (connect attempts and successes, sessions created and restored, restore attempts, registry fetch and cache and stale, error by code).
+- The event-to-track bridge: every emitted `PartyLayerEvent` reaches the sink's `track()` once, named by its type string, with privacy-safe properties, from one central path in the client.
+
+The contracts live in two documents, and this guide does not restate their tables. See [Events](/docs/events) for the event payloads, the event to metric mapping, and the Event telemetry bridge property table; see the [metrics reference](https://github.com/PartyLayer/PartyLayer/blob/main/docs/METRICS.md) for the canonical metric names and the Event Track Counters section.
+
+---
+
+## How do I connect my telemetry vendor? [#how-to-write-a-vendor-adapter]
+
+A telemetry sink is an object with two required methods and four optional ones:
+
+- `track(event, properties?)` (required): a named event with optional properties.
+- `error(error, properties?)` (required): an error occurrence.
+- `increment(metric, value?)` (optional): a counter.
+- `gauge(metric, value)` (optional): a point-in-time value.
+- `flush()` (optional): push buffered data to the backend.
+- `isEnabled()` (optional): whether collection is on.
+
+The client feature-detects the optional methods, so a sink that implements only `track` and `error` is complete. Map each method onto your vendor's primitives. The rows below are a starting point; consult each vendor's current API for exact calls.
+
+| Method | OpenTelemetry | Sentry | Datadog |
+| --- | --- | --- | --- |
+| track | counter add, or span event on the active span | breadcrumb, or a captured message | increment a metric, or submit an event |
+| error | record the exception on the active span, or an error counter | capture the exception | increment an error metric, or submit an event |
+| increment | counter add | a metric increment | increment |
+| gauge | observable gauge | a metric gauge | gauge |
+| flush | force flush on the SDK provider (the API alone is a no-op) | flush the client | flush the buffer |
+| isEnabled | whether a provider is registered | whether the client is initialized | whether the agent is configured |
+
+For working code, see the [telemetry sinks example](https://github.com/PartyLayer/PartyLayer/tree/main/examples/telemetry-adapters): a zero-dependency console sink that renders records live, and an OpenTelemetry bridge built on `@opentelemetry/api` only. The OpenTelemetry sink is a no-op until the host application registers an OpenTelemetry SDK, which is the point of depending on the API package alone: the kit stays vendor neutral and the host owns the backend.
+
+---
+
+## What stays private? [#privacy]
+
+The telemetry interface carries only privacy-safe values. The bridge never sends raw party ids, session ids, transaction hashes, or origins; where an event's only distinguishing field is such an identifier, the property set is empty and the event count is the signal. The full per-event property set is the table on [Events](/docs/events#event-telemetry-bridge).
+
+Telemetry is opt in. When no sink is configured, the client uses a no-op and the bridge is skipped, so an unconfigured app has no overhead. Your own sink should honor the same rule: keep it disabled by default and gate sending behind explicit configuration.
+
+Where an identifier is genuinely needed for correlation, hash it with core's `hashForPrivacy` rather than sending it raw. Today the bridge sends none, so this matters mainly for properties you add yourself in your own instrumentation.
+
+---
+
+## How do I instrument token reads and writes? [#instrumenting-the-token-standard-path]
+
+The CIP-0056 hooks (`useTokenHoldings`, `useTransferInstructions`, `useTokenAllocations`, `useAllocationRequests`, and the write hooks) wrap a read or submit fetcher that the dApp supplies and hold no client, so they emit no telemetry themselves. Instrument the ledger read and write path in the fetcher your app already passes in.
+
+Wrap the fetcher once and record duration and outcome through your own sink. `TelemetryAdapter` is a type from `@partylayer/core`; install that package to import it.
+
+```ts
+import type { TelemetryAdapter } from '@partylayer/core';
+
+function instrumented<T>(
+  name: string,
+  fetcher: (signal?: AbortSignal) => Promise<T>,
+  telemetry: TelemetryAdapter,
+) {
+  return async (signal?: AbortSignal): Promise<T> => {
+    const start = Date.now();
+    try {
+      const result = await fetcher(signal);
+      telemetry.gauge?.(`${name}_ms`, Date.now() - start);
+      telemetry.track(`${name}:ok`, {});
+      return result;
+    } catch (err) {
+      telemetry.error(err as Error, { op: name });
+      throw err;
+    }
+  };
+}
+
+// Then pass the wrapped fetcher to the hook:
+//   useTokenHoldings({ read: instrumented('holdings', myReadFetcher, telemetry), ... })
+```
+
+The same wrap applies to a submit fetcher passed to `useChoice` or the typed write hooks. Keep the recorded properties non-identifying, exactly as the bridge does.
+
+---
+
+## How do I turn on logging? [#logging]
+
+Logging follows the same convention as telemetry: the kit is silent unless the application opts in. The default logger is a no-op, so with no logger configured the client prints nothing and never writes to a dApp's console uninvited.
+
+To print to the console, pass the standard `console`, which satisfies the `LoggerAdapter` shape:
+
+```ts
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'devnet',
+  app: { name: 'My dApp' },
+  logger: console,      // opt in to output
+  logLevel: 'info',     // debug | info | warn | error | silent (default info)
+});
+```
+
+`logLevel` sets verbosity. Filtering happens centrally in the client before the logger is called, so a logger never filters itself. `silent` suppresses everything.
+
+Every log line carries a machine readable payload as its second argument, so logs are structured, not just free text:
+
+```js
+{ event: 'session:connected', correlationId: 'a1b2c3d4e5f6', walletId: 'console', network: 'devnet' }
+```
+
+`event` is a stable machine readable name. Each emitted event produces exactly one structured line, at the level below. The safe fields are the same ones telemetry sends, reused rather than duplicated.
+
+| Event | Level |
+| --- | --- |
+| error | error |
+| session:networkMismatch | warn |
+| session:connected, session:disconnected | info |
+| registry:status, registry:updated, session:expired, tx:status, wallets:changed | debug |
+
+Failures at the internal call sites (registry fetch failed, session persist or restore failed) log at warn.
+
+### Correlation ids
+
+A short, non identifying correlation id is generated at the start of each multi step public operation (at minimum connect, session restore, signTransaction, and submitTransaction) and threaded through every log line and event during that operation, so a multi step wallet flow can be traced end to end. The id is random, never derived from party or session data, and browser safe (no node only mechanism), so two concurrent operations never share one.
+
+### Privacy
+
+Log payloads follow the telemetry rules exactly: no raw party ids, session ids, transaction hashes, or origins ever appear. Where an event's only distinguishing field is such an identifier, the payload carries only the `event` and the correlation id.
+
+---
+
+## Where do I go next? [#see-also]
+
+- [Event Specification](/docs/events)
+- [Metrics and Telemetry](https://github.com/PartyLayer/PartyLayer/blob/main/docs/METRICS.md)
+- [Privacy-aware reads on Canton](/docs/privacy-and-reads)
+- [Telemetry sinks example](https://github.com/PartyLayer/PartyLayer/tree/main/examples/telemetry-adapters)

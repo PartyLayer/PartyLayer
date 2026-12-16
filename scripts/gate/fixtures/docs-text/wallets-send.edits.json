@@ -1,0 +1,181 @@
+{
+  "page": "/docs/wallets/send",
+  "legacy": "wallets-send.legacy.txt",
+  "head": {
+    "title": "Send | PartyLayer",
+    "description": "Connect Send to a Canton dApp with PartyLayer and CIP-0103 on Devnet, Testnet or Mainnet. Set up discovery, message signing and transaction submission.",
+    "canonical": "https://partylayer.xyz/docs/wallets/send",
+    "ogUrl": "https://partylayer.xyz/docs/wallets/send"
+  },
+  "edits": [
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Send Wallet",
+        "Send Connect is a passkey-based Canton browser wallet. PartyLayer discovers it through canton:announceProvider and uses the wallet’s CIP-0103 provider for connections and requests. Sigilry is Send’s open-source implementation of the dApp connection API.",
+        "How Send Differs"
+      ],
+      "add": [
+        "Send",
+        "Send Connect is Send's passkey-based Canton browser wallet, a browser extension. PartyLayer discovers it through canton:announceProvider and uses the wallet’s CIP-0103 provider for connections and requests. Sigilry is Send’s open-source implementation of the dApp connection API.",
+        "How does Send differ from other wallets?"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Installation"
+      ],
+      "add": [
+        "How do I set it up?"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Existing apps should resolve @partylayer/core to version 0.16.2 or later for Send Connect’s network checks. Check your lockfile when updating the SDK."
+      ],
+      "add": [
+        "If you upgrade an older app, check that your lockfile resolves a single @partylayer/core."
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Connection Flow"
+      ],
+      "add": [
+        "What does the connection look like?"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Reading the Ledger",
+        "Send proxies the Canton v2 JSON Ledger API through Sigilry's ledgerApi RPC method. Use useLedgerApi for any read-side query:"
+      ],
+      "add": [
+        "How do I read the ledger?",
+        "Send answers the CIP-0103 ledgerApi method, which proxies the Canton v2 JSON Ledger API. Use useLedgerApi for read queries:"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "For active-contracts queries with eventFormat, see the Wallet Balances guide, Send accepts the same request shape as the other ledger-API-capable adapters.",
+        "Token Standard Transfers (CIP-56)"
+      ],
+      "add": [
+        "For active-contracts queries with eventFormat, see Wallet balances; Send accepts the same request shape as the other wallets that declare ledgerApi.",
+        "How do I send a CIP-0056 token transfer?"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "code: import { useSubmitTransaction } from '@partylayer/react';"
+      ],
+      "add": [
+        "code: import { useAccount, useSubmitTransaction } from '@partylayer/react';"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "code: const { submit } = useSubmitTransaction();"
+      ],
+      "add": [
+        "code: const { submitTransaction } = useSubmitTransaction();",
+        "code: const { party } = useAccount();"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "code: await submit({"
+      ],
+      "add": [
+        "code: await submitTransaction({"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "code:     actAs: [session.partyId],"
+      ],
+      "add": [
+        "code:     actAs: [party],"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "See Token Transfers for the full CIP-56 flow including the Scan /registry/transfer-instruction/v1/transfer-factory endpoint and the choice-context tagged-union shape.",
+        "Capability Matrix"
+      ],
+      "add": [
+        "See Token transfers for the full CIP-0056 flow including the Scan /registry/transfer-instruction/v1/transfer-factory endpoint and the choice-context tagged-union shape.",
+        "What does Send support?"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Network Support",
+        "Send Connect 0.6.5 exposes canton:devnet, canton:testnet and canton:mainnet. Select the same network in Send Connect and in PartyLayerKit. If the active wallet is on a different network, switch in the extension and reconnect before signing or submitting.",
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Which networks does Send support?",
+        "Send Connect supports Devnet, Testnet and Mainnet. Select the same network in Send Connect and in PartyLayerKit. If the active wallet is on a different network, switch in the extension and reconnect before signing or submitting.",
+        "Note"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [],
+      "add": [
+        "How do I confirm the connection works?",
+        "Open your dApp, click Connect and choose Send. After the passkey prompt, the account button shows your party ID and the network you selected. To check ledger access, render the LedgerEndDisplay example above: it prints the current ledger offset. To check a submission, confirm the update on the ledger as described in Transaction lifecycle."
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "Transaction errors with hint \"Execute Unknown on Unknown\", legacy Amulet_Transfer exercise on Splice.Amulet:Amulet. Migrate to CIP-56 TransferFactory_Transfer; see Token Transfers.",
+        "Security Notes"
+      ],
+      "add": [
+        "Transaction errors with hint \"Execute Unknown on Unknown\", legacy Amulet_Transfer exercise on Splice.Amulet:Amulet. Migrate to the CIP-0056 TransferFactory_Transfer choice; see Token transfers.",
+        "How does Send keep keys and sessions safe?"
+      ]
+    },
+    {
+      "reason": "Content pass on the Send page: the H1 matches the registry name and page title ('Send'); Send Connect is explained as Send's browser extension; headings answer a question; the @partylayer/core 0.16.2 floor and the Send Connect 0.6.5 pin are dropped (stale version pins); ledgerApi is described as the CIP-0103 method it is; the transfer snippet used `submit`, which useSubmitTransaction does not return (it returns submitTransaction), and an undeclared session; CIP-56 becomes CIP-0056; a verification step comes before troubleshooting (task-page order).",
+      "remove": [
+        "CIP-56 Token Standard guide"
+      ],
+      "add": [
+        "CIP-0056 token transfer guide"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "signTransaction, not supported; fused into prepareExecute. Calling it throws CapabilityNotSupportedError pointing at submitTransaction."
+      ],
+      "add": [
+        "signTransaction, not supported; fused into prepareExecute. Calling it throws CapabilityNotSupportedError; use submitTransaction instead."
+      ]
+    }
+  ]
+}

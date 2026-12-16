@@ -1,0 +1,425 @@
+---
+title: 'CIP-0103: interface, integration and limits'
+metaTitle: 'CIP-0103: Canton provider integration and compatibility'
+navTitle: 'CIP-0103 provider'
+description: 'How PartyLayer implements CIP-0103 on Canton: the ten provider methods, four events, error codes, where the SDK differs from upstream, and conformance tests.'
+appliesTo:
+  - '@partylayer/sdk >=0.24.1'
+  - '@partylayer/provider >=0.7.2'
+lastVerified: '2026-12-15'
+---
+
+CIP-0103 is the Canton dApp standard: it defines how a dApp and a wallet talk on the Canton Network, through ten request methods and four events. PartyLayer implements it on both sides: its kit and hooks call CIP-0103 for you, and `@partylayer/provider` gives you the raw provider interface, typed errors and conformance tests when you need them.
+
+For which wallets declare CIP-0103 native support, with the evidence recorded for each, see the [Canton wallet directory](/wallets).
+
+<Callout type="note">
+
+**Sources.** Semantics on this page come from [the CIP-0103 specification](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md). Request and response shapes were read from the published type declarations of [@canton-network/core-wallet-dapp-rpc-client](https://www.npmjs.com/package/@canton-network/core-wallet-dapp-rpc-client) at version 1.14.0, which the standard's authors ship, **reviewed 2026-10-23**. Later upstream releases may differ. For the reasoning behind the standard rather than its mechanics, read Canton's own [Scaling Canton Apps](https://www.canton.network/blog/scaling-canton-apps-with-a-standard-for-wallet-and-app-interoperability) and [Canton Unlocks the Wallet Stack](https://www.canton.network/blog/canton-unlocks-wallet-stack) rather than a paraphrase here. Where those sources and this SDK disagree, the [divergences](#divergences) section says so.
+
+</Callout>
+
+## Which integration path should I use? [#integration-paths]
+
+PartyLayer supports two ways to integrate:
+
+- **PartyLayer connection kit** (recommended), Use `PartyLayerKit` and React hooks. The SDK abstracts CIP-0103 behind a higher-level API.
+- **Native CIP-0103 Provider**, Work directly with the CIP-0103 provider interface. Useful when the attached wallet supplies the required native requests and events.
+
+## What does the provider interface look like? [#provider-api]
+
+The CIP-0103 provider uses a JSON-RPC-style `request()` method:
+
+```typescript
+interface CIP0103Provider {
+  request<T>(args: { method: string; params?: unknown }): Promise<T>;
+  on<T>(event: string, listener: (data: T) => void): CIP0103Provider;
+  emit<T>(event: string, ...args: T[]): boolean;
+  removeListener<T>(event: string, listener: (data: T) => void): CIP0103Provider;
+}
+```
+
+## Which ten methods must a provider answer? [#methods]
+
+### connect
+
+Establish a connection to the wallet.
+
+```typescript
+const result = await provider.request<CIP0103ConnectResult>({
+  method: 'connect',
+});
+// → { isConnected: true }
+```
+
+### disconnect
+
+```typescript
+await provider.request({ method: 'disconnect' });
+```
+
+### isConnected
+
+```typescript
+const status = await provider.request<CIP0103ConnectResult>({
+  method: 'isConnected',
+});
+// → { isConnected: true/false }
+```
+
+### status
+
+Get full provider status including connection, provider info, network, and session.
+
+```typescript
+const status = await provider.request<CIP0103StatusEvent>({
+  method: 'status',
+});
+// → { connection: {...}, provider: { id, version, providerType }, network?: {...}, session?: {...} }
+```
+
+### getActiveNetwork
+
+Get the active network in CAIP-2 format.
+
+```typescript
+const network = await provider.request<CIP0103Network>({
+  method: 'getActiveNetwork',
+});
+// → { networkId: 'canton:da-mainnet', ...walletNetworkDetails }
+```
+
+### listAccounts
+
+```typescript
+const accounts = await provider.request<CIP0103Account[]>({
+  method: 'listAccounts',
+});
+// → [{ primary: true, partyId: '...', status: 'allocated', ... }]
+```
+
+### getPrimaryAccount
+
+```typescript
+const account = await provider.request<CIP0103Account>({
+  method: 'getPrimaryAccount',
+});
+// → { primary: true, partyId: '...', publicKey: '...', status: 'allocated' }
+```
+
+### signMessage
+
+```typescript
+const signature = await provider.request<string>({
+  method: 'signMessage',
+  params: { message: 'Hello Canton!' },
+});
+// Signature encoding is defined by the wallet; verify exact bytes and authorized keys.
+```
+
+### prepareExecute
+
+Prepare and submit a Daml command for execution.
+
+```typescript
+await provider.request({
+  method: 'prepareExecute',
+  params: preparedSubmission, // Valid application-owned Daml commands and required fields.
+});
+```
+
+### ledgerApi
+
+Proxy requests to the Canton Ledger API through the wallet.
+
+```typescript
+const result = await provider.request<{ response: string }>({
+  method: 'ledgerApi',
+  params: { requestMethod: 'get', resource: '/v2/state/ledger-end' },
+}); // CIP-0103 shape: the node's JSON body as a string. Some wallets return it parsed;
+// readLedgerOffset(result) from @partylayer/sdk reads either.
+```
+
+## Which four events can a provider emit? [#events]
+
+### statusChanged
+
+Emitted when the provider status changes.
+
+```typescript
+provider.on('statusChanged', (status: CIP0103StatusEvent) => {
+  console.log('Connection:', status.connection.isConnected);
+  console.log('Provider:', status.provider.id);
+});
+```
+
+### accountsChanged
+
+```typescript
+provider.on('accountsChanged', (accounts: CIP0103Account[]) => {
+  console.log('Accounts:', accounts.map(a => a.partyId));
+});
+```
+
+### txChanged
+
+Transaction lifecycle events (pending → signed → executed or failed).
+
+```typescript
+provider.on('txChanged', (event: CIP0103TxChangedEvent) => {
+  switch (event.status) {
+    case 'pending':
+      console.log('TX pending:', event.commandId);
+      break;
+    case 'signed':
+      console.log('TX signed:', event.payload.signature);
+      break;
+    case 'executed':
+      console.log('TX executed:', event.payload.updateId);
+      break;
+    case 'failed':
+      console.log('TX failed:', event.commandId);
+      break;
+  }
+});
+```
+
+### connected
+
+Emitted when an async connect completes.
+
+```typescript
+provider.on('connected', (result: CIP0103ConnectResult) => {
+  console.log('Async connect completed:', result.isConnected);
+});
+```
+
+## Where do the upstream client and this SDK differ? [#divergences]
+
+This section lists where three sources differ: the specification's method table, the types published in [@canton-network/core-wallet-dapp-rpc-client](https://www.npmjs.com/package/@canton-network/core-wallet-dapp-rpc-client) (read at version 1.14.0), and the PartyLayer SDK. The specification is authoritative. Some differences are optional extensions, others are compatibility limits. Passing the conformance suite does not certify a wallet or a deployment.
+
+The standard remains authoritative. Some differences are optional extensions; others are compatibility limits and versioned migration requirements. A passing local fixture does not certify every wallet or deployment.
+
+### 1. prepareExecuteAndWait is in the client, not in the spec's method table
+
+The upstream `RpcTypes` map declares `prepareExecuteAndWait` as a first-class key returning `{ tx: TxChangedExecutedEvent }`. The specification's synchronous method table does not list it: there, `prepareExecute` returns void and the result arrives as a `txChanged` event.
+
+This SDK uses it. PartyLayer's WalletConnect and Send integrations both call it, because a single call that returns the executed transaction is far easier to build a UI around than a void call plus an event subscription. Our `CIP0103_METHODS` includes the optional verb, while `CIP0103_MANDATORY_METHODS` retains the ten normative methods. Generic providers fall back only for explicit unsupported-method errors; accepted or uncertain submissions are never replayed to obtain a better receipt.
+
+### 2. messageSignature exists upstream and not here
+
+Upstream declares a `messageSignature` key with three payload shapes, `pending`, `signed` and `failed`, mirroring the transaction lifecycle for message signing. It is not in the specification's event table, and PartyLayer's hooks do not expose it; `useSignMessage` returns the signature directly.
+
+### 3. Events and methods share one map upstream
+
+Upstream `RpcTypes` has fourteen keys. Ten are the spec's methods, and `accountsChanged` and `txChanged` sit alongside them as keys of the same map, each typed as a function returning its event payload. The spec lists those two as events, not methods.
+
+**This is our interpretive choice:** we split them, exposing methods through `request()` and events through `on()`, because a dApp subscribes to an event and calls a method, and collapsing both into one map makes that distinction invisible at the call site. The upstream shape is a faithful description of the transport, where everything is a JSON-RPC exchange. Neither is wrong; they describe different layers.
+
+### 4. statusChanged is a spec event with no upstream key
+
+The spec lists `statusChanged` as an event carrying `StatusEvent`. Upstream has no such key: it exposes `status` as a method returning `StatusEvent` and leaves the change notification out of the typed map. We implement the event, following the spec.
+
+### 5. connected only exists in the asynchronous variant
+
+Our `CIP0103_EVENTS` constant lists four events, and the fourth, `connected`, comes from the spec's **asynchronous** dApp API, where `connect` returns a `userUrl` and the wallet emits `connected` once login completes. A purely synchronous provider never emits it.
+
+`CIP0103_EVENTS` lists all four events, including `connected`, which only asynchronous wallets emit. A dApp cannot know in advance which variant a wallet implements, and subscribing to an event that never fires is harmless. For a synchronous wallet, treat `connected` as optional.
+
+### 6. completionOffset is optional
+
+Upstream's executed payload is `{ updateId, completionOffset }`. PartyLayer's `TxReceipt` carries `completionOffset` only when the wallet reports it together with an update id, and never fills in a default. If you need an offset and the receipt has none, read it with `ledgerApi`.
+
+Combined-only wallets submit directly. A transaction hash is never a signature, a command ID is never a ledger update ID, and missing completion offsets are never filled with zero. Signed/executed events require actual complete evidence; lost submit responses remain unknown. Use independent read-only reconciliation for application confirmation.
+
+## How do I use CIP-0103 directly in a dApp? [#implement-dapp]
+
+You have two options and they differ in how much of the standard you touch. Use the SDK and you never write a `request()` call; use the provider directly and you own the whole surface.
+
+The SDK route, which is what most applications want: [Quick Start](/docs/quick-start) has the working version. The provider route, when you are building something the SDK does not cover:
+
+```typescript
+import { discoverProviders, isCIP0103Provider } from '@partylayer/provider';
+
+// 1. Find injected and announced providers.
+const providers = await discoverProviders();
+const cip = providers.filter((p) => isCIP0103Provider(p.provider));
+
+// 2. Connect. Note both flags: a wallet can be reachable but not on a network.
+const provider = cip[0].provider;
+const conn = await provider.request<{
+  isConnected: boolean;
+  isNetworkConnected: boolean;
+  reason?: string;
+  networkReason?: string;
+  userUrl?: string;
+}>({ method: 'connect' });
+
+if (conn.userUrl) {
+  // Asynchronous wallet: send the user here, then wait for the 'connected' event.
+  window.open(conn.userUrl, '_blank');
+}
+
+// 3. Read the account. partyId is what the ledger knows the user as.
+const account = await provider.request<{ partyId: string; primary: boolean }>({
+  method: 'getPrimaryAccount',
+});
+```
+
+Two things worth doing that the standard does not force you to do. Check `isNetworkConnected` as well as `isConnected`, because they are separate flags with separate reason strings and a wallet that is open but has no network will satisfy the first and fail every subsequent call. And handle `userUrl` on the connect result even if you only expect synchronous wallets, since its presence is the only signal that you are talking to an asynchronous one.
+
+## How do I implement CIP-0103 in a wallet? [#implement-wallet]
+
+CIP-0103 requires a wallet to answer all ten methods, emit the three synchronous events, and use the error codes below; `4200` (Unsupported Method) is for methods outside that list, and PartyLayer's conformance suite fails a mandatory method that answers `4200` or `-32601`. For PartyLayer, three working methods are enough to be useful: `connect`, `signMessage` and `prepareExecute`. Everything else is transport.
+
+- **Answer every method, including ones you do not support.** A method you cannot honour yet returns a coded error such as `-32004` or `4100` (Unauthorized), never `4200` or `-32601`. Silence, or a rejection with no code, is what breaks dApps: the caller cannot tell refusal from failure.
+- **Announce yourself.** Provider discovery is how a dApp finds you without a per-wallet integration. See [Generic bridge](/docs/generic-bridge) for the two discovery paths and what each requires.
+- **Emit txChanged for every phase you reach.** The lifecycle is `pending`, `signed`, `executed`, `failed`. A wallet that only emits the terminal state leaves a dApp unable to show progress, which is where the pressure to poll comes from.
+- **If you are a remote or server-side wallet, implement the async variant.** Return a `userUrl` from `connect` and `prepareExecute`, and emit `connected` after login. That is what the variant is for, and it avoids pretending a multi-step flow is synchronous.
+
+## How do I check conformance? [#conformance]
+
+`runCIP0103ConformanceTests(provider)` checks any CIP-0103 provider object you pass it: the interface shape, that all ten methods answer, event subscription, error shape and lifecycle. The `partylayer-conformance run-cip0103` command runs the same suite against PartyLayer's own provider; to test your wallet, call the function with your provider. The function lives in a second entry of the package, so import it by path.
+
+```typescript
+import { runCIP0103ConformanceTests } from '@partylayer/conformance-runner/dist/cip0103-tests';
+
+const report = await runCIP0103ConformanceTests(provider);
+
+console.log(`${report.passed}/${report.total} passed`);
+for (const r of report.results.filter((x) => !x.passed)) {
+  console.log(r.category, r.name, r.error);
+}
+```
+
+Results are grouped as `interface`, `method`, `event`, `error` and `lifecycle`, so a failure tells you which obligation you missed rather than only that something is wrong. What it does not do is tell you whether your wallet is correct: it checks that the interface is honoured, not that a signature is valid or a transaction reached the ledger.
+
+## How do I get a provider from the client? [#bridge]
+
+Wrap your `PartyLayerClient` as a CIP-0103 provider using `asProvider()`:
+
+```typescript
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'mainnet',
+  app: { name: 'My dApp' },
+});
+
+// Bridge to CIP-0103
+const provider = client.asProvider();
+
+// Now use standard CIP-0103 methods
+const result = await provider.request({ method: 'connect' });
+const accounts = await provider.request({ method: 'listAccounts' });
+```
+
+<Callout type="tip">
+
+Use the bridge when you need to expose a CIP-0103 compliant interface to third-party libraries or tools that expect a raw CIP-0103 provider.
+
+</Callout>
+
+## How do I discover providers? [#discovery]
+
+```typescript
+import {
+  discoverInjectedProviders,
+  discoverProviders,
+  waitForProvider,
+  isCIP0103Provider,
+} from '@partylayer/provider';
+
+// Scan the injected globals (window.canton, cantonWallet, consoleWallet, splice)
+const injected = discoverInjectedProviders();
+// → [{ id: 'canton.console', provider: CIP0103Provider, source: 'injected' }, ...]
+
+// Injected and announced (canton:announceProvider) providers together
+const all = await discoverProviders();
+
+// Wait for a specific injected provider to appear (returns null if not found)
+const discovered = await waitForProvider('console', 5000);
+if (discovered) {
+  console.log('Found:', discovered.id, discovered.provider);
+}
+
+// Duck-type check
+if (isCIP0103Provider((window as { canton?: Record<string, unknown> }).canton?.console)) {
+  console.log('Console wallet is CIP-0103 compliant');
+}
+```
+
+## How do I convert network ids (CAIP-2)? [#network-utils]
+
+Convert between PartyLayer network IDs and CAIP-2 format:
+
+```typescript
+import { toCAIP2Network, fromCAIP2Network, isValidCAIP2 } from '@partylayer/provider';
+
+toCAIP2Network('mainnet');           // → { networkId: 'canton:da-mainnet' }
+fromCAIP2Network('canton:da-testnet'); // → 'testnet'
+isValidCAIP2('canton:da-mainnet');  // → true
+isValidCAIP2('not-a-network');      // → false (no colon separator)
+```
+
+Wallets name the same network in several ways: `canton:devnet`, `canton:da-devnet`, or Console's `CANTON_NETWORK_DEV` (and `CANTON_NETWORK`, which is mainnet). `resolveReportedNetwork` picks the network a wallet reported, keeping one it cannot map instead of assuming yours, so `detectNetworkMismatch` reports it:
+
+```typescript
+import { resolveReportedNetwork, detectNetworkMismatch } from '@partylayer/core';
+
+const reading = resolveReportedNetwork([status.network?.networkId, account.networkId], 'devnet');
+// → { network: 'CANTON_NETWORK', reported: true }
+detectNetworkMismatch('devnet', reading.network);
+// → { expected: 'canton:da-devnet', actual: 'canton:da-mainnet' }
+// reported: false means the wallet named no network and 'devnet' is unverified.
+```
+
+## Which errors can a provider return? [#error-model]
+
+CIP-0103 uses `ProviderRpcError` with EIP-1193 and EIP-1474 numeric error codes:
+
+### EIP-1193 Codes
+
+```typescript
+// 4001, User Rejected
+// 4100, Unauthorized
+// 4200, Unsupported Method
+// 4900, Disconnected
+// 4901, Chain Disconnected
+```
+
+### EIP-1474 Codes
+
+```typescript
+// -32700, Parse Error
+// -32600, Invalid Request
+// -32601, Method Not Found
+// -32602, Invalid Params
+// -32603, Internal Error
+// -32000, Invalid Input
+// -32002, Resource Unavailable (also an unknown submission outcome)
+// -32003, Transaction Rejected (the wallet or ledger refused it)
+// -32005, Limit Exceeded
+```
+
+### Error Mapping
+
+The PartyLayer code stays in `data.originalCode`. A `ledgerApi` error keeps the wallet's own numeric code (a `4100` scope refusal stays `4100`, a `-32602` stays `-32602`). A submission whose outcome is unknown is `-32002` with `originalCode: 'SUBMISSION_OUTCOME_UNKNOWN'`: it may still commit, so confirm it on the ledger and never send it again. Other `-32002` causes (a blocked approval window, a missing wallet) sent nothing. A transaction the wallet or ledger reported failed is `-32003`; a user rejection before submission stays `4001`.
+
+Convert between PartyLayer errors and CIP-0103 RPC errors:
+
+```typescript
+import { toProviderRpcError, toPartyLayerError } from '@partylayer/provider';
+
+// PartyLayer → CIP-0103
+const rpcError = toProviderRpcError(new UserRejectedError('connect')); // UserRejectedError from @partylayer/core
+// → ProviderRpcError { code: 4001, message: 'User rejected connect', data: { originalCode: 'USER_REJECTED', ... } }
+
+// CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
+// prepareExecute / prepareExecuteAndWait (or an unknown method) stays
+// SUBMISSION_OUTCOME_UNKNOWN; only other methods map it to WALLET_NOT_INSTALLED.
+// For those methods a bare -32000 is also unknown (not TIMEOUT), and a bare
+// -32003 is a ledger/wallet failure (transactionStatus 'failed'), not USER_REJECTED.
+const plError = toPartyLayerError(rpcError, { method: 'connect' });
+// → PartyLayerError { code: 'USER_REJECTED' }
+```

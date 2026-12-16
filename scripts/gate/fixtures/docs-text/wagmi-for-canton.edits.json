@@ -1,0 +1,165 @@
+{
+  "page": "/docs/wagmi-for-canton",
+  "legacy": "wagmi-for-canton.legacy.txt",
+  "head": {
+    "title": "wagmi for Canton developers | PartyLayer",
+    "description": "Map the wagmi mental model onto Canton honestly: what ports mechanically, and the seven places the analogy breaks, including why there is no useReadContract when there is no public state and why useSwitchChain has no working equivalent today.",
+    "canonical": "https://partylayer.xyz/docs/wagmi-for-canton",
+    "ogUrl": "https://partylayer.xyz/docs/wagmi-for-canton"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Port a wagmi app to Canton with PartyLayer: which hooks map one to one, and seven places the EVM model does not apply, from private reads to network switching.",
+      "reason": "The description was 242 characters; search results show 120-160, so it is rewritten to 159."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and the Canton Network and answers what the page is for. The pinned wagmi version (3.7.7, verified 2026-09-03) was stale, and 'most likely to go stale without anything telling us' was process wording. The heading 'The first thing that will confuse you' read as informal; it now asks the question it answers. The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [
+        "If you have built an EVM frontend, you already know most of the shape of a Canton one. This page maps what you know onto what PartyLayer gives you, and then spends most of its length on the places where the analogy stops working, because those are the ones that cost time.",
+        "ℹ️ Note",
+        "Sources and versions. wagmi hook names were read from wagmi's own hook reference at version 3.7.7, verified 2026-09-03. The version is pinned here because it is the claim on this page most likely to go stale without anything telling us: wagmi renames hooks across majors. Both matter, because wagmi renamed several hooks in v3 and a mapping written from memory would be wrong on the most familiar one: useAccount no longer exists in wagmi. It is useConnection now.",
+        "The first thing that will confuse you"
+      ],
+      "add": [
+        "PartyLayer gives Canton dApps a wagmi-like React API: a root provider, useAccount, useConnect, useSignMessage and a ConnectButton. Connection and signing port almost one to one. Reads, writes and networks do not, because the Canton Network is private by default and contract-based. This page maps what ports and explains the seven places where the EVM model does not apply.",
+        "Note",
+        "wagmi hook names follow wagmi's hook reference for version 3.x. wagmi v3 renamed useAccount to useConnection.",
+        "Why does PartyLayer have a useAccount hook?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "What maps cleanly"
+      ],
+      "add": [
+        "What maps one to one?"
+      ]
+    },
+    {
+      "reason": "The table header no longer pins a stale wagmi version. The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [
+        "wagmi 3.7.7"
+      ],
+      "add": [
+        "wagmi 3.x"
+      ]
+    },
+    {
+      "reason": "'Adapters replace connectors' led with adapters; CIP-0103 wallets are detected, so there are no connectors to list.",
+      "remove": [
+        "One provider at the root. Adapters replace connectors."
+      ],
+      "add": [
+        "One provider at the root. CIP-0103 wallets are detected, so there are no connectors to list."
+      ]
+    },
+    {
+      "reason": "useAccount returns party (and address), not partyId.",
+      "remove": [
+        "Reports the connected party id, not an address."
+      ],
+      "add": [
+        "Returns party (also as address), the connected Canton party id."
+      ]
+    },
+    {
+      "reason": "The table header no longer pins a stale wagmi version. The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [
+        "code: // wagmi 3.x"
+      ],
+      "add": []
+    },
+    {
+      "reason": "The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [],
+      "add": [
+        "code: import { PartyLayerKit, ConnectButton, useAccount } from '@partylayer/react';"
+      ]
+    },
+    {
+      "reason": "The comparison block is split: wagmi's imports in their own block, and the PartyLayer example as a complete component.",
+      "remove": [
+        "code: // PartyLayer",
+        "code: import { PartyLayerKit, ConnectButton, useAccount, useConnect } from '@partylayer/react';",
+        "code: "
+      ],
+      "add": []
+    },
+    {
+      "reason": "The example read partyId from useAccount(), which has no such field (session-hooks.ts); it reads party.",
+      "remove": [
+        "code:   const { partyId, isConnected } = useAccount();"
+      ],
+      "add": [
+        "code:   const { party, isConnected } = useAccount();"
+      ]
+    },
+    {
+      "reason": "The example read partyId from useAccount(), which has no such field (session-hooks.ts); it reads party.",
+      "remove": [
+        "code:   return <span>{partyId}</span>;"
+      ],
+      "add": [
+        "code:   return <span>{party}</span>;"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Where the analogy breaks"
+      ],
+      "add": [
+        "Where does the EVM model not apply?"
+      ]
+    },
+    {
+      "reason": "Names the entry point of the query hooks and fixes a missing space.",
+      "remove": [
+        "Private reads require an authorized party context. useLedgerApi uses the connected wallet. useTokenHoldings and useDamlContractwrap application-supplied readers: the application must enforce authorization and scope their cache keys by party, network and data source. Different authorized parties can see different results. Privacy and reads covers how visibility actually works."
+      ],
+      "add": [
+        "Private reads require an authorized party context. useLedgerApi uses the connected wallet. useTokenHoldings and useDamlContract (from @partylayer/react/query) wrap readers your application supplies: the application must enforce authorization and scope their cache keys by party, network and data source. Different authorized parties can see different results. Privacy and reads covers how visibility actually works."
+      ]
+    },
+    {
+      "reason": "The gas section linked Performance (bundle size), not cost; it names the cost hook and CostPreview.",
+      "remove": [
+        "There is no gas price to estimate and no priority fee to bid. Canton charges for traffic, and the cost of a submission can be read before you submit it rather than estimated. See Performance for the measured side, and the cost hooks for pre-submission estimates. Nothing here corresponds to useEstimateFeesPerGas."
+      ],
+      "add": [
+        "There is no gas price to estimate and no priority fee to bid. Canton charges for traffic. Your validator's prepare step can return the traffic cost of a transaction before it is submitted; useTransactionCostEstimate (from @partylayer/react/query) wraps that call, and CostPreview displays the result. See the cost hooks. Nothing here corresponds to useEstimateFeesPerGas."
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ Warning"
+      ],
+      "add": [
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "If you are porting an app"
+      ],
+      "add": [
+        "How do I port a wagmi app?"
+      ]
+    },
+    {
+      "reason": "'Several wallets do not implement signing at all' is not true (every registry wallet declares signMessage); what differs is combined sign-and-submit.",
+      "remove": [
+        "Check the wallet directory for what your target wallets actually support through their adapters. Capability flags there map to specific hooks, and several wallets do not implement signing at all."
+      ],
+      "add": [
+        "Check the supported wallets for what each wallet supports. Most wallets sign and submit a transaction in one step, so use useSubmitTransaction rather than a separate sign call; Bron signs but does not submit."
+      ]
+    }
+  ]
+}

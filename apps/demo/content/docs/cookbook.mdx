@@ -1,0 +1,350 @@
+---
+title: 'Pattern Cookbook'
+navTitle: 'Pattern cookbook'
+description: 'Nine copy-paste PartyLayer recipes for Canton dApps: connect, sign, submit, reconnect, disconnect, React Query, frameworks, errors and capability checks.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in [PartyLayer Studio](https://studio.partylayer.xyz), where you can edit the code and run it against a mock CIP-0103 wallet (the links open Studio's home; pick the named scenario there), and ends with a **“When not to use”** note. PartyLayer is MIT-licensed and open source.
+
+## 1. Connect a wallet [#connect-a-wallet]
+
+List the available wallets with `useWallets()` and connect with `useConnect()`. After a successful connect the active party is available from `useAccount()`.
+
+```tsx
+import { PartyLayerKit, useWallets, useConnect, useAccount } from '@partylayer/react';
+
+function ConnectPanel() {
+  const { wallets } = useWallets();
+  const { connect, isConnecting, error } = useConnect();
+  const { party } = useAccount();
+
+  if (party) return <p>Connected, {party}</p>;
+
+  return (
+    <>
+      {wallets.map((w) => (
+        <button key={String(w.walletId)} disabled={isConnecting}
+          onClick={() => connect({ walletId: w.walletId })}>
+          {isConnecting ? 'Connecting…' : 'Connect ' + w.name}
+        </button>
+      ))}
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp">
+      <ConnectPanel />
+    </PartyLayerKit>
+  );
+}
+```
+
+[Try it live in Studio → “Connect a wallet”](https://studio.partylayer.xyz)
+
+<Callout type="warning" title="When not to use">
+
+Connect is a **browser** wallet flow, it needs a user gesture and a wallet extension/provider, so it has no place in server-side or headless code. Don’t call `connect()` on mount or automatically; trigger it from an explicit user action. To revive an *existing* session after a reload, use Reconnect (recipe 4), not a fresh connect.
+
+</Callout>
+
+## 2. Sign a message [#sign-a-message]
+
+`useSignMessage()` asks the connected wallet to sign an arbitrary string and returns the signature, the signing party, and the original message.
+
+```tsx
+import { useSignMessage } from '@partylayer/react';
+
+function SignButton() {
+  const { signMessage, isSigning, error } = useSignMessage();
+
+  async function onSign() {
+    const signed = await signMessage({ message: 'Sign in to My dApp' });
+    if (signed) {
+      console.log(signed.signature, signed.partyId, signed.message);
+    }
+  }
+
+  return (
+    <>
+      <button onClick={onSign} disabled={isSigning}>
+        {isSigning ? 'Signing…' : 'Sign message'}
+      </button>
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+```
+
+[Try it live in Studio → “Sign a message”](https://studio.partylayer.xyz)
+
+<Callout type="warning" title="When not to use">
+
+A signed message proves control of a key at a **single moment**, it is not an ongoing session and it changes no on-chain state. Don’t use it as a session substitute (track the session via `useAccount()` / `useSession()`), and don’t use it to move funds or update a contract, that’s a transaction (recipe 3).
+
+</Callout>
+
+## 3. Submit a transaction [#submit-a-transaction]
+
+`useSubmitTransaction()` asks the wallet to sign and execute your command payload (`signedTx`, which your app builds: `commands` and any disclosures) in one approval, and resolves a receipt whose fields (`updateId`, `commandId`, `transactionHash`) are each optional. After an `unknown` outcome the hook refuses further submits until you call `acknowledgeUnknown()`; [`useTransactionFlow`](/docs/transaction-lifecycle) tracks and reconciles that for you. The wallet also emits a `txChanged` lifecycle (`pending → signed → executed`) you can subscribe to for a live status.
+
+```tsx
+import { useState } from 'react';
+import { useSubmitTransaction } from '@partylayer/react';
+
+function SubmitButton({ signedTx }: { signedTx: unknown }) {
+  const { submitTransaction, isSubmitting, error } = useSubmitTransaction();
+  const [updateId, setUpdateId] = useState<string | null>(null);
+
+  async function onSubmit() {
+    const receipt = await submitTransaction({ signedTx });
+    if (receipt) setUpdateId(receipt.updateId ?? null);
+  }
+
+  return (
+    <>
+      <button onClick={onSubmit} disabled={isSubmitting}>
+        {isSubmitting ? 'Submitting…' : 'Submit transaction'}
+      </button>
+      {updateId && <p>Executed, updateId {updateId}</p>}
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+```
+
+[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz) (watch the Pending → Signed → Executed stepper).
+
+<Callout type="warning" title="When not to use">
+
+Submit is **capability-gated**: it works only when the connected wallet supports it. Otherwise the call resolves `null` and `error` is a `CapabilityNotSupportedError`. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2.
+
+</Callout>
+
+## 4. Reconnect a session (transient resilience) [#reconnect-a-session]
+
+`useSession().restore()` re-probes the live wallet and rehydrates the session: status moves `connected → reconnecting → connected`. This is the same path that runs on a page reload, so a transient provider drop heals itself with no fresh login.
+
+```tsx
+import { useSession, useAccount } from '@partylayer/react';
+
+function ReconnectButton() {
+  const { restore } = useSession();
+  const { status } = useAccount(); // 'connected' | 'reconnecting' | 'disconnected' | ...
+
+  return (
+    <button onClick={() => restore()}>
+      Reconnect (status: {status})
+    </button>
+  );
+}
+```
+
+[Try it live in Studio → “Session resilience, reconnect”](https://studio.partylayer.xyz)
+
+<Callout type="warning" title="When not to use">
+
+`restore()` re-probes an **existing** session (reload / transient drop), it is not a fresh login. If there is no session to revive it simply lands `disconnected`; for a first-time connection use recipe 1. And after an *explicit* disconnect (recipe 5) restore won’t bring it back, that’s intentional.
+
+</Callout>
+
+## 5. Handle a terminal disconnect [#terminal-disconnect]
+
+`useSession().disconnect()` ends the session deliberately. It is **terminal**: the session is cleared and never auto-reconnects, which is exactly the resilience boundary, a transient drop reconnects, an explicit disconnect does not.
+
+```tsx
+import { useSession, useAccount } from '@partylayer/react';
+
+function DisconnectButton() {
+  const { disconnect } = useSession();
+  const { isConnected } = useAccount();
+
+  if (!isConnected) return <span>Disconnected</span>;
+  return <button onClick={() => disconnect()}>Disconnect</button>;
+}
+```
+
+[Try it live in Studio → “Session resilience, disconnect”](https://studio.partylayer.xyz)
+
+<Callout type="warning" title="When not to use">
+
+Use this only for a **user-intended** sign-out. Don’t call `disconnect()` on a transient network blip you actually want to recover from, that suppresses auto-reconnect; let the resilience path (recipe 4) handle transient drops instead.
+
+</Callout>
+
+## 6. PartyLayer + React Query [#react-query]
+
+`@partylayer/react` uses TanStack Query as a peer dependency, and the `@partylayer/react/query` entry point provides mutation and query versions of the hooks. Use them when your app already manages server state with React Query: connect is a mutation, the wallet list is a query, and both share your `QueryClient`.
+
+```tsx
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PartyLayerKit, useAccount } from '@partylayer/react';
+import { useConnect, useWallets } from '@partylayer/react/query';
+
+function ConnectWithQuery() {
+  const { wallets = [], isLoading } = useWallets();
+  const { connect, isPending, error } = useConnect();
+  const { party } = useAccount();
+
+  if (party) return <p>Connected, {party}</p>;
+  if (isLoading) return <p>Loading wallets…</p>;
+
+  return (
+    <>
+      {wallets.map((w) => (
+        <button key={String(w.walletId)} disabled={isPending} onClick={() => connect({ walletId: w.walletId })}>
+          {w.name}
+        </button>
+      ))}
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+
+const queryClient = new QueryClient();
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <PartyLayerKit network="devnet" appName="My dApp">
+        <ConnectWithQuery />
+      </PartyLayerKit>
+    </QueryClientProvider>
+  );
+}
+```
+
+[Try it live in Studio → “React Query + DevTools”](https://studio.partylayer.xyz)
+
+<Callout type="warning" title="When not to use">
+
+Only reach for this if you already use (or want) React Query. PartyLayer’s built-in hooks are reactive on their own, for non-React apps or simple cases, adding a query client is extra weight for no gain.
+
+</Callout>
+
+## 7. Multi-framework (React / Vue / Vanilla) [#multi-framework]
+
+The same connect flow across the three bindings. React uses `useConnect()`; Vue uses `@partylayer/vue`’s plugin + composables; Vanilla uses the SDK client directly.
+
+```tsx
+// React, @partylayer/react
+import { useConnect, useWallets } from '@partylayer/react';
+const { wallets } = useWallets();
+const { connect } = useConnect();
+// connect({ walletId: wallets[0].walletId })
+```
+
+```html
+<!-- Vue, @partylayer/vue -->
+<script setup>
+  import { useSession, useAccount } from '@partylayer/vue';
+  const { connect, isConnecting } = useSession();
+  const { party } = useAccount();
+</script>
+<template>
+  <button v-if="!party" @click="connect()" :disabled="isConnecting">Connect</button>
+  <p v-else>Connected: {{ party }}</p>
+</template>
+
+<!-- main.js: install the plugin with a CIP-0103 provider -->
+<!-- app.use(createPartyLayerSession({ provider })) -->
+```
+
+```ts
+// Vanilla, @partylayer/sdk
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({ network: 'devnet', app: { name: 'My dApp' } });
+const wallets = await client.listWallets();
+const session = await client.connect({ walletId: wallets[0].walletId });
+console.log(session.partyId);
+```
+
+[Try it live in Studio → “Framework toggle”](https://studio.partylayer.xyz) (React / Vue / Vanilla, same demo).
+
+<Callout type="warning" title="When not to use">
+
+The toggle is a **teaching device**, not a runtime switch. Pick one binding for your app, don’t ship all three or swap frameworks at runtime.
+
+</Callout>
+
+## 8. Error handling [#error-handling]
+
+`useConnect()` never throws: it resolves `null` and exposes the failure in `error` (typed `Error`; failures the SDK classifies are `PartyLayerError` subclasses). Branch on the class (or `error.code`), and clear it with `reset()`.
+
+```tsx
+import { useConnect } from '@partylayer/react';
+import { UserRejectedError, WalletNotInstalledError } from '@partylayer/sdk';
+
+function ConnectWithErrors({ walletId }: { walletId: string }) {
+  const { connect, isConnecting, error, reset } = useConnect();
+
+  async function onConnect() {
+    reset();
+    await connect({ walletId }); // resolves null on failure; sets `error`
+  }
+
+  function friendly(e: NonNullable<typeof error>) {
+    if (e instanceof UserRejectedError) return 'You cancelled the request.';
+    if (e instanceof WalletNotInstalledError) return 'That wallet isn’t installed.';
+    return 'Something went wrong, please try again.';
+  }
+
+  return (
+    <>
+      <button onClick={onConnect} disabled={isConnecting}>Connect</button>
+      {error && <p role="alert">{friendly(error)}</p>}
+    </>
+  );
+}
+```
+
+[Try it live in Studio → “Connect a wallet”](https://studio.partylayer.xyz), the Mock driver’s failure picker fires each path (User rejected, Insufficient traffic, Synchronizer error, Transaction timeout, Generic error). See also [Error Handling](/docs/error-handling).
+
+<Callout type="warning" title="When not to use">
+
+Don’t swallow errors silently, and don’t surface a raw `error.code` to end users, map codes to friendly copy as above. A cancelled request (`UserRejectedError`) is normal, not a crash, handle it as a no-op.
+
+</Callout>
+
+## 9. Capability gating [#capability-gating]
+
+Not every wallet supports every operation. When the connected wallet does not support a capability, a gated call such as submit resolves `null` and its `error` is a `CapabilityNotSupportedError`, so check up front rather than assuming.
+
+```tsx
+import { usePartyLayer, useSubmitTransaction } from '@partylayer/react';
+
+function SubmitIfSupported({ signedTx }: { signedTx: unknown }) {
+  const client = usePartyLayer();
+  const { submitTransaction, error } = useSubmitTransaction();
+
+  async function onSubmit() {
+    const session = await client.getActiveSession();
+    const caps = session?.capabilitiesSnapshot ?? [];
+    if (!caps.includes('submitTransaction')) {
+      return alert('This wallet can’t submit transactions.');
+    }
+    await submitTransaction({ signedTx }); // resolves null on failure and sets `error`
+  }
+
+  return (
+    <>
+      <button onClick={onSubmit}>Submit (if supported)</button>
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+```
+
+[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz) (the demo wallet supports submit; with a wallet without it, the call resolves `null`).
+
+<Callout type="warning" title="When not to use">
+
+Don’t gate on capabilities you don’t actually call, over-checking clutters the UI. And don’t rely on a stale snapshot across reconnects; re-read capabilities after the session changes.
+
+</Callout>

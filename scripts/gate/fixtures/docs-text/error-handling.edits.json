@@ -1,0 +1,341 @@
+{
+  "page": "/docs/error-handling",
+  "legacy": "error-handling.legacy.txt",
+  "head": {
+    "title": "Error Handling | PartyLayer",
+    "description": "Handle Canton wallet errors gracefully. Error codes, try-catch patterns, error events, and recovery strategies for PartyLayer SDK.",
+    "canonical": "https://partylayer.xyz/docs/error-handling",
+    "ogUrl": "https://partylayer.xyz/docs/error-handling"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Handle PartyLayer errors in a Canton dApp: every stable error code, which outcomes are definite or unknown, typed catches, React error state and logging.",
+      "reason": "The description now names Canton, the definite and unknown outcomes and the page's sections."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "'14 typed error classes' was wrong: core defines 22 codes, each with a class (errors.ts). The classes are imported from @partylayer/sdk, which re-exports them; @partylayer/core is not something the install steps add. Heading phrased as a question (writing rule).",
+      "remove": [
+        "PartyLayer provides 14 typed error classes with stable error codes, human-readable messages, and structured metadata. All errors extend PartyLayerError.",
+        "PartyLayerError"
+      ],
+      "add": [
+        "PartyLayer reports every failure in a Canton dApp as a PartyLayerError with a stable code, a readable message and structured details. Each code has its own class, so you can match by instanceof or by code. Import the classes from @partylayer/sdk; a React-only app can match on error.code without installing the SDK.",
+        "What does a PartyLayerError contain?"
+      ]
+    },
+    {
+      "reason": "The code table is generated from packages/core/src/errors.ts (<ErrorCodes />); the hand-written table missed INSUFFICIENT_TRAFFIC, SYNCHRONIZER_ERROR and REGISTRY_SIGNATURE_MISSING.",
+      "remove": [
+        "Error Codes"
+      ],
+      "add": [
+        "Which error codes are there?"
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Class",
+        "Description"
+      ],
+      "add": [
+        "Error class",
+        "What it means"
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "No wallet with the requested id is known (not in the registry and no adapter registered for it)."
+      ],
+      "add": [
+        "No wallet with this id is in the catalog for the current network and channel."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "A popup or remote (discovery-adapter) wallet was selected, but the app did not register a matching provider adapter."
+      ],
+      "add": [
+        "The wallet is a known registry entry, but the official provider SDK it connects through was not registered with the client."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Wallet was found in registry but not detected on the device. An extension that announced on the page but does not answer is not reported this way: it is TIMEOUT. Also connect() without a walletId when no wallet is installed on the page (details.reason: 'no_installed_wallet'): it never picks an uninstalled or popup wallet on its own, so pass a walletId from listWallets() or show a picker."
+      ],
+      "add": [
+        "The wallet is not installed or not detected on this page."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "User declined the connection or signing request in the wallet UI. Also a connect that a newer connect or a disconnect() replaced (details.reason: 'superseded'; no error event). A connect cancelled through its signal with a newer connect started right after it (a hook switching wallets) also emits no error event."
+      ],
+      "add": [
+        "The user declined the request in the wallet."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Wallet rejected the dApp origin (domain not whitelisted)."
+      ],
+      "add": [
+        "The wallet does not allow this website's origin."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "The active session has expired, or no wallet is connected (details.reason: 'no_active_session'). A wallet refusing a sign, submit or transfer call with 4100 also ends the session (session:expired) and releases the wallet's connection. A ledgerApi 4100 is a scope refusal: the error keeps details.walletRpcCode: 4100 and the session stays. User must reconnect."
+      ],
+      "add": [
+        "The wallet session ended. Connect again."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "The wallet does not support the requested capability (e.g., signTransaction)."
+      ],
+      "add": [
+        "The connected wallet does not support this operation. Check its capabilities first."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Communication failure with the wallet (PostMessage, deep link, etc.), before a transaction reached it.",
+        "TRANSACTION_REJECTED",
+        "TransactionRejectedError",
+        "The wallet or the ledger definitively rejected a transaction that reached it: CIP-0103 -32003, or the wallet's explicit failed or rejected result (details.transactionStatus, details.rpcCode). It did not commit, and PartyLayer never submits it again on its own. A -32003 that names exhausted traffic is INSUFFICIENT_TRAFFIC instead. A -32003 after the wallet reported the command signed or committed is SUBMISSION_OUTCOME_UNKNOWN. Tell the user it was rejected; do not say \"please try again\".",
+        "INVALID_REQUEST",
+        "InvalidRequestError",
+        "The app's request was invalid and refused before anything reached a wallet, for example a transfer amount given as a number instead of a decimal string. Nothing was sent (details.submitted: false). Fix the request in code.",
+        "WALLET_REFUSED",
+        "WalletRefusedError",
+        "The wallet refused the request for a reason of its own, not the user declining a prompt (details.originalMessage keeps its words).",
+        "POPUP_BLOCKED",
+        "PopupBlockedError",
+        "The browser blocked the wallet's approval window. Nobody saw a prompt: offer a button that retries inside a fresh click.",
+        "SUBMISSION_OUTCOME_UNKNOWN",
+        "SubmissionOutcomeUnknownError",
+        "A transaction request reached the wallet and its outcome is not known: a timeout, network drop, disconnect or internal error after sending, or a refusal after the wallet reported the command signed or committed (also when the wallet chose the command id: a request without one, or a typed transfer). After a reported commit even a -32003 is unknown, with details.updateId. -32002 on asProvider(). Check its status; never resubmit under a new command id."
+      ],
+      "add": [
+        "The wallet could not be reached, or the connection to it failed."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Could not fetch the wallet registry. SDK falls back to adapters."
+      ],
+      "add": [
+        "The wallet registry could not be fetched."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Registry signature verification failed. Only reachable when you configure registryPublicKeys yourself; no signature is published today, so this does not fire by default."
+      ],
+      "add": [
+        "A signed registry did not match the trust keys you configured.",
+        "REGISTRY_SIGNATURE_MISSING",
+        "RegistrySignatureMissingError",
+        "A client that requires a registry signature found none at the registry."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Registry data did not match the expected schema."
+      ],
+      "add": [
+        "The registry document does not match the registry schema."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "Unexpected internal SDK error. This is a bug. Please report it."
+      ],
+      "add": [
+        "An unexpected error inside PartyLayer. Please report it."
+      ]
+    },
+    {
+      "reason": "Generated error-code table: codes and classes come from packages/core/src/errors.ts with a one-line meaning each; the detail the old cells carried is in the bullet list under the table.",
+      "remove": [
+        "The wallet is on a different network than the dApp requires. Switch the wallet network, then reconnect."
+      ],
+      "add": [
+        "The wallet is on a different Canton network than the app."
+      ]
+    },
+    {
+      "reason": "Says where the generated table comes from. The detail from the old table's long cells, one bullet per code; 'SDK falls back to adapters' replaced by the cached-copy behaviour, and INTERNAL_ERROR links the issue tracker. New section: which outcomes are definite and which are unknown. Heading as a question; imports from @partylayer/sdk (strict package managers do not resolve the transitive @partylayer/core); WalletNotInstalledError details carry walletId, not installUrl.",
+      "remove": [
+        "Operation timed out (e.g., wallet took too long to respond). A timeout after a transaction request was sent is SUBMISSION_OUTCOME_UNKNOWN instead. A connect to an extension that announced but did not answer within 5 seconds is TIMEOUT with details.reason: 'extension_not_responding': ask the user to open the extension and try again.",
+        "Try-Catch Patterns"
+      ],
+      "add": [
+        "The wallet did not answer in time.",
+        "INSUFFICIENT_TRAFFIC",
+        "InsufficientTrafficError",
+        "The submission was rejected because the member's traffic allowance on the synchronizer is used up. Top up traffic to continue.",
+        "SYNCHRONIZER_ERROR",
+        "SynchronizerError",
+        "A synchronizer-level problem, for example disclosed contracts that do not share one synchronizer, or a synchronizer that is unavailable.",
+        "WALLET_REFUSED",
+        "WalletRefusedError",
+        "The wallet refused the request for a reason of its own, without asking the user. The wallet's message is kept in details.originalMessage.",
+        "POPUP_BLOCKED",
+        "PopupBlockedError",
+        "The browser blocked the wallet's approval window. Retry from a new click.",
+        "SUBMISSION_OUTCOME_UNKNOWN",
+        "SubmissionOutcomeUnknownError",
+        "The transaction reached the wallet but its outcome is unknown; it may still commit. Never resubmit; confirm on the ledger.",
+        "TRANSACTION_REJECTED",
+        "TransactionRejectedError",
+        "The wallet or the ledger definitively rejected the transaction. It did not commit.",
+        "INVALID_REQUEST",
+        "InvalidRequestError",
+        "The request was invalid (for example a transfer amount given as a number) and was refused before anything reached a wallet. Nothing can commit.",
+        "This table is generated from packages/core/src/errors.ts each time the site is built.",
+        "What do some codes report in detail?",
+        "WALLET_NOT_INSTALLED: an extension that announced on the page but does not answer is reported as TIMEOUT instead. connect() without a walletId when no wallet is installed on the page also reports it (details.reason: 'no_installed_wallet'): it never picks an uninstalled or popup wallet on its own, so pass a walletId from listWallets() or show a picker.",
+        "USER_REJECTED: also a connect that a newer connect or a disconnect() replaced (details.reason: 'superseded', with no error event). A connect cancelled through its signal with a newer connect started right after it (a hook switching wallets) also emits no error event.",
+        "SESSION_EXPIRED: also when no wallet is connected (details.reason: 'no_active_session'). A wallet refusing a sign, submit or transfer call with 4100 ends the session (session:expired). A ledgerApi 4100 is a scope refusal: the error keeps details.walletRpcCode: 4100 and the session stays.",
+        "TRANSACTION_REJECTED: CIP-0103 -32003, or the wallet's explicit failed or rejected result (details.transactionStatus, details.rpcCode). A -32003 that names exhausted traffic is INSUFFICIENT_TRAFFIC instead, and a -32003 after the wallet reported the command signed or committed is SUBMISSION_OUTCOME_UNKNOWN.",
+        "SUBMISSION_OUTCOME_UNKNOWN: a timeout, network drop, disconnect or internal error after sending, or a refusal after the wallet reported the command signed or committed (also when the wallet chose the command id). After a reported commit, even a -32003 is unknown, with details.updateId. On asProvider() it surfaces as -32002.",
+        "REGISTRY_FETCH_FAILED: the client keeps using a copy it already fetched; with none, wallets your app supplies directly still connect.",
+        "REGISTRY_VERIFICATION_FAILED and REGISTRY_SIGNATURE_MISSING: only reachable when you configure registryPublicKeys yourself; the public registry publishes no signature.",
+        "TIMEOUT: a timeout after a transaction request was sent is SUBMISSION_OUTCOME_UNKNOWN instead. A connect to an extension that announced but did not answer within 5 seconds is TIMEOUT with details.reason: 'extension_not_responding': ask the user to open the extension and try again.",
+        "INTERNAL_ERROR: a bug; please report it with your package versions.",
+        "Which errors mean the transaction did not commit?",
+        "Did not commit: TRANSACTION_REJECTED, INSUFFICIENT_TRAFFIC, INVALID_REQUEST, USER_REJECTED. Tell the user; never resubmit automatically.",
+        "Outcome unknown: SUBMISSION_OUTCOME_UNKNOWN. The transaction may still commit. Check its status on the ledger; never resubmit under a new command id. See Transaction lifecycle.",
+        "Not sent: connection, capability and session errors such as WALLET_NOT_INSTALLED, CAPABILITY_NOT_SUPPORTED, SESSION_EXPIRED, or a TIMEOUT before submission.",
+        "How do I catch errors?"
+      ]
+    },
+    {
+      "reason": "Imports from @partylayer/sdk, which re-exports the error classes.",
+      "remove": [
+        "code: } from '@partylayer/core';"
+      ],
+      "add": [
+        "code: } from '@partylayer/sdk';"
+      ]
+    },
+    {
+      "reason": "WalletNotInstalledError details carry walletId, not installUrl (errors.ts).",
+      "remove": [
+        "code:     showInstallPrompt(error.details?.installUrl);"
+      ],
+      "add": [
+        "code:     showInstallPrompt(error.details?.walletId); // look up the install link in your wallet list"
+      ]
+    },
+    {
+      "reason": "Imports from @partylayer/sdk, which re-exports the error classes.",
+      "remove": [
+        "code: import { PartyLayerError } from '@partylayer/core';"
+      ],
+      "add": [
+        "code: import { PartyLayerError } from '@partylayer/sdk';"
+      ]
+    },
+    {
+      "reason": "Heading as a question; the listener read error.code on a plain Error (ErrorEvent.error is typed Error) and did not compile.",
+      "remove": [
+        "Error Event Subscription"
+      ],
+      "add": [
+        "How do I log every error?"
+      ]
+    },
+    {
+      "reason": "Imports from @partylayer/sdk, which re-exports the error classes.",
+      "remove": [
+        "code: client.on('error', (event) => {",
+        "code:   const { error } = event;",
+        "code:   console.error(`[${error.code}] ${error.message}`);"
+      ],
+      "add": [
+        "code: import { PartyLayerError } from '@partylayer/sdk';"
+      ]
+    },
+    {
+      "reason": "The listener narrows to PartyLayerError before reading code (ErrorEvent.error is typed Error).",
+      "remove": [
+        "code:   // Report to error tracking service",
+        "code:   if (!error.isOperational) {",
+        "code:     // This is a bug, report it"
+      ],
+      "add": [
+        "code: client.on('error', ({ error }) => {",
+        "code:   if (error instanceof PartyLayerError) {",
+        "code:     console.error(`[${error.code}] ${error.message}`);",
+        "code:     if (!error.isOperational) Sentry.captureException(error); // a bug: report it",
+        "code:   } else {"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    },
+    {
+      "reason": "Heading as a question; states the hooks' null-and-error contract, and connect() is called with a walletId (without one it never opens a picker).",
+      "remove": [
+        "React Hook Error States",
+        "All action hooks expose an error state:"
+      ],
+      "add": [
+        "How do React hooks report errors?",
+        "The operation hooks resolve null on failure and expose the error in error (useDisconnect rejects instead; see React hooks):"
+      ]
+    },
+    {
+      "reason": "connect() is called with a walletId (without one it never opens a picker).",
+      "remove": [
+        "code:       <button onClick={() => connect()}>Connect</button>"
+      ],
+      "add": [
+        "code:       <button onClick={() => connect({ walletId: 'console' })}>Connect</button>"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Error Serialization"
+      ],
+      "add": [
+        "How do I serialize an error for logs?"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code:     //   \"message\": \"Wallet 'unknown' not found\","
+      ],
+      "add": [
+        "code:     //   \"message\": \"Wallet \\\"unknown\\\" not found\","
+      ]
+    }
+  ]
+}
