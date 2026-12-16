@@ -105,7 +105,10 @@ test('account actions support keyboard navigation and Tab leaves the menu', asyn
   await page.keyboard.press('Tab');
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(trigger).not.toBeFocused();
-  await expect(page.getByRole('combobox', { name: 'Canton network' })).toBeFocused();
+  // The playground is a full-screen tool: the live button sits at the end of
+  // the canvas toolbar, so Tab moves on to the next control after it, the
+  // dock's height separator (the network selector now comes before it).
+  await expect(page.getByRole('separator', { name: 'Dock height' })).toBeFocused();
 });
 
 test('keyboard disconnect restores focus to Connect Wallet', async ({ page }) => {

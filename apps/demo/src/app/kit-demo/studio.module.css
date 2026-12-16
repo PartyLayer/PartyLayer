@@ -1,0 +1,600 @@
+/*
+ * Direction E, the playground as a tool: a full-screen shell with a toolbar, an
+ * inspector, a canvas and a dock. On the desktop nothing scrolls but the
+ * panels themselves. Brand yellow marks only the active and the live; the
+ * canvas is a quiet neutral. Below 961px the shell stacks: preview first, the
+ * inspector as a bottom sheet, the dock last.
+ */
+
+.app {
+  position: relative;
+  --bar: 52px;
+  --insp-rail: 68px;
+  --insp-panel: 300px;
+  --dock-h: var(--kd-dock-h, clamp(200px, 28vh, 300px));
+  --ground: #efefec;
+  display: grid;
+  grid-template-rows: var(--bar) minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app[data-theme="dark"] {
+  --ground: #08090b;
+}
+
+/* ─── Toolbar ──────────────────────────────────────────────────────────── */
+
+.toolbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0 12px 0 16px;
+  background: var(--kd-surface);
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brand {
+  display: inline-flex;
+  flex: none;
+  border-radius: 6px;
+}
+
+.brand img {
+  display: block;
+  width: 112px;
+  height: 23px;
+}
+
+/* The page's one heading, set as the tool's document title. */
+.h1 {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--kd-line-strong);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.005em;
+  color: var(--kd-fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+
+.mode,
+.history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mode {
+  margin-right: 6px;
+}
+
+.history {
+  padding: 0 6px;
+  border-inline: 1px solid var(--kd-line);
+}
+
+.tool,
+.iconTool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--kd-fg);
+  font: 500 13px/1 var(--kd-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--kd-ease), color 150ms var(--kd-ease);
+}
+
+.iconTool {
+  width: 32px;
+  padding: 0;
+}
+
+.tool:not(:disabled):hover,
+.iconTool:not(:disabled):hover {
+  background: var(--kd-muted);
+}
+
+.tool:disabled,
+.iconTool:disabled {
+  color: var(--kd-fg-3);
+  cursor: default;
+}
+
+.tool[aria-pressed="true"] {
+  background: var(--kd-brand-100);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kd-brand) 55%, transparent);
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--kd-brand);
+  color: var(--kd-brand-ink);
+  font: 600 11px/1 var(--kd-font);
+}
+
+.q {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.docs {
+  display: flex;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--kd-line);
+}
+
+.docs a {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--kd-fg-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.docs a:hover {
+  color: var(--kd-fg);
+  background: var(--kd-muted);
+}
+
+/* ─── Body ─────────────────────────────────────────────────────────────── */
+
+.body {
+  display: grid;
+  grid-template-columns: calc(var(--insp-rail) + var(--insp-panel)) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.work {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 0 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas {
+  position: relative;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  min-height: 0;
+  background: var(--ground);
+}
+
+.canvasBar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  background: var(--kd-surface);
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.devices {
+  display: flex;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--kd-line);
+}
+
+.liveTag {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--kd-brand);
+  color: var(--kd-brand-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+@media (min-width: 961px) {
+  .canvas {
+    contain: layout;
+  }
+}
+
+.zoomValue {
+  min-width: 46px;
+  font: 500 12.5px/1 var(--kd-mono);
+  color: var(--kd-fg-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.dock {
+  grid-row: 3;
+  grid-column: 1;
+  height: var(--dock-h);
+  overflow: hidden;
+  border-top: 1px solid var(--kd-line);
+}
+
+/* A 0-height row with a 12px hit area across the canvas and dock seam. */
+.resizer {
+  position: relative;
+  z-index: 4;
+  grid-row: 2;
+  grid-column: 1;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.resizer::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.grip {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 40px;
+  height: 6px;
+  margin-left: -20px;
+  border-radius: 3px;
+  background: var(--kd-line-strong);
+  transition: background-color 150ms var(--kd-ease);
+}
+
+.resizer:hover .grip,
+.resizer:focus-visible .grip {
+  background: var(--kd-fg-3);
+}
+
+.resizer:focus-visible {
+  outline: none;
+}
+
+.resizer:focus-visible::before {
+  box-shadow: inset 0 0 0 2px var(--kd-focus);
+  border-radius: 4px;
+}
+
+.dockToggle {
+  position: relative;
+  z-index: 5;
+  grid-row: 3;
+  grid-column: 1;
+  justify-self: end;
+  align-self: start;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 7px 10px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--kd-fg-2);
+  cursor: pointer;
+}
+
+.dockToggle:hover {
+  background: var(--kd-muted);
+  color: var(--kd-fg);
+}
+
+.dockToggle svg[data-collapsed] {
+  transform: rotate(180deg);
+}
+
+/* ─── Help ─────────────────────────────────────────────────────────────── */
+
+.help {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--kd-surface);
+  color: var(--kd-fg);
+  box-shadow: var(--kd-shadow-frame);
+}
+
+.help::backdrop {
+  background: rgba(11, 15, 26, 0.4);
+}
+
+.help[open] {
+  animation: kdHelpIn 160ms var(--kd-ease);
+}
+
+@keyframes kdHelpIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.helpIn {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px 20px;
+}
+
+.helpHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.helpTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.keys {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.keys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.keys dt {
+  display: flex;
+  gap: 4px;
+}
+
+.keys dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--kd-fg-2);
+  text-align: end;
+}
+
+.keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--kd-muted);
+  box-shadow: inset 0 -1px 0 var(--kd-line-strong), inset 0 0 0 1px var(--kd-line);
+  font: 600 12px/1 var(--kd-font);
+  color: var(--kd-fg);
+}
+
+.helpNote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--kd-fg-2);
+}
+
+.helpNote a {
+  color: var(--kd-link);
+  font-weight: 600;
+}
+
+/* ─── Narrower desktops ────────────────────────────────────────────────── */
+
+@media (max-width: 1365px) {
+  .app {
+    --insp-panel: 280px;
+  }
+  .docs {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .h1 {
+    display: none;
+  }
+  .zoom [data-wide] {
+    display: none;
+  }
+  .canvasBar .tool > svg + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .canvasBar .tool:has(svg) {
+    width: 32px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1080px) {
+  .app {
+    --insp-rail: 60px;
+    --insp-panel: 268px;
+  }
+  .toolbar .tool > svg + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .toolbar .tool:has(svg) {
+    width: 32px;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help[open] {
+    animation: none;
+  }
+}
+
+/* ─── Stacked (phones and small tablets) ───────────────────────────────── */
+
+@media (max-width: 960px) {
+  .app {
+    --insp-sheet: 60px;
+    display: block;
+    height: auto;
+    overflow: visible;
+    padding-bottom: var(--insp-sheet);
+  }
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 8px 12px 10px;
+  }
+  .title {
+    flex: 1 1 100%;
+    gap: 10px;
+    min-width: 0;
+  }
+  .h1 {
+    display: block;
+    padding-left: 10px;
+    font-size: 12.5px;
+  }
+  .brand img {
+    width: 96px;
+    height: 20px;
+  }
+  .context {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+    gap: 4px;
+  }
+  .actions [data-desktop] {
+    display: none;
+  }
+  .history {
+    border: 0;
+    padding: 0;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+  }
+  .work {
+    display: block;
+  }
+  .canvas {
+    display: block;
+  }
+  .canvasBar {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .canvasBar::-webkit-scrollbar {
+    display: none;
+  }
+  .zoom,
+  .live {
+    display: none;
+  }
+  .dock {
+    height: auto;
+    overflow: visible;
+  }
+  .resizer,
+  .dockToggle {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .canvasBar .tool > svg + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .canvasBar .tool:has(svg) {
+    width: 32px;
+    padding: 0;
+  }
+}
+
+.language {
+  display: flex;
+}
