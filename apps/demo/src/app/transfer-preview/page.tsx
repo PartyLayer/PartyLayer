@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import { socialMetadata } from '../../lib/og/card';
+import { PAGE_CARDS } from '../../lib/og/pages';
 import Image from 'next/image';
 import Link from 'next/link';
 import { TransferPreview } from './transfer-preview';
 import styles from './transfer-preview.module.css';
 
 const title = 'Transfer Review Demo';
-const description = 'Try the PartyLayer transfer review screen with sample data before a simulated wallet handoff.';
+const { description } = PAGE_CARDS['transfer-preview'];
 const url = 'https://partylayer.xyz/transfer-preview';
 
 export const metadata: Metadata = {
@@ -13,8 +15,7 @@ export const metadata: Metadata = {
   description,
   alternates: { canonical: url },
   robots: { index: false, follow: true },
-  openGraph: { title, description, url },
-  twitter: { title, description },
+  ...socialMetadata({ title, description, url, image: '/og/pages/transfer-preview', alt: 'Transfer Review Demo' }),
 };
 
 export default function TransferPreviewPage() {

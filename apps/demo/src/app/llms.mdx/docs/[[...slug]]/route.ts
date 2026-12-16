@@ -4,7 +4,7 @@
  * of an MDX docs page. Pages not migrated yet have no Markdown form and 404.
  */
 import { notFound } from 'next/navigation';
-import { pageMarkdown } from '@/src/lib/docs/markdown';
+import { INDEX_POINTER, pageMarkdown } from '@/src/lib/docs/markdown';
 import { source } from '@/src/lib/docs/source';
 
 export const dynamicParams = false;
@@ -16,7 +16,10 @@ export function generateStaticParams() {
 export async function GET(_request: Request, { params }: { params: Promise<{ slug?: string[] }> }) {
   const page = source.getPage((await params).slug ?? []);
   if (!page) notFound();
-  return new Response(await pageMarkdown(page), {
+  // First line of every Markdown page: an agent that fetched one page alone
+  // can still find the full index.
+  const body = `${INDEX_POINTER}\n\n${await pageMarkdown(page)}`;
+  return new Response(body, {
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Vary': 'Accept',
