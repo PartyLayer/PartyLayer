@@ -14,6 +14,8 @@ for (const theme of ['light', 'dark'] as const) {
         await page.goto(route);
         await expect(page.locator('h1')).toHaveCount(1);
         expect(await page.evaluate(() => document.documentElement.getAttribute('data-lp-theme'))).toBe(theme === 'dark' ? 'dark' : null);
+        // Check the live workbench, not only the static frame it replaces.
+        if (route !== '/') await expect(page.locator('.st-preview-area iframe')).toBeAttached();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         // The sandbox preview is a cross-origin frame; axe checks Studio's own page.
         const results = await new AxeBuilder({ page })

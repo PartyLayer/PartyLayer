@@ -18,7 +18,7 @@ async function open(page: Page, path: string, heading: string) {
 async function connectMock(page: Page) {
   const frame = preview(page);
   await frame.getByRole('button', { name: 'Connect Wallet' }).first().click();
-  await frame.getByRole('button', { name: /Studio Mock Wallet/ }).first().click();
+  await frame.getByRole('button', { name: /Mock Wallet/ }).first().click();
 }
 
 test('connect: the kit discovers and connects the mock wallet', async ({ page }) => {
@@ -81,8 +81,8 @@ test('react-query: mutations run in the app QueryClient', async ({ page }) => {
 
 for (const [framework, heading, button] of [
   ['react', 'React', null],
-  ['vue', 'Vue', 'Connect Studio Mock Wallet'],
-  ['vanilla', 'Vanilla TypeScript', 'Connect Studio Mock Wallet'],
+  ['vue', 'Vue', 'Connect Mock Wallet'],
+  ['vanilla', 'Vanilla TypeScript', 'Connect Mock Wallet'],
 ] as const) {
   test(`frameworks: ${framework} connects the mock wallet`, async ({ page }) => {
     await open(page, framework === 'react' ? '/s/frameworks' : `/s/frameworks?framework=${framework}`, heading);

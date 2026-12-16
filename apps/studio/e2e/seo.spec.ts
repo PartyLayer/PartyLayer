@@ -30,6 +30,7 @@ test('every page has one H1, its own title, description, canonical and social ca
     titles.add(title);
     descriptions.add(description ?? '');
     expect(image, route).toBeTruthy();
+    expect(await page.locator('meta[name="twitter:image"]').getAttribute('content'), `${route} twitter:image`).toBeTruthy();
     const card = await request.get(new URL(image!).pathname + new URL(image!).search);
     expect(card.status(), `${route} og:image`).toBe(200);
     expect(card.headers()['content-type']).toContain('image/png');

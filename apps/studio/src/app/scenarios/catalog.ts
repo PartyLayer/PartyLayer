@@ -51,7 +51,7 @@ export const SCENARIOS: ScenarioInfo[] = [
     intro:
       'The setup the quick start teaches: one PartyLayerKit at the app boundary and a ConnectButton. The picker lists the wallets from the public PartyLayer registry and the Studio mock wallet, which announces itself over CIP-0103 discovery the way a browser extension does. useAccount reads the session and useAccountEffect logs each transition.',
     steps: [
-      'Press Connect Wallet and choose Studio Mock Wallet.',
+      'Press Connect Wallet and choose Mock Wallet.',
       'Set Connect to Reject in the wallet panel and connect again: the picker shows the USER_REJECTED state.',
       'Add a response delay to see the connecting state, then disconnect from the account menu.',
     ],
@@ -74,7 +74,7 @@ export const SCENARIOS: ScenarioInfo[] = [
     intro:
       'useSignMessage sends the message to the connected wallet and resolves to a SignedMessage with the signature, the signing party and the message. When the wallet refuses or fails it resolves to null and the hook exposes a PartyLayer error with a stable code.',
     steps: [
-      'Connect Studio Mock Wallet, then press Sign message.',
+      'Connect Mock Wallet, then press Sign message.',
       'Set Sign message to Reject in the wallet panel and sign again: the error reads USER_REJECTED.',
       'Set it to Transport error: the same call reports TRANSPORT_ERROR.',
     ],
@@ -97,7 +97,7 @@ export const SCENARIOS: ScenarioInfo[] = [
     intro:
       'One wallet approval signs and executes the command. The client reports each status the wallet sends as a tx:status event, and the receipt carries the update id. On failure, outcome tells the app what happened: rejected or failed did not commit, unknown may still commit and blocks the next submission until the app acknowledges it.',
     steps: [
-      'Connect Studio Mock Wallet and submit: the statuses arrive and the receipt shows an update id.',
+      'Connect Mock Wallet and submit: the statuses arrive and the receipt shows an update id.',
       'Set Submit to Ledger rejected: TRANSACTION_REJECTED, outcome rejected, safe to send again.',
       'Set it to Outcome unknown: SUBMISSION_OUTCOME_UNKNOWN blocks the next submission until you acknowledge it.',
     ],
@@ -120,7 +120,7 @@ export const SCENARIOS: ScenarioInfo[] = [
     intro:
       'PartyLayerKit owns a session store, and useSession exposes it. restore() is the call the store makes when the page loads: the status goes to reconnecting, the wallet confirms the session is still live, and the app is connected again without a new prompt.',
     steps: [
-      'Connect Studio Mock Wallet.',
+      'Connect Mock Wallet.',
       'Press Simulate a reload and watch the status log: connected, reconnecting, connected.',
     ],
     apis: ['useSession', 'session.restore()'],
@@ -141,7 +141,7 @@ export const SCENARIOS: ScenarioInfo[] = [
     intro:
       'The other side of resilience. When the user disconnects, the store forgets the session, and a later restore() finds nothing to bring back. The app stays disconnected until the user connects again, so a disconnect is never undone behind the user’s back.',
     steps: [
-      'Connect Studio Mock Wallet, then press disconnect().',
+      'Connect Mock Wallet, then press disconnect().',
       'Press Then try restore(): the status log ends in disconnected.',
     ],
     apis: ['useSession', 'session.disconnect()', 'session.restore()'],
@@ -185,7 +185,7 @@ export const SCENARIOS: ScenarioInfo[] = [
       'One wallet, three setups, each the way its docs page writes it. React mounts PartyLayerKit and reads hooks. Vue provides the session store from createPartyLayerSession and renders its own wallet list. Vanilla TypeScript calls the SDK client directly and listens to its events.',
     steps: [
       'Switch between React, Vue and Vanilla above the editor.',
-      'Connect Studio Mock Wallet in each and compare the code.',
+      'Connect Mock Wallet in each and compare the code.',
       'Set Connect to Reject: each setup reports the same USER_REJECTED code its own way.',
     ],
     apis: ['PartyLayerKit', 'createPartyLayerSession', 'useSession (Vue)', 'createPartyLayer', 'client.on()'],

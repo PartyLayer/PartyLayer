@@ -11,6 +11,9 @@ import { PACKAGE_VERSIONS } from './versions';
 export const BRIDGE_PAGE = 'partylayer-studio';
 export const BRIDGE_PREVIEW = 'partylayer-studio-preview';
 
+/** The mock wallet's picker icon: a wallet in PartyLayer yellow on ink. */
+export const MOCK_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230b0f1a'/%3E%3Crect x='11' y='15' width='26' height='19' rx='4' fill='none' stroke='%23ffcc00' stroke-width='2.5'/%3E%3Cpath d='M27 22.5h10v5H27a2.5 2.5 0 0 1 0-5z' fill='%23ffcc00'/%3E%3C/svg%3E";
+
 /** The party the mock wallet reports: a Canton party id, hint::1220 + 64 hex digits. */
 export const STUDIO_PARTY = 'studio-user::1220a8f3c2e9d4b7a6c5e1f0d9b8a7c6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8';
 
@@ -50,8 +53,8 @@ function createBridge(): StudioBridge {
   const delays: Partial<Record<Method, number>> = {};
   const bridge: StudioBridge = {
     mockWallet: announceMockWallet({
-      id: 'studio',
-      name: 'Studio Mock Wallet',
+      name: 'Mock Wallet',
+      icon: ${JSON.stringify(MOCK_ICON)},
       network: 'devnet',
       partyId: '${STUDIO_PARTY}',
       scenarios,
@@ -132,8 +135,8 @@ function createBridge() {
   /** @type {Record<string, unknown>} */
   const delays = {};
   const mockWallet = announceMockWallet({
-    id: 'studio',
-    name: 'Studio Mock Wallet',
+    name: 'Mock Wallet',
+    icon: ${JSON.stringify(MOCK_ICON)},
     network: 'devnet',
     partyId: '${STUDIO_PARTY}',
     scenarios,

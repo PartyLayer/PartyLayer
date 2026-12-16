@@ -17,14 +17,15 @@ import { PACKAGE_VERSIONS } from './scenarios/versions';
 
 const TITLE = 'PartyLayer Studio: runnable Canton wallet patterns';
 const DESCRIPTION =
-  'Runnable, editable Canton wallet integration examples: connect, sign, submit, session resilience, TanStack Query, Vue and vanilla TypeScript, on the current PartyLayer packages.';
+  'Edit and run Canton wallet examples on the current PartyLayer packages: connect, sign, submit, sessions, TanStack Query, Vue and vanilla TypeScript.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESCRIPTION,
   alternates: { canonical: SITE_URL },
   openGraph: { url: SITE_URL, title: TITLE, description: DESCRIPTION },
-  twitter: { title: TITLE, description: DESCRIPTION },
+  // Restated: a page's own twitter object replaces the layout's, card included.
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
 };
 
 const KIT_SNIPPET = `import { PartyLayerKit, ConnectButton } from '@partylayer/react';
@@ -91,7 +92,7 @@ export default function StudioHome() {
           <dl className="st-facts">
             <div>
               <dt>Packages</dt>
-              <dd>
+              <dd className="st-fact-list">
                 <code>@partylayer/react {PACKAGE_VERSIONS['@partylayer/react']}</code>{' '}
                 <code>@partylayer/vue {PACKAGE_VERSIONS['@partylayer/vue']}</code>
               </dd>
@@ -99,12 +100,14 @@ export default function StudioHome() {
             <div>
               <dt>Wallet</dt>
               <dd>
-                Studio Mock Wallet from <code>@partylayer/testing {PACKAGE_VERSIONS['@partylayer/testing']}</code>
+                Mock Wallet, from <code>@partylayer/testing {PACKAGE_VERSIONS['@partylayer/testing']}</code>
               </dd>
             </div>
             <div>
               <dt>Network</dt>
-              <dd><code>network=&quot;devnet&quot;</code>; the mock needs no funds and no extension</dd>
+              <dd>
+                <code>network=&quot;devnet&quot;</code> in the code. The mock needs no funds and no extension.
+              </dd>
             </div>
           </dl>
         </section>

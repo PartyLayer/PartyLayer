@@ -15,7 +15,7 @@ function Demo() {
   const wallets = useWallets();                  // useQuery: partyLayerKeys.wallets()
   const connect = useConnect();                  // useMutation: partyLayerKeys.connect()
   const sign = useSignMessage();                 // useMutation: partyLayerKeys.signMessage()
-  const mock = wallets.data?.find((wallet) => wallet.name === 'Studio Mock Wallet');
+  const mock = wallets.data?.find((wallet) => wallet.name === 'Mock Wallet');
 
   return (
     <>

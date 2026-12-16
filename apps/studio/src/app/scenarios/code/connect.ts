@@ -51,7 +51,7 @@ export default function App() {
     <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
       <main>
         <h1>Connect a wallet</h1>
-        <p>Pick Studio Mock Wallet in the picker. The wallets from the public registry are listed too.</p>
+        <p>Pick Mock Wallet in the picker. The wallets from the public registry are listed too.</p>
         <div className="row">
           <ConnectButton />
         </div>

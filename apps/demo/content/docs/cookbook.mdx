@@ -8,7 +8,7 @@ appliesTo:
 lastVerified: '2026-12-15'
 ---
 
-Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in [PartyLayer Studio](https://studio.partylayer.xyz), where you can edit the code and run it against a mock CIP-0103 wallet (the links open Studio's home; pick the named scenario there), and ends with a **“When not to use”** note. PartyLayer is MIT-licensed and open source.
+Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in [PartyLayer Studio](https://studio.partylayer.xyz), where you can edit the code and run it against a mock CIP-0103 wallet whose answer you choose, and ends with a **“When not to use”** note. PartyLayer is MIT-licensed and open source.
 
 ## 1. Connect a wallet [#connect-a-wallet]
 
@@ -46,7 +46,7 @@ export default function App() {
 }
 ```
 
-[Try it live in Studio → “Connect a wallet”](https://studio.partylayer.xyz)
+[Try it live in Studio → “Connect a wallet”](https://studio.partylayer.xyz/s/connect)
 
 <Callout type="warning" title="When not to use">
 
@@ -82,7 +82,7 @@ function SignButton() {
 }
 ```
 
-[Try it live in Studio → “Sign a message”](https://studio.partylayer.xyz)
+[Try it live in Studio → “Sign a message”](https://studio.partylayer.xyz/s/sign-message)
 
 <Callout type="warning" title="When not to use">
 
@@ -119,7 +119,7 @@ function SubmitButton({ signedTx }: { signedTx: unknown }) {
 }
 ```
 
-[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz) (watch the Pending → Signed → Executed stepper).
+[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz/s/submit-transaction) (watch each `tx:status` arrive, then set the mock to Ledger rejected or Outcome unknown).
 
 <Callout type="warning" title="When not to use">
 
@@ -146,7 +146,7 @@ function ReconnectButton() {
 }
 ```
 
-[Try it live in Studio → “Session resilience, reconnect”](https://studio.partylayer.xyz)
+[Try it live in Studio → “Session resilience: reconnect”](https://studio.partylayer.xyz/s/session-reconnect)
 
 <Callout type="warning" title="When not to use">
 
@@ -170,7 +170,7 @@ function DisconnectButton() {
 }
 ```
 
-[Try it live in Studio → “Session resilience, disconnect”](https://studio.partylayer.xyz)
+[Try it live in Studio → “Session resilience: disconnect”](https://studio.partylayer.xyz/s/session-disconnect)
 
 <Callout type="warning" title="When not to use">
 
@@ -219,7 +219,7 @@ export default function App() {
 }
 ```
 
-[Try it live in Studio → “React Query + DevTools”](https://studio.partylayer.xyz)
+[Try it live in Studio → “TanStack Query and DevTools”](https://studio.partylayer.xyz/s/react-query)
 
 <Callout type="warning" title="When not to use">
 
@@ -265,7 +265,7 @@ const session = await client.connect({ walletId: wallets[0].walletId });
 console.log(session.partyId);
 ```
 
-[Try it live in Studio → “Framework toggle”](https://studio.partylayer.xyz) (React / Vue / Vanilla, same demo).
+[Try it live in Studio → “React, Vue and vanilla TypeScript”](https://studio.partylayer.xyz/s/frameworks) (the same connection in each).
 
 <Callout type="warning" title="When not to use">
 
@@ -304,7 +304,7 @@ function ConnectWithErrors({ walletId }: { walletId: string }) {
 }
 ```
 
-[Try it live in Studio → “Connect a wallet”](https://studio.partylayer.xyz), the Mock driver’s failure picker fires each path (User rejected, Insufficient traffic, Synchronizer error, Transaction timeout, Generic error). See also [Error Handling](/docs/error-handling).
+[Try it live in Studio → “Sign a message”](https://studio.partylayer.xyz/s/sign-message) and [“Submit a transaction”](https://studio.partylayer.xyz/s/submit-transaction): the wallet panel sets the mock's answer per request, so the app receives `USER_REJECTED`, `TRANSPORT_ERROR`, `TRANSACTION_REJECTED`, `INSUFFICIENT_TRAFFIC` or `SUBMISSION_OUTCOME_UNKNOWN`. See also [Error Handling](/docs/error-handling).
 
 <Callout type="warning" title="When not to use">
 
@@ -341,7 +341,7 @@ function SubmitIfSupported({ signedTx }: { signedTx: unknown }) {
 }
 ```
 
-[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz) (the demo wallet supports submit; with a wallet without it, the call resolves `null`).
+[Try it live in Studio → “Submit a transaction”](https://studio.partylayer.xyz/s/submit-transaction) (the mock wallet supports submit; with a wallet without it, the call resolves `null`).
 
 <Callout type="warning" title="When not to use">
 

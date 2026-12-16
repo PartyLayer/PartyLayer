@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowIcon, ScenarioNav } from '../../components/Chrome';
+import { CopyLinkButton } from '../../components/CopyLinkButton';
 import { Workbench } from '../../components/Workbench';
 import {
   MAIN_SITE,
@@ -33,7 +34,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: scenario.summary,
     alternates: { canonical: url },
     openGraph: { url, title: `${scenario.title} | PartyLayer Studio`, description: scenario.summary, type: 'article' },
-    twitter: { title: `${scenario.title} | PartyLayer Studio`, description: scenario.summary },
+    // Restated: a page's own twitter object replaces the layout's, card included.
+    twitter: { card: 'summary_large_image', title: `${scenario.title} | PartyLayer Studio`, description: scenario.summary },
   };
 }
 
@@ -92,9 +94,12 @@ export default async function ScenarioPage({ params }: Props) {
             <h1>{scenario.title}</h1>
             <p className="st-lead">{scenario.summary}</p>
           </div>
-          <a href={docsUrl(scenario.docs[0].path)} className="st-button">
-            Open in docs <ArrowIcon />
-          </a>
+          <div className="st-head-actions">
+            <CopyLinkButton />
+            <a href={docsUrl(scenario.docs[0].path)} className="st-button">
+              Open in docs <ArrowIcon />
+            </a>
+          </div>
         </header>
 
         <Workbench slug={scenario.slug} driver={scenario.driver} />

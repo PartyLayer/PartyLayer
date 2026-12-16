@@ -76,7 +76,7 @@ onMounted(async () => {
     <p>useSession() over client.asProvider(); the app renders its own wallet list.</p>
     <div v-if="!isConnected" class="row">
       <button
-        v-for="wallet in wallets.filter((w) => w.name === 'Studio Mock Wallet')"
+        v-for="wallet in wallets.filter((w) => w.name === 'Mock Wallet')"
         :key="wallet.walletId"
         class="action"
         :disabled="isConnecting"
@@ -144,7 +144,7 @@ client.on('error', (event) => {
 async function main() {
   const wallets = await client.listWallets();
   note('listWallets(): ' + wallets.length + ' wallets');
-  const mock = wallets.find((wallet) => wallet.name === 'Studio Mock Wallet');
+  const mock = wallets.find((wallet) => wallet.name === 'Mock Wallet');
 
   button.disabled = !mock;
   button.textContent = mock ? 'Connect ' + mock.name : 'Mock wallet not found';

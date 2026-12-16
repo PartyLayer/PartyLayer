@@ -5,7 +5,7 @@
 // as on partylayer.xyz.
 import Editor, { type BeforeMount } from '@monaco-editor/react';
 import { useActiveCode, useSandpack } from '@codesandbox/sandpack-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 const beforeMount: BeforeMount = (monaco) => {
   monaco.editor.defineTheme('partylayer-ink', {
@@ -24,7 +24,7 @@ const beforeMount: BeforeMount = (monaco) => {
     colors: {
       'editor.background': '#0d1016',
       'editor.foreground': '#e6edf3',
-      'editorLineNumber.foreground': '#6e7681',
+      'editorLineNumber.foreground': '#8b949e',
       'editorLineNumber.activeForeground': '#e6edf3',
       'editor.lineHighlightBackground': '#ffffff08',
       'editor.selectionBackground': '#ffcc0033',
@@ -62,36 +62,57 @@ export default function CodeEditor({ readOnly, fallback }: { readOnly: boolean; 
   const { code, updateCode } = useActiveCode();
   const { sandpack } = useSandpack();
   const path = sandpack.activeFile;
+  // Monaco lays itself out over a few frames. It stays hidden over the static
+  // code until it has, then replaces it, so nothing visible moves.
+  const [ready, setReady] = useState(false);
 
   return (
-    <Editor
-      key={path}
-      path={`file://${path}`}
-      language={languageOf(path)}
-      theme="partylayer-ink"
-      height="100%"
-      value={code}
-      loading={fallback}
-      onChange={(value) => updateCode(value ?? '')}
-      beforeMount={beforeMount}
-      wrapperProps={{ className: 'st-monaco' }}
-      options={{
-        readOnly,
-        minimap: { enabled: false },
-        fontSize: 13,
-        lineHeight: 20,
-        fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
-        padding: { top: 14, bottom: 14 },
-        scrollBeyondLastLine: false,
-        renderLineHighlight: 'line',
-        tabSize: 2,
-        automaticLayout: true,
-        ariaLabel: `${path.replace(/^\//, '')} editor. Press Control+M, or Control+Shift+M on macOS, to move focus out with Tab.`,
-        scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
-        overviewRulerLanes: 0,
-        hideCursorInOverviewRuler: true,
-        guides: { indentation: true },
-      }}
-    />
+    <>
+      {!ready && fallback}
+      <div className="st-monaco-layer" data-ready={ready ? 'true' : 'false'}>
+        <Editor
+          key={path}
+          path={`file://${path}`}
+          language={languageOf(path)}
+          theme="partylayer-ink"
+          height="100%"
+          value={code}
+          loading={null}
+          onChange={(value) => updateCode(value ?? '')}
+          beforeMount={beforeMount}
+          onMount={(editor) => {
+            // Reveal after Monaco's first layout settles (fonts measured, the
+            // resize observer has run), not on its first frame.
+            let timer = window.setTimeout(() => setReady(true), 400);
+            const sub = editor.onDidLayoutChange(() => {
+              window.clearTimeout(timer);
+              timer = window.setTimeout(() => setReady(true), 250);
+            });
+            editor.onDidDispose(() => {
+              window.clearTimeout(timer);
+              sub.dispose();
+            });
+          }}
+          wrapperProps={{ className: 'st-monaco' }}
+          options={{
+            readOnly,
+            minimap: { enabled: false },
+            fontSize: 13,
+            lineHeight: 20,
+            fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
+            padding: { top: 14, bottom: 14 },
+            scrollBeyondLastLine: false,
+            renderLineHighlight: 'line',
+            tabSize: 2,
+            automaticLayout: true,
+            ariaLabel: `${path.replace(/^\//, '')} editor. Press Control+M, or Control+Shift+M on macOS, to move focus out with Tab.`,
+            scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            guides: { indentation: true },
+          }}
+        />
+      </div>
+    </>
   );
 }

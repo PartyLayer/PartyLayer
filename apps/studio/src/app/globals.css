@@ -471,11 +471,11 @@ html[data-lp-theme="dark"] .st-theme-icon--moon {
   color: var(--lp-fg);
 }
 
-.st-facts dd code {
+.st-fact-list code {
   display: block;
 }
 
-.st-facts dd code + code {
+.st-fact-list code + code {
   margin-top: 2px;
 }
 
@@ -655,6 +655,17 @@ html[data-lp-theme="dark"] .st-theme-icon--moon {
   gap: 8px;
 }
 
+.st-scenario-head > .st-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.st-button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
 .st-scenario-head h1 {
   font-size: clamp(26px, 3vw, 34px);
   font-weight: 700;
@@ -784,8 +795,15 @@ html[data-lp-theme="dark"] .st-theme-icon--moon {
   display: none;
 }
 
+/* On a narrow screen the preview comes first and the wallet panel follows it. */
+@container (max-width: 879px) {
+  .st-controls {
+    order: 3;
+  }
+}
+
 /* One pane at a time: the tabs above the frame choose it. */
-.st-preview-tabs {
+.st-files.st-preview-tabs {
   display: none;
 }
 
@@ -794,7 +812,7 @@ html[data-lp-theme="dark"] .st-theme-icon--moon {
     display: none;
   }
 
-  .st-preview-tabs {
+  .st-files.st-preview-tabs {
     display: flex;
   }
 
@@ -939,6 +957,15 @@ span.st-file {
   height: 100%;
 }
 
+.st-monaco-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.st-monaco-layer[data-ready="false"] {
+  visibility: hidden;
+}
+
 .st-static-code {
   height: 100%;
   padding: 14px 16px 14px 0;
@@ -960,7 +987,7 @@ span.st-file {
   display: inline-block;
   width: 44px;
   margin-right: 22px;
-  color: #6e7681;
+  color: #8b949e;
   text-align: right;
   user-select: none;
 }

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: '%s | PartyLayer Studio',
   },
   description:
-    'Runnable, editable Canton wallet integration examples: connect, sign, submit, session resilience, TanStack Query, Vue and vanilla TypeScript, on the current PartyLayer packages.',
+    'Edit and run Canton wallet examples on the current PartyLayer packages: connect, sign, submit, sessions, TanStack Query, Vue and vanilla TypeScript.',
   applicationName: 'PartyLayer Studio',
   // Raster icons drawn from the real PartyLayer mark.
   icons: {
