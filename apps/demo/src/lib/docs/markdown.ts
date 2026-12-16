@@ -63,6 +63,12 @@ export function toPlainMarkdown(mdx: string, pageUrl: string): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+/**
+ * The first line of every /docs/<slug>.md response, so an agent that fetched
+ * one page alone can find the full index.
+ */
+export const INDEX_POINTER = '> For the complete documentation index, see [llms.txt](https://partylayer.xyz/llms.txt)';
+
 export async function pageMarkdown(page: DocsPage): Promise<string> {
   const url = canonicalUrl(page);
   const body = toPlainMarkdown(await page.data.getText('processed'), url);

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cantonCoinNetworks, type CantonCoinNetwork } from '../../../../lib/canton-coin-transfer';
 import { TransferLab } from '../transfer-lab';
+import { socialMetadata } from '../../../../lib/og/card';
+import { PAGE_CARDS } from '../../../../lib/og/pages';
 
 const networks = Object.keys(cantonCoinNetworks) as CantonCoinNetwork[];
 const isNetwork = (value: string): value is CantonCoinNetwork => (networks as string[]).includes(value);
@@ -17,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ network: 
   if (!isNetwork(network)) return {};
   const { label } = cantonCoinNetworks[network];
   const title = `${label} Canton Coin transfer test · PartyLayer Kit`;
-  const description = `Connect a ${label} wallet, approve a Canton Coin transfer of at most 1 CC, and verify the result on the ledger.`;
+  const { description } = PAGE_CARDS[`kit-demo-transfer-${network}`];
   const url = `https://partylayer.xyz/kit-demo/transfer/${network}`;
   return {
     title: { absolute: title },
@@ -25,8 +27,7 @@ export async function generateMetadata({ params }: { params: Promise<{ network: 
     alternates: { canonical: url },
     // A tool that moves funds, not a landing page.
     robots: { index: false, follow: true },
-    openGraph: { title, description, url },
-    twitter: { title, description },
+    ...socialMetadata({ title, description, url, image: `/og/pages/kit-demo-transfer-${network}`, alt: `${label} Canton Coin transfer test` }),
   };
 }
 
