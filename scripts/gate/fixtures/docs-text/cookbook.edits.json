@@ -16,12 +16,12 @@
   ],
   "edits": [
     {
-      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code. Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
       "remove": [
         "Copy-paste-ready recipes for the most common Canton wallet flows, built on the real PartyLayer hooks. Every recipe has a matching live, editable scenario in PartyLayer Studio, open it, edit the code, and watch it run against a mock CIP-0103 wallet, plus a frank “When not to use” note so you reach for the right tool. PartyLayer is MIT-licensed and fully open source."
       ],
       "add": [
-        "Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in PartyLayer Studio, where you can edit the code and run it against a mock CIP-0103 wallet (the links open Studio's home; pick the named scenario there), and ends with a “When not to use” note. PartyLayer is MIT-licensed and open source."
+        "Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in PartyLayer Studio, where you can edit the code and run it against a mock CIP-0103 wallet whose answer you choose, and ends with a “When not to use” note. PartyLayer is MIT-licensed and open source."
       ]
     },
     {
@@ -52,32 +52,16 @@
       ]
     },
     {
-      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code. Callout titles: the emoji icon became an SVG icon, which is not text. Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
       "remove": [
+        "Try it live in Studio → “Submit a transaction” (watch the Pending → Signed → Executed stepper).",
         "⚠️ When not to use",
         "Submit is capability-gated: it only works when the connected wallet’s adapter implements it, otherwise it throws CapabilityNotSupportedError. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2."
       ],
       "add": [
+        "Try it live in Studio → “Submit a transaction” (watch each tx:status arrive, then set the mock to Ledger rejected or Outcome unknown).",
         "When not to use",
         "Submit is capability-gated: it works only when the connected wallet supports it. Otherwise the call resolves null and error is a CapabilityNotSupportedError. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2."
-      ]
-    },
-    {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": [
-        "⚠️ When not to use"
-      ],
-      "add": [
-        "When not to use"
-      ]
-    },
-    {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": [
-        "⚠️ When not to use"
-      ],
-      "add": [
-        "When not to use"
       ]
     },
     {
@@ -151,24 +135,6 @@
       ]
     },
     {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": [
-        "⚠️ When not to use"
-      ],
-      "add": [
-        "When not to use"
-      ]
-    },
-    {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": [
-        "⚠️ When not to use"
-      ],
-      "add": [
-        "When not to use"
-      ]
-    },
-    {
       "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
       "remove": [
         "useConnect() never throws, it resolves null and exposes a typed error (a PartyLayerError subclass). Branch on the class (or error.code), and clear it with reset()."
@@ -184,15 +150,6 @@
       ],
       "add": [
         "code: import { UserRejectedError, WalletNotInstalledError } from '@partylayer/sdk';"
-      ]
-    },
-    {
-      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
-      "remove": [
-        "⚠️ When not to use"
-      ],
-      "add": [
-        "When not to use"
       ]
     },
     {
@@ -250,13 +207,68 @@
       ]
     },
     {
-      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "reason": "Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
+      "remove": [
+        "Try it live in Studio → “Session resilience, reconnect”",
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "Try it live in Studio → “Session resilience: reconnect”",
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
+      "remove": [
+        "Try it live in Studio → “Session resilience, disconnect”",
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "Try it live in Studio → “Session resilience: disconnect”",
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
+      "remove": [
+        "Try it live in Studio → “React Query + DevTools”",
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "Try it live in Studio → “TanStack Query and DevTools”",
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
+      "remove": [
+        "Try it live in Studio → “Framework toggle” (React / Vue / Vanilla, same demo).",
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "Try it live in Studio → “React, Vue and vanilla TypeScript” (the same connection in each).",
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
+      "remove": [
+        "Try it live in Studio → “Connect a wallet”, the Mock driver’s failure picker fires each path (User rejected, Insufficient traffic, Synchronizer error, Transaction timeout, Generic error). See also Error Handling.",
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "Try it live in Studio → “Sign a message” and “Submit a transaction”: the wallet panel sets the mock's answer per request, so the app receives USER_REJECTED, TRANSPORT_ERROR, TRANSACTION_REJECTED, INSUFFICIENT_TRAFFIC or SUBMISSION_OUTCOME_UNKNOWN. See also Error Handling.",
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
       "remove": [
         "Try it live in Studio → “Submit a transaction” (the demo wallet supports submit; a wallet without it throws here).",
         "⚠️ When not to use"
       ],
       "add": [
-        "Try it live in Studio → “Submit a transaction” (the demo wallet supports submit; with a wallet without it, the call resolves null).",
+        "Try it live in Studio → “Submit a transaction” (the mock wallet supports submit; with a wallet without it, the call resolves null).",
         "When not to use"
       ]
     }

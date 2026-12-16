@@ -16,37 +16,40 @@
   ],
   "edits": [
     {
-      "reason": "Writing rule: the first paragraph says what the page is for and names Canton. Terminology: 'the CIP-0103 connection layer for Canton wallets', as the landing page says. Steps phrased as questions (writing rule). 'Seven runnable scenarios' did not match the six bullets listed.",
+      "reason": "Writing rule: the first paragraph says what the page is for and names Canton. Terminology: 'the CIP-0103 connection layer for Canton wallets', as the landing page says. Steps phrased as questions (writing rule). 'Seven runnable scenarios' did not match the six bullets listed. Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
       "remove": [
         "This guide is the practical path for a team integrating PartyLayer, from a first look with nothing installed, through local development against a mock wallet, to a real connection on devnet, and finally to staging and production. It consolidates the steps that are otherwise spread across the quick start, the testing package, and the Studio workbench into one ordered walkthrough.",
         "ℹ️ What PartyLayer is here",
         "PartyLayer is a wallet connection SDK that implements CIP-0103. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet for submission. It is not a ledger bridge and not a validator, so nothing in this guide asks you to host a party or stand up ledger infrastructure on PartyLayer's side. For where your DAML packages live and why, see PartyLayer and Canton Topology.",
         "Step 1: Explore with zero install (PartyLayer Studio)",
-        "The fastest first look is PartyLayer Studio, a Sandpack workbench that runs in the browser with nothing to install. It ships seven runnable scenarios against a mock CIP-0103 wallet:"
+        "The fastest first look is PartyLayer Studio, a Sandpack workbench that runs in the browser with nothing to install. It ships seven runnable scenarios against a mock CIP-0103 wallet:",
+        "Connect a wallet and read the session."
       ],
       "add": [
         "This guide takes a Canton dApp from a first look at PartyLayer to production in four steps: try it in the browser with nothing installed, build against a mock wallet, connect real wallets on devnet, then switch the network to testnet or mainnet.",
         "What PartyLayer is here",
         "PartyLayer is the CIP-0103 connection layer for Canton wallets. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet for submission. It is not a ledger bridge and not a validator, so nothing in this guide asks you to host a party or stand up ledger infrastructure on PartyLayer's side. For where your DAML packages live and why, see PartyLayer and Canton Topology.",
         "Step 1: How do I try it with nothing installed?",
-        "The fastest first look is PartyLayer Studio, a Sandpack workbench that runs in the browser with nothing to install. It runs scenarios against a mock CIP-0103 wallet, including:"
+        "The fastest first look is PartyLayer Studio, a Sandpack workbench that runs in the browser with nothing to install. It runs the current PartyLayer packages against the mock CIP-0103 wallet from @partylayer/testing, in these scenarios:",
+        "Connect a wallet with PartyLayerKit and ConnectButton, and read the session."
       ]
     },
     {
-      "reason": "The resilience scenarios are reconnect and disconnect (Studio resilienceScenarios.ts), not restore.",
+      "reason": "The resilience scenarios are reconnect and disconnect (Studio resilienceScenarios.ts), not restore. Steps phrased as questions (writing rule). Studio now has a page per scenario (2026-12-16): each \"Try it live in Studio\" link opens its scenario instead of Studio's home, and the text describes the current mock wallet (answers chosen per method, real error codes) instead of the old stepper.",
       "remove": [
-        "Session resilience (reconnect and restore behavior)."
-      ],
-      "add": [
-        "Session resilience: reconnect after a reload, and disconnect and clear."
-      ]
-    },
-    {
-      "reason": "Steps phrased as questions (writing rule).",
-      "remove": [
+        "Submit a prepared transaction.",
+        "Session resilience (reconnect and restore behavior).",
+        "React Query integration, including the DevTools panel.",
+        "A React, Vue, and Vanilla toggle, so you can see the same flow in each binding.",
+        "Studio is the best way to see the full surface end to end before you write any code. You can change the scenario, edit the code live, and watch the mock wallet respond, all without a real wallet or a network.",
         "Step 2: Local development against a mock (@partylayer/testing)"
       ],
       "add": [
+        "Submit a transaction and follow its status.",
+        "Session resilience: reconnect after a reload, and disconnect for good.",
+        "TanStack Query, including the DevTools panel.",
+        "React, Vue and vanilla TypeScript, the same connection in each.",
+        "Studio is the best way to see the full surface end to end before you write any code. Edit the code live, set the mock wallet to approve, reject or fail each request, and read the error code the app receives, all without a real wallet or funds.",
         "Step 2: How do I develop against a mock wallet?"
       ]
     },
