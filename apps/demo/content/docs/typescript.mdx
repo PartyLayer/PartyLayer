@@ -11,7 +11,7 @@ PartyLayer is written in strict TypeScript and exports types for every public AP
 
 <Callout type="tip">
 
-The types on this page come from `@partylayer/core`. The common ones (ids, `Session`, `WalletInfo`, signing results, events and errors) are also exported by `@partylayer/sdk`, and `Session`, `WalletInfo`, `WalletId`, `PartyId` and `ConnectOptions` by `@partylayer/react`.
+The ids, `Session`, `WalletInfo`, signing results, capability keys, transaction statuses, error codes and CIP-0103 types come from `@partylayer/core`. The event payloads and `PartyLayerEventOf` come from `@partylayer/sdk`, and `RegistryStatus` from `@partylayer/registry-client` (re-exported by `@partylayer/sdk` and `@partylayer/react`). `Session`, `WalletInfo`, `WalletId`, `PartyId` and `ConnectOptions` are also exported by `@partylayer/react`. For an event without an exported interface name, such as `session:networkMismatch`, use `PartyLayerEventOf<'session:networkMismatch'>`.
 
 </Callout>
 

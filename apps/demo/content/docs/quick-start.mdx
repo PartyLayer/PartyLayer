@@ -87,8 +87,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 ```
 
 Use one kit at your application boundary. It owns discovery, client cleanup, theme and
-session context. Inline `walletConnect`, `bron` and `additionalAdapters` objects are compared by
-content, so the client is rebuilt only when their values change.
+session context. Inline `walletConnect` and `bron` objects are compared by content, and
+`additionalAdapters` by wallet id, so the client is rebuilt only when those values or wallet ids change.
 
 ## Step 3: Add ConnectButton [#step-3]
 
@@ -232,7 +232,7 @@ Before deploying, add your production domain to the project's allowed domains in
   (`NODE_ENV=development`), the picker ends with a "WalletConnect: setup needed" row and the
   console logs one warning that explains the fix; production builds stay silent. An empty or
   whitespace ID (usually an unset variable) and example text such as `YOUR_PROJECT_ID` count as
-  no ID. To check an ID yourself, call `getWalletConnectSetup(config)` from `@partylayer/sdk`: it
+  no ID. To check an ID yourself, call `getWalletConnectSetup(walletConnect)` (the `{ projectId }` object you pass to the kit) from `@partylayer/sdk`: it
   returns `needs-setup` with an `issue` of `not-configured`, `empty-project-id` or
   `placeholder-project-id`.
 </Callout>

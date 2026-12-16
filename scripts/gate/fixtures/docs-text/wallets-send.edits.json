@@ -167,6 +167,15 @@
       "add": [
         "CIP-0056 token transfer guide"
       ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "signTransaction, not supported; fused into prepareExecute. Calling it throws CapabilityNotSupportedError pointing at submitTransaction."
+      ],
+      "add": [
+        "signTransaction, not supported; fused into prepareExecute. Calling it throws CapabilityNotSupportedError; use submitTransaction instead."
+      ]
     }
   ]
 }

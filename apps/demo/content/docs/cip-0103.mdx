@@ -133,10 +133,11 @@ await provider.request({
 Proxy requests to the Canton Ledger API through the wallet.
 
 ```typescript
-const result = await provider.request<{ offset: number }>({
+const result = await provider.request<{ response: string }>({
   method: 'ledgerApi',
   params: { requestMethod: 'get', resource: '/v2/state/ledger-end' },
-}); // Raw JSON response from this node's Ledger API version.
+}); // CIP-0103 shape: the node's JSON body as a string. Some wallets return it parsed;
+// readLedgerOffset(result) from @partylayer/sdk reads either.
 ```
 
 ## Which four events can a provider emit? [#events]
@@ -238,10 +239,10 @@ You have two options and they differ in how much of the standard you touch. Use 
 The SDK route, which is what most applications want: [Quick Start](/docs/quick-start) has the working version. The provider route, when you are building something the SDK does not cover:
 
 ```typescript
-import { discoverInjectedProviders, isCIP0103Provider } from '@partylayer/provider';
+import { discoverProviders, isCIP0103Provider } from '@partylayer/provider';
 
-// 1. Find providers that announced themselves.
-const providers = discoverInjectedProviders();
+// 1. Find injected and announced providers.
+const providers = await discoverProviders();
 const cip = providers.filter((p) => isCIP0103Provider(p.provider));
 
 // 2. Connect. Note both flags: a wallet can be reachable but not on a network.
@@ -269,9 +270,9 @@ Two things worth doing that the standard does not force you to do. Check `isNetw
 
 ## How do I implement CIP-0103 in a wallet? [#implement-wallet]
 
-CIP-0103 requires a wallet to answer all ten methods, emit the three synchronous events, and use the error codes below; a method it does not support returns error `4200` (Unsupported Method). For PartyLayer, three working methods are enough to be useful: `connect`, `signMessage` and `prepareExecute`. Everything else is transport.
+CIP-0103 requires a wallet to answer all ten methods, emit the three synchronous events, and use the error codes below; `4200` (Unsupported Method) is for methods outside that list, and PartyLayer's conformance suite fails a mandatory method that answers `4200` or `-32601`. For PartyLayer, three working methods are enough to be useful: `connect`, `signMessage` and `prepareExecute`. Everything else is transport.
 
-- **Answer every method, including ones you do not support.** A method you cannot honour returns error `4200` (Unsupported Method) or `-32004`. Silence, or a rejection with no code, is what breaks dApps: the caller cannot tell refusal from failure.
+- **Answer every method, including ones you do not support.** A method you cannot honour yet returns a coded error such as `-32004` or `4100` (Unauthorized), never `4200` or `-32601`. Silence, or a rejection with no code, is what breaks dApps: the caller cannot tell refusal from failure.
 - **Announce yourself.** Provider discovery is how a dApp finds you without a per-wallet integration. See [Generic bridge](/docs/generic-bridge) for the two discovery paths and what each requires.
 - **Emit txChanged for every phase you reach.** The lifecycle is `pending`, `signed`, `executed`, `failed`. A wallet that only emits the terminal state leaves a dApp unable to show progress, which is where the pressure to poll comes from.
 - **If you are a remote or server-side wallet, implement the async variant.** Return a `userUrl` from `connect` and `prepareExecute`, and emit `connected` after login. That is what the variant is for, and it avoids pretending a multi-step flow is synchronous.
@@ -324,16 +325,20 @@ Use the bridge when you need to expose a CIP-0103 compliant interface to third-p
 ```typescript
 import {
   discoverInjectedProviders,
+  discoverProviders,
   waitForProvider,
   isCIP0103Provider,
 } from '@partylayer/provider';
 
-// Scan window.canton.* for all injected providers
-const providers = discoverInjectedProviders();
-// → [{ id: 'console', provider: CIP0103Provider }, ...]
+// Scan the injected globals (window.canton, cantonWallet, consoleWallet, splice)
+const injected = discoverInjectedProviders();
+// → [{ id: 'canton.console', provider: CIP0103Provider, source: 'injected' }, ...]
 
-// Wait for a specific provider to appear (returns null if not found)
-const discovered = await waitForProvider('nightly', 5000);
+// Injected and announced (canton:announceProvider) providers together
+const all = await discoverProviders();
+
+// Wait for a specific injected provider to appear (returns null if not found)
+const discovered = await waitForProvider('console', 5000);
 if (discovered) {
   console.log('Found:', discovered.id, discovered.provider);
 }
@@ -408,7 +413,7 @@ import { toProviderRpcError, toPartyLayerError } from '@partylayer/provider';
 
 // PartyLayer → CIP-0103
 const rpcError = toProviderRpcError(new UserRejectedError('connect')); // UserRejectedError from @partylayer/core
-// → ProviderRpcError { code: 4001, message: 'User Rejected' }
+// → ProviderRpcError { code: 4001, message: 'User rejected connect', data: { originalCode: 'USER_REJECTED', ... } }
 
 // CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
 // prepareExecute / prepareExecuteAndWait (or an unknown method) stays

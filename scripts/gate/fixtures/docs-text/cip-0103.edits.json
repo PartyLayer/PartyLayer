@@ -56,20 +56,23 @@
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
         "code: const result = await nativeProvider.request<{ offset: number }>({"
       ],
       "add": [
-        "code: const result = await provider.request<{ offset: number }>({"
+        "code: const result = await provider.request<{ response: string }>({"
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
+        "code: }); // Raw JSON response from this node's Ledger API version.",
         "4 Events"
       ],
       "add": [
+        "code: }); // CIP-0103 shape: the node's JSON body as a string. Some wallets return it parsed;",
+        "code: // readLedgerOffset(result) from @partylayer/sdk reads either.",
         "Which four events can a provider emit?"
       ]
     },
@@ -124,31 +127,28 @@
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
+        "code: // 1. Find providers that announced themselves.",
         "code: const providers = await discoverInjectedProviders();"
       ],
       "add": [
-        "code: const providers = discoverInjectedProviders();"
+        "code: // 1. Find injected and announced providers.",
+        "code: const providers = await discoverProviders();"
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
         "Implementing CIP-0103 in a wallet",
-        "The obligation is narrower than it looks. A wallet must answer the ten methods, emit the three synchronous events, and use the error codes below. Everything else is transport."
-      ],
-      "add": [
-        "How do I implement CIP-0103 in a wallet?",
-        "CIP-0103 requires a wallet to answer all ten methods, emit the three synchronous events, and use the error codes below; a method it does not support returns error 4200 (Unsupported Method). For PartyLayer, three working methods are enough to be useful: connect, signMessage and prepareExecute. Everything else is transport."
-      ]
-    },
-    {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
-      "remove": [
+        "The obligation is narrower than it looks. A wallet must answer the ten methods, emit the three synchronous events, and use the error codes below. Everything else is transport.",
+        "Answer every method, including ones you do not support. A method you cannot honour returns error 4200 (Unsupported Method) or -32004. Silence, or a rejection with no code, is what breaks dApps: the caller cannot tell refusal from failure.",
         "Announce yourself. Provider discovery is how a dApp finds you without a per-wallet adapter. See Generic bridge for the two discovery paths and what each requires."
       ],
       "add": [
+        "How do I implement CIP-0103 in a wallet?",
+        "CIP-0103 requires a wallet to answer all ten methods, emit the three synchronous events, and use the error codes below; 4200 (Unsupported Method) is for methods outside that list, and PartyLayer's conformance suite fails a mandatory method that answers 4200 or -32601. For PartyLayer, three working methods are enough to be useful: connect, signMessage and prepareExecute. Everything else is transport.",
+        "Answer every method, including ones you do not support. A method you cannot honour yet returns a coded error such as -32004 or 4100 (Unauthorized), never 4200 or -32601. Silence, or a rejection with no code, is what breaks dApps: the caller cannot tell refusal from failure.",
         "Announce yourself. Provider discovery is how a dApp finds you without a per-wallet integration. See Generic bridge for the two discovery paths and what each requires."
       ]
     },
@@ -220,12 +220,57 @@
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
-        "code: const rpcError = toProviderRpcError(new UserRejectedError('connect'));"
+        "code: const rpcError = toProviderRpcError(new UserRejectedError('connect'));",
+        "code: // → ProviderRpcError { code: 4001, message: 'User Rejected' }"
       ],
       "add": [
-        "code: const rpcError = toProviderRpcError(new UserRejectedError('connect')); // UserRejectedError from @partylayer/core"
+        "code: const rpcError = toProviderRpcError(new UserRejectedError('connect')); // UserRejectedError from @partylayer/core",
+        "code: // → ProviderRpcError { code: 4001, message: 'User rejected connect', data: { originalCode: 'USER_REJECTED', ... } }"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code: import { discoverInjectedProviders, isCIP0103Provider } from '@partylayer/provider';"
+      ],
+      "add": [
+        "code: import { discoverProviders, isCIP0103Provider } from '@partylayer/provider';"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [],
+      "add": [
+        "code:   discoverProviders,"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code: // Scan window.canton.* for all injected providers",
+        "code: const providers = discoverInjectedProviders();",
+        "code: // → [{ id: 'console', provider: CIP0103Provider }, ...]"
+      ],
+      "add": [
+        "code: // Scan the injected globals (window.canton, cantonWallet, consoleWallet, splice)",
+        "code: const injected = discoverInjectedProviders();",
+        "code: // → [{ id: 'canton.console', provider: CIP0103Provider, source: 'injected' }, ...]",
+        "code: ",
+        "code: // Injected and announced (canton:announceProvider) providers together",
+        "code: const all = await discoverProviders();"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code: // Wait for a specific provider to appear (returns null if not found)",
+        "code: const discovered = await waitForProvider('nightly', 5000);"
+      ],
+      "add": [
+        "code: // Wait for a specific injected provider to appear (returns null if not found)",
+        "code: const discovered = await waitForProvider('console', 5000);"
       ]
     }
   ]

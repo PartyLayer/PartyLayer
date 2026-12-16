@@ -11,9 +11,9 @@ Run these checks before you take a PartyLayer dApp on Canton from devnet to prod
 
 ## How do I promote from devnet to testnet to mainnet? (required) [#network-promotion-devnet-to-testnet-to-mainnet]
 
-The kit provides one integration surface across networks. The network is a configuration value, not a code change: `network="devnet"` on `PartyLayerProvider`, or the `network` field of `createPartyLayer({ ... })`, taking `"devnet"`, `"testnet"`, or `"mainnet"`. See [Dev and staging](/docs/dev-and-staging) for the ladder from Studio to a live network.
+The kit provides one integration surface across networks. The network is a configuration value, not a code change: `network="devnet"` on `PartyLayerKit`, or the `network` field of `createPartyLayer({ ... })` for the client you pass to `PartyLayerProvider`, taking `"devnet"`, `"testnet"`, or `"mainnet"`. See [Dev and staging](/docs/dev-and-staging) for the ladder from Studio to a live network.
 
-The dApp owns the values the repo cannot know: the Canton endpoints and any per-network operator configuration come from your operator, not from PartyLayer. Where your DAML packages live is a Canton topology question covered by [partylayer-and-canton-topology.md](/docs/partylayer-and-canton-topology). The registry ships a `stable` and a `beta` channel (`registry/v1/stable`, `registry/v1/beta`); choosing a channel and its URL is operator and registry configuration, covered by [registry-ops.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/registry-ops.md) and [registry-onboarding.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/registry-onboarding.md).
+The dApp owns the values the repo cannot know: the Canton endpoints and any per-network operator configuration come from your operator, not from PartyLayer. Where your DAML packages live is a Canton topology question covered by [PartyLayer and Canton topology](/docs/partylayer-and-canton-topology). The registry ships a `stable` and a `beta` channel (`registry/v1/stable`, `registry/v1/beta`); choosing a channel and its URL is operator and registry configuration, covered by [registry-ops.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/registry-ops.md) and [registry-onboarding.md](https://github.com/PartyLayer/PartyLayer/blob/main/docs/registry-onboarding.md).
 
 What actually changes between networks:
 
@@ -48,7 +48,7 @@ The kit exposes `partyLayerKeys`, a TanStack Query key factory with 22 keys: a r
 
 Group the read keys by data class and tune each class for how its data changes:
 
-- Registry data, changes rarely: `wallets`, `registryStatus`. Use a long `staleTime`. The registry client already caches with its own TTL (see caching in [Performance.md](/docs/performance)).
+- Registry data, changes rarely: `wallets`, `registryStatus`. Use a long `staleTime`. The registry client already caches with its own TTL (see caching in [Performance](/docs/performance)).
 - Ledger activity data, changes on ledger writes: `tokenHoldings`, `tokenAllocations`, `transferInstructions`, `allocationRequests`, `damlContract`. Use a moderate `staleTime` and invalidate after a related mutation rather than polling.
 - Cost estimates, go stale quickly: `transactionCostEstimate`, `paidTrafficCost`. Use a short `staleTime` so a stale price is not shown.
 - Session and account state, event driven not polled: `session`, `account`. These update from session events, so keep `refetchOnWindowFocus` off and rely on invalidation.
@@ -64,7 +64,7 @@ queryClient.invalidateQueries({ queryKey: partyLayerKeys.tokenHoldings() });
 
 The kit provides the error codes in [Error handling](/docs/error-handling) and the vendor telemetry mapping in [Observability](/docs/observability), with working sinks in the [telemetry sinks example](https://github.com/PartyLayer/PartyLayer/tree/main/examples/telemetry-adapters). Add an error boundary for the rest.
 
-Expected operational errors arrive as values in a hook's `error` field, not as thrown exceptions, and should be handled in the UI rather than caught by a boundary. Map the error `code` to a message using the UX Message column in [errors.md](/docs/error-handling):
+Expected operational errors arrive as values in a hook's `error` field, not as thrown exceptions, and should be handled in the UI rather than caught by a boundary. Map the error `code` to your own user-facing message; [Error handling](/docs/error-handling) lists what each code means:
 
 - `USER_REJECTED` (`UserRejectedError`)
 - `SESSION_EXPIRED` (`SessionExpiredError`)
@@ -109,7 +109,7 @@ What the dApp owns:
 - What to re invalidate after a switch: the party scoped query keys, through `partyLayerKeys`, so reads refetch against the new synchronizer.
 - The token standard constraint that a submission's disclosed contracts must all share one synchronizer. Enforce it with `assertSingleSynchronizer` from `@partylayer/react/query` before submitting.
 
-Routing failures surface in the dApp's own ledger and registry calls, not in the kit's error taxonomy. The kit adds one kit level code, `SYNCHRONIZER_ERROR`, for the synchronizer conditions it raises itself, with no CIP-0103 wire mapping. Routing failures the dApp observes through its own calls still get no code, and `assertSingleSynchronizer` throws a plain `Error`, not a `PartyLayerError`. See [Error handling](/docs/error-handling).
+Routing failures surface in the dApp's own ledger and registry calls, not in the kit's error taxonomy. The kit defines one kit level code, `SYNCHRONIZER_ERROR` (`SynchronizerError`, exported from `@partylayer/sdk`), with no CIP-0103 wire mapping. The kit does not raise it itself; throw it from your own synchronizer handling if you want a typed error. Routing failures the dApp observes through its own calls still get no code, and `assertSingleSynchronizer` throws a plain `Error`, not a `PartyLayerError`. See [Error handling](/docs/error-handling).
 
 Checks:
 
@@ -126,7 +126,7 @@ Monitor drift between the estimate shown to a user and the cost actually paid:
 - Compare with `trafficCostToBigInt`, not float math. Traffic costs are integer quantities, and float subtraction loses precision.
 - The drift magnitude worth alerting on is the operator's call, not ours, because it depends on your traffic economics and how conservative your estimates are.
 
-This ties to the insufficient traffic path: a persistent under estimate leaves users short and they hit `INSUFFICIENT_TRAFFIC` (`InsufficientTrafficError`) at submit. See [errors.md](/docs/error-handling).
+This ties to the insufficient traffic path: a persistent under estimate leaves users short and they hit `INSUFFICIENT_TRAFFIC` (`InsufficientTrafficError`) at submit. See [Error handling](/docs/error-handling).
 
 ```ts
 const drift = trafficCostToBigInt(paid) - trafficCostToBigInt(estimate.totalTrafficCostEstimation);

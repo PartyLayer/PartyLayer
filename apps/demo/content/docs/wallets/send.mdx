@@ -138,7 +138,7 @@ See [Token transfers](/docs/token-transfers) for the full CIP-0056 flow includin
 - **disconnect**, supported
 - **restore**, supported (silent `status` probe; no popup on reload)
 - **signMessage**, supported (passkey-signed)
-- **signTransaction**, **not supported**; fused into `prepareExecute`. Calling it throws `CapabilityNotSupportedError` pointing at `submitTransaction`.
+- **signTransaction**, **not supported**; fused into `prepareExecute`. Calling it throws `CapabilityNotSupportedError`; use `submitTransaction` instead.
 - **submitTransaction**, supported via `prepareExecuteAndWait`; receipt populated from `tx.payload.updateId`.
 - **ledgerApi**, supported for routes allowed by Send Connect.
 - **events**, supported; `txChanged` bridged to PartyLayer `tx:status`.

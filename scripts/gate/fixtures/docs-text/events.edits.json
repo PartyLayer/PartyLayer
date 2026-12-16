@@ -207,6 +207,24 @@
       "add": [
         "prepare, submit, and confirm are covered by tx:status. The kit models the transaction lifecycle as one event whose status field moves through pending, submitted and committed, rather than three separately named events."
       ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code:   error?: PartyLayerError;"
+      ],
+      "add": [
+        "code:   error?: Error;"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Phases with no dedicated event. Three of the six phases have no event of their own. They are covered by an existing event, by design."
+      ],
+      "add": [
+        "Phases with no dedicated event. Four of the six phases have no event of their own. They are covered by an existing event, by design."
+      ]
     }
   ]
 }

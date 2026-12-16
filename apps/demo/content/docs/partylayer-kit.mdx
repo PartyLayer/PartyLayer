@@ -73,7 +73,7 @@ export function App() {
 
 ## How do I change the wallet list? [#wallet-list]
 
-Use `additionalAdapters` to add wallets, for example a remote wallet from `createRemoteWalletAdapter`, and `walletOrder` to sort them. The `adapters` prop **replaces** the default list entirely, so the default wallets and CIP-0103 detection are gone unless you list them yourself.
+Use `additionalAdapters` to add wallets, for example a remote wallet from `createRemoteWalletAdapter`, and `walletOrder` to sort them. The `adapters` prop **replaces** the default list, so the wallets the SDK loads for you (such as Loop, Cantor8 and the popup wallets) are gone unless you list them yourself. Wallets that announce themselves in the page over CIP-0103 (such as Console, Send and Nightly) still appear.
 
 ## How do I set wallet icons? [#custom-icons]
 

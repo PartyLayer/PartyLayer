@@ -205,12 +205,16 @@
       ]
     },
     {
-      "reason": "Performance publishes only budgets that are provable: the table is generated from .size-limit.js (<SizeBudgets />), which the size gate enforces. The measured and historical tables contradicted .size-limit.js (SDK client 53.5 vs 66.6 kB, React Native headless 23.00 vs about 53.5 kB, React Native UI 5.5 vs 8.4 kB) and are removed, with the release-evidence subsection ('publication evidence', 'private OneSwap hosted profile'); the claim that OriginNotAllowedError loads lazily was wrong (a static import in client-base.ts); headings answer a question. docs/performance.md is now a pointer.",
+      "reason": "Performance publishes only budgets that are provable: the table is generated from .size-limit.js (<SizeBudgets />), which the size gate enforces. The measured and historical tables contradicted .size-limit.js (SDK client 53.5 vs 66.6 kB, React Native headless 23.00 vs about 53.5 kB, React Native UI 5.5 vs 8.4 kB) and are removed, with the release-evidence subsection ('publication evidence', 'private OneSwap hosted profile'); the claim that OriginNotAllowedError loads lazily was wrong (a static import in client-base.ts); headings answer a question. docs/performance.md is now a pointer. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
-        "Caching already provided by the registry client"
+        "Caching already provided by the registry client",
+        "@partylayer/registry-client implements stale while revalidate caching, so an app does not refetch the wallet registry on every call. It is configurable through RegistryClientOptions:",
+        "cacheTtl (default 1 hour): while the cached registry is younger than this, it is served directly with no network request."
       ],
       "add": [
-        "How is the wallet registry cached?"
+        "How is the wallet registry cached?",
+        "@partylayer/registry-client implements stale while revalidate caching, so an app never waits on the network for a cached registry. It is configurable through RegistryClientOptions:",
+        "cacheTtl (default 1 hour): while the cached registry is younger than this, it is returned at once, and a read starts a background revalidation (one at a time; the SDK's background warm-up revalidates at most once per cacheTtl)."
       ]
     },
     {

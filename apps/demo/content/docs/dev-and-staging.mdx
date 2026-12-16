@@ -87,7 +87,7 @@ function App() {
 }
 ```
 
-CIP-0103 wallets that announce themselves (`canton:requestProvider` → `canton:announceProvider`) are auto-discovered at runtime, so a compliant wallet the user has installed appears in the picker automatically, with no wallet-specific code. A wallet that only sets a `window.canton.*` global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the [Quick Start](/docs/quick-start) guide. For ready made recipes, see the [Pattern Cookbook](/docs/cookbook).
+CIP-0103 wallets that announce themselves (`canton:requestProvider` → `canton:announceProvider`) are auto-discovered at runtime, so a compliant wallet the user has installed appears in the picker automatically, with no wallet-specific code. A wallet that only sets an injected global (`window.canton`, `window.cantonWallet`, `window.consoleWallet` or `window.splice`) without announcing is listed only when its provider reports an id; a global that reports no id is not listed. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the [Quick Start](/docs/quick-start) guide. For ready made recipes, see the [Pattern Cookbook](/docs/cookbook).
 
 ### How do I check that it works? [#step-3-verify]
 
@@ -95,7 +95,7 @@ Open the app, click **Connect Wallet** and pick a wallet. After you approve, the
 
 ### What if no wallet appears? [#step-3-troubleshooting]
 
-A wallet appears in the picker only if it supports the selected network and, for a browser extension, announces itself over CIP-0103. Check each wallet's networks on [Wallets](/docs/wallets). An extension that only sets a `window.canton` global, without announcing, is not listed.
+A registry wallet appears in the picker only if it supports the selected network. A browser extension appears when it announces itself over CIP-0103, or when its injected provider reports a provider id. Check each wallet's networks on [Wallets](/docs/wallets). An injected `window.canton` global that reports no id is not listed.
 
 ## Step 4: How do I move to staging and production? [#step-4-staging]
 

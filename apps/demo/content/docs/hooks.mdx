@@ -431,7 +431,7 @@ The query hooks have `useSuspense*` twins (`useSuspenseTransactionCostEstimate`,
 
 ### Optimistic updates [#use-optimistic]
 
-`optimisticMutationOptions` wires an optimistic cache update with automatic rollback on error into `useChoice`. The `partyLayerKeys` factory (also exported here) produces the hierarchical cache keys, so manual cache reads/writes line up with the hooks. See the [Pattern Cookbook](/docs/cookbook) for full recipes.
+`optimisticMutationOptions` wires an optimistic cache update into `useChoice`. It rolls the update back when the write fails, but keeps it after an unknown outcome until the follow-up refetch. The `partyLayerKeys` factory (also exported here) produces the hierarchical cache keys, so manual cache reads/writes line up with the hooks. See the [Pattern Cookbook](/docs/cookbook) for full recipes.
 
 ## Where are the other hooks documented? [#other-hooks]
 

@@ -39,12 +39,12 @@
       ]
     },
     {
-      "reason": "The kit compares walletConnect, bron and additionalAdapters by content (kit.tsx), so inline objects do not recreate the client; the old advice contradicted the PartyLayerKit page.",
+      "reason": "The kit compares walletConnect, bron and additionalAdapters by content (kit.tsx), so inline objects do not recreate the client; the old advice contradicted the PartyLayerKit page. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
         "Use one kit at your application boundary. It owns discovery, client cleanup, theme and session context. Keep walletConnect, bron and additionalAdapters objects stable outside render or with useMemo; changes recreate the client."
       ],
       "add": [
-        "Use one kit at your application boundary. It owns discovery, client cleanup, theme and session context. Inline walletConnect, bron and additionalAdapters objects are compared by content, so the client is rebuilt only when their values change."
+        "Use one kit at your application boundary. It owns discovery, client cleanup, theme and session context. Inline walletConnect and bron objects are compared by content, and additionalAdapters by wallet id, so the client is rebuilt only when those values or wallet ids change."
       ]
     },
     {
@@ -117,7 +117,7 @@
       ]
     },
     {
-      "reason": "WalletConnectAdapter is not exported from the packages this page installs, and development builds show a 'WalletConnect: setup needed' row rather than hiding it (kit.tsx); the callout describes getWalletConnectSetup, which is exported. Internal 'acceptance evidence' link text replaced by the published wallet test status; 'catalog listing is not proof' rephrased as a plain instruction.",
+      "reason": "WalletConnectAdapter is not exported from the packages this page installs, and development builds show a 'WalletConnect: setup needed' row rather than hiding it (kit.tsx); the callout describes getWalletConnectSetup, which is exported. Internal 'acceptance evidence' link text replaced by the published wallet test status; 'catalog listing is not proof' rephrased as a plain instruction. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
         "ℹ️ Note",
         "Without a usable id the WalletConnect row is hidden. In a development build (NODE_ENV=development) the SDK logs one console warning that says how to enable it; production builds stay silent. An empty or whitespace id (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no id. new WalletConnectAdapter() throws WalletConnectSetupError for them, with an issue of not-configured, empty-project-id or placeholder-project-id. To check an id yourself, call getWalletConnectSetup(config) from @partylayer/sdk.",
@@ -125,7 +125,7 @@
       ],
       "add": [
         "Note",
-        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup(config) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id.",
+        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup(walletConnect) (the { projectId } object you pass to the kit) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id.",
         "Wallet runtimes ship with the kit and load when needed. A wallet's listing shows what it declares; see wallet capabilities before you rely on an operation, and the published wallet test status."
       ]
     },

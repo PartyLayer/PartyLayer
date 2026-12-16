@@ -346,7 +346,7 @@
       ]
     },
     {
-      "reason": "The adapters/additionalAdapters warning got its own question, with walletOrder. Heading as a question; the snippet is closed. The examples are complete components that compile (the earlier JSX was left unclosed).",
+      "reason": "The adapters/additionalAdapters warning got its own question, with walletOrder. Heading as a question; the snippet is closed. The examples are complete components that compile (the earlier JSX was left unclosed). Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
         "code: <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect} bron={bron}>",
         "code:   <ConnectButton />",
@@ -364,7 +364,7 @@
         "code:   );",
         "code: }",
         "How do I change the wallet list?",
-        "Use additionalAdapters to add wallets, for example a remote wallet from createRemoteWalletAdapter, and walletOrder to sort them. The adapters prop replaces the default list entirely, so the default wallets and CIP-0103 detection are gone unless you list them yourself.",
+        "Use additionalAdapters to add wallets, for example a remote wallet from createRemoteWalletAdapter, and walletOrder to sort them. The adapters prop replaces the default list, so the wallets the SDK loads for you (such as Loop, Cantor8 and the popup wallets) are gone unless you list them yourself. Wallets that announce themselves in the page over CIP-0103 (such as Console, Send and Nightly) still appear.",
         "How do I set wallet icons?"
       ]
     },

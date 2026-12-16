@@ -327,6 +327,15 @@
       "add": [
         "How do I serialize an error for logs?"
       ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "code:     //   \"message\": \"Wallet 'unknown' not found\","
+      ],
+      "add": [
+        "code:     //   \"message\": \"Wallet \\\"unknown\\\" not found\","
+      ]
     }
   ]
 }

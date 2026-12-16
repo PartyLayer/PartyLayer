@@ -271,17 +271,10 @@
       ]
     },
     {
-      "reason": "Heading case.",
+      "reason": "Heading case. The restore column means PartyLayer attempts a resume; Nightly and OneSwap do not resume (the page's own notes), so the header and the note say so. Plainer wording ('native announce path', 'default catalog'). Plainer wording ('the default catalog connects'). Plainer wording ('official CIP-0103 announce discovery'). Fixes a missing space. The suggestion to send Bron-signed commands through ledgerApi's submit-and-wait is not provable from the code and bypasses PartyLayer's submission guards. The restore note explains the restore-attempt column. New verification section: how to read capabilities at runtime (task-page order). Heading as a question; the example is a complete component and no longer sets walletConnect without saying why. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
-        "Capability Notes"
-      ],
-      "add": [
-        "Capability notes"
-      ]
-    },
-    {
-      "reason": "The restore column means PartyLayer attempts a resume; Nightly and OneSwap do not resume (the page's own notes), so the header and the note say so. Plainer wording ('native announce path', 'default catalog'). Plainer wording ('the default catalog connects'). Plainer wording ('official CIP-0103 announce discovery'). Fixes a missing space. The suggestion to send Bron-signed commands through ledgerApi's submit-and-wait is not provable from the code and bypasses PartyLayer's submission guards. The restore note explains the restore-attempt column. New verification section: how to read capabilities at runtime (task-page order). Heading as a question; the example is a complete component and no longer sets walletConnect without saying why.",
-      "remove": [
+        "Capability Notes",
+        "Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError pointing you at this fix.",
         "Send: the default catalog uses the native announce path. Select Devnet, Testnet or Mainnet in the extension to match the dApp. Send Connect handles login and passkey approval. See the Send guide.",
         "Loop: the default catalog connects Loop through Loop's own CIP-0103 provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its ledgerApi goes through Loop's proxy, and requestTransfer through the profile's typed-transfer hook. A session saved by the deprecated LoopAdapter signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.",
         "Nightly: the default catalog connects the Nightly extension (1.51.54 and later) through official CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer method, so build transfers as Ledger commands and use submitTransaction. Nightly starts disconnected after a reload, so a saved session expires and the user approves a new connect in Nightly.",
@@ -291,10 +284,12 @@
         "Adding Bron (Enterprise)"
       ],
       "add": [
+        "Capability notes",
+        "Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError (CAPABILITY_NOT_SUPPORTED).",
         "Send: connects through the CIP-0103 announce path. In the Send Connect browser extension, select Devnet, Testnet or Mainnet to match the dApp; Send Connect handles login and passkey approval. See the Send guide.",
         "Loop: PartyLayer connects Loop through Loop's own CIP-0103 provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its ledgerApi goes through Loop's proxy, and requestTransfer through the profile's typed-transfer hook. A session saved by the deprecated LoopAdapter signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.",
         "Nightly: PartyLayer connects the Nightly extension (1.51.54 and later) through CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer method, so build transfers as Ledger commands and use submitTransaction. Nightly starts disconnected after a reload, so a saved session expires and the user approves a new connect in Nightly.",
-        "Cantor8: hosted popup integration. Use submitTransaction for its combined sign-and-execute flow. Separate message signing, transaction signing and Ledger API access are not exposed by this integration.",
+        "Cantor8: hosted popup integration. Use submitTransaction for its combined sign-and-execute flow and signMessage for message signing. Separate transaction signing and Ledger API access are not exposed by this integration.",
         "Bron: a remote signer reached over OAuth. It signs commands but does not submit them to the ledger: pair signTransaction with your own participant submission. Requires the bron configuration with auth and api.",
         "Restore: the restore attempt column means PartyLayer tries to resume a saved session on reload. Whether it succeeds depends on the wallet's own live login: a stored PartyLayer session alone is not a wallet connection, and popup providers are checked before a session is restored. Nightly starts disconnected after every reload and OneSwap asks for a new connection, so for both the user approves a new connect. See Advanced: session persistence.",
         "How do I check what a wallet supports at runtime?",

@@ -71,17 +71,17 @@
       ]
     },
     {
-      "reason": "Wording: no 'adapter' in prose. Task-page order: a verification step and troubleshooting after the devnet example. Steps phrased as questions (writing rule).",
+      "reason": "Wording: no 'adapter' in prose. Task-page order: a verification step and troubleshooting after the devnet example. Steps phrased as questions (writing rule). Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
       "remove": [
         "CIP-0103 wallets that announce themselves (canton:requestProvider → canton:announceProvider) are auto-discovered at runtime, so any compliant wallet the user has installed appears in the picker with no adapter to write. A wallet that only sets a window.canton.* global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the Quick Start guide. For ready made recipes, see the Pattern Cookbook.",
         "Step 4: Staging and production"
       ],
       "add": [
-        "CIP-0103 wallets that announce themselves (canton:requestProvider → canton:announceProvider) are auto-discovered at runtime, so a compliant wallet the user has installed appears in the picker automatically, with no wallet-specific code. A wallet that only sets a window.canton.* global and never announces is not listed on its own. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the Quick Start guide. For ready made recipes, see the Pattern Cookbook.",
+        "CIP-0103 wallets that announce themselves (canton:requestProvider → canton:announceProvider) are auto-discovered at runtime, so a compliant wallet the user has installed appears in the picker automatically, with no wallet-specific code. A wallet that only sets an injected global (window.canton, window.cantonWallet, window.consoleWallet or window.splice) without announcing is listed only when its provider reports an id; a global that reports no id is not listed. For the full set of call signatures, the hooks based custom UI, and the Vanilla JavaScript path, see the Quick Start guide. For ready made recipes, see the Pattern Cookbook.",
         "How do I check that it works?",
         "Open the app, click Connect Wallet and pick a wallet. After you approve, the button shows your party ID, and useAccount() returns isConnected: true with the devnet networkId.",
         "What if no wallet appears?",
-        "A wallet appears in the picker only if it supports the selected network and, for a browser extension, announces itself over CIP-0103. Check each wallet's networks on Wallets. An extension that only sets a window.canton global, without announcing, is not listed.",
+        "A registry wallet appears in the picker only if it supports the selected network. A browser extension appears when it announces itself over CIP-0103, or when its injected provider reports a provider id. Check each wallet's networks on Wallets. An injected window.canton global that reports no id is not listed.",
         "Step 4: How do I move to staging and production?"
       ]
     },

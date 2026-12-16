@@ -34,9 +34,9 @@ The budgets above are only achievable if the consuming app lets the bundler shak
 
 ## How is the wallet registry cached? [#caching-already-provided-by-the-registry-client]
 
-`@partylayer/registry-client` implements stale while revalidate caching, so an app does not refetch the wallet registry on every call. It is configurable through `RegistryClientOptions`:
+`@partylayer/registry-client` implements stale while revalidate caching, so an app never waits on the network for a cached registry. It is configurable through `RegistryClientOptions`:
 
-- `cacheTtl` (default 1 hour): while the cached registry is younger than this, it is served directly with no network request.
+- `cacheTtl` (default 1 hour): while the cached registry is younger than this, it is returned at once, and a read starts a background revalidation (one at a time; the SDK's background warm-up revalidates at most once per `cacheTtl`).
 - `staleTtl` (default 24 hours): once older than `cacheTtl` but younger than `staleTtl`, the cached copy is served and marked stale while a refresh happens.
 - `storage`: a pluggable storage implementation, so the cache can persist across sessions rather than living only in memory.
 
