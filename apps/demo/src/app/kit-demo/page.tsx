@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PartyLayerKit } from '@partylayer/react';
+import { createTransactionJournal } from '@partylayer/react/journal';
 import { buildDemoAdapters } from '../../lib/canton-demo-adapter';
 import { WC_METADATA, wcProjectId } from '../../lib/walletconnect-demo';
 import { CANONICAL_WALLET_ORDER } from '../../lib/wallet-order';
@@ -23,6 +24,7 @@ import { buildCode, changedCount } from './config';
 import { Canvas, useCanvasZoom, useDesktopShell, type CanvasZoom } from './canvas';
 import { Dock } from './dock';
 import { Inspector } from './inspector';
+import { ActionsLab } from './lab';
 import { LanguageControl, LiveConnectButton, Segmented, useCopy, playgroundStyles as s } from './playground';
 import { DEVICES, useStudio, type Device, type Studio } from './use-studio';
 import st from './studio.module.css';
@@ -88,7 +90,7 @@ function ShareButton() {
   const [copied, copy] = useCopy();
   return (
     <>
-      <button type="button" className={st.tool} onClick={() => copy(window.location.href)}>
+      <button type="button" className={st.tool} onClick={() => copy(window.location.href)} title="Copy a link to this setup">
         <Icon d={copied ? 'M3.5 8.5l3 3 6-7' : 'M6.5 9.5l3-3M5 7.5L3.8 8.7a2.5 2.5 0 0 0 3.5 3.5L8.5 11M11 8.5l1.2-1.2a2.5 2.5 0 0 0-3.5-3.5L7.5 5'} />
         <span>{copied ? 'Link copied' : 'Share'}</span>
       </button>
@@ -142,6 +144,7 @@ function Toolbar({ studio, networkControl, onHelp, helpOpen }: {
           aria-expanded={helpOpen} title="Keyboard shortcuts (?)" aria-keyshortcuts="?" data-desktop="">
           <span aria-hidden="true" className={st.q}>?</span>
         </button>
+        <a href="#actions-lab" className={st.labLink}>Actions lab</a>
         <nav aria-label="Documentation" className={st.docs}>
           <a href="/docs">Docs</a>
           <a href="/docs/quick-start">Quick start</a>
@@ -294,7 +297,9 @@ function useShortcuts(studio: Studio, z: CanvasZoom, openHelp: () => void) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="combobox"], [role="listbox"], [role="menu"], [role="option"], [role="dialog"], dialog')) return;
+      if (t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="combobox"], [role="listbox"], [role="menu"], [role="option"], [role="dialog"]')) return;
+      // Only an open dialog keeps its keys: focus can rest on a just-closed one for a moment.
+      if ((t?.closest?.('dialog') as HTMLDialogElement | null)?.open) return;
       const { studio: sd, z: zz, openHelp: help } = latest.current;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
@@ -325,10 +330,36 @@ export default function KitDemoPage() {
   const z = useCanvasZoom();
   const shell = useDesktopShell();
   const code = useMemo(() => buildCode(config, network, channel, view.template), [config, network, channel, view.template]);
+  // Transfers started in the Actions lab keep their records across a reload,
+  // like the standalone transfer test, so an unknown outcome is never lost.
+  const journal = useMemo(() => typeof window === 'undefined' ? undefined : createTransactionJournal({
+    namespace: `partylayer-kit-demo:${network}`,
+    storage: {
+      getItem: (key) => window.localStorage.getItem(key),
+      setItem: (key, value) => window.localStorage.setItem(key, value),
+      removeItem: (key) => window.localStorage.removeItem(key),
+    },
+  }), [network]);
   const help = useRef<HTMLDialogElement>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpOpener = useRef<HTMLElement | null>(null);
   const openHelp = useCallback(() => {
-    if (help.current && !help.current.open) { help.current.showModal(); setHelpOpen(true); }
+    if (help.current && !help.current.open) {
+      helpOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      help.current.showModal();
+      setHelpOpen(true);
+    }
+  }, []);
+  // Opened by the ? key, the dialog has no button to return focus to, and the
+  // browser can leave it on the closed dialog's Close button, where shortcuts
+  // are ignored. Return it to where it was, or to the page.
+  const closeHelp = useCallback(() => {
+    setHelpOpen(false);
+    const dialog = help.current;
+    if (!dialog || !dialog.contains(document.activeElement)) return;
+    const opener = helpOpener.current;
+    if (opener && opener.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur();
   }, []);
   useShortcuts(studio, z, openHelp);
 
@@ -351,25 +382,36 @@ export default function KitDemoPage() {
         additionalAdapters={DEMO_ADDITIONAL_ADAPTERS}
         walletConnect={DEMO_WALLET_CONNECT}
         registryUrl="/registry"
+        transactionJournal={journal}
       >
+        <div className={st.studio}>
         <Toolbar studio={studio} networkControl={networkControl} onHelp={openHelp} helpOpen={helpOpen} />
 
         <div className={st.body}>
           <Inspector studio={studio} channel={channel} onChannel={setChannel} />
 
           <main className={st.work}>
-            <section className={st.canvas} aria-label="Preview">
+            <section className={st.canvas} aria-label="Preview" id="kd-live">
               <CanvasBar studio={studio} z={z} network={network} live={shell !== false} />
               <Canvas studio={studio} network={network} z={z} shell={shell} />
             </section>
             <DockResizer />
             <Dock code={code} template={view.template} onTemplate={(t) => setView({ template: t })}
-              tab={view.dockTab} onTab={(t) => setView({ dockTab: t })} showCode={view.code} control={networkControl}
+              tab={view.dockTab} onTab={(t) => setView({ dockTab: t })} showCode={view.code}
               className={st.dock} />
           </main>
         </div>
+        <nav aria-label="Below the studio">
+        <a href="#actions-lab" className={st.labCue}>
+          <span><strong>Actions lab</strong> below: sign a message, read the ledger and run the transfer test with your live session.</span>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </a>
+        </nav>
+        </div>
 
-        <HelpDialog dialog={help} onClose={() => setHelpOpen(false)} />
+        <ActionsLab control={networkControl} />
+
+        <HelpDialog dialog={help} onClose={closeHelp} />
       </PartyLayerKit>
     </div>
   );

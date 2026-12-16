@@ -2745,3 +2745,49 @@
     border-radius: 8px;
   }
 }
+
+/* ─── Simulated label ──────────────────────────────────────────────────── */
+
+.simTag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--kd-muted-2);
+  box-shadow: inset 0 0 0 1px var(--kd-line-strong);
+  color: var(--kd-fg);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.caption .simTag {
+  font-size: 13px;
+  padding: 3px 8px;
+}
+
+.simNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--kd-fg-2);
+}
+
+.simNote strong {
+  color: var(--kd-fg);
+  font-weight: 600;
+}
+
+.sim:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.inlineLink {
+  color: var(--kd-link);
+  font-weight: 600;
+}

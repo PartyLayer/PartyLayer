@@ -16,10 +16,10 @@ import {
 
 export type Device = 'desktop' | 'tablet' | 'phone' | 'all';
 export type Sim =
-  | 'idle' | 'loading' | 'connecting' | 'notInstalled' | 'rejected' | 'error' | 'success' | 'search'
+  | 'idle' | 'loading' | 'connecting' | 'pairing' | 'notInstalled' | 'rejected' | 'error' | 'success' | 'search'
   | 'failed' | 'empty' | 'account';
 export type Tab = 'theme' | 'picker' | 'wallets' | 'account' | 'behaviour' | 'language';
-export type DockTab = 'session' | 'events' | 'state';
+export type DockTab = 'events' | 'state';
 
 export interface View {
   device: Device;
@@ -32,9 +32,9 @@ export interface View {
 }
 
 export const DEVICES: readonly Device[] = ['desktop', 'tablet', 'phone', 'all'];
-export const SIMS: readonly Sim[] = ['idle', 'loading', 'connecting', 'notInstalled', 'rejected', 'error', 'success', 'search', 'failed', 'empty', 'account'];
+export const SIMS: readonly Sim[] = ['idle', 'loading', 'connecting', 'pairing', 'notInstalled', 'rejected', 'error', 'success', 'search', 'failed', 'empty', 'account'];
 export const TABS: readonly Tab[] = ['theme', 'picker', 'wallets', 'account', 'behaviour', 'language'];
-const VIEW_DEFAULTS: View = { device: 'desktop', compare: false, sim: 'idle', tab: 'theme', template: 'react', dockTab: 'session', code: true };
+const VIEW_DEFAULTS: View = { device: 'desktop', compare: false, sim: 'idle', tab: 'theme', template: 'react', dockTab: 'events', code: true };
 
 const LOCALES = new Set<string>(partyLayerLocales.map((l) => l.locale));
 

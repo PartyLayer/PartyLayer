@@ -71,11 +71,13 @@ interface FrameProps {
  * the real ConnectButton; elsewhere a picture that mirrors the live session:
  * connected when the page is connected, so every frame shows the same moment.
  */
-function ButtonSlot({ config, network, live, theme }: Pick<FrameProps, 'config' | 'network' | 'live' | 'theme'>) {
+function ButtonSlot({ config, network, live, theme, sim }: Pick<FrameProps, 'config' | 'network' | 'live' | 'theme' | 'sim'>) {
   const { isConnected } = useAccount();
   return (
     <div className={s.btnSlot}>
       {live ? <LiveConnectButton config={config} network={network} />
+        // The staged account panel brings its own button; a second one beside it would contradict it.
+        : sim === 'account' ? null
         : isConnected ? <StagedAccount status={config.accountStatus} connectedLabel={config.connectedLabel} showDisconnect={config.showDisconnect} theme={theme} />
           : <StagedButton label={config.label} theme={theme} />}
     </div>
@@ -110,7 +112,7 @@ function DesktopFrame(p: FrameProps) {
         </div>
       </div>
       <figcaption className={s.caption}>
-        <span>Desktop</span><code>layout=&quot;{p.config.layout}&quot;</code>{p.first && <span className={`${s.liveTag} ${s.phoneOnly}`}>Live</span>}
+        <span>Desktop</span><code>layout=&quot;{p.config.layout}&quot;</code>{p.first && <span className={`${s.liveTag} ${s.phoneOnly}`}>Live</span>}<span className={s.simTag}>Simulated</span>
       </figcaption>
     </figure>
   );
@@ -133,7 +135,7 @@ function TabletFrame(p: FrameProps) {
           </div>
         </div>
       </div>
-      <figcaption className={s.caption}><span>Tablet</span><code>744px</code>{p.first && <span className={`${s.liveTag} ${s.phoneOnly}`}>Live</span>}</figcaption>
+      <figcaption className={s.caption}><span>Tablet</span><code>744px</code>{p.first && <span className={`${s.liveTag} ${s.phoneOnly}`}>Live</span>}<span className={s.simTag}>Simulated</span></figcaption>
     </figure>
   );
 }
@@ -155,7 +157,7 @@ function PhoneFrame(p: FrameProps) {
           </div>
         </div>
       </div>
-      <figcaption className={s.caption}><span>Phone</span><code>sheet</code>{p.first && <span className={`${s.liveTag} ${s.phoneOnly}`}>Live</span>}</figcaption>
+      <figcaption className={s.caption}><span>Phone</span><code>sheet</code>{p.first && <span className={`${s.liveTag} ${s.phoneOnly}`}>Live</span>}<span className={s.simTag}>Simulated</span></figcaption>
     </figure>
   );
 }

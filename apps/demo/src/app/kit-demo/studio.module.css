@@ -1,7 +1,7 @@
 /*
- * Direction E, the playground as a tool: a full-screen shell with a toolbar, an
- * inspector, a canvas and a dock. On the desktop nothing scrolls but the
- * panels themselves. Brand yellow marks only the active and the live; the
+ * Direction E, the playground as a tool: a full-screen studio (toolbar,
+ * inspector, canvas, dock) where only the panels scroll, with the Actions lab
+ * below it. Brand yellow marks only the active and the live; the
  * canvas is a quiet neutral. Below 961px the shell stacks: preview first, the
  * inspector as a bottom sheet, the dock last.
  */
@@ -13,12 +13,72 @@
   --insp-panel: 300px;
   --dock-h: var(--kd-dock-h, clamp(200px, 28vh, 300px));
   --ground: #efefec;
+}
+
+/* The studio owns exactly one screen; the page scrolls on to the lab. */
+.studio {
+  position: relative;
   display: grid;
-  grid-template-rows: var(--bar) minmax(0, 1fr);
+  grid-template-rows: var(--bar) minmax(0, 1fr) auto;
   height: 100vh;
   height: 100dvh;
-  min-height: 0;
+  min-height: 560px;
   overflow: hidden;
+  border-bottom: 1px solid var(--kd-line);
+}
+
+.labLink {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  margin-left: 4px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--kd-ink-btn);
+  color: var(--kd-ink-btn-fg);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.labLink:hover {
+  background: var(--kd-ink-btn-hover);
+}
+
+/* The studio's last line: the lab continues below the fold. */
+.labCue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--kd-line);
+  background: var(--kd-surface);
+  color: var(--kd-fg-2);
+  font-size: 13px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.labCue strong {
+  color: var(--kd-fg);
+  font-weight: 700;
+}
+
+.labCue:hover {
+  color: var(--kd-fg);
+  background: var(--kd-muted);
+}
+
+.labCue:focus-visible {
+  outline: 2px solid var(--kd-focus);
+  outline-offset: -2px;
+}
+
+.labCue svg {
+  flex: none;
 }
 
 .app[data-theme="dark"] {
@@ -43,7 +103,11 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  flex: 1 1 0;
   min-width: 0;
+  /* The heading shows only where it fits whole; below that it stays for
+     assistive technology (see the container rules after .h1). */
+  container: kd-title / inline-size;
 }
 
 .brand {
@@ -69,8 +133,33 @@
   letter-spacing: -0.005em;
   color: var(--kd-fg-2);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* Never an ellipsis: where the whole title does not fit, it is visually hidden. */
+@container kd-title (max-width: 379px) {
+  @media (min-width: 961px) {
+    .h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      border: 0;
+      padding: 0;
+    }
+  }
+}
+
+@container kd-title (max-width: 349px) {
+  .h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    border: 0;
+    padding: 0;
+  }
 }
 
 .context {
@@ -144,16 +233,23 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kd-brand) 55%, transparent);
 }
 
+/* Laid over the button's corner, so the count never changes the toolbar's
+   layout when a shared URL restores changes after the first paint. */
 .count {
+  position: absolute;
+  top: -5px;
+  inset-inline-end: -5px;
   display: inline-grid;
   place-items: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
-  border-radius: 6px;
+  padding: 0 4px;
+  border-radius: 9px;
   background: var(--kd-brand);
+  box-shadow: 0 0 0 2px var(--kd-surface);
   color: var(--kd-brand-ink);
   font: 600 11px/1 var(--kd-font);
+  pointer-events: none;
 }
 
 .q {
@@ -447,6 +543,26 @@
 
 /* ─── Narrower desktops ────────────────────────────────────────────────── */
 
+/* Below 1600 the toolbar's labelled tools turn to icons, and the docs links
+   to one, so the page title keeps its room. */
+@media (max-width: 1600px) {
+  .toolbar .tool > svg + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .toolbar .tool:has(svg) {
+    width: 32px;
+    padding: 0;
+  }
+  .docs a + a {
+    display: none;
+  }
+}
+
 @media (max-width: 1365px) {
   .app {
     --insp-panel: 280px;
@@ -457,9 +573,6 @@
 }
 
 @media (max-width: 1180px) {
-  .h1 {
-    display: none;
-  }
   .zoom [data-wide] {
     display: none;
   }
@@ -482,18 +595,6 @@
     --insp-rail: 60px;
     --insp-panel: 268px;
   }
-  .toolbar .tool > svg + span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .toolbar .tool:has(svg) {
-    width: 32px;
-    padding: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -507,10 +608,13 @@
 @media (max-width: 960px) {
   .app {
     --insp-sheet: 60px;
+    padding-bottom: var(--insp-sheet);
+  }
+  .studio {
     display: block;
     height: auto;
+    min-height: 0;
     overflow: visible;
-    padding-bottom: var(--insp-sheet);
   }
   .toolbar {
     flex-wrap: wrap;

@@ -7,8 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useAccount, usePartyLayer, useSession } from '@partylayer/react';
-import type { DemoNetworkControl } from '../components/DemoNetworkSelector';
-import { CodePanel, ConnectedTools, CopyIcon, SessionPanel, TransferTest, useCopy } from './playground';
+import { CodePanel, CopyIcon, useCopy } from './playground';
 import type { Line, Template } from './config';
 import type { DockTab } from './use-studio';
 import s from './playground.module.css';
@@ -28,7 +27,8 @@ function summarize(type: string, e: Record<string, unknown>): string {
     case 'session:connected': return `wallet ${String(session?.walletId ?? '?')}, network ${String(session?.network ?? '?')}`;
     case 'session:networkMismatch': return `expected ${String(e.expected ?? '?')}, wallet on ${String(e.actual ?? '?')}`;
     case 'registry:status': return status ? `${String(status.channel)} from ${String(status.source)}${status.stale ? ', stale' : ''}${status.verified ? ', verified' : ''}` : '';
-    case 'error': return `${String(error?.code ?? 'ERROR')}: ${String(error?.message ?? '')}`;
+    // The code only: the message is already on screen where the error happened.
+    case 'error': return String(error?.code ?? 'ERROR');
     case 'tx:status': return String(e.status ?? '');
     default: return '';
   }
@@ -136,14 +136,13 @@ function JsonBlock({ title, value }: { title: string; value: unknown }) {
 }
 
 const DOCK_TABS: ReadonlyArray<{ key: DockTab; label: string }> = [
-  { key: 'session', label: 'Session' },
   { key: 'events', label: 'Events' },
   { key: 'state', label: 'State' },
 ];
 
-export function Dock({ code, template, onTemplate, tab, onTab, showCode, control, className }: {
+export function Dock({ code, template, onTemplate, tab, onTab, showCode, className }: {
   code: Line[]; template: Template; onTemplate: (t: Template) => void; tab: DockTab; onTab: (t: DockTab) => void;
-  showCode: boolean; control: DemoNetworkControl; className?: string;
+  showCode: boolean; className?: string;
 }) {
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   // On a phone the code waits behind a button; the toolbar's Code switch is for the desktop shell.
@@ -179,14 +178,6 @@ export function Dock({ code, template, onTemplate, tab, onTab, showCode, control
         {DOCK_TABS.map((t) => (
           <div key={t.key} role="tabpanel" id={`kd-dock-panel-${t.key}`} aria-labelledby={`kd-dock-${t.key}`}
             hidden={tab !== t.key} className={s.dockPanel}>
-            {t.key === 'session' && (
-              <div className={s.sessionStack}>
-                <SessionPanel />
-                <ConnectedTools className={s.connectedTools} />
-                <TransferTest control={control} />
-                <p className={s.muted}>Real connections need your own wallet and your approval in it.</p>
-              </div>
-            )}
             {t.key === 'events' && <EventLog active={tab === 'events'} />}
             {t.key === 'state' && tab === 'state' && <StateView />}
           </div>

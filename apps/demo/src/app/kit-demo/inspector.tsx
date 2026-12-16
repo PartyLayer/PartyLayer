@@ -9,10 +9,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sectionChanged, type SectionId } from './config';
 import {
   AccentControl, AccountStatusTiles, BlurControl, ColorsControl, FamilyTiles, Field, FontChips, IconUpload,
-  LanguageControl, LayoutControl, LiveAccountActions, LocaleGrid, MotionControl, RadiusControl, SampleAvatars,
+  LanguageControl, LayoutControl, LocaleGrid, MotionControl, RadiusControl, SampleAvatars,
   Segmented, Switch, TextInput, ThemeJsonControl, WalletOrderList, useOrderedWallets,
 } from './playground';
-import { SIM_STATES } from './simulator';
+import { useWallets } from '@partylayer/react';
+import { SIM_STATES, simCast, simUnavailable, walletKind } from './simulator';
 import type { Studio, Tab } from './use-studio';
 import s from './playground.module.css';
 
@@ -111,7 +112,7 @@ export function Inspector({ studio, channel, onChannel }: {
 
           {view.tab === 'picker' && (
             <>
-              <Field label="State" api="simulated">
+              <Field label="State simulator" api="mock client">
                 <SimulatorControl studio={studio} />
               </Field>
               <Field label="Layout" api="layout"><LayoutControl config={config} set={set} /></Field>
@@ -148,7 +149,7 @@ export function Inspector({ studio, channel, onChannel }: {
               </Field>
               <Field label="Avatars" api="PartyAvatar"><SampleAvatars /></Field>
               <Section title="Your session">
-                <LiveAccountActions />
+                <p className={s.muted}>Copy the party ID, sign, read the ledger and end the session in the <a className={s.inlineLink} href="#actions-lab">Actions lab</a> below the studio.</p>
               </Section>
             </>
           )}
@@ -186,19 +187,45 @@ export function Inspector({ studio, channel, onChannel }: {
 
 function SimulatorControl({ studio }: { studio: Studio }) {
   const { view, setView } = studio;
+  const { wallets, isLoading } = useWallets();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const known = mounted && !isLoading;
+  const cast = known ? simCast(view.sim, wallets) : null;
   return (
     <div className={s.sims}>
       <div className={s.simGrid}>
-        {SIM_STATES.map((st) => (
-          <button key={st.key} type="button" className={s.sim} aria-pressed={view.sim === st.key} title={st.hint}
-            onClick={() => setView({ sim: st.key }, true)}>
-            {st.label}
-          </button>
-        ))}
+        {SIM_STATES.map((st) => {
+          const why = known ? simUnavailable(st.key, wallets) : null;
+          return (
+            <button key={st.key} type="button" className={s.sim} aria-pressed={view.sim === st.key}
+              title={why ?? st.hint} disabled={!!why} onClick={() => setView({ sim: st.key }, true)}>
+              {st.label}
+            </button>
+          );
+        })}
       </div>
-      <p className={s.muted}>Outcome states run on sample wallets in the preview. The live button is unaffected.</p>
+      <p className={s.simNote} role="status">
+        <span className={s.simTag}>Simulated</span>
+        {view.sim === 'idle' ? (
+          <span>Staged on this network’s real wallet list. Pick a state to play it.</span>
+        ) : cast ? (
+          <span>Played by <strong>{cast.name}</strong>, listed as {walletKindLabel(cast)}. The outcome is staged; the wallet did not do this.</span>
+        ) : (
+          <span>Staged on this network’s real wallet list.</span>
+        )}
+      </p>
+      <p className={s.muted}>The Live button is never part of a simulation.</p>
     </div>
   );
+}
+
+function walletKindLabel(w: Parameters<typeof walletKind>[0]): string {
+  const k = walletKind(w);
+  return ({
+    extension: 'a browser extension', extensionMobile: 'an extension and mobile wallet', mobile: 'a mobile wallet',
+    popup: 'a popup wallet', relay: 'a phone pairing wallet', scan: 'a scan wallet', enterprise: 'an enterprise wallet', other: 'a Canton wallet',
+  } as const)[k];
 }
 
 function WalletsTab({ studio, channel, onChannel }: { studio: Studio; channel: 'stable' | 'beta'; onChannel: (c: 'stable' | 'beta') => void }) {
