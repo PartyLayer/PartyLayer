@@ -9,7 +9,7 @@ import {
   usePartyLayer,
   useSubmitTransaction,
 } from '@partylayer/react';
-import { useStudioTheme } from './studio';
+import { catalog, useStudioTheme } from './studio';
 
 const codeOf = (error: Error) => ('code' in error ? String(error.code) : error.name);
 
@@ -100,7 +100,7 @@ function Submit() {
 export default function App() {
   const theme = useStudioTheme();
   return (
-    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
+    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme} {...catalog}>
       <main>
         <h1>Submit a transaction</h1>
         <div className="row">

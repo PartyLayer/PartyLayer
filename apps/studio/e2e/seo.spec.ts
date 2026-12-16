@@ -87,7 +87,8 @@ test('the /npm route serves the @partylayer scope with CORS, and nothing else', 
   expect(tarball).toContain('/npm/@partylayer/react/-/react-');
   expect((await request.get(new URL(tarball).pathname)).status()).toBe(200);
 
-  for (const path of ['/npm/react', '/npm/@partylayer%2f..%2fsecret', '/npm/@evil/pkg', '/npm/@partylayer/react/-/other.tgz']) {
+  for (const path of ['/npm/react', '/npm/@partylayer%2f..%2fsecret', '/npm/@partylayer/..%2f..%2fetc%2fpasswd', '/npm/@evil/pkg', '/npm/@partylayer/react/-/other.tgz']) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
+  expect((await request.post('/npm/@partylayer%2freact', { data: {} })).status()).toBe(405);
 });

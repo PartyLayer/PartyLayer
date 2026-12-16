@@ -81,13 +81,13 @@ test('react-query: mutations run in the app QueryClient', async ({ page }) => {
 
 for (const [framework, heading, button] of [
   ['react', 'React', null],
-  ['vue', 'Vue', 'Connect Mock Wallet'],
-  ['vanilla', 'Vanilla TypeScript', 'Connect Mock Wallet'],
+  ['vue', 'Vue', 'Mock Wallet'],
+  ['vanilla', 'Vanilla TypeScript', 'Mock Wallet'],
 ] as const) {
   test(`frameworks: ${framework} connects the mock wallet`, async ({ page }) => {
     await open(page, framework === 'react' ? '/s/frameworks' : `/s/frameworks?framework=${framework}`, heading);
     const frame = preview(page);
-    if (button) await frame.getByRole('button', { name: button }).click();
+    if (button) await frame.getByRole('button', { name: button, exact: true }).click();
     else await connectMock(page);
     await expect(frame.getByText(/studio-user::1220/).first()).toBeVisible();
   });

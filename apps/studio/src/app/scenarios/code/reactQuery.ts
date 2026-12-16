@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { PartyLayerKit, useAccount } from '@partylayer/react';
 import { useWallets, useConnect, useSignMessage, partyLayerKeys } from '@partylayer/react/query';
-import { useStudioTheme } from './studio';
+import { catalog, useStudioTheme } from './studio';
 
 const codeOf = (error: Error) => ('code' in error ? String(error.code) : error.name);
 
@@ -23,7 +23,7 @@ function Demo() {
         <p className="label">Query cache, scope {JSON.stringify(partyLayerKeys.all)}</p>
         <dl>
           <dt>wallets</dt>
-          <dd><span className="badge">{wallets.status}</span> {wallets.data?.length ?? 0} listed</dd>
+          <dd><span className="badge">{wallets.status}</span> {wallets.data?.map((wallet) => wallet.name).join(', ')}</dd>
           <dt>connect</dt>
           <dd><span className={connect.isSuccess ? 'badge ok' : connect.isError ? 'badge bad' : 'badge'}>{connect.status}</span></dd>
           <dt>signMessage</dt>
@@ -66,7 +66,7 @@ export default function App() {
   const [queryClient] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
-      <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
+      <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme} {...catalog}>
         <main>
           <h1>TanStack Query and DevTools</h1>
           <p>Connect and sign, then open the DevTools panel to see the PartyLayer queries and mutations.</p>

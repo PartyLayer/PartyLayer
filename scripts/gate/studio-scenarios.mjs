@@ -28,7 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const studio = join(root, 'apps/studio');
 const require = createRequire(import.meta.url);
-const { studioPackageVersions } = require(join(studio, 'package-versions.js'));
+const { liveCatalog, sdkSubpathImports, studioPackageVersions } = require(join(studio, 'package-versions.js'));
 const versions = studioPackageVersions();
 
 const failures = [];
@@ -65,8 +65,23 @@ try {
     writeFileSync(target, output);
   }
   process.env.STUDIO_PACKAGE_VERSIONS = JSON.stringify(versions);
+  const sdkImports = sdkSubpathImports();
+  process.env.STUDIO_SDK_IMPORTS = JSON.stringify(sdkImports);
+  // Throws when apps/demo no longer exposes the catalog settings Studio mirrors.
+  process.env.STUDIO_LIVE_CATALOG = JSON.stringify(liveCatalog());
   const { SCENARIOS, DRIVER_OPTIONS } = await import(pathToFileURL(join(moduleDir, 'catalog.mjs')).href);
   const { DEFINITIONS } = await import(pathToFileURL(join(moduleDir, 'definitions.mjs')).href);
+
+  // ── 0. The SDK subpath imports Studio resolves for Sandpack ───────────────
+  // LiveSandbox rewrites each specifier in the SDK's published entry; every
+  // one must still appear in the entry and point at a file the build ships.
+  const sdkEntry = readFileSync(join(root, 'packages/sdk/dist/index.js'), 'utf8');
+  for (const { specifier, require: target } of sdkImports) {
+    if (!sdkEntry.includes(`'${specifier}'`) && !sdkEntry.includes(`"${specifier}"`)) fail(`@partylayer/sdk dist/index.js no longer imports ${specifier}`);
+    if (!existsSync(join(root, 'packages/sdk/dist', target))) fail(`@partylayer/sdk ${specifier} points at dist/${target}, which the build does not produce`);
+  }
+  const { resolveSdkImports } = await import(pathToFileURL(join(moduleDir, 'sandbox.mjs')).href);
+  if (/['"]#partylayer-/.test(resolveSdkImports(sdkEntry))) fail('resolveSdkImports leaves a #partylayer- specifier in the SDK entry');
 
   // ── 1. Every scenario has code, every definition has a scenario ───────────
   const slugs = SCENARIOS.map((scenario) => scenario.slug);
@@ -85,6 +100,7 @@ try {
     for (const variant of variants) {
       const dir = join(temporary, 'sandboxes', `${slug}-${variant.key}`);
       for (const [path, file] of Object.entries(variant.files)) {
+        if (path.startsWith('/node_modules/')) continue;
         const target = join(dir, path);
         mkdirSync(dirname(target), { recursive: true });
         if (path.endsWith('.vue')) {

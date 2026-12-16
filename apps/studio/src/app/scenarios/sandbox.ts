@@ -14,6 +14,32 @@ export const BRIDGE_PREVIEW = 'partylayer-studio-preview';
 /** The mock wallet's picker icon: a wallet in PartyLayer yellow on ink. */
 export const MOCK_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230b0f1a'/%3E%3Crect x='11' y='15' width='26' height='19' rx='4' fill='none' stroke='%23ffcc00' stroke-width='2.5'/%3E%3Cpath d='M27 22.5h10v5H27a2.5 2.5 0 0 1 0-5z' fill='%23ffcc00'/%3E%3C/svg%3E";
 
+/** partylayer.xyz's wallet catalog settings, read from apps/demo at build time (package-versions.js). */
+const LIVE_CATALOG = JSON.parse(process.env.STUDIO_LIVE_CATALOG ?? 'null') as {
+  channel: 'stable' | 'beta';
+  walletOrder: string[];
+  walletConnectProjectId: string;
+} | null;
+
+function catalogSource(typed: boolean): string {
+  const c = LIVE_CATALOG ?? { channel: 'stable', walletOrder: [], walletConnectProjectId: '' };
+  const asConst = typed ? ' as const' : '';
+  return `// The wallet catalog settings partylayer.xyz uses, so this sandbox lists the
+// same wallets, in the same sections and order: the registry channel and
+// WalletConnect (the site's public project id) for the client, plus the
+// picker's wallet order for PartyLayerKit.
+${typed ? '' : "/** @type {{ channel: 'stable' | 'beta', walletConnect: { projectId: string } }} */\n"}export const clientCatalog = {
+  channel: '${c.channel}',
+  walletConnect: { projectId: '${c.walletConnectProjectId}' },
+}${asConst};
+
+export const catalog = {
+  ...clientCatalog,
+  walletOrder: ${JSON.stringify(c.walletOrder)},
+}${asConst};
+`;
+}
+
 /** The party the mock wallet reports: a Canton party id, hint::1220 + 64 hex digits. */
 export const STUDIO_PARTY = 'studio-user::1220a8f3c2e9d4b7a6c5e1f0d9b8a7c6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8';
 
@@ -72,8 +98,12 @@ function createBridge(): StudioBridge {
     } | null;
     if (!data || data.source !== '${BRIDGE_PAGE}') return;
     if (data.driver) {
+      const before = JSON.stringify([scenarios, delays]);
       replace(scenarios, data.driver.scenarios);
       replace(delays, data.driver.delays);
+      if (JSON.stringify([scenarios, delays]) !== before) {
+        console.info('[Studio] Mock Wallet answers', { ...scenarios }, 'delays (ms)', { ...delays });
+      }
     }
     if (data.theme === 'light' || data.theme === 'dark') {
       bridge.theme = data.theme;
@@ -99,7 +129,8 @@ export function onStudioThemeChange(listener: () => void): () => void {
   bridge.listeners.add(listener);
   return () => bridge.listeners.delete(listener);
 }
-`;
+
+${catalogSource(true)}`;
 
 /** The bridge for React sandboxes: the core plus a hook for the theme. */
 export const STUDIO_BRIDGE_REACT = `${BRIDGE_CORE}
@@ -147,8 +178,12 @@ function createBridge() {
     const data = event.data;
     if (!data || data.source !== '${BRIDGE_PAGE}') return;
     if (data.driver) {
+      const before = JSON.stringify([scenarios, delays]);
       replace(scenarios, data.driver.scenarios);
       replace(delays, data.driver.delays);
+      if (JSON.stringify([scenarios, delays]) !== before) {
+        console.info('[Studio] Mock Wallet answers', { ...scenarios }, 'delays (ms)', { ...delays });
+      }
     }
     if (data.theme === 'light' || data.theme === 'dark') {
       document.documentElement.dataset.theme = data.theme;
@@ -164,7 +199,8 @@ const host = window;
 const bridge = (host.__partylayerStudio ??= createBridge());
 
 export const mockWallet = bridge.mockWallet;
-`;
+
+${catalogSource(false)}`;
 
 /** Preview styles: the PartyLayer palette, light and dark, plain CSS. */
 export const PREVIEW_STYLES = `:root {
@@ -275,6 +311,29 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 `;
+
+/**
+ * Sandpack's bundler does not resolve package.json "imports", and the SDK
+ * loads its hosted wallets (5N Loop, Cauri, OneSwap, Walley, Vala, Supanova)
+ * through them ("#partylayer-hosted-loop" and the like). In a sandbox those
+ * imports fail and the picker leaves the wallets out, so the page hands the
+ * sandbox the SDK's published entry file with each such specifier pointing at
+ * the file it maps to (see components/LiveSandbox.tsx). The list is read from
+ * packages/sdk/package.json at build time (package-versions.js).
+ */
+export const SDK_IMPORTS = JSON.parse(process.env.STUDIO_SDK_IMPORTS ?? '[]') as { specifier: string; require: string }[];
+
+/** Where the sandbox reads the SDK's CommonJS entry, and the file Studio replaces. */
+export const SDK_ENTRY = '/node_modules/@partylayer/sdk/dist/index.js';
+
+/** The published SDK entry with its subpath imports resolved to relative paths. */
+export function resolveSdkImports(source: string): string {
+  let out = source;
+  for (const { specifier, require } of SDK_IMPORTS) {
+    out = out.split(`'${specifier}'`).join(`'${require}'`).split(`"${specifier}"`).join(`"${require}"`);
+  }
+  return out;
+}
 
 /** Packages a React sandbox installs, at the versions this repository publishes. */
 export function reactDependencies(extra: Record<string, string> = {}): Record<string, string> {

@@ -7,7 +7,7 @@ import {
   useAccount,
   useAccountEffect,
 } from '@partylayer/react';
-import { useStudioTheme } from './studio';
+import { catalog, useStudioTheme } from './studio';
 
 function Account() {
   const { status, party, networkId } = useAccount();
@@ -48,7 +48,7 @@ export default function App() {
   const theme = useStudioTheme();
   return (
     // One kit at the app boundary: discovery, the wallet picker and the session.
-    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
+    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme} {...catalog}>
       <main>
         <h1>Connect a wallet</h1>
         <p>Pick Mock Wallet in the picker. The wallets from the public registry are listed too.</p>

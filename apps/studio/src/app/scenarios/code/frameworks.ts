@@ -1,7 +1,7 @@
 // The same connect flow in React, Vue and plain TypeScript, each the way its
 // docs page sets it up.
 export const FRAMEWORK_REACT_APP = `import { PartyLayerKit, ConnectButton, useAccount } from '@partylayer/react';
-import { useStudioTheme } from './studio';
+import { catalog, useStudioTheme } from './studio';
 
 function Account() {
   const { status, party } = useAccount();
@@ -21,7 +21,7 @@ function Account() {
 export default function App() {
   const theme = useStudioTheme();
   return (
-    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
+    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme} {...catalog}>
       <main>
         <h1>React</h1>
         <p>PartyLayerKit renders the picker; hooks read the session.</p>
@@ -37,8 +37,9 @@ export default function App() {
 
 export const FRAMEWORK_VUE_CLIENT = `// One client for the app: it knows the wallets and connects them.
 import { createPartyLayer } from '@partylayer/sdk';
+import { clientCatalog } from './studio';
 
-export const client = createPartyLayer({ network: 'devnet', app: { name: 'PartyLayer Studio' } });
+export const client = createPartyLayer({ network: 'devnet', app: { name: 'PartyLayer Studio' }, ...clientCatalog });
 `;
 
 export const FRAMEWORK_VUE_MAIN = `import './studio';
@@ -73,16 +74,16 @@ onMounted(async () => {
 <template>
   <main>
     <h1>Vue</h1>
-    <p>useSession() over client.asProvider(); the app renders its own wallet list.</p>
+    <p>useSession() over client.asProvider(). The app renders its own list from client.listWallets(); pick Mock Wallet.</p>
     <div v-if="!isConnected" class="row">
       <button
-        v-for="wallet in wallets.filter((w) => w.name === 'Mock Wallet')"
+        v-for="wallet in wallets"
         :key="wallet.walletId"
-        class="action"
+        :class="wallet.name === 'Mock Wallet' ? 'action' : 'action secondary'"
         :disabled="isConnecting"
         @click="connect({ walletId: wallet.walletId })"
       >
-        {{ isConnecting ? 'Waiting for the wallet' : 'Connect ' + wallet.name }}
+        {{ wallet.name }}
       </button>
     </div>
     <div v-else class="row">
@@ -106,18 +107,18 @@ onMounted(async () => {
 </template>
 `;
 
-export const FRAMEWORK_VANILLA_INDEX = `import './studio';
+export const FRAMEWORK_VANILLA_INDEX = `import { clientCatalog } from './studio';
 import './styles.css';
 import { createPartyLayer } from '@partylayer/sdk';
 
-const client = createPartyLayer({ network: 'devnet', app: { name: 'PartyLayer Studio' } });
+const client = createPartyLayer({ network: 'devnet', app: { name: 'PartyLayer Studio' }, ...clientCatalog });
 
 const app = document.getElementById('app')!;
 app.innerHTML = \`
   <main>
     <h1>Vanilla TypeScript</h1>
-    <p>createPartyLayer(), listWallets(), connect() and the client's events. No framework.</p>
-    <div class="row"><button id="connect" class="action" disabled>Loading wallets</button></div>
+    <p>createPartyLayer(), listWallets(), connect() and the client's events. No framework. Pick Mock Wallet.</p>
+    <div id="wallets" class="row"><p>Loading wallets</p></div>
     <section class="card" aria-label="Events">
       <p class="label">client.on()</p>
       <ul id="log" class="log"></ul>
@@ -125,7 +126,7 @@ app.innerHTML = \`
   </main>
 \`;
 
-const button = document.querySelector<HTMLButtonElement>('#connect')!;
+const list = document.querySelector<HTMLDivElement>('#wallets')!;
 const log = document.querySelector<HTMLUListElement>('#log')!;
 const note = (line: string) => {
   const item = document.createElement('li');
@@ -141,33 +142,39 @@ client.on('error', (event) => {
   note('error ' + code + ': ' + event.error.message);
 });
 
-async function main() {
+async function render() {
+  list.replaceChildren();
+  if (await client.getActiveSession()) {
+    const button = document.createElement('button');
+    button.className = 'action secondary';
+    button.textContent = 'Disconnect';
+    button.onclick = async () => {
+      await client.disconnect();
+      await render();
+    };
+    list.append(button);
+    return;
+  }
   const wallets = await client.listWallets();
   note('listWallets(): ' + wallets.length + ' wallets');
-  const mock = wallets.find((wallet) => wallet.name === 'Mock Wallet');
-
-  button.disabled = !mock;
-  button.textContent = mock ? 'Connect ' + mock.name : 'Mock wallet not found';
-  button.onclick = async () => {
-    if (!mock) return;
-    button.disabled = true;
-    try {
-      if (await client.getActiveSession()) {
-        await client.disconnect();
-      } else {
-        await client.connect({ walletId: mock.walletId });
+  for (const wallet of wallets) {
+    const button = document.createElement('button');
+    button.className = wallet.name === 'Mock Wallet' ? 'action' : 'action secondary';
+    button.textContent = wallet.name;
+    button.onclick = async () => {
+      list.querySelectorAll('button').forEach((b) => (b.disabled = true));
+      try {
+        await client.connect({ walletId: wallet.walletId });
+      } catch {
+        // The 'error' event above has already logged the PartyLayer error code.
       }
-    } catch {
-      // The 'error' event above has already logged the PartyLayer error code.
-    } finally {
-      const active = await client.getActiveSession();
-      button.disabled = false;
-      button.textContent = active ? 'Disconnect' : 'Connect ' + mock.name;
-    }
-  };
+      await render();
+    };
+    list.append(button);
+  }
 }
 
-main();
+render();
 `;
 
 export const FRAMEWORK_VANILLA_HTML = `<!DOCTYPE html>

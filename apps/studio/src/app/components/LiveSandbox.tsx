@@ -13,9 +13,11 @@ import {
   type SandpackTheme,
 } from '@codesandbox/sandpack-react';
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ScenarioVariant } from '../scenarios/definitions';
-import { fileLabel, StaticCode, visibleFiles, type PaneView } from './StaticFrame';
+import { SDK_ENTRY } from '../scenarios/sandbox';
+import { loadSdkEntry } from './sdk-entry';
+import { fileLabel, StaticCode, StaticFrame, visibleFiles, type PaneView } from './StaticFrame';
 import type { Theme } from './theme';
 
 const CodeEditor = dynamic(() => import('./CodeEditor'), { ssr: false });
@@ -231,12 +233,45 @@ export function LiveSandbox({
   view: PaneView;
   onView: (view: PaneView) => void;
 }) {
+  // The SDK entry with its subpath imports resolved (see sdk-entry.ts);
+  // undefined while it loads, null if it could not be read.
+  const [sdkEntry, setSdkEntry] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    loadSdkEntry().then((entry) => live && setSdkEntry(entry));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (sdkEntry === undefined) {
+    return <StaticFrame variant={variant} view={view} status="Starting the sandbox" />;
+  }
+  return <Sandbox variant={variant} theme={theme} view={view} onView={onView} sdkEntry={sdkEntry} />;
+}
+
+function Sandbox({
+  variant,
+  theme,
+  view,
+  onView,
+  sdkEntry,
+}: {
+  variant: ScenarioVariant;
+  theme: Theme;
+  view: PaneView;
+  onView: (view: PaneView) => void;
+  sdkEntry: string | null;
+}) {
   const marker = useRef<HTMLDivElement>(null);
   const split = useSplit(marker);
+  const files = useMemo(
+    () => (sdkEntry ? { ...variant.files, [SDK_ENTRY]: { code: sdkEntry, hidden: true } } : variant.files),
+    [variant.files, sdkEntry],
+  );
   return (
     <SandpackProvider
       template={variant.template}
-      files={variant.files}
+      files={files}
       customSetup={{
         dependencies: variant.dependencies,
         // The @partylayer scope comes from the npm registry, through Studio's

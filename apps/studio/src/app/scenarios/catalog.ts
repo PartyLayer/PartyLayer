@@ -186,7 +186,7 @@ export const SCENARIOS: ScenarioInfo[] = [
     steps: [
       'Switch between React, Vue and Vanilla above the editor.',
       'Connect Mock Wallet in each and compare the code.',
-      'Set Connect to Reject: each setup reports the same USER_REJECTED code its own way.',
+      'Set Connect to Reject: React and vanilla report USER_REJECTED; the Vue session store, which reads the CIP-0103 provider, reports the wallet’s 4001.',
     ],
     apis: ['PartyLayerKit', 'createPartyLayerSession', 'useSession (Vue)', 'createPartyLayer', 'client.on()'],
     docs: [

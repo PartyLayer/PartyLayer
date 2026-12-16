@@ -6,7 +6,7 @@ import {
   ConnectButton,
   useSession,
 } from '@partylayer/react';
-import { useStudioTheme } from './studio';
+import { catalog, useStudioTheme } from './studio';
 
 // Every status the store passes through, in order.
 function useStatusLog(status: string) {
@@ -25,7 +25,7 @@ const SESSION_TAIL = (title: string, intro: string) => `
 export default function App() {
   const theme = useStudioTheme();
   return (
-    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
+    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme} {...catalog}>
       <main>
         <h1>${title}</h1>
         <p>${intro}</p>

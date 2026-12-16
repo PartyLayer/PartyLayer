@@ -7,7 +7,7 @@ import {
   useAccount,
   useSignMessage,
 } from '@partylayer/react';
-import { useStudioTheme } from './studio';
+import { catalog, useStudioTheme } from './studio';
 
 // Every PartyLayer error carries a stable \`code\` (USER_REJECTED, TIMEOUT, ...).
 const codeOf = (error: Error) => ('code' in error ? String(error.code) : error.name);
@@ -67,7 +67,7 @@ function SignForm() {
 export default function App() {
   const theme = useStudioTheme();
   return (
-    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme}>
+    <PartyLayerKit network="devnet" appName="PartyLayer Studio" theme={theme} {...catalog}>
       <main>
         <h1>Sign a message</h1>
         <div className="row">
