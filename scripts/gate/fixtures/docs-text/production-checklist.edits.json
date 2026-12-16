@@ -1,0 +1,352 @@
+{
+  "page": "/docs/production-checklist",
+  "legacy": "production-checklist.legacy.txt",
+  "head": {
+    "title": "Production Migration Checklist | PartyLayer",
+    "description": "The pre-production checklist for PartyLayer dApps: network promotion, bundle budgets, cache configuration, error boundaries, observability, synchronizer failover, cost accuracy, SSR, and framework parity.",
+    "canonical": "https://partylayer.xyz/docs/production-checklist",
+    "ogUrl": "https://partylayer.xyz/docs/production-checklist"
+  },
+  "headEdits": [
+    {
+      "field": "title",
+      "to": "Production checklist | PartyLayer",
+      "reason": "The page title matches its H1 and sidebar name, 'Production checklist'."
+    },
+    {
+      "field": "description",
+      "to": "Checks before taking a PartyLayer dApp on Canton to production: network promotion, caching, error handling, telemetry, synchronizers, cost drift and SSR.",
+      "reason": "The description was 204 characters; search results show 120-160, so it is rewritten to 153."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Production Migration Checklist",
+        "Checks to run before taking a PartyLayer dApp to production.",
+        "This checklist links to the docs that already cover each topic and writes only what is missing. For each item it states what the kit provides, what the dApp owns, and the concrete checks to run. Where a topic is documented elsewhere, follow the link rather than copying the detail here.",
+        "Network Promotion (DevNet to TestNet to MainNet)",
+        "⚠️ Required",
+        "The kit provides one integration surface across networks. The network is a configuration value, not a code change: network=\"devnet\" on PartyLayerProvider, or the network field of createPartyLayer({ ... }), taking \"devnet\", \"testnet\", or \"mainnet\". See dev-and-staging.md for the ladder from Studio to a live network.",
+        "The dApp owns the values the repo cannot know: the Canton endpoints and any per-network operator configuration come from your operator, not from PartyLayer. Where your DAML packages live is a Canton topology question covered by partylayer-and-canton-topology.md. The registry ships a stable and a beta channel (registry/v1/stable, registry/v1/beta); choosing a channel and its URL is operator and registry configuration, covered by registry-ops.md and registry-onboarding.md."
+      ],
+      "add": [
+        "Production checklist",
+        "Run these checks before you take a PartyLayer dApp on Canton from devnet to production. Each section says what PartyLayer provides, what your app owns, and what to verify, and links the page that covers the topic in detail.",
+        "How do I promote from devnet to testnet to mainnet? (required)",
+        "The kit provides one integration surface across networks. The network is a configuration value, not a code change: network=\"devnet\" on PartyLayerKit, or the network field of createPartyLayer({ ... }) for the client you pass to PartyLayerProvider, taking \"devnet\", \"testnet\", or \"mainnet\". See Dev and staging for the ladder from Studio to a live network.",
+        "The dApp owns the values the repo cannot know: the Canton endpoints and any per-network operator configuration come from your operator, not from PartyLayer. Where your DAML packages live is a Canton topology question covered by PartyLayer and Canton topology. The registry ships a stable and a beta channel (registry/v1/stable, registry/v1/beta); choosing a channel and its URL is operator and registry configuration, covered by registry-ops.md and registry-onboarding.md."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "The wallet set available on that network. Confirm each wallet you rely on in the wallet-cip0103-matrix.md before promoting."
+      ],
+      "add": [
+        "The wallet set available on that network. Confirm each wallet you rely on in Wallets before promoting."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "A session carries its network. On startup the kit calls restore(), which revalidates against the live provider, and a wrong-network session surfaces as NETWORK_MISMATCH (NetworkMismatchError), not a silent connect. See errors.md."
+      ],
+      "add": [
+        "A session carries its network. On startup the kit calls restore(), which revalidates against the live provider. Under the default networkEnforcement: 'guard', a wrong-network session connects but emits session:networkMismatch, and transactions are refused with NETWORK_MISMATCH; 'strict' also refuses the connection. See Error handling."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Confirm a session persisted on one network does not restore into an app configured for another (expect NETWORK_MISMATCH).",
+        "Bundle Regression",
+        "⚠️ Required",
+        "Bundle cost and its enforcement are covered by performance.md: the measured baseline, the per scenario budgets, and the gate:size stage. Do not restate those numbers here; read them there."
+      ],
+      "add": [
+        "Confirm a session persisted on one network does not let you transact in an app configured for another (expect networkMismatch and NETWORK_MISMATCH on transactions).",
+        "How do I keep bundle size in check? (required)",
+        "Performance lists PartyLayer's bundle budgets and how to keep your own bundle small."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Budgets green: pnpm gate:size (also runs inside pnpm gate)."
+      ],
+      "add": []
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "No new runtime dependency added to a published package.",
+        "Production Cache Configuration",
+        "💡 Recommended"
+      ],
+      "add": [
+        "How should I configure caching? (recommended)"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Registry data, changes rarely: wallets, registryStatus. Use a long staleTime. The registry client already caches with its own TTL (see Caching in performance.md)."
+      ],
+      "add": [
+        "Registry data, changes rarely: wallets, registryStatus. Use a long staleTime. The registry client already caches with its own TTL (see caching in Performance)."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "A React error boundary is for the genuinely exceptional: a render time throw from a bug, not the operational cases above. Place the boundary as a parent of the subtree that renders PartyLayer components, inside PartyLayerProvider so the provider stays mounted while the boundary reports the throw to your telemetry adapter."
+      ],
+      "add": [
+        "A React error boundary is for the genuinely exceptional: a render time throw from a bug, not the operational cases above. Place the boundary as a parent of the subtree that renders PartyLayer components, inside PartyLayerProvider so the provider stays mounted while the boundary reports the throw to your telemetry sink."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Confirm the boundary reports to your vendor adapter (see the telemetry adapters example).",
+        "Observability in Production (Sampling and PII)",
+        "💡 Recommended",
+        "METRICS.md states the privacy guarantees and enumerates the only properties the event to telemetry bridge sends (SDK version, network name, metric counts, timestamps, and generic error codes; app identifier and origin are opt in and hashed). It never sends wallet addresses, raw party ids, transaction payloads, signed content, user identifiers, or IP addresses. Sampling has a knob today: TelemetryConfig.sampleRate (0.0 to 1.0).",
+        "What is missing is the production sampling strategy. Lifecycle and error events are low volume and worth sending always (session:connected, session:disconnected, and error counters). High frequency reads, such as repeated cost estimates, warrant sampling below 1.0 at scale. Set the rate with sampleRate."
+      ],
+      "add": [
+        "Confirm the boundary reports to your telemetry vendor (see the telemetry sinks example).",
+        "How should I sample telemetry and protect personal data? (recommended)",
+        "The bundled metrics sink sends only the SDK version, network name, metric counts, timestamps and generic error codes; an app identifier and the origin are opt-in and hashed (see the metrics reference). The event bridge adds only the per-event properties listed on Events. It never sends wallet addresses, raw party ids, transaction payloads, signed content, user identifiers, or IP addresses. Sampling has a knob today: TelemetryConfig.sampleRate (0.0 to 1.0).",
+        "sampleRate is one global rate on the bundled metrics sink, so it cannot sample event classes differently. If you need per-event sampling, do it in your own sink: send lifecycle and error events always, and sample high-frequency events. The cost hooks emit no telemetry themselves."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Point the telemetry adapter at a capture you control (the console adapter in the example, or a proxy) and drive a full connect, read, and submit flow."
+      ],
+      "add": [
+        "Point the telemetry sink at a capture you control (the console sink in the example, or a proxy) and drive a full connect, read, and submit flow."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "See EVENT_SPEC.md for the per event property set.",
+        "Synchronizer Failover",
+        "⚠️ Required",
+        "Be clear about the boundary: there is no synchronizer selection or failover logic in the sdk. SynchronizerSwitcher is a presentational component. It takes a networkId, an options array the consumer supplies, and an onSwitch(networkId) callback the consumer implements; it renders nothing when there are no options. The dApp owns routing."
+      ],
+      "add": [
+        "See Events for the per-event property set.",
+        "How do I handle synchronizer failover? (required)",
+        "Synchronizer routing belongs to your app. PartyLayer provides SynchronizerSwitcher, a presentational component. It takes a networkId, an options array the consumer supplies, and an onSwitch(networkId) callback the consumer implements; it renders nothing when there are no options. The dApp owns routing."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Routing failures surface in the dApp's own ledger and registry calls, not in the kit's error taxonomy. The kit adds one kit level code, SYNCHRONIZER_ERROR, for the synchronizer conditions it raises itself, with no CIP-0103 wire mapping. Routing failures the dApp observes through its own calls still get no code, and assertSingleSynchronizer throws a plain Error, not a PartyLayerError. See the synchronizer note in errors.md."
+      ],
+      "add": [
+        "Routing failures surface in the dApp's own ledger and registry calls, not in the kit's error taxonomy. The kit defines one kit level code, SYNCHRONIZER_ERROR (SynchronizerError, exported from @partylayer/sdk), with no CIP-0103 wire mapping. The kit does not raise it itself; throw it from your own synchronizer handling if you want a typed error. Routing failures the dApp observes through its own calls still get no code, and assertSingleSynchronizer throws a plain Error, not a PartyLayerError. See Error handling."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Cost Accuracy Monitoring",
+        "💡 Recommended",
+        "The kit exposes CostEstimation, PaidTrafficCost, toTrafficCost, and trafficCostToBigInt in @partylayer/core, with usePaidTrafficCost and useTransactionCostEstimate in @partylayer/react and the same two in @partylayer/vue."
+      ],
+      "add": [
+        "How do I monitor cost accuracy? (recommended)",
+        "The kit exposes CostEstimation, PaidTrafficCost, toTrafficCost, and trafficCostToBigInt in @partylayer/core, with usePaidTrafficCost and useTransactionCostEstimate in @partylayer/react/query and the same two in @partylayer/vue."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "SSR and RSC in Production",
+        "💡 Recommended"
+      ],
+      "add": [
+        "How do I render on the server in production? (recommended)"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "createCookieStorage: edge safe when given a server cookie adapter (for example next/headers cookies()); the default adapter uses document.cookie and is inert on the server."
+      ],
+      "add": [
+        "createCookieStorage: edge-safe when given a server cookie reader (for example next/headers cookies()); the default uses document.cookie and is inert on the server."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Hydration expectation: with cookie storage the connected party appears in the initial HTML and the first client paint matches, so there is no disconnected to connected flash. A client only adapter (for example createLocalStorage from @partylayer/react) paints disconnected first and then flips after hydration."
+      ],
+      "add": [
+        "Hydration expectation: with cookie storage the connected party appears in the initial HTML and the first client paint matches, so there is no disconnected to connected flash. A client-only storage (for example createLocalStorage from @partylayer/react) paints disconnected first and then flips after hydration."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Confirm only the edge safe adapters run on an edge runtime."
+      ],
+      "add": [
+        "Confirm only edge-safe storage runs on an edge runtime."
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Multi Framework Consistency",
+        "💡 Recommended",
+        "The frameworks are not at parity, and choosing one means choosing what you get today. Measured from the api snapshots: @partylayer/react exposes 34 hook names (33 distinct; useCantonConnect is an alias of usePartyLayer), @partylayer/vue exposes 8, and @partylayer/react-native exposes 2. Vue exposes nothing react lacks.",
+        "Parity matrix, as measured:"
+      ],
+      "add": [
+        "Which framework package covers what I need? (recommended)",
+        "The framework packages share the session and connection model but do not expose the same surface. Pick the one whose row covers what you need:"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "react",
+        "vue",
+        "react-native",
+        "Connect",
+        "useConnect",
+        "useSession().connect",
+        "useConnect",
+        "Disconnect",
+        "useDisconnect",
+        "useSession().disconnect",
+        "useConnect().disconnect"
+      ],
+      "add": [
+        "@partylayer/react",
+        "@partylayer/vue",
+        "@partylayer/react-native",
+        "Connect and disconnect",
+        "useConnect, useDisconnect",
+        "useSession().connect, useSession().disconnect",
+        "useConnect, useDisconnect",
+        "Account and session state",
+        "useAccount, useSession, useAccountEffect",
+        "useAccount, useSession, useAccountEffect, usePartyState",
+        "useAccount, useSession, useAccountEffect"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "no"
+      ],
+      "add": [
+        "your own list from client.listWallets()"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "Session state",
+        "useSession",
+        "useSession",
+        "via useConnect().session",
+        "Sign message",
+        "useSignMessage",
+        "no",
+        "no",
+        "Submit transaction",
+        "useSubmitTransaction",
+        "no",
+        "no"
+      ],
+      "add": [
+        "Sign and submit",
+        "useSignMessage, useSignTransaction, useSubmitTransaction, useTransactionFlow",
+        "through your client",
+        "useSignMessage, useSignTransaction, useSubmitTransaction",
+        "Ledger API",
+        "useLedgerApi",
+        "through your client",
+        "useLedgerApi"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "usePaidTrafficCost, useTransactionCostEstimate",
+        "same two",
+        "no",
+        "CIP-0056 token surface",
+        "typed hooks (useTokenHoldings, useTokenAllocations, and the transfer and allocation hooks) plus generic useDamlContract and useChoice",
+        "generic only (useDamlContract, useChoice)",
+        "no",
+        "Theme",
+        "useTheme, themes, ThemeProvider",
+        "no",
+        "themes, toReactNativeTheme",
+        "The shared surface all three genuinely expose is connecting and disconnecting a session. A consistency guard locks that surface so it does not drift apart: scripts/gate/framework-consistency.test.mjs, run as the gate:consistency stage of pnpm gate. It reads the committed api snapshots and asserts that react, vue, and react-native each expose a connect and a disconnect operation, that disconnect has the same shape in all three (no arguments, returns Promise<void>), and that react and react-native keep their shared useConnect and useWallets hooks. It does not assert parity that does not exist."
+      ],
+      "add": [
+        "useTransactionCostEstimate, usePaidTrafficCost (/query)",
+        "useTransactionCostEstimate, usePaidTrafficCost",
+        "through your client",
+        "Daml and CIP-0056 data",
+        "typed token hooks plus useDamlContract, useChoice (/query)",
+        "useDamlContract, useChoice",
+        "through your client",
+        "Connect UI",
+        "PartyLayerKit, ConnectButton, WalletModal",
+        "none (your own UI)",
+        "ConnectButton, ConnectModal (/ui)",
+        "Themes",
+        "ThemeProvider, useTheme, themes",
+        "none",
+        "ThemeProvider, useTheme, themes, toReactNativeTheme"
+      ]
+    },
+    {
+      "reason": "Content pass on the production checklist: H1 'Production checklist' (the nav label; 'Migration' misled); the first paragraph names PartyLayer and Canton; nine empty 'Required'/'Recommended' callouts became a label in each heading, and headings answer a question; link texts name pages, not file names; under the default 'guard' policy a wrong-network session connects and only transactions are refused (config-base.ts); maintainer-only checks (gate:size, no new runtime dependency, the framework-consistency guard) are removed; the observability section described the metrics payload as the bridge's and suggested per-event sampling that sampleRate cannot do; the cost hooks live in @partylayer/react/query; the parity matrix said React Native exposes 2 hooks (it exports useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and more) and is rebuilt from the exports; 'adapter' kept only for code. docs/production-checklist.md is now a pointer.",
+      "remove": [
+        "If you extend the shared connect surface, extend it in all three so the guard stays green."
+      ],
+      "add": [
+        "Error contracts differ: the web hooks resolve null on failure, the React Native hooks reject. See React Native."
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Error Boundaries and Vendor Error Reporting",
+        "⚠️ Required",
+        "The kit provides the error taxonomy in errors.md and the vendor telemetry mapping in observability.md, with working adapters under ../examples/telemetry-adapters. What is missing is the boundary pattern.",
+        "Expected operational errors arrive as values in a hook's error field, not as thrown exceptions, and should be handled in the UI rather than caught by a boundary. Map the error code to a message using the UX Message column in errors.md:"
+      ],
+      "add": [
+        "How do I handle and report errors? (required)",
+        "The kit provides the error codes in Error handling and the vendor telemetry mapping in Observability, with working sinks in the telemetry sinks example. Add an error boundary for the rest.",
+        "Expected operational errors arrive as values in a hook's error field, not as thrown exceptions, and should be handled in the UI rather than caught by a boundary. Map the error code to your own user-facing message; Error handling lists what each code means:"
+      ]
+    },
+    {
+      "reason": "Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "This ties to the insufficient traffic path: a persistent under estimate leaves users short and they hit INSUFFICIENT_TRAFFIC (InsufficientTrafficError) at submit. See errors.md."
+      ],
+      "add": [
+        "This ties to the insufficient traffic path: a persistent under estimate leaves users short and they hit INSUFFICIENT_TRAFFIC (InsufficientTrafficError) at submit. See Error handling."
+      ]
+    }
+  ]
+}

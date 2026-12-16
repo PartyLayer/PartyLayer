@@ -1,0 +1,177 @@
+PartyLayerKit
+PartyLayerKit is the zero-config wrapper component that sets up everything your dApp needs for wallet connectivity. It creates the SDK client, registers adapters, fetches the wallet registry, and provides theme and session context to all child components.
+Basic Usage
+code: import { PartyLayerKit } from '@partylayer/react';
+code: 
+code: function App() {
+code:   return (
+code:     <PartyLayerKit network="mainnet" appName="My dApp">
+code:       {/* Your app components */}
+code:     </PartyLayerKit>
+code:   );
+code: }
+Props
+Prop
+Type
+Default
+Description
+network
+"devnet" | "testnet" | "mainnet"
+—
+Canton network to connect to. Determines which wallets and registry entries are available.
+appName
+string
+—
+Your application name, shown to wallets during connection requests.
+locale
+string
+"en"
+English by default. Pass a language tag to choose one, or "auto" to use the first supported browser language after hydration, with English fallback. Supports 14 languages and regional tags.
+direction
+"ltr" | "rtl"
+Automatic
+Override layout direction. Arabic defaults to RTL; other languages use LTR.
+authentication
+PartyLayerAuthenticationAdapter
+—
+Application backend integration for server-verified sign-in. Omitted means wallet connection only.
+showAttribution
+boolean
+false
+Show Powered by PartyLayer in the connection modal footer.
+layout
+"compact" | "wide"
+"compact"
+Layout of the connect modal and account panel. See Quick start, Choose a layout.
+appIcon
+string
+—
+URL of your app icon, shown with appName in the connect modal header.
+disclaimer
+ReactNode
+—
+Optional application terms/privacy content in the modal footer.
+children
+ReactNode
+—
+Your application component tree.
+registryUrl
+string
+"https://registry.partylayer.xyz"
+Override the wallet registry URL. Useful for self-hosted registries.
+channel
+"stable" | "beta"
+"stable"
+Registry channel. Use "beta" to include wallets in beta testing.
+adapters
+(WalletAdapter | AdapterClass | OfficialProviderAdapter | OfficialAdapterFactory)[]
+Default wallet catalog
+Custom wallet adapter list. Overrides the default built-in adapters if provided. Also accepts official provider adapters and adapter factories.
+walletConnect
+WalletConnectAdapterConfig
+—
+Your Cloud project id and optional pairing metadata. No separate wallet package needed.
+bron
+BronAdapterConfig
+—
+Your Bron OAuth/API configuration. Hidden when omitted.
+additionalAdapters
+PartyLayerConfig["adapters"]
+—
+Extend the default catalog with custom adapters.
+theme
+"light" | "dark" | "auto" | PartyLayerTheme
+"light"
+Theme preset or a custom theme object. "auto" follows system preference.
+walletIcons
+Record<string, string>
+{}
+Custom wallet icon URLs keyed by walletId. Overrides registry icons.
+walletOrder
+readonly string[]
+—
+Wallet ids in display order for the connect modal. Unlisted wallets fall to the end; sorting applies within the CIP-0103 Native and Available sections.
+sessionOptions
+Partial<SessionStoreOptions>
+—
+Session-store options forwarded to PartyLayerProvider (reconnect, expiry, broadcast, persistSnapshot, storage, onInvalidate) for explicit persistence, reconnect and multi-tab behavior. The kit uses an in-memory live session view by default. A provided storage holds the session snapshot (party, network, timestamps) unless persistSnapshot is false, so a server can read it as a display hint (cookie SSR; React 3.6.1+).
+UI Language and Direction
+code: <PartyLayerKit network="devnet" appName="My dApp" locale="tr-TR" direction="rtl">
+code:   <ConnectButton />
+code: </PartyLayerKit>
+English is the fallback. Supported languages are English, Turkish, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Indonesian, Japanese, Korean and Simplified Chinese. Regional tags share a catalog; unsupported languages and Traditional Chinese scripts fall back to English. Arabic automatically uses RTL; direction overrides that choice. Changing language preserves the client and wallet connection. English and Turkish render synchronously. Other catalogs load on demand; initial server and hydration output uses English, then updates when ready. When locale is omitted the UI is English. locale="auto" selects the first supported browser preference after hydration, with English fallback. The application document is not mutated. Use usePartyLayerLocale() inside the provider to read the resolved language for a controlled picker.
+locale="auto" requires React 3.6.0 or later; React 3.4 and 3.5 used the browser language when no locale was set. usePartyLayerLocale requires React 3.4.0 or later.
+This translates PartyLayer connection, account, cost and transaction UI, including accessible labels. Your application content, custom labels, wallet names, identifiers, provider error details and vendor approval screens retain their own language settings. Advanced provider compositions can use PartyLayerLocaleProvider with the same locale and direction props.
+Network Configuration
+The network prop determines which Canton network your dApp connects to. Wallets and registry entries are filtered by network.
+code: // Development
+code: <PartyLayerKit network="devnet" appName="My dApp">
+code: 
+code: // Staging / testing
+code: <PartyLayerKit network="testnet" appName="My dApp">
+code: 
+code: // Production
+code: <PartyLayerKit network="mainnet" appName="My dApp">
+Custom Adapters
+By default, PartyLayerKit supplies the supported wallet catalog for your network and channel. Configure WalletConnect and Bron through application options:
+code: import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+code: 
+code: // Your own project id from https://dashboard.reown.com (see Quick start: Enable WalletConnect).
+code: const walletConnect = { projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID! };
+code: const bron = {
+code:   auth: {
+code:     clientId: 'your-client-id',
+code:     redirectUri: 'https://your-app.com/auth/callback',
+code:     authorizationUrl: 'https://auth.bron.example/authorize',
+code:     tokenUrl: 'https://auth.bron.example/token',
+code:   },
+code:   api: { baseUrl: 'https://api.bron.example' },
+code: };
+code: 
+code: <PartyLayerKit network="mainnet" appName="My dApp" walletConnect={walletConnect} bron={bron}>
+code:   <ConnectButton />
+code: </PartyLayerKit>
+⚠️ Warning
+When you provide the adapters prop, it replaces the default catalog entirely. Use additionalAdapters to extend it while retaining the official SDKs and CIP-0103 discovery.
+Custom Wallet Icons
+Override wallet icons with the walletIcons prop. Keys are wallet IDs and values are image URLs:
+code: <PartyLayerKit
+code:   network="mainnet"
+code:   appName="My dApp"
+code:   walletIcons={{
+code:     console: '/images/console-logo.png',
+code:     loop: '/images/loop-logo.svg',
+code:     'my-custom-wallet': '/images/custom-wallet.png',
+code:   }}
+code: >
+Icons are resolved with this priority: walletIcons prop (exact match) → walletIcons (fuzzy match) → registry icon URL → fallback.
+Theming
+Pass a theme preset or a custom PartyLayerTheme object:
+code: // Preset themes
+code: <PartyLayerKit theme="light" ...>
+code: <PartyLayerKit theme="dark" ...>
+code: <PartyLayerKit theme="auto" ...>  {/* Follows system preference */}
+code: 
+code: // Custom theme
+code: import { lightTheme } from '@partylayer/react';
+code: 
+code: const myTheme = {
+code:   ...lightTheme,
+code:   colors: {
+code:     ...lightTheme.colors,
+code:     primary: '#7C3AED',
+code:     primaryHover: '#6D28D9',
+code:   },
+code: };
+code: 
+code: <PartyLayerKit theme={myTheme} ...>
+See Theming for full theme customization details.
+How It Works
+PartyLayerKit internally:
+Creates a PartyLayerClient via createPartyLayer()
+Wraps children in PartyLayerProvider (React context for the SDK client)
+Wraps in ThemeProvider (theme context for styled components)
+Wraps in WalletIconsContext (icon override context)
+Handles client cleanup on unmount via client.destroy()
+💡 Tip
+The client is re-created when network, appName,registryUrl, channel or the content ofwalletConnect, bron or registryPublicKeys changes, or when the wallet ids in adapters or additionalAdapters change. Configuration objects written inline are compared by content, so a parent re-render never rebuilds the client, and callbacks such as walletConnect.onUri always reach the latest render. The same holds for sessionOptions and the session store. Theme, locale and direction changes preserve the connection. An adapter is keyed by its wallet id and, for a remote wallet, its configKey (URL and networks), so a remote wallet whose URL the user edits under the same id (createRemoteWalletAdapter({ id, url })) gets a new client automatically.

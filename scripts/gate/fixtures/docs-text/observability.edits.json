@@ -1,0 +1,136 @@
+{
+  "page": "/docs/observability",
+  "legacy": "observability.legacy.txt",
+  "head": {
+    "title": "Observability | PartyLayer",
+    "description": "Vendor neutral telemetry and logging for PartyLayer: write an adapter for OpenTelemetry, Sentry, or Datadog, keep payloads privacy safe, and instrument the token standard path.",
+    "canonical": "https://partylayer.xyz/docs/observability",
+    "ogUrl": "https://partylayer.xyz/docs/observability"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Send PartyLayer events and logs to OpenTelemetry, Sentry or Datadog through your own telemetry sink, keep Canton party data private, and instrument token reads.",
+      "reason": "The description was 176 characters; rewritten to 160, with 'telemetry sink' instead of 'adapter'."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "PartyLayer is vendor neutral about telemetry. It defines a small adapter interface, ships one reference implementation, and forwards every event it emits to whatever adapter you plug in. It never talks to a specific backend, so you choose the vendor and keep the privacy guarantees. This guide covers what exists, how to write an adapter for your vendor, what stays private, how a dApp instruments its own token standard reads and writes, and the current limits stated honestly.",
+        "What exists",
+        "TelemetryAdapter (from @partylayer/core): the vendor-neutral interface every adapter implements.",
+        "MetricsTelemetryAdapter (from @partylayer/sdk, with createTelemetryAdapter): a privacy-safe reference adapter that buffers canonical metric counters and can post them to a backend."
+      ],
+      "add": [
+        "PartyLayer sends no telemetry from a Canton dApp unless you plug in a telemetry sink, and it is vendor neutral about which one. It defines a small interface (TelemetryAdapter), ships one reference implementation, and forwards every event it emits to the sink you configure. This guide covers what exists, how to connect your vendor, what stays private, and how a dApp instruments its own token-standard reads and writes.",
+        "What does PartyLayer provide?",
+        "TelemetryAdapter (from @partylayer/core): the vendor-neutral interface every telemetry sink implements.",
+        "MetricsTelemetryAdapter (from @partylayer/sdk, with createTelemetryAdapter): a privacy-safe reference sink that buffers canonical metric counters and can post them to a backend."
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "The event to track bridge: since it landed, every emitted PartyLayerEvent reaches the adapter's track() once, named by its type string, with privacy-safe properties, from one central path in the client.",
+        "The contracts live in two documents, and this guide does not restate their tables. See EVENT_SPEC.md for the event payloads, the event to metric mapping, and the Event telemetry bridge property table; see METRICS.md for the canonical metric names and the Event Track Counters section.",
+        "How to write a vendor adapter",
+        "An adapter is an object with two required methods and four optional ones:"
+      ],
+      "add": [
+        "The event-to-track bridge: every emitted PartyLayerEvent reaches the sink's track() once, named by its type string, with privacy-safe properties, from one central path in the client.",
+        "The contracts live in two documents, and this guide does not restate their tables. See Events for the event payloads, the event to metric mapping, and the Event telemetry bridge property table; see the metrics reference for the canonical metric names and the Event Track Counters section.",
+        "How do I connect my telemetry vendor?",
+        "A telemetry sink is an object with two required methods and four optional ones:"
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "The client feature-detects the optional methods, so an adapter that implements only track and error is complete. Map each method onto your vendor's primitives. The rows below are a starting point; consult each vendor's current API for exact calls."
+      ],
+      "add": [
+        "The client feature-detects the optional methods, so a sink that implements only track and error is complete. Map each method onto your vendor's primitives. The rows below are a starting point; consult each vendor's current API for exact calls."
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "For working code, see the telemetry adapters example: a zero-dependency console adapter that renders records live, and an OpenTelemetry bridge built on @opentelemetry/api only. The OpenTelemetry adapter is a no-op until the host application registers an OpenTelemetry SDK, which is the point of depending on the API package alone: the kit stays vendor neutral and the host owns the backend.",
+        "Privacy",
+        "The adapter surface carries only privacy-safe values. The bridge never sends raw party ids, session ids, transaction hashes, or origins; where an event's only distinguishing field is such an identifier, the property set is empty and the event count is the signal. The full per-event property set is the table in EVENT_SPEC.md.",
+        "Telemetry is opt in. When no adapter is configured the client uses a default no-op telemetry and the bridge is skipped, so an unconfigured app behaves exactly as before with no overhead. Your own adapter should honor the same rule: keep it disabled by default and gate sending behind explicit configuration."
+      ],
+      "add": [
+        "For working code, see the telemetry sinks example: a zero-dependency console sink that renders records live, and an OpenTelemetry bridge built on @opentelemetry/api only. The OpenTelemetry sink is a no-op until the host application registers an OpenTelemetry SDK, which is the point of depending on the API package alone: the kit stays vendor neutral and the host owns the backend.",
+        "What stays private?",
+        "The telemetry interface carries only privacy-safe values. The bridge never sends raw party ids, session ids, transaction hashes, or origins; where an event's only distinguishing field is such an identifier, the property set is empty and the event count is the signal. The full per-event property set is the table on Events.",
+        "Telemetry is opt in. When no sink is configured, the client uses a no-op and the bridge is skipped, so an unconfigured app has no overhead. Your own sink should honor the same rule: keep it disabled by default and gate sending behind explicit configuration."
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "Instrumenting the token standard path",
+        "The CIP-0056 hooks (useTokenHoldings, useTransferInstructions, useTokenAllocations, useAllocationRequests, and the write hooks) are Model 2: they import only TanStack Query and the query keys, and they deliberately hold no client. They wrap a read or submit fetcher that the dApp supplies. Because they have no client, they cannot and should not emit telemetry themselves. Instrumenting the ledger read and write path is the dApp's concern, by design, not a gap in the kit.",
+        "The natural place to measure duration and outcome is the fetcher the dApp already passes in. Wrap it once and record through your own adapter:"
+      ],
+      "add": [
+        "How do I instrument token reads and writes?",
+        "The CIP-0056 hooks (useTokenHoldings, useTransferInstructions, useTokenAllocations, useAllocationRequests, and the write hooks) wrap a read or submit fetcher that the dApp supplies and hold no client, so they emit no telemetry themselves. Instrument the ledger read and write path in the fetcher your app already passes in.",
+        "Wrap the fetcher once and record duration and outcome through your own sink. TelemetryAdapter is a type from @partylayer/core; install that package to import it."
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "Logging"
+      ],
+      "add": [
+        "How do I turn on logging?"
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "To restore console output, pass the standard console, which satisfies the LoggerAdapter shape:"
+      ],
+      "add": [
+        "To print to the console, pass the standard console, which satisfies the LoggerAdapter shape:"
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "logLevel sets verbosity. Filtering happens centrally in the client before the adapter is called, so an adapter never filters itself. silent suppresses everything."
+      ],
+      "add": [
+        "logLevel sets verbosity. Filtering happens centrally in the client before the logger is called, so a logger never filters itself. silent suppresses everything."
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "Known limits",
+        "Stated honestly, so nobody mistakes these for solved:",
+        "The client emits tx:status for pending and submitted only. It reports these from its own request path and does not subscribe to the wallet's transaction status stream (the CIP-0103 txChanged event), so committed, rejected, and failed do not reach telemetry yet.",
+        "The internal status mapping never produces rejected; it yields pending, submitted, committed, or failed. So even once a subscription is wired, rejected needs its own handling.",
+        "Both are tracked as separate work. Until then, treat transaction lifecycle telemetry as covering initiation, not settlement.",
+        "See also"
+      ],
+      "add": [
+        "Where do I go next?"
+      ]
+    },
+    {
+      "reason": "Content pass on Observability: 'Known limits' was false (the client maps the wallet's txChanged and emits committed, rejected and failed, client-base.ts; the Events page already said so) and is removed; internal wording ('since it landed', 'stated honestly', 'tracked as separate work') and 'Model 2' are gone; 'adapter' is reworded as telemetry sink or logger outside code identifiers; links name pages, not file names; the TelemetryAdapter import notes that @partylayer/core must be installed; headings answer a question. docs/observability.md is now a pointer.",
+      "remove": [
+        "Telemetry adapters example"
+      ],
+      "add": [
+        "Telemetry sinks example"
+      ]
+    }
+  ]
+}

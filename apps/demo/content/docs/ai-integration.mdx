@@ -1,0 +1,71 @@
+---
+title: 'Integrate with an AI coding assistant'
+metaTitle: 'Integrate PartyLayer with an AI coding assistant'
+navTitle: 'AI integration'
+description: 'Use maintained PartyLayer setup instructions, a repository integration skill and compiled code examples with your AI coding assistant.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+Give your AI coding assistant PartyLayer's maintained setup guides, so it adds Canton wallet connection with the right packages, one connection boundary and the correct wallet settings. You need no AI runtime, API key or wallet access to use these references.
+
+## How do I prompt the assistant? [#prompt]
+
+```text
+Add PartyLayer wallet connection to this existing app. Inspect its framework,
+package manager, installed versions and existing providers first. Follow
+https://partylayer.xyz/llms-full.txt and https://partylayer.xyz/docs/quick-start.
+Use the default branded ConnectButton, one PartyLayerKit and Devnet. Preserve
+working behavior and avoid a second client. Install @partylayer/react and
+@tanstack/react-query together for React. Keep the Next.js root layout server-side.
+Run the app's build/typecheck and explain any wallet configuration still needed.
+Do not create a wallet-specific package or submit ledger transactions.
+```
+
+Replace Devnet with your target network. Tell the assistant about an existing app-owned client, custom UI or authentication, so it keeps them instead of wrapping the app a second time.
+
+## Which references should I give the assistant? [#references]
+
+- [llms.txt](/llms.txt) is the documentation index; [llms-full.txt](/llms-full.txt) contains every docs page, the package versions and each wallet's networks.
+- The [quick start](/docs/quick-start) has the complete React and Next.js setup. Use the [migration guide](/docs/migration) for an existing PartyLayer app.
+- The repository includes an optional [PartyLayer integration skill](https://github.com/PartyLayer/PartyLayer/blob/main/skills/partylayer-integration/SKILL.md), a short integration playbook for the assistant (not code shipped to your users). Supply it as project context or through your assistant's skill setup; installing the npm package does not install or activate it. The skill keeps to your scope and treats wallet login, approval and funding as separate steps.
+
+## What should the assistant generate? [#output]
+
+```bash
+npm install @partylayer/react @tanstack/react-query
+```
+
+Mount one kit at the application boundary, then render this client component inside it. No per-wallet package or stylesheet import is needed.
+
+```tsx
+'use client';
+import { ConnectButton, useAccount } from '@partylayer/react';
+
+export function WalletConnection() {
+  const { isConnected, party, networkId } = useAccount();
+  return (
+    <section>
+      <ConnectButton />
+      {isConnected && <p>{party} · {networkId}</p>}
+    </section>
+  );
+}
+```
+
+The optional `@partylayer/react/query` hooks need your own stable `QueryClientProvider`; their mutation API differs from the main-entry hooks.
+
+## How do I review the generated code? [#review]
+
+- Keep the network and registry channel filtering, and do not hard-code a wallet list. WalletConnect and Bron need the application's own configuration; never copy credentials from examples.
+- Keep one connection owner and the full CIP-0103 results and events. Cached UI state is not wallet authorization.
+- A connected party or a message signature does not prove application login, a transfer or a swap. Those need independent backend and ledger checks.
+- Run the app's build, typecheck and tests. `npx create-partylayer-app@latest --doctor .` checks the installed packages offline.
+
+<Callout type="note">
+
+`llms.txt` and `llms-full.txt` are generated from these pages, the package manifests and the wallet registry each time the site is built, and the repository's checks compile the code examples on these pages. Always build and test the code an assistant produces.
+
+</Callout>

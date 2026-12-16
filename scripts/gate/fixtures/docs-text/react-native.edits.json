@@ -1,0 +1,153 @@
+{
+  "page": "/docs/react-native",
+  "legacy": "react-native.legacy.txt",
+  "head": {
+    "title": "React Native | PartyLayer",
+    "description": "Connect Canton Network wallets from a React Native app with @partylayer/react-native: native client factory, session persistence, hooks, connect UI and theming.",
+    "canonical": "https://partylayer.xyz/docs/react-native",
+    "ogUrl": "https://partylayer.xyz/docs/react-native"
+  },
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton.",
+      "remove": [
+        "@partylayer/react-native brings PartyLayer to React Native with the same model as the web package: a provider at the root, hooks that need no arguments, and components that need no props. This page covers version 4.x."
+      ],
+      "add": [
+        "@partylayer/react-native connects a React Native app to Canton wallets with PartyLayer, using the same model as the web package: a provider at the root, hooks that need no arguments, and components that need no props. This page covers version 4.x."
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Install"
+      ],
+      "add": [
+        "How do I install it?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Native transports"
+      ],
+      "add": [
+        "Which wallets can a native app connect?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "remove": [
+        "⚠️ An empty adapter list has no connectable wallets",
+        "Supply a WalletAdapter, adapter class, or an official provider/factory whose transport actually supports your native application. Browser-only walletConnect and bron automatic configuration throws an actionable error on the native entry.",
+        "The SDK does not install global WebCrypto or browser APIs. Where WebCrypto is absent, supply the SDK's crypto option. Without global crypto.getRandomValues, that adapter must expose randomBytes(byteLength) using a platform cryptographic random source; never substitute Math.random. Connecting fails before wallet approval when no secure random source is available.",
+        "A complete minimal app"
+      ],
+      "add": [
+        "An empty wallet list has no connectable wallets",
+        "Supply a wallet integration (a WalletAdapter object or class, or an official provider SDK or its factory) whose transport supports your native application. Browser-only walletConnect and bron automatic configuration throws an actionable error on the native entry.",
+        "The SDK does not install global WebCrypto or browser APIs. Where WebCrypto is absent, supply the SDK's crypto option. Without global crypto.getRandomValues, that crypto implementation must expose randomBytes(byteLength) using a platform cryptographic random source; never substitute Math.random. Connecting fails before wallet approval when no secure random source is available.",
+        "What does a minimal app look like?"
+      ]
+    },
+    {
+      "reason": "The minimal app passes adapters: [], which the warning above says has no connectable wallets; the sentence says what to replace it with.",
+      "remove": [],
+      "add": [
+        "Replace adapters: [] with the native transport for your wallet: with an empty list the button opens a modal with no wallets."
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Session persistence",
+        "⚠️ Warning"
+      ],
+      "add": [
+        "How do sessions persist?",
+        "Warning"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Hooks"
+      ],
+      "add": [
+        "Which hooks are there?"
+      ]
+    },
+    {
+      "reason": "States that the React Native hooks reject while the web hooks resolve null (transaction-hooks.ts vs react hooks.ts).",
+      "remove": [
+        "The signing and submit hooks reject on failure and record the error. A wallet that does not advertise a capability produces CapabilityNotSupportedError from @partylayer/core, the same typed error the web path produces."
+      ],
+      "add": [
+        "The signing and submit hooks reject on failure and record the error. This differs from @partylayer/react, where these hooks resolve null on failure: wrap calls in try/catch. A wallet that does not advertise a capability produces CapabilityNotSupportedError from @partylayer/core, the same typed error the web path produces."
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Unknown submission outcomes"
+      ],
+      "add": [
+        "Unknown submission outcomes"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Components from ./ui"
+      ],
+      "add": [
+        "Which components does ./ui provide?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Theming"
+      ],
+      "add": [
+        "How do I theme it?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "React Native Web"
+      ],
+      "add": [
+        "How do I run it on React Native Web?"
+      ]
+    },
+    {
+      "reason": "Softened: the AsyncStorage peer note read as a known defect and could not be re-verified against the current SDK.",
+      "remove": [
+        "The current web SDK's WalletConnect storage dependency declares an optional AsyncStorage 1.x peer, so installing the web SDK alongside AsyncStorage 2.x produces an invalid npm peer tree. This does not apply to the native-only package."
+      ],
+      "add": [
+        "If your web build also installs AsyncStorage 2.x, npm may report a peer conflict from the web SDK's WalletConnect storage dependency, which declares an optional AsyncStorage 1.x peer. The native-only package is not affected."
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Upgrading"
+      ],
+      "add": [
+        "What changes when I upgrade?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Full reference"
+      ],
+      "add": [
+        "Where is the full reference?"
+      ]
+    }
+  ]
+}

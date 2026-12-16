@@ -1,0 +1,177 @@
+{
+  "page": "/docs/advanced",
+  "legacy": "advanced.legacy.txt",
+  "head": {
+    "title": "Advanced Guide | PartyLayer",
+    "description": "Production deployment checklist, session persistence, custom storage adapters, registry internals, and security best practices for Canton dApps.",
+    "canonical": "https://partylayer.xyz/docs/advanced",
+    "ogUrl": "https://partylayer.xyz/docs/advanced"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "PartyLayer internals for Canton dApps: opt-in telemetry, session persistence layers, custom storage, the wallet registry and its status, and security headers.",
+      "reason": "The description advertised a production checklist that lives on its own page."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "This section covers advanced topics including telemetry, session persistence, registry internals, security best practices, and production deployment.",
+        "Telemetry & Metrics"
+      ],
+      "add": [
+        "This page explains how PartyLayer works under the hood in a Canton dApp: what telemetry it can send, where session data lives, how the wallet registry is loaded and checked, and which security headers to set.",
+        "What telemetry can PartyLayer send?"
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Include dApp origin URL in metrics."
+      ],
+      "add": [
+        "Include a hash of the dApp origin in metrics."
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "💡 Privacy",
+        "No PII is ever collected. App IDs are SHA-256 hashed before transmission. All payloads are validated before sending.",
+        "Session Persistence"
+      ],
+      "add": [
+        "Privacy",
+        "The bundled metrics send counts, the SDK version, the network name and timestamps. The app id and the origin are opt-in and SHA-256 hashed before sending. See Observability for what each sink receives.",
+        "Where does session data live?"
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Official native discovery owns its provider-ID hint. The SDK restores a native session only after checking the live provider, party, network, origin and expiry.",
+        "Old native caches without that provider hint require one explicit reconnect; failed probes do not display a cached connected account.",
+        "The SDK cache uses its configured storage/crypto adapters. The default SDK storage is browser localStorage; its origin-derived crypto encoding is not a secret vault and can fall back to base64. Do not put authentication secrets or keys in this cache."
+      ],
+      "add": [
+        "The SDK restores a CIP-0103 session only after checking the live provider, party, network, origin and expiry.",
+        "A session cached by an older version without the provider hint needs one explicit reconnect; a failed check never displays a cached connected account.",
+        "The SDK cache uses its configured storage and crypto implementations. The default SDK storage is browser localStorage; its origin-derived crypto encoding is not a secret vault and can fall back to base64. Do not put authentication secrets or keys in this cache."
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Restoration depends on wallet support and live authentication. Official popup providers are probed before restoration; OneSwap requires a fresh explicit connection. A wallet logout, expired session or changed party/network must not be hidden by a saved UI state. Inspect the current session and capabilities instead of assuming every wallet silently reconnects."
+      ],
+      "add": [
+        "Restoration depends on wallet support and live authentication. Popup providers are probed before restoration; Nightly starts disconnected after a reload and OneSwap asks for a new connection (see the restore attempt column). A wallet logout, expired session or changed party/network must not be hidden by a saved UI state. Inspect the current session and capabilities instead of assuming every wallet silently reconnects."
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Coordinated React logout requires React 3.1.2+ and session 1.1.10+."
+      ],
+      "add": []
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Provide a custom storage adapter for non-browser environments:"
+      ],
+      "add": [
+        "Provide a custom storage implementation for non-browser environments:"
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Registry Internals",
+        "The PartyLayer wallet registry is a JSON manifest of wallet metadata, published from a public repository and served from a single HTTPS origin. It is validated against a JSON Schema on every build. It is not signed today: see Integrity below."
+      ],
+      "add": [
+        "How is the wallet registry loaded and checked?",
+        "The PartyLayer wallet registry is a JSON manifest of wallet metadata, published from a public repository and served from a single HTTPS origin. It is validated against a JSON Schema on every build; see Integrity below."
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Fallback, If the registry is unreachable, the SDK falls back to adapter-only discovery"
+      ],
+      "add": [
+        "Fallback, If the registry is unreachable, the SDK keeps the copy it already fetched; with none, wallets your app supplies directly still connect, and wallets that announce themselves are still discovered"
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "What protects the registry today is schema validation on every build, a gate that blocks the removal of a wallet's CIP-0103 native flag, a public commit history, and TLS to a single origin. Ed25519 signing is implemented in the client but is not enabled in production. Verification only runs when a consumer passes registryPublicKeys, and no signature is published for either channel, so the verification path does not execute. Do not treat registry contents as cryptographically attested."
+      ],
+      "add": [
+        "Every registry build is checked against a JSON Schema, a gate blocks removing a wallet's CIP-0103 native flag, every change is in the public commit history, and the registry is served over TLS from one origin. The client also supports Ed25519 signature checks: pass registryPublicKeys to require them. The public channels do not publish signatures, so verification runs only for a registry you sign yourself; do not treat the public registry as cryptographically attested."
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "Security"
+      ],
+      "add": [
+        "Which security settings should I use?"
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "If your dApp uses CSP headers, ensure these are allowed:"
+      ],
+      "add": [
+        "Start from a restrictive policy and add only the origins your enabled wallets need on your network:"
+      ]
+    },
+    {
+      "reason": "Content pass on Advanced: the first paragraph names PartyLayer and Canton and says what the page explains; headings answer a question; includeOrigin sends a hashed origin (config-base.ts), not the URL; 'No PII is ever collected' was a broader claim than the code proves and now says what the metrics send; the floor 'React 3.1.2+ and session 1.1.10+' is gone; the registry fallback names the cached copy; the integrity paragraph states what exists first; the CSP example no longer claims frame-src is for popups (popups are windows) and points to the full security guide; the transport bullets claimed app-link verification and an encrypted channel, which the code does not show, and are replaced by what PartyLayer does with the origin; the production checklist duplicated /docs/production-checklist and contradicted the restore section, so it links there; the lower-level provider notes the QueryClientProvider.",
+      "remove": [
+        "code: frame-src 'self';  /* For popup-based wallets */",
+        "Origin Validation",
+        "PartyLayer validates the dApp origin during wallet connections. The origin is included in session metadata and verified by wallets. This prevents session hijacking across domains.",
+        "Transport Security",
+        "PostMessage, Origin is validated on every message exchange",
+        "Deep Links, HTTPS-only with app-link verification",
+        "Injected, Direct in-process communication (no network)",
+        "QR/Popup, Encrypted channel with session key exchange",
+        "Production Checklist",
+        "Before deploying to production:",
+        "Set network to \"mainnet\"",
+        "Use the \"stable\" registry channel (default)",
+        "Test with all supported wallets",
+        "Add error handling for all operations (connect, sign, submit)",
+        "Subscribe to the error event for global error reporting",
+        "Configure CSP headers for your domain",
+        "Call client.destroy() on app unmount (automatic with PartyLayerKit)",
+        "Test session restoration (page reload should maintain connection)",
+        "Verify registry fallback works (test with network offline)",
+        "If using telemetry, configure your endpoint and sampling rate",
+        "⚠️ Warning",
+        "Never expose registry public keys or telemetry endpoints in client-side code if they contain sensitive information. Use environment variables and server-side configuration.",
+        "Lower-Level Provider (PartyLayerProvider)",
+        "If you need more control than PartyLayerKit provides, use the lower-level PartyLayerProvider directly:"
+      ],
+      "add": [
+        "code: img-src 'self' data: https://registry.partylayer.xyz;",
+        "code: style-src 'self' 'unsafe-inline';",
+        "The React UI uses inline styles, and a custom registry needs its own origin. See the production security guide for the full policy and SSR nonce setup.",
+        "Origin and transport",
+        "PartyLayer sends your app's origin with each connection request and records it in the session, and its postMessage channels check the origin of every message. Whether a wallet enforces an origin allowlist is up to the wallet.",
+        "What should I check before production?",
+        "See the Production checklist.",
+        "How do I use the lower-level provider?",
+        "If you need more control than PartyLayerKit provides, use the lower-level PartyLayerProvider directly. If you use hooks from @partylayer/react/query, wrap this tree in your own QueryClientProvider."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+Token Transfers
+Transferring Amulet (or any CIP-56 token) on Canton goes through the Token Standard: you exercise a factory choice by interface, not a choice on the holding contract itself. The wallet prompts the user. Depending on the registry and receiver preapproval, the result can settle directly or create a TransferInstruction awaiting further steps.
+Try the transfer review demo to see what the app shows before wallet approval. The demo uses sample data.
+⚠️ Warning
+Common mistake: exercising Amulet_Transfer directly on #splice-amulet:Splice.Amulet:Amulet is the wrong contract/choice combination for the Token Standard factory flow. A legacy command cannot be assumed valid for your deployed package. Use the deployed Token Standard interface and the registry's current factory/context.
+The Token Standard transfer flow
+Canton Improvement Proposal CIP-0056 supports direct, self and offer transfer workflows. An offer commonly uses these two steps:
+Sender exercises TransferFactory_Transfer by interface on a TransferFactory contract. The factory validates the request and creates a TransferInstruction.
+Recipient exercises TransferInstruction_Accept on the instruction contract. The ledger settles the transfer, input holdings are burned, output holdings are minted.
+The sender does not exercise a choice on their own Splice.Amulet:Amulet contract, under CIP-56 the Amulet is a Holding (data only), and transfer logic lives on the factory.
+Prerequisites
+Wallet connected, see Quick Start
+A TransferFactory contractId, fetched from the app-provider's Scan token-standard registry API. For Amulet, that is the POST /registry/transfer-instruction/v1/transfer-factory endpoint of the DSO's Scan (it returns the factoryId plus a choiceContext.choiceContextData blob to pass as extraArgs.context).
+One or more input holding contractIds, fetched from your own ACS (see Wallet Balances) using the #splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding interfaceId.
+Recipient partyId and the instrument details ( admin = DSO party, id = "Amulet").
+React (interface-based TransferFactory_Transfer)
+code: import { useAccount, useTransactionFlow } from '@partylayer/react';
+code: import type { TokenDisclosedContract } from '@partylayer/react/query';
+code: 
+code: const TRANSFER_FACTORY_INTERFACE =
+code:   '#splice-api-token-transfer-instruction-v1:Splice.Api.Token.TransferInstructionV1:TransferFactory';
+code: 
+code: function TransferButton({
+code:   factoryCid,
+code:   choiceContext,
+code:   disclosedContracts,
+code:   inputHoldingCids,
+code:   dsoParty,
+code:   receiverPartyId,
+code: }: {
+code:   factoryCid: string;             // factoryId from Scan transfer-factory
+code:   choiceContext: Record<string, unknown>; // raw choiceContext.choiceContextData from Scan
+code:   disclosedContracts: TokenDisclosedContract[]; // from that SAME fresh choice context
+code:   inputHoldingCids: string[];     // from your ACS query
+code:   dsoParty: string;               // instrument admin (e.g. DSO on the network)
+code:   receiverPartyId: string;
+code: }) {
+code:   const { isConnected, party } = useAccount();
+code:   const flow = useTransactionFlow(); // add an independent confirm reader; see Transaction lifecycle
+code: 
+code:   const handleTransfer = async () => {
+code:     if (!isConnected || !party) return;
+code: 
+code:     const nowIso = new Date().toISOString();
+code:     const expiresIso = new Date(Date.now() + 5 * 60_000).toISOString();
+code: 
+code:     // v2 JSON Ledger API: interface exercises use the standard ExerciseCommand
+code:     // wrapper with the interfaceId placed in the templateId field.
+code:     const payload = {
+code:       commands: [
+code:         {
+code:           ExerciseCommand: {
+code:             templateId: TRANSFER_FACTORY_INTERFACE,
+code:             contractId: factoryCid,
+code:             choice: 'TransferFactory_Transfer',
+code:             choiceArgument: {
+code:               expectedAdmin: dsoParty,
+code:               transfer: {
+code:                 sender: party,
+code:                 receiver: receiverPartyId,
+code:                 amount: '10.0',
+code:                 instrumentId: { admin: dsoParty, id: 'Amulet' },
+code:                 lock: null,
+code:                 requestedAt: nowIso,
+code:                 executeBefore: expiresIso,
+code:                 inputHoldingCids,
+code:                 meta: { values: {} },
+code:               },
+code:               // extraArgs.context is the ChoiceContext blob from the Scan
+code:               // transfer-factory response, passed through unchanged. The
+code:               // canonical Splice CLI assigns it verbatim, with NO extra wrapping:
+code:               //   extraArgs.context = transferFactory.choiceContext.choiceContextData
+code:               // choiceContext below already IS that choiceContextData object.
+code:               extraArgs: {
+code:                 context: choiceContext,
+code:                 meta: { values: {} },
+code:               },
+code:             },
+code:           },
+code:         },
+code:       ],
+code:       commandId: crypto.randomUUID(),
+code:       applicationId: 'my-app',
+code:       actAs: [party],
+code:       readAs: [],
+code:       disclosedContracts,
+code:     };
+code: 
+code:     // Wallet-owned prepare/approve/sign/execute. Exactly one submission.
+code:     const result = await flow.submitTransaction({ signedTx: payload }, { commandId: payload.commandId });
+code:     console.log(result.status, result.receipt); // submitted is NOT settled
+code:   };
+code: 
+code:   if (!isConnected) return null;
+code: 
+code:   return (
+code:     <>
+code:       <button onClick={() => { void handleTransfer().catch(console.error); }} disabled={flow.isPending}>
+code:         {flow.isPending ? 'Awaiting wallet…' : 'Transfer 10 Amulet'}
+code:       </button>
+code:       {flow.transaction?.error && <p>Error: {flow.transaction.error.message}</p>}
+code:     </>
+code:   );
+code: }
+⚠️ Warning
+Preserve the wallet approval path. Submit through the supported wallet action; native CIP-0103 connections use prepareExecute or the negotiated wait extension. Do not substitute a raw ledger write or sign an arbitrary transaction hash. The factory/context must be prepared for this exact party, network, amount, receiver and expiry; discard it when any of those change. Include its disclosures and synchronizer data. Independently confirm the ledger update, then inspect the transfer result: a committed instruction can still require receiver acceptance. See Transaction lifecycle.
+ℹ️ Note
+Where do factoryCid and choiceContext come from? From the Splice Scan token-standard registry API that the registry issuer runs. You call POST /registry/transfer-instruction/v1/transfer-factory with the transfer choiceArguments in the body, and it returns { factoryId, transferKind, choiceContext: { choiceContextData, disclosedContracts } }. Use factoryId as the factory contractId and pass choiceContext.choiceContextData through as extraArgs.context. The path is the canonical spec route; a given deployment may front it under a Scan proxy prefix (for example /api/scan/v0). This is dApp-side off-ledger coordination, so PartyLayer does not abstract it.
+Wallet-owned transfer convenience
+PartyLayer also exposes a typed useTransfer / client.transferaction for wallets that declare the transfer capability. The wallet then selects holdings, constructs the transfer, displays approval and returns a real update id. This convenience is capability-dependent; it is not a universal CIP-0103 method. The ordinary PartyLayer installation already includes supported wallet runtimes.
+For application-owned Token Standard workflows, retain the factory command route above. A typed hook supplies the cache and mutation lifecycle; the registry still supplies current choice context and disclosures. Refresh spent contract ids and expired context before a new intent.
+💡 Tip
+Check the connected wallet's capabilities and supported network. A successful message signature is not proof that a transfer works. Never retry an unknown submission to obtain a better receipt; reconcile the original command or business intent first.
+Recipient accepts the instruction
+After the sender's transaction commits, a TransferInstruction contract appears in the recipient's ACS. The recipient's dApp (or wallet UI) then exercises TransferInstruction_Accept on it:
+code: const TRANSFER_INSTRUCTION_INTERFACE =
+code:   '#splice-api-token-transfer-instruction-v1:Splice.Api.Token.TransferInstructionV1:TransferInstruction';
+code: 
+code: await client.submitTransaction({
+code:   signedTx: {
+code:     commands: [{
+code:       ExerciseCommand: {
+code:         templateId: TRANSFER_INSTRUCTION_INTERFACE, // interfaceId goes in templateId
+code:         contractId: instructionCid,                 // from the recipient's ACS
+code:         choice: 'TransferInstruction_Accept',
+code:         choiceArgument: {
+code:           extraArgs: {
+code:             context: acceptChoiceContext, // raw choiceContextData from Scan, passed through unchanged
+code:             meta: { values: {} },
+code:           },
+code:         },
+code:       },
+code:     }],
+code:     commandId: crypto.randomUUID(),
+code:     applicationId: 'my-app',
+code:     actAs: [recipientPartyId],
+code:     readAs: [],
+code:     disclosedContracts: acceptDisclosedContracts, // from the fresh ACCEPT context
+code:   },
+code: });
+Other instruction choices: TransferInstruction_Reject, TransferInstruction_Withdraw (sender cancels before accept), TransferInstruction_Update.
+Troubleshooting
+Loop UI shows "Execute Unknown on Unknown"
+You're sending the legacy Amulet_Transfer command exercised directly on Splice.Amulet:Amulet. Loop's UI (and Canton since CIP-56) does not recognize this command. Switch to TransferFactory_Transfer on the TransferFactory interface as shown above.
+"Loop Wallet submitAndWaitForTransaction resolved with an empty response"
+The popup closed before you confirmed, or the wallet server returned an empty frame. Confirm in the wallet UI and retry. If it persists, double-check the interfaceId has the fully-qualified #package:Module:Interface form and that actAs matches the active party (from useAccount()).
+Template / interface ID format
+Use a fully-qualified identifier: deployed package id, module and entity. A package-name reference such as #splice-api-token-transfer-instruction-v1:... also requires support from the selected wallet and participant. Do not pass an unqualified module/entity or a guessed package hash.
+commandId uniqueness
+Generate one commandId for each new business intent and retain it across lost responses and reload recovery. Do not generate a new id to retry an unknown write. Ledger deduplication has a submission identity and configured window; it does not replace application intent tracking. Never reuse an old id for a different operation.
+Error handling
+code: import {
+code:   UserRejectedError,
+code:   SessionExpiredError,
+code:   CapabilityNotSupportedError,
+code: } from '@partylayer/sdk';
+code: 
+code: try {
+code:   const result = await client.submitTransaction({ signedTx: payload });
+code:   // A returned acknowledgement still needs independent ledger confirmation.
+code: } catch (err) {
+code:   if (err instanceof UserRejectedError) {
+code:     // Show rejection. A new attempt requires another explicit user action.
+code:   } else if (err instanceof SessionExpiredError) {
+code:     // Offer reconnect. Reconcile any issued write before a new submission.
+code:   } else if (err instanceof CapabilityNotSupportedError) {
+code:     // Explain that this operation is unavailable for the selected wallet.
+code:   } else {
+code:     // Preserve unknown outcome. Do not automatically send the payload again.
+code:   }
+code: }
+References
+hyperledger-labs/splice → token-standard , Daml sources for TransferFactory, TransferInstruction, and Holding.
+CIP-56 / CIP-78, Canton Token Standard
+Splice docs → Token Standard APIs
+Loop SDK → wallet.transfer() helper

@@ -1,0 +1,185 @@
+TypeScript Types
+PartyLayer is built with TypeScript strict mode and exports comprehensive types for all APIs. This page documents the core types you'll work with most frequently.
+💡 Tip
+All types are exported from @partylayer/core and re-exported from @partylayer/sdk. You can import from either package.
+Branded Types
+PartyLayer uses branded types to prevent accidental mixing of string identifiers:
+code: // These are all strings at runtime, but TypeScript treats them as distinct types
+code: type WalletId = string & { __brand: 'WalletId' };
+code: type PartyId = string & { __brand: 'PartyId' };
+code: type SessionId = string & { __brand: 'SessionId' };
+code: type TransactionHash = string & { __brand: 'TransactionHash' };
+code: type Signature = string & { __brand: 'Signature' };
+code: 
+code: // NetworkId is a union + string for custom networks
+code: type NetworkId = 'devnet' | 'testnet' | 'mainnet' | (string & {});
+In practice, you can cast regular strings to these types:
+code: import type { WalletId, PartyId } from '@partylayer/core';
+code: 
+code: const walletId = 'console' as WalletId;
+code: const partyId = 'party::abc123' as PartyId;
+Session
+code: interface Session {
+code:   sessionId: SessionId;
+code:   walletId: WalletId;
+code:   partyId: PartyId;
+code:   network: NetworkId;
+code:   createdAt: number;          // Unix timestamp (ms)
+code:   expiresAt?: number;         // Optional expiration timestamp
+code:   origin: string;             // dApp origin URL
+code:   capabilitiesSnapshot: CapabilityKey[];  // Wallet capabilities at connect time
+code:   metadata?: Record<string, string>;      // Optional key-value metadata
+code: }
+WalletInfo
+Wallet metadata from the registry or adapter:
+code: interface WalletInfo {
+code:   walletId: WalletId;
+code:   name: string;
+code:   website: string;
+code:   icons: {
+code:     sm?: string;    // Small icon URL (32px)
+code:     md?: string;    // Medium icon URL (64px)
+code:     lg?: string;    // Large icon URL (128px)
+code:   };
+code:   category?: string;          // e.g., 'browser', 'mobile', 'enterprise'
+code:   capabilities: CapabilityKey[];
+code:   installHints?: InstallHints;
+code:   adapter: {
+code:     packageName: string;
+code:     versionRange: string;
+code:   };
+code:   docs: string[];             // Documentation URLs
+code:   minSdkVersion?: string;     // Minimum SDK version required
+code:   networks: NetworkId[];      // Supported networks
+code:   channel: 'stable' | 'beta';
+code:   metadata?: Record<string, string>;
+code: }
+Signing Types
+SignedMessage
+code: interface SignedMessage {
+code:   signature: Signature;
+code:   partyId: PartyId;
+code:   message: string;
+code:   nonce?: string;
+code:   domain?: string;
+code: }
+SignedTransaction
+code: interface SignedTransaction {
+code:   signedTx: unknown;                 // Wallet-specific signed payload
+code:   transactionHash: TransactionHash;
+code:   partyId: PartyId;
+code: }
+TxReceipt
+code: interface TxReceipt {
+code:   transactionHash: TransactionHash;
+code:   submittedAt: number;       // Unix timestamp (ms)
+code:   commandId?: string;        // Daml command ID
+code:   updateId?: string;         // Daml update ID
+code: }
+RegistryStatus
+code: interface RegistryStatus {
+code:   source: 'network' | 'cache';  // Where the data came from
+code:   verified: boolean;             // Signature verification passed
+code:   channel: 'stable' | 'beta';
+code:   sequence: number;              // Registry version sequence
+code:   stale: boolean;                // Whether data may be outdated
+code:   fetchedAt: number;             // Timestamp of last fetch
+code:   etag?: string;                 // HTTP ETag for caching
+code:   error?: PartyLayerError;       // Error if fetch failed
+code: }
+Capability Keys
+Capabilities describe what a wallet adapter can do:
+code: type CapabilityKey =
+code:   | 'connect'           // Can establish connection
+code:   | 'disconnect'        // Can cleanly disconnect
+code:   | 'restore'           // Can restore persisted sessions
+code:   | 'signMessage'       // Can sign arbitrary messages
+code:   | 'signTransaction'   // Can sign transactions
+code:   | 'submitTransaction' // Can sign and submit transactions
+code:   | 'ledgerApi'         // Can proxy ledger API requests
+code:   | 'events'            // Supports event subscriptions
+code:   | 'deeplink'          // Supports deep link transport
+code:   | 'popup'             // Supports popup/QR code transport
+code:   | 'injected'          // Supports injected provider transport
+code:   | 'remoteSigner';     // Supports remote signing
+TransactionStatus
+code: type TransactionStatus =
+code:   | 'pending'     // Transaction submitted, waiting for confirmation
+code:   | 'submitted'   // Transaction accepted by the ledger
+code:   | 'committed'   // Transaction committed to the ledger
+code:   | 'rejected'    // Transaction rejected by the ledger
+code:   | 'failed';     // Transaction failed (error)
+ErrorCode
+code: type ErrorCode =
+code:   | 'WALLET_NOT_FOUND'
+code:   | 'ADAPTER_NOT_REGISTERED'
+code:   | 'WALLET_NOT_INSTALLED'
+code:   | 'USER_REJECTED'
+code:   | 'ORIGIN_NOT_ALLOWED'
+code:   | 'SESSION_EXPIRED'
+code:   | 'CAPABILITY_NOT_SUPPORTED'
+code:   | 'TRANSPORT_ERROR'
+code:   | 'REGISTRY_FETCH_FAILED'
+code:   | 'REGISTRY_VERIFICATION_FAILED'
+code:   | 'REGISTRY_SCHEMA_INVALID'
+code:   | 'INTERNAL_ERROR'
+code:   | 'NETWORK_MISMATCH'
+code:   | 'TIMEOUT'
+code:   | 'INSUFFICIENT_TRAFFIC'
+code:   | 'SYNCHRONIZER_ERROR'
+code:   | 'WALLET_REFUSED'
+code:   | 'POPUP_BLOCKED'
+code:   | 'SUBMISSION_OUTCOME_UNKNOWN'
+code:   | 'TRANSACTION_REJECTED'
+code:   | 'INVALID_REQUEST';
+Event Types
+code: // Session events
+code: interface SessionConnectedEvent {
+code:   type: 'session:connected';
+code:   session: Session;
+code: }
+code: 
+code: interface SessionDisconnectedEvent {
+code:   type: 'session:disconnected';
+code:   sessionId: SessionId;
+code:   reason?: string;
+code: }
+code: 
+code: interface SessionExpiredEvent {
+code:   type: 'session:expired';
+code:   sessionId: SessionId;
+code: }
+code: 
+code: // Transaction events
+code: interface TxStatusEvent {
+code:   type: 'tx:status';
+code:   sessionId: SessionId;
+code:   txId: TransactionHash;
+code:   status: TransactionStatus;
+code:   raw?: unknown;
+code: }
+code: 
+code: // Registry events
+code: interface RegistryStatusEvent {
+code:   type: 'registry:status';
+code:   status: RegistryStatus;
+code: }
+code: 
+code: // Error events
+code: interface ErrorEvent {
+code:   type: 'error';
+code:   error: Error;
+code: }
+CIP-0103 Types
+For the full CIP-0103 type definitions (23 types including CIP0103Provider, CIP0103Account, CIP0103StatusEvent, CIP0103TxChangedEvent, etc.), see the CIP-0103 Provider documentation.
+All CIP-0103 types are exported from @partylayer/core:
+code: import type {
+code:   CIP0103Provider,
+code:   CIP0103ConnectResult,
+code:   CIP0103Account,
+code:   CIP0103Network,
+code:   CIP0103StatusEvent,
+code:   CIP0103TxChangedEvent,
+code:   CIP0103LedgerApiResponse,
+code:   CIP0103ProviderRpcError,
+code: } from '@partylayer/core';

@@ -1,0 +1,221 @@
+{
+  "page": "/docs/wallet-modal",
+  "legacy": "wallet-modal.legacy.txt",
+  "head": {
+    "title": "WalletModal Component | PartyLayer",
+    "description": "Wallet selection modal with automatic discovery, connection flow states, and error handling for Canton Network wallets.",
+    "canonical": "https://partylayer.xyz/docs/wallet-modal",
+    "ogUrl": "https://partylayer.xyz/docs/wallet-modal"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "WalletModal is the PartyLayer wallet picker for Canton: CIP-0103 wallets first, compact or wide layout, QR pairing, connection states and keyboard support.",
+      "reason": "The description was 119 characters; search results show 120-160, so it is rewritten to 155."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton.",
+      "remove": [
+        "WalletModal is a multi-state modal dialog that guides users through the wallet connection flow. It displays available wallets, handles the connection process, and shows success, error, or installation states.",
+        "💡 Tip"
+      ],
+      "add": [
+        "WalletModal is the PartyLayer wallet picker for Canton dApps. It lists the wallets available on your network, with CIP-0103 wallets first, and takes the user through connecting, success and error states.",
+        "Tip"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Basic Usage"
+      ],
+      "add": [
+        "How do I open it myself?"
+      ]
+    },
+    {
+      "reason": "The props table is generated from WalletModalProps at build time. The hand-written table missed walletOrder, showAttribution, disclaimer and showWalletGuide.",
+      "remove": [
+        "Props"
+      ],
+      "add": [
+        "Which props does it take?"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "—",
+        "Controls whether the modal is visible."
+      ],
+      "add": [
+        "required",
+        "Whether the modal is open."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "—",
+        "Called when the modal is dismissed (overlay click, close button, or Escape key)."
+      ],
+      "add": [
+        "required",
+        "Called when the modal closes: on a successful connection (after the short success animation), Escape, the close button or a click outside."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Called when a wallet connection succeeds. Receives the new session ID."
+      ],
+      "add": [
+        "Optional callback fired with the new session id once a wallet connects. The modal already self-closes via onClose on success, and the session is observable via hooks (useSession/useAccount), so wiring this is only needed if you want the session id directly at connect time."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Record<string, string>"
+      ],
+      "add": [
+        "WalletIconMap",
+        "—",
+        "Custom wallet icon URLs (merged with PartyLayerKit context)",
+        "walletOrder",
+        "readonly string[]",
+        "—",
+        "Wallet ids in display order; wallets not listed fall to the end. Sorts within the CIP-0103 Native / Available sections, preserving the section structure. When omitted, the discovered order is preserved (default).",
+        "showAttribution",
+        "boolean",
+        "false",
+        "Show the muted \"Powered by PartyLayer\" attribution line in the footer. Default: false. Set true to show it. The CIP-0103 compliance note is independent of this and always shown.",
+        "disclaimer",
+        "React.ReactNode"
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "Custom wallet icon URLs, keyed by walletId. Overrides registry and PartyLayerKit icons."
+      ],
+      "add": [
+        "Optional legal disclaimer (e.g. Terms / Privacy) rendered as a small muted line above the footer notes. Accepts any node, so you can include links.",
+        "showWalletGuide",
+        "boolean",
+        "true",
+        "Show the muted \"New to Canton wallets?\" education row at the bottom of the list, which opens a short in-modal explainer. Default: true. Set false to hide it."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "List the wallet of the last successful connection first, marked \"Last used\", while it is still listed on the same network. Stores only the wallet id and network in localStorage (partylayer:last-wallet:v1). Also a PartyLayerKit prop."
+      ],
+      "add": [
+        "Remember the wallet of the last successful connection in localStorage (key partylayer:last-wallet:v1: the wallet id and network only) and list it first, marked \"Last used\", while it is still listed on that network. Default: true (or PartyLayerKit's rememberLastWallet)."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "\"compact\" | \"wide\"",
+        "\"compact\"",
+        "The modal's layout; see Layout below. Also a ConnectButton and PartyLayerKit prop."
+      ],
+      "add": [
+        "ConnectLayout",
+        "'compact'",
+        "'compact' (default, or PartyLayerKit's layout): one column with large wallet cards. 'wide': on desktop, the grouped wallet list beside a contextual pane (an explainer, the QR code, connecting and error states). Both become a bottom sheet on phones."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "—",
+        "Your app's name in the modal's brand header. Defaults to PartyLayerKit's appName."
+      ],
+      "add": [
+        "PartyLayerKit's appName",
+        "The app's name for the brand header (default: PartyLayerKit's appName)."
+      ]
+    },
+    {
+      "reason": "Generated props table: each row now comes from the component's props interface and its doc comments in packages/react/src, so names, types, defaults and descriptions follow the source.",
+      "remove": [
+        "URL of your app's icon for the brand header. Also a PartyLayerKit prop."
+      ],
+      "add": [
+        "URL of the app's icon for the brand header."
+      ]
+    },
+    {
+      "reason": "Says where the generated table comes from. Heading as a question. The wide layout's list has no Detected section: Detected is a chip on a row (modal.tsx renders Last used, CIP-0103 Native and Available). The compact and wide layouts set the panel width themselves (392px and 800px in modal-styles.ts); the 440px modalWidth claim did not match either. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Development builds only: the result of getWalletConnectSetup(). When it says needs-setup, the list ends with a \"WalletConnect: setup needed\" row linking to the project dashboard. Never shown in production or test builds. PartyLayerKit passes it for the default catalog.",
+        "Layout",
+        "Two layouts, chosen with layout on the modal, the ConnectButton or PartyLayerKit.\"compact\" (the default) is one column of about 390px: your app's icon and name above large wallet cards with status chips (Last used, Detected), and a height that morphs between views. \"wide\" is two panes on desktop: the wallet list, grouped into Last used, Detected, CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is and then shows the QR code, the connecting state or the error for the wallet you picked. Both draw the QR code with your wallet's logo in its centre, show a ring that orbits the wallet's logo while it waits, and take the outcome's colour when it answers.",
+        "On wide screens the modal is a centred panel (440px; the theme's modalWidth). At 560px and below, or on a touch screen up to 768px, it becomes a bottom sheet: full width, top corners rounded, no backdrop blur, and the bottom padded by the safe-area inset. The inset is non-zero only when the page sets viewport-fit=cover in its viewport meta tag. The switch is pure CSS. Motion follows prefers-reduced-motion and the theme's motion option.",
+        "Modal Flow States"
+      ],
+      "add": [
+        "Development builds only: the result of getWalletConnectSetup(). When it says needs-setup, the list ends with a \"WalletConnect: setup needed\" row that links to the project dashboard. Ignored in production and test builds. PartyLayerKit passes it for the default catalog.",
+        "This table is generated from WalletModalProps in the @partylayer/react source each time the site is built.",
+        "Which layouts are there?",
+        "Two layouts, chosen with layout on the modal, the ConnectButton or PartyLayerKit. \"compact\" (the default) is one column of about 390px: your app's icon and name above large wallet cards with status chips (Last used, Detected), and a height that morphs between views. \"wide\" is two panes on desktop: the wallet list, grouped into Last used, CIP-0103 Native and Available, beside a pane that explains what a Canton wallet is and then shows the QR code, the connecting state or the error for the wallet you picked. Both draw the QR code with your wallet's logo in its centre, show a ring that orbits the wallet's logo while it waits, and take the outcome's colour when it answers.",
+        "On larger screens the modal is a centred panel: about 390px wide in the compact layout and 800px in the wide layout. At 560px and below, or on a touch screen up to 768px, it becomes a bottom sheet: full width, top corners rounded, no backdrop blur, and the bottom padded by the safe-area inset. The inset is non-zero only when the page sets viewport-fit=cover in its viewport meta tag. The switch is pure CSS. Motion follows prefers-reduced-motion and the theme's motion option.",
+        "Which states does it go through?"
+      ]
+    },
+    {
+      "reason": "The second section is labelled Available (or Wallets), not 'Registry Wallets'; calling registry entries 'verified' claimed more than the registry shows. The search field appears above six wallets (modal.tsx: wallets.length > 6), not five.",
+      "remove": [
+        "The default view showing all available wallets. Wallets are grouped into two categories:",
+        "CIP-0103 Native: wallets flagged cip0103.native in the registry (shown first with a \"CIP-0103\" badge)",
+        "Registry Wallets: verified wallets from the PartyLayer registry",
+        "Each row shows the wallet name, icon and where the connection happens (extension, phone, popup). Badges: CIP-0103, Beta, and Detected for a wallet that announced itself in this browser. The last wallet used on this network is listed first, marked \"Last used\". The wallet guide (\"New to Canton wallets?\") explains each badge. With more than five wallets a search field appears."
+      ],
+      "add": [
+        "The default view lists the wallets available on your network in two sections:",
+        "CIP-0103 Native: wallets marked cip0103.native in the registry, shown first with a CIP-0103 badge.",
+        "Available: the other wallets in the registry for this network (the section is called Wallets when none is native).",
+        "Each row shows the wallet name, icon and where the connection happens (extension, phone, popup). Badges: CIP-0103, Beta, and Detected for a wallet that announced itself in this browser. The last wallet used on this network is listed first, marked \"Last used\". The wallet guide (\"New to Canton wallets?\") explains each badge. With more than six wallets, a search field appears."
+      ]
+    },
+    {
+      "reason": "The registry field is homepage, not website. The modal has no live/cached registry status indicator; it shows an offline or registry message with Try Again when the list fails (modal.tsx). Heading phrased as a question (writing rule).",
+      "remove": [
+        "If the selected wallet isn't detected, the modal shows an installation prompt with a link to the wallet's website (from the wallet's website field, with a built-in fallback URL for known wallets). Mobile flows may also show a deep-link button.",
+        "Registry Status",
+        "The modal displays a subtle registry status indicator showing whether wallet data is from a live registry fetch, cached, or if the registry is unreachable (with an offline badge).",
+        "Keyboard Navigation"
+      ],
+      "add": [
+        "If the selected wallet isn't detected, the modal shows an installation prompt with a link to the wallet's homepage from the registry (with a built-in fallback URL for known wallets). Mobile flows may also show a deep-link button.",
+        "What happens if the wallet list cannot load?",
+        "The modal says why: the device is offline, or the wallet registry could not be reached or verified. It offers Try Again. Apps that want their own indicator can read useRegistryStatus().",
+        "Which keyboard controls does it support?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Custom Wallet Icons"
+      ],
+      "add": [
+        "How do I set wallet icons?"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    }
+  ]
+}

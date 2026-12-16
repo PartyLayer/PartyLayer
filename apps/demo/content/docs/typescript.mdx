@@ -1,0 +1,258 @@
+---
+title: 'TypeScript Types'
+navTitle: 'TypeScript types'
+description: 'TypeScript types for PartyLayer on Canton: branded ids, Session, WalletInfo, signing results, receipts, capability keys, error codes and event payloads.'
+appliesTo:
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer is written in strict TypeScript and exports types for every public API of its Canton wallet kit. This page lists the types you use most.
+
+<Callout type="tip">
+
+The ids, `Session`, `WalletInfo`, signing results, capability keys, transaction statuses, error codes and CIP-0103 types come from `@partylayer/core`. The event payloads and `PartyLayerEventOf` come from `@partylayer/sdk`, and `RegistryStatus` from `@partylayer/registry-client` (re-exported by `@partylayer/sdk` and `@partylayer/react`). `Session`, `WalletInfo`, `WalletId`, `PartyId` and `ConnectOptions` are also exported by `@partylayer/react`. For an event without an exported interface name, such as `session:networkMismatch`, use `PartyLayerEventOf<'session:networkMismatch'>`.
+
+</Callout>
+
+## Why are ids branded types? [#branded-types]
+
+PartyLayer uses branded types to prevent accidental mixing of string identifiers:
+
+```typescript
+// These are all strings at runtime, but TypeScript treats them as distinct types
+type WalletId = string & { __brand: 'WalletId' };
+type PartyId = string & { __brand: 'PartyId' };
+type SessionId = string & { __brand: 'SessionId' };
+type TransactionHash = string & { __brand: 'TransactionHash' };
+type Signature = string & { __brand: 'Signature' };
+
+// NetworkId is a union + string for custom networks
+type NetworkId = 'devnet' | 'testnet' | 'mainnet' | (string & {});
+```
+
+You rarely need a cast: options such as `connect({ walletId: 'console' })` accept plain strings. React apps can import these types from `@partylayer/react` and need no SDK import.
+
+## What is in a Session? [#session]
+
+```typescript
+interface Session {
+  sessionId: SessionId;
+  walletId: WalletId;
+  partyId: PartyId;
+  network: NetworkId;
+  createdAt: number;          // Unix timestamp (ms)
+  expiresAt?: number;         // Optional expiration timestamp
+  origin: string;             // dApp origin URL
+  capabilitiesSnapshot: CapabilityKey[];  // Wallet capabilities at connect time
+  metadata?: Record<string, string>;      // Optional key-value metadata
+  networkMismatch?: { expected: string; actual: string };  // CAIP-2 ids, when the wallet is on another network
+  networkReported?: boolean;      // false when the network was assumed, not reported by the wallet
+  hasPreapproval?: boolean;       // wallet-reported payout preapproval, when the wallet reports it
+  utilityPreapprovalAdmins?: string[];
+}
+```
+
+## What is in a WalletInfo? [#wallet-info]
+
+Wallet metadata from the registry or the wallet's integration:
+
+```typescript
+interface WalletInfo {
+  walletId: WalletId;
+  name: string;
+  website: string;
+  icons: {
+    sm?: string;    // Small icon URL (32px)
+    md?: string;    // Medium icon URL (64px)
+    lg?: string;    // Large icon URL (128px)
+  };
+  category?: string;          // e.g., 'browser', 'mobile', 'enterprise'
+  capabilities: CapabilityKey[];
+  installHints?: InstallHints;
+  adapter: {
+    packageName: string;
+    versionRange: string;
+  };
+  docs: string[];             // Documentation URLs
+  minSdkVersion?: string;     // Minimum SDK version required
+  networks: NetworkId[];      // Supported networks
+  channel: 'stable' | 'beta';
+  metadata?: Record<string, string>;
+  providerDetection?: ProviderDetection;  // rules that recognize the wallet's injected or announced provider
+  cip0103?: { native: boolean; evidence?: string; since?: string };  // CIP-0103 support marker from the registry
+}
+```
+
+## What do signing and submission return? [#signing-types]
+
+### SignedMessage
+
+```typescript
+interface SignedMessage {
+  signature: Signature;
+  partyId: PartyId;
+  message: string;
+  nonce?: string;
+  domain?: string;
+}
+```
+
+### SignedTransaction
+
+```typescript
+interface SignedTransaction {
+  signedTx: unknown;                  // wallet-specific signed payload
+  transactionHash?: TransactionHash;  // only when the wallet reports one
+  partyId: PartyId;
+}
+```
+
+### TxReceipt
+
+```typescript
+interface TxReceipt {
+  updateId?: string;            // the ledger's id for the committed update; prefer this
+  commandId?: string;           // Daml command ID
+  completionOffset?: number;    // ledger-reported, never synthesized
+  transactionHash?: TransactionHash;
+  submittedAt: number;          // Unix timestamp (ms)
+}
+```
+
+A receipt says the wallet accepted the submission. It is not proof that the transaction committed: see [Transaction lifecycle](/docs/transaction-lifecycle).
+
+## What does RegistryStatus report? [#registry-status]
+
+```typescript
+interface RegistryStatus {
+  source: 'network' | 'cache';  // Where the data came from
+  verified: boolean;             // Signature verification passed
+  channel: 'stable' | 'beta';
+  sequence: number;              // Registry version sequence
+  stale: boolean;                // Whether data may be outdated
+  fetchedAt: number;             // Timestamp of last fetch
+  etag?: string;                 // HTTP ETag for caching
+  error?: PartyLayerError;       // Error if fetch failed
+}
+```
+
+## Which capability keys are there? [#capabilities]
+
+Capabilities describe what a wallet integration can do:
+
+```typescript
+type CapabilityKey =
+  | 'connect'           // Can establish connection
+  | 'disconnect'        // Can cleanly disconnect
+  | 'restore'           // Can restore persisted sessions
+  | 'signMessage'       // Can sign arbitrary messages
+  | 'signTransaction'   // Can sign transactions
+  | 'submitTransaction' // Can sign and submit transactions
+  | 'ledgerApi'         // Can proxy ledger API requests
+  | 'transfer'          // Builds, shows, approves and executes a typed transfer, and returns the real update id
+  | 'events'            // Supports event subscriptions
+  | 'deeplink'          // Supports deep link transport
+  | 'popup'             // Supports popup/QR code transport
+  | 'injected'          // Supports injected provider transport
+  | 'remoteSigner';     // Supports remote signing
+```
+
+## Which transaction statuses are there? [#transaction-status]
+
+```typescript
+type TransactionStatus =
+  | 'pending'     // Transaction submitted, waiting for confirmation
+  | 'submitted'   // Transaction accepted by the ledger
+  | 'committed'   // Transaction committed to the ledger
+  | 'rejected'    // Transaction rejected by the ledger
+  | 'failed';     // Transaction failed (error)
+```
+
+## Which error codes are there? [#error-code]
+
+`ErrorCode` is the union of these stable codes, each with its error class:
+
+<ErrorCodes />
+
+`useSubmitTransaction` in `@partylayer/react` can also set an error whose `code` is `'UNRESOLVED_TRANSACTION'`. It is a hook-level guard, not an `ErrorCode`.
+
+## Which event payloads are there? [#event-types]
+
+```typescript
+// Session events
+interface SessionConnectedEvent {
+  type: 'session:connected';
+  session: Session;
+  reason?: 'connect' | 'restore' | 'accountChanged' | 'networkChanged' | 'refreshed';
+}
+
+interface SessionDisconnectedEvent {
+  type: 'session:disconnected';
+  sessionId: SessionId;
+  reason?: string;
+}
+
+interface SessionExpiredEvent {
+  type: 'session:expired';
+  sessionId: SessionId;
+}
+
+// Transaction events
+interface TxStatusEvent {
+  type: 'tx:status';
+  sessionId: SessionId;
+  txId?: TransactionHash;
+  status: TransactionStatus;
+  commandId?: string;
+  updateId?: string;
+  raw?: unknown;
+}
+
+// Network and wallet-list events
+interface SessionNetworkMismatchEvent {
+  type: 'session:networkMismatch';
+  sessionId: SessionId;
+  expected: string;
+  actual: string;
+  enforced: boolean;
+}
+
+interface WalletsChangedEvent {
+  type: 'wallets:changed';
+  reason: 'announced' | 'registered';
+}
+
+// Registry events
+interface RegistryStatusEvent {
+  type: 'registry:status';
+  status: RegistryStatus;
+}
+
+// Error events
+interface ErrorEvent {
+  type: 'error';
+  error: Error;
+}
+```
+
+Use `PartyLayerEventOf<'tx:status'>` to get any event's payload type by name. See [Events](/docs/events) for every event.
+
+## Where are the CIP-0103 types? [#cip0103-types]
+
+For the full CIP-0103 type definitions (including `CIP0103Provider`, `CIP0103Account`, `CIP0103StatusEvent`, `CIP0103TxChangedEvent`, etc.), see the [CIP-0103 Provider](/docs/cip-0103) documentation.
+
+All CIP-0103 types are exported from `@partylayer/core`:
+
+```typescript
+import type {
+  CIP0103Provider,
+  CIP0103ConnectResult,
+  CIP0103Account,
+  CIP0103Network,
+  CIP0103StatusEvent,
+  CIP0103TxChangedEvent,
+  CIP0103LedgerApiResponse,
+  CIP0103ProviderRpcError,
+} from '@partylayer/core';
+```

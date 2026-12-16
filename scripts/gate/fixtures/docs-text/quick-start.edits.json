@@ -1,0 +1,169 @@
+{
+  "page": "/docs/quick-start",
+  "legacy": "quick-start.legacy.txt",
+  "edits": [
+    {
+      "reason": "The 'Version scope' callout pinned stale floors (React 3.1.0+, SDK 0.20.0+) for a page that uses 3.6.0 props, and used internal 'acceptance evidence' wording. Current versions are on the installation page; the layout section carries the one 'since' note that matters. Writing rule: the first paragraph names PartyLayer and the Canton Network.",
+      "remove": [
+        "Add the PartyLayer wallet picker and account menu to your React app. One installation includes the SDK and reviewed wallet runtimes. No wallet-specific imports or stylesheet import are required.",
+        "ℹ️ Version scope",
+        "This guide requires React 3.1.0+ / SDK 0.20.0+. See release validation for publication and acceptance evidence."
+      ],
+      "add": [
+        "Add the PartyLayer wallet picker and account menu to a React app on the Canton Network. One installation includes the SDK and reviewed wallet runtimes. No wallet-specific imports or stylesheet import are required."
+      ]
+    },
+    {
+      "reason": "Generated React apps do not set showAttribution, and attribution is off by default; the sentence no longer claims they show it. Writing rule: no context-dependent pointers ('the steps below'); the sentence links its target instead.",
+      "remove": [
+        "Use --template next-ssr for Next.js App Router. The CLI guide lists all six templates. Generated React apps already use the PartyLayer button and attribution. For an existing app, follow the steps below."
+      ],
+      "add": [
+        "Use --template next-ssr for Next.js App Router. The CLI guide lists all six templates. Generated React apps already render the PartyLayer ConnectButton. For an existing app, start at Step 1: Install."
+      ]
+    },
+    {
+      "reason": "The file name moved from a code comment into the code window's title bar (src/main.tsx).",
+      "remove": [
+        "code: // src/main.tsx"
+      ],
+      "add": []
+    },
+    {
+      "reason": "The file name moved into the title bar (app/layout.tsx); the instruction stays in the code.",
+      "remove": [
+        "code: // app/layout.tsx — keep this a Server Component"
+      ],
+      "add": [
+        "code: // Keep this a Server Component"
+      ]
+    },
+    {
+      "reason": "The kit compares walletConnect, bron and additionalAdapters by content (kit.tsx), so inline objects do not recreate the client; the old advice contradicted the PartyLayerKit page. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Use one kit at your application boundary. It owns discovery, client cleanup, theme and session context. Keep walletConnect, bron and additionalAdapters objects stable outside render or with useMemo; changes recreate the client."
+      ],
+      "add": [
+        "Use one kit at your application boundary. It owns discovery, client cleanup, theme and session context. Inline walletConnect and bron objects are compared by content, and additionalAdapters by wallet id, so the client is rebuilt only when those values or wallet ids change."
+      ]
+    },
+    {
+      "reason": "The ConnectButton step has Vite and Next.js tabs with file names, like the mount step.",
+      "remove": [],
+      "add": [
+        "Vite + React",
+        "Next.js"
+      ]
+    },
+    {
+      "reason": "A 'since' note replaces the page-wide version floor: the layout props arrived in 3.6.0.",
+      "remove": [
+        "layout on PartyLayerKit (or on ConnectButton and WalletModal) picks one of two connect layouts. Both become a bottom sheet on phones, follow prefers-reduced-motion, and support every theme, locale and right-to-left text."
+      ],
+      "add": [
+        "layout on PartyLayerKit (or on ConnectButton and WalletModal) picks one of two connect layouts (since @partylayer/react 3.6.0, like appIcon, explorerUrl and balance). Both become a bottom sheet on phones, follow prefers-reduced-motion, and support every theme, locale and right-to-left text."
+      ]
+    },
+    {
+      "reason": "The account example reads networkMismatch, which isConnected does not cover (React 3.6.1).",
+      "remove": [
+        "code:   const { isConnected, status, party, networkId } = useAccount();"
+      ],
+      "add": [
+        "code:   const { isConnected, status, party, networkId, networkMismatch } = useAccount();"
+      ]
+    },
+    {
+      "reason": "The account example handles the wrong-network state: isConnected stays true and networkMismatch reports it (React 3.6.1).",
+      "remove": [],
+      "add": [
+        "code:   if (networkMismatch) return <p>Switch your wallet to {networkMismatch.expected}.</p>;"
+      ]
+    },
+    {
+      "reason": "Explains networkMismatch, which the example now uses.",
+      "remove": [
+        "Render this inside the kit. A wallet session is not application authentication; use the authentication guide for server-verified sign-in. For optional data hooks, wrap the kit in QueryClientProvider. In a Next.js client provider, create its stable client with useState(() => new QueryClient()) rather than sharing it across server requests. See data hooks."
+      ],
+      "add": [
+        "Render this inside the kit. isConnected stays true while the wallet is on another network, so gate usable UI on isConnected && !networkMismatch. A wallet session is not application authentication; use the authentication guide for server-verified sign-in. For optional data hooks, wrap the kit in QueryClientProvider. In a Next.js client provider, create its stable client with useState(() => new QueryClient()) rather than sharing it across server requests. See data hooks."
+      ]
+    },
+    {
+      "reason": "Terminology: 'wallet list' instead of 'catalog'.",
+      "remove": [
+        "Network: set network to devnet, testnet or mainnet. The catalog follows network support."
+      ],
+      "add": [
+        "Network: set network to devnet, testnet or mainnet. The wallet list follows each wallet's networks."
+      ]
+    },
+    {
+      "reason": "Explains that Send Connect is Send's browser extension.",
+      "remove": [
+        "Send: Select the same Canton network in Send Connect and the dApp."
+      ],
+      "add": [
+        "Send: in the Send Connect browser extension, select the same Canton network as your dApp."
+      ]
+    },
+    {
+      "reason": "Terminology: adding wallets, not 'custom integrations'.",
+      "remove": [
+        "Custom integrations: additionalAdapters extends the catalog; adapters replaces it."
+      ],
+      "add": [
+        "More wallets: additionalAdapters adds wallets to the list; adapters replaces the list."
+      ]
+    },
+    {
+      "reason": "WalletConnectAdapter is not exported from the packages this page installs, and development builds show a 'WalletConnect: setup needed' row rather than hiding it (kit.tsx); the callout describes getWalletConnectSetup, which is exported. Internal 'acceptance evidence' link text replaced by the published wallet test status; 'catalog listing is not proof' rephrased as a plain instruction. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "ℹ️ Note",
+        "Without a usable id the WalletConnect row is hidden. In a development build (NODE_ENV=development) the SDK logs one console warning that says how to enable it; production builds stay silent. An empty or whitespace id (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no id. new WalletConnectAdapter() throws WalletConnectSetupError for them, with an issue of not-configured, empty-project-id or placeholder-project-id. To check an id yourself, call getWalletConnectSetup(config) from @partylayer/sdk.",
+        "Runtimes ship with the kit and load as needed. A listing or capability declaration is not proof of completed live testing. See wallet capabilities and the acceptance evidence."
+      ],
+      "add": [
+        "Note",
+        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup(walletConnect) (the { projectId } object you pass to the kit) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id.",
+        "Wallet runtimes ship with the kit and load when needed. A wallet's listing shows what it declares; see wallet capabilities before you rely on an operation, and the published wallet test status."
+      ]
+    },
+    {
+      "reason": "A 60-word step split into short sentences; same behaviour.",
+      "remove": [
+        "Open a second tab. Tabs follow each other: a connect, a wallet switch or a disconnect in one tab shows in the other (the other tab restores the new session without a wallet prompt, or ends its own without disconnecting the wallet). This uses the client's default browser storage; with a custom storage that fires no storage events, pass sessionOptions={{ broadcast: true }} to carry a disconnect, party change and network change instead.",
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Open a second tab. A connect, wallet switch or disconnect in one tab appears in the other without a new wallet prompt. This uses the client's default browser storage. If you pass a custom storage that fires no storage events, also pass sessionOptions={{ broadcast: true }}.",
+        "Note"
+      ]
+    },
+    {
+      "reason": "Wording: no 'adapter' in prose.",
+      "remove": [
+        "Empty picker: check registry/discovery errors, filters and custom adapter configuration."
+      ],
+      "add": [
+        "Empty picker: check registry/discovery errors, filters and custom wallet integrations."
+      ]
+    },
+    {
+      "reason": "Upgrade detail from old versions; it belongs to migration, not a new app's troubleshooting.",
+      "remove": [
+        "Old native session: caches without an official provider hint need one reconnect. Live party/network checks still apply."
+      ],
+      "add": []
+    },
+    {
+      "reason": "Links the migration page instead of an internal decision record.",
+      "remove": [
+        "Protocol ownership and migration for existing apps."
+      ],
+      "add": [
+        "Migration for existing apps."
+      ]
+    }
+  ]
+}

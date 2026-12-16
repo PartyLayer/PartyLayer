@@ -1,0 +1,264 @@
+{
+  "page": "/docs/cookbook",
+  "legacy": "cookbook.legacy.txt",
+  "head": {
+    "title": "Pattern Cookbook | PartyLayer",
+    "description": "Eight runnable PartyLayer patterns for Canton wallets — connect, sign, submit, session reconnect/disconnect, React Query, multi-framework, error handling, and capability gating. Each links to a live, editable Studio scenario and a frank \"when not to use\" note.",
+    "canonical": "https://partylayer.xyz/docs/cookbook",
+    "ogUrl": "https://partylayer.xyz/docs/cookbook"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Nine copy-paste PartyLayer recipes for Canton dApps: connect, sign, submit, reconnect, disconnect, React Query, frameworks, errors and capability checks.",
+      "reason": "The description was 260 characters; search results show 120-160, so it is rewritten to 153."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "Copy-paste-ready recipes for the most common Canton wallet flows, built on the real PartyLayer hooks. Every recipe has a matching live, editable scenario in PartyLayer Studio, open it, edit the code, and watch it run against a mock CIP-0103 wallet, plus a frank “When not to use” note so you reach for the right tool. PartyLayer is MIT-licensed and fully open source."
+      ],
+      "add": [
+        "Copy-paste recipes for the most common Canton wallet flows with PartyLayer's React hooks. Each recipe links a related scenario in PartyLayer Studio, where you can edit the code and run it against a mock CIP-0103 wallet (the links open Studio's home; pick the named scenario there), and ends with a “When not to use” note. PartyLayer is MIT-licensed and open source."
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "useSubmitTransaction() submits a signed transaction and resolves a receipt ({ transactionHash, commandId, updateId }). The wallet also emits a txChanged lifecycle (pending → signed → executed) you can subscribe to for a live status."
+      ],
+      "add": [
+        "useSubmitTransaction() asks the wallet to sign and execute your command payload (signedTx, which your app builds: commands and any disclosures) in one approval, and resolves a receipt whose fields (updateId, commandId, transactionHash) are each optional. After an unknown outcome the hook refuses further submits until you call acknowledgeUnknown(); useTransactionFlow tracks and reconciles that for you. The wallet also emits a txChanged lifecycle (pending → signed → executed) you can subscribe to for a live status."
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "⚠️ When not to use",
+        "Submit is capability-gated: it only works when the connected wallet’s adapter implements it, otherwise it throws CapabilityNotSupportedError. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2."
+      ],
+      "add": [
+        "When not to use",
+        "Submit is capability-gated: it works only when the connected wallet supports it. Otherwise the call resolves null and error is a CapabilityNotSupportedError. Don’t assume every wallet can submit, check capabilities first (recipe 9). For sign-only proof without broadcasting, use recipe 2."
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "PartyLayer has no React Query dependency, but it composes cleanly with it (the wagmi pattern): model the session as a useQuery and connect/sign/submit as useMutation, then invalidateQueries to refetch.",
+        "code: import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';",
+        "code: import { PartyLayerKit, usePartyLayer, useConnect } from '@partylayer/react';"
+      ],
+      "add": [
+        "@partylayer/react uses TanStack Query as a peer dependency, and the @partylayer/react/query entry point provides mutation and query versions of the hooks. Use them when your app already manages server state with React Query: connect is a mutation, the wallet list is a query, and both share your QueryClient.",
+        "code: import { QueryClient, QueryClientProvider } from '@tanstack/react-query';",
+        "code: import { PartyLayerKit, useAccount } from '@partylayer/react';",
+        "code: import { useConnect, useWallets } from '@partylayer/react/query';"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code: function Session() {",
+        "code:   const client = usePartyLayer();",
+        "code:   const qc = useQueryClient();",
+        "code:   const { connect } = useConnect();"
+      ],
+      "add": [
+        "code: function ConnectWithQuery() {",
+        "code:   const { wallets = [], isLoading } = useWallets();",
+        "code:   const { connect, isPending, error } = useConnect();",
+        "code:   const { party } = useAccount();"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code:   const session = useQuery({ queryKey: ['session'], queryFn: () => client.getActiveSession() });",
+        "code:   const connectMut = useMutation({",
+        "code:     mutationFn: (walletId: string) => connect({ walletId }),",
+        "code:     onSuccess: () => qc.invalidateQueries({ queryKey: ['session'] }),",
+        "code:   });"
+      ],
+      "add": [
+        "code:   if (party) return <p>Connected, {party}</p>;",
+        "code:   if (isLoading) return <p>Loading wallets…</p>;"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code:   return <pre>{session.data ? String(session.data.partyId) : 'no session'}</pre>;"
+      ],
+      "add": [
+        "code:   return (",
+        "code:     <>",
+        "code:       {wallets.map((w) => (",
+        "code:         <button key={String(w.walletId)} disabled={isPending} onClick={() => connect({ walletId: w.walletId })}>",
+        "code:           {w.name}",
+        "code:         </button>",
+        "code:       ))}",
+        "code:       {error && <p role=\"alert\">{error.message}</p>}",
+        "code:     </>",
+        "code:   );"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code:         <Session />"
+      ],
+      "add": [
+        "code:         <ConnectWithQuery />"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "useConnect() never throws, it resolves null and exposes a typed error (a PartyLayerError subclass). Branch on the class (or error.code), and clear it with reset()."
+      ],
+      "add": [
+        "useConnect() never throws: it resolves null and exposes the failure in error (typed Error; failures the SDK classifies are PartyLayerError subclasses). Branch on the class (or error.code), and clear it with reset()."
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code: import { UserRejectedError, WalletNotInstalledError } from '@partylayer/core';"
+      ],
+      "add": [
+        "code: import { UserRejectedError, WalletNotInstalledError } from '@partylayer/sdk';"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "When not to use"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "Not every wallet supports every operation. Capability-gated calls like submit throw CapabilityNotSupportedError when the connected adapter lacks the capability, so check up front (or handle the error) rather than assuming."
+      ],
+      "add": [
+        "Not every wallet supports every operation. When the connected wallet does not support a capability, a gated call such as submit resolves null and its error is a CapabilityNotSupportedError, so check up front rather than assuming."
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code: import { CapabilityNotSupportedError } from '@partylayer/core';"
+      ],
+      "add": []
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code:   const { submitTransaction } = useSubmitTransaction();"
+      ],
+      "add": [
+        "code:   const { submitTransaction, error } = useSubmitTransaction();"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code:     try {",
+        "code:       await submitTransaction({ signedTx });",
+        "code:     } catch (e) {",
+        "code:       if (e instanceof CapabilityNotSupportedError) {",
+        "code:         alert('This wallet can’t submit transactions.');",
+        "code:       }",
+        "code:     }"
+      ],
+      "add": [
+        "code:     await submitTransaction({ signedTx }); // resolves null on failure and sets `error`"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "code:   return <button onClick={onSubmit}>Submit (if supported)</button>;"
+      ],
+      "add": [
+        "code:   return (",
+        "code:     <>",
+        "code:       <button onClick={onSubmit}>Submit (if supported)</button>",
+        "code:       {error && <p role=\"alert\">{error.message}</p>}",
+        "code:     </>",
+        "code:   );"
+      ]
+    },
+    {
+      "reason": "Content pass on the cookbook: the intro no longer promises a matching Studio scenario per recipe (Studio has seven scenarios and the links open its home); recipe 3 explains where signedTx comes from, the optional receipt fields and the acknowledgeUnknown contract; recipe 6 said PartyLayer has no React Query dependency (it is a required peer) and wrapped a connect that never rejects in useMutation, so onSuccess ran on failure; it now uses the TanStack-native hooks from @partylayer/react/query; recipes 3 and 9 said submit throws CapabilityNotSupportedError, but the hook resolves null and sets error, so recipe 9's catch was dead code; recipes 8 and 9 imported from @partylayer/core, which the install steps never add (the SDK re-exports the classes); 'adapter' kept only in code.",
+      "remove": [
+        "Try it live in Studio → “Submit a transaction” (the demo wallet supports submit; a wallet without it throws here).",
+        "⚠️ When not to use"
+      ],
+      "add": [
+        "Try it live in Studio → “Submit a transaction” (the demo wallet supports submit; with a wallet without it, the call resolves null).",
+        "When not to use"
+      ]
+    }
+  ]
+}

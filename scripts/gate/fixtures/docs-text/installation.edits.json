@@ -1,0 +1,196 @@
+{
+  "page": "/docs/installation",
+  "legacy": "installation.legacy.txt",
+  "head": {
+    "title": "Installation Guide | PartyLayer",
+    "description": "Install the Canton wallet kit in one command. Compare React, Next.js, Vue, TypeScript and React Native setup, wallet requirements and installation recovery.",
+    "canonical": "https://partylayer.xyz/docs/installation",
+    "ogUrl": "https://partylayer.xyz/docs/installation"
+  },
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and the Canton Network. The 'Version scope' callout pinned stale floors (React 3.1.0+, SDK 0.20.0+, CLI 0.6.0+) and internal 'acceptance evidence' wording; current versions are now generated from package.json. Current package versions, rendered from each package.json at build time (<PackageVersions />), replace hand-written floors.",
+      "remove": [
+        "Install once to get the React connection kit, SDK and supported wallet runtimes. Choose an existing app integration or generate a new project.",
+        "ℹ️ Version scope",
+        "This guide requires React 3.1.0+ / SDK 0.20.0+ and CLI 0.6.0+ for the listed templates. See release validation for publication and acceptance evidence."
+      ],
+      "add": [
+        "Install PartyLayer once to get the React connection kit for the Canton Network, with the SDK and the wallet runtimes included. Choose your framework below, or generate a new project with the CLI.",
+        "Which versions are current?",
+        "Package",
+        "Current version",
+        "Use it for",
+        "@partylayer/react",
+        "3.6.1",
+        "React apps: PartyLayerKit, ConnectButton, WalletModal and hooks. Includes the SDK and the wallet runtimes.",
+        "@partylayer/sdk",
+        "0.24.1",
+        "Framework-independent TypeScript client.",
+        "@partylayer/vue",
+        "2.1.1",
+        "Vue 3 and Nuxt composables, with your own connection UI.",
+        "@partylayer/react-native",
+        "4.0.1",
+        "React Native client, hooks and native connect UI.",
+        "@partylayer/testing",
+        "1.1.15",
+        "A mock CIP-0103 wallet and test helpers.",
+        "create-partylayer-app",
+        "0.7.6",
+        "Scaffolds a new app from one of six templates.",
+        "These versions come from the packages' own package.json when this site is built. Pages note a minimum version only where a feature needs one."
+      ]
+    },
+    {
+      "reason": "The table caption ('Scroll horizontally on smaller screens') was layout advice, not content.",
+      "remove": [
+        "PartyLayer framework and UI support. Scroll horizontally on smaller screens."
+      ],
+      "add": []
+    },
+    {
+      "reason": "The Vue install row left out @partylayer/sdk, which creates the client (as the Vue README and template install it).",
+      "remove": [
+        "npm install @partylayer/vue @partylayer/session @tanstack/vue-query",
+        "Composables and application-owned connection UI. Pinia is optional. Start with the vue-nuxt-pinia template."
+      ],
+      "add": [
+        "npm install @partylayer/vue @partylayer/sdk @partylayer/session @tanstack/vue-query",
+        "Composables, with your own connection UI. @partylayer/sdk creates the client that lists and connects wallets. Pinia is optional (npm install pinia). The vue-nuxt-pinia template is a working starting point. See Vue."
+      ]
+    },
+    {
+      "reason": "React Native row: names the optional peers for the ./ui components and persisted sessions, and links the docs page instead of the GitHub folder; 'live acceptance' wording replaced. Heading as a question. The 'package minimum 18' Node.js claim had no source (no library package declares engines); the CLI's real requirement (Node 20.12) is stated. Heading as a question; the package-manager tabs now come from one npm fence.",
+      "remove": [
+        "Add react-native-svg for the ./ui entrypoint. Separate native UI entrypoint and storage setup. Browser extension discovery does not establish mobile-wallet compatibility.",
+        "For native setup and peer dependencies, use the React Native guide. Validate each wallet's transport on the target platform; package availability alone is not live acceptance.",
+        "Prerequisites",
+        "React 18+ for the connection kit.",
+        "Node.js: package minimum 18; use a supported LTS version that also meets your framework requirements.",
+        "Wallet access: a supported account/extension on your target network for an actual connection.",
+        "Existing React application"
+      ],
+      "add": [
+        "Add react-native-svg for the ./ui components and @react-native-async-storage/async-storage for persisted sessions. See React Native.",
+        "For native setup and peer dependencies, see the React Native guide. Test each wallet's connection on your target platform: a browser-extension wallet is not a mobile wallet.",
+        "What do I need before I start?",
+        "React 18 or later for the connection kit.",
+        "Node.js: an active LTS release that your framework supports. The create-partylayer-app CLI needs Node.js 20.12 or later.",
+        "Wallet access: a supported wallet account or extension on your target network, to complete a real connection.",
+        "How do I add PartyLayer to an existing React app?"
+      ]
+    },
+    {
+      "reason": "Heading as a question. The --doctor note moved here from a release-time callout ('CLI 0.7.0 is published on npm'); the install-recovery steps moved to the troubleshooting section. Wording tightened.",
+      "remove": [
+        "ℹ️ TanStack Query",
+        "TanStack Query is a required peer. The base connection UI works without its provider. Add QueryClientProvider when using @partylayer/react/query data hooks; your app owns that client and the authorized data sources.",
+        "Create a new app"
+      ],
+      "add": [
+        "TanStack Query",
+        "TanStack Query is a required peer. The base connection UI works without its provider. Add QueryClientProvider when you use the @partylayer/react/query data hooks; your app owns that client and the authorized data sources.",
+        "How do I create a new app?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; 'Send Connect' is explained as Send's browser extension; links to PartyLayerKit and Wallets.",
+      "remove": [
+        "The CLI creates the project and installs dependencies. Use next-ssr for Next.js. Vue/Nuxt, vanilla TypeScript and two demo vertical templates are also available; see the CLI guide.",
+        "Recover a dependency installation failure",
+        "If your package manager reports an installation error, keep the generated project, resolve the reported registry, network or dependency issue, then retry the install before starting the development server:",
+        "code: cd my-dapp",
+        "code: npm install",
+        "code: npm run dev",
+        "Use the package manager you selected. With --no-install, these installation steps are intentionally left to you.",
+        "Wallet setup",
+        "Default runtimes are included and load as needed. Network and registry channel filter the catalog."
+      ],
+      "add": [
+        "The CLI creates the project and installs dependencies. Use --template next-ssr for Next.js. Vue and Nuxt, vanilla TypeScript and two demo templates (tokenization and delivery-versus-payment) are also available; see the CLI guide.",
+        "To check an existing app without changing it, run npx create-partylayer-app@latest --doctor .. It reports package, peer and Node.js compatibility offline. See Diagnose an existing application.",
+        "How do I configure wallets?",
+        "The wallet runtimes are included and load when needed. The network and the registry channel filter the wallet list."
+      ]
+    },
+    {
+      "reason": "Heading as a question; the provider link points to the CIP-0103 page and the generic bridge guide.",
+      "remove": [
+        "Send: Select the same network in Send Connect and the dApp.",
+        "WalletConnect: your project ID through walletConnect.",
+        "Bron: your OAuth/API configuration through bron.",
+        "Use additionalAdapters to extend the catalog; adapters replaces it.",
+        "Accounts, wallet login, approval and test funding remain separate prerequisites. See kit configuration for complete options.",
+        "Other application stacks"
+      ],
+      "add": [
+        "Send: in the Send Connect browser extension, select the same Canton network as your dApp.",
+        "WalletConnect: pass your project ID through walletConnect.",
+        "Bron: pass your OAuth and API configuration through bron.",
+        "Use additionalAdapters to add wallets to the list; adapters replaces the list.",
+        "Wallet accounts, wallet login, approval and test funding are separate prerequisites. See PartyLayerKit for every option, and Wallets for each wallet's networks.",
+        "What if I do not use React?"
+      ]
+    },
+    {
+      "reason": "Wording tightened.",
+      "remove": [
+        "Build your own interface and manage the client lifecycle with the SDK. The React ConnectButton is available from the React kit."
+      ],
+      "add": [
+        "Build your own interface and manage the client lifecycle with the SDK. The ConnectButton comes with the React kit."
+      ]
+    },
+    {
+      "reason": "Heading as a question; wording tightened.",
+      "remove": [
+        "The client already exposes asProvider(). You do not need a separate provider package to use the default kit. Advanced provider implementors can use @partylayer/provider; see the provider integration guide.",
+        "Verify installation",
+        "Run your app, open Connect Wallet, select a supported wallet and complete approval. Confirm the connected party and actual network with useAccount(). An import resolving proves installation only; connection and ledger outcomes require their own checks."
+      ],
+      "add": [
+        "The client already exposes asProvider(), so you do not need a separate provider package to use the kit. Provider implementers can use @partylayer/provider; see CIP-0103 and the generic bridge guide.",
+        "How do I verify the installation?",
+        "Run your app, open Connect Wallet, select a supported wallet and approve the connection. Confirm the connected party and network with useAccount(). An import that resolves proves only the installation; connection and ledger outcomes need their own checks."
+      ]
+    },
+    {
+      "reason": "Troubleshooting moved after verification (task-page order: example, verification, troubleshooting). Wording tightened.",
+      "remove": [
+        "Upgrading an existing integration? Follow the migration guide. For a coding assistant, use the AI integration guide and maintained plain-text reference.",
+        "ℹ️ Note",
+        "CLI 0.7.0 and newer require Node 20.12.0+ and include read-only --doctor diagnostics for installed package, peer and Node compatibility. CLI 0.7.0 is published on npm; follow the release and diagnostic usage notes before invoking the new flag."
+      ],
+      "add": [
+        "Upgrading an existing integration? Follow the migration guide. For a coding assistant, use the AI integration guide.",
+        "What if the dependency install fails?",
+        "Keep the generated project, fix the registry, network or dependency problem the package manager reports, then install again before you start the development server:",
+        "code: cd my-dapp",
+        "code: npm install",
+        "code: npm run dev",
+        "Use the package manager you selected. With --no-install, these steps are left to you."
+      ]
+    },
+    {
+      "reason": "Wording tightened; Send Connect explained.",
+      "remove": [
+        "Check the configured network and registry channel first. Select the dApp network in Send Connect. Vala is Devnet only. Then check required application configuration for WalletConnect or Bron and whether the wallet is installed or logged in. See the wallet support matrix and error-handling guide."
+      ],
+      "add": [
+        "Check the configured network and registry channel first. Vala is listed on Devnet only. In the Send Connect extension, select the same network as the dApp. Then check the application configuration that WalletConnect and Bron need, and whether the wallet is installed and signed in. See Wallets and Error handling."
+      ]
+    },
+    {
+      "reason": "Wording tightened. Duplicate of the AI integration page, which is linked above; it also pointed readers at an internal decision record.",
+      "remove": [
+        "A message signature verifies only that signing operation. Transfers and swaps also require supported capabilities, valid protocol commands, authorization, funding and confirmed ledger outcomes. Follow the transaction lifecycle before showing a successful payment or swap.",
+        "How should an AI coding assistant use these docs?",
+        "Provide the maintained integration reference, your installed package versions and your target network. Ask it to follow protocol ownership when migrating an existing app. Compile and run the resulting integration, then verify connection and ledger operations separately."
+      ],
+      "add": [
+        "A message signature proves only that signing operation. Transfers and swaps also need the wallet's capabilities, valid Canton commands, authorization, funding and confirmed ledger outcomes. Follow the transaction lifecycle before you show a successful payment or swap."
+      ]
+    }
+  ]
+}

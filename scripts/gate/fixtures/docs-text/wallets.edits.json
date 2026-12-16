@@ -1,0 +1,512 @@
+{
+  "page": "/docs/wallets",
+  "legacy": "wallets.legacy.txt",
+  "head": {
+    "title": "Wallets & Adapters | PartyLayer",
+    "description": "Built-in Canton wallet adapters: Console Wallet, 5N Loop, Cantor8, Nightly, and Bron. Custom adapter interface, wallet discovery, and registry integration.",
+    "canonical": "https://partylayer.xyz/docs/wallets",
+    "ogUrl": "https://partylayer.xyz/docs/wallets"
+  },
+  "headEdits": [
+    {
+      "field": "title",
+      "to": "Wallets | PartyLayer",
+      "reason": "The page is now titled 'Wallets': wallets come first, and adapters are one advanced section."
+    },
+    {
+      "field": "description",
+      "to": "The 14 Canton wallets in the PartyLayer registry: networks, capabilities and setup for each, CIP-0103 auto-detection, and custom wallet integrations.",
+      "reason": "The description named 5 of 14 wallets and led with adapters."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "The H1 and opening led with 'adapters' as the main concept; the page is 'Wallets' and opens with CIP-0103 auto-detection and the registry, as the landing page does. Heading as a question. The wallet table, still generated, now adds each wallet's Beta label, homepage and how it connects (from the registry); the page never said which wallets are Beta.",
+      "remove": [
+        "Wallets & Adapters",
+        "PartyLayer includes built-in wallet adapters and supports custom adapters for any Canton wallet. Wallets are discovered through the registry and CIP-0103 native provider detection.",
+        "The default catalog is included with the kit; no per-wallet installation is required. Custom adapters are an advanced extension point. For transports and a page per integration, see the Canton wallet directory.",
+        "Built-in Wallets"
+      ],
+      "add": [
+        "Wallets",
+        "PartyLayer connects Canton dApps to the wallets in its registry out of the box. Most of them implement CIP-0103, the Canton dApp standard, and PartyLayer reaches them through its generic CIP-0103 paths, so you install nothing per wallet. The few wallets without CIP-0103 support connect through a dedicated integration that ships inside the kit.",
+        "The list comes from the PartyLayer wallet registry and is filtered by your network and registry channel. For a page per wallet, see the Canton wallet directory.",
+        "Which wallets are included?"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "Opt-in",
+        "Additional setup"
+      ],
+      "add": [
+        "How it connects",
+        "Setup"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, announced in the browser"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, through its official provider SDK"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "Dedicated integration"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Yes"
+      ],
+      "add": [
+        "Dedicated integration"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, announced in the browser"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, through its official provider SDK"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, through its official provider SDK"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, announced in the browser"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, through its official provider SDK"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Yes"
+      ],
+      "add": [
+        "Dedicated integration"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Vala Wallet"
+      ],
+      "add": [
+        "Vala Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, through its official provider SDK"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Ekiden Wallet"
+      ],
+      "add": [
+        "Ekiden Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, announced in the browser"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Supanova Wallet"
+      ],
+      "add": [
+        "Supanova Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, through its official provider SDK"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Grofty Wallet"
+      ],
+      "add": [
+        "Grofty Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "No"
+      ],
+      "add": [
+        "CIP-0103, announced in the browser"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry. Explains the Beta label and the (additional) networks. Plainer callout; 'Opt-in' wording replaced by what to configure. Heading as a question; says the matrix is what the SDK enables and can be narrower than the registry's own capability list.",
+      "remove": [
+        "ℹ️ Note",
+        "Wallets marked Opt-in (Bron, WalletConnect) require explicit configuration: pass bron for OAuth/API access and walletConnectwith your Cloud project id. Their runtime dependencies are included. The default catalog supplies the other supported wallets for the configured network and channel.",
+        "A network marked (additional) comes from the registry entry's additionalNetworks: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only supportedNetworks do not list it.",
+        "Capability Matrix",
+        "Not every wallet supports every operation. This matrix is generated from the active SDK integrations. Check it before building features that depend on specific capabilities."
+      ],
+      "add": [
+        "Wallets marked (Beta) are still in testing and carry a Beta badge in the connect modal; test them on your target network before you rely on them in production. A network marked (additional) comes from the registry entry's additionalNetworks: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only supportedNetworks do not list it.",
+        "Note",
+        "WalletConnect and Bron need your own configuration: pass walletConnect with your Cloud project ID, and bron with your OAuth and API settings. Their runtime code is included. Every other wallet in this table is offered automatically on its networks.",
+        "What can each wallet do?",
+        "Not every wallet supports every operation. This matrix shows what the SDK enables for each wallet, generated from the SDK and the registry when the site is built. It can be narrower than the capabilities a wallet lists in the registry. Check it before you build a feature that depends on a capability."
+      ]
+    },
+    {
+      "reason": "The restore column means PartyLayer attempts a resume; Nightly and OneSwap do not resume (the page's own notes), so the header and the note say so.",
+      "remove": [
+        "restore"
+      ],
+      "add": [
+        "restore attempt"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Vala Wallet"
+      ],
+      "add": [
+        "Vala Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Ekiden Wallet"
+      ],
+      "add": [
+        "Ekiden Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Supanova Wallet"
+      ],
+      "add": [
+        "Supanova Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "remove": [
+        "Grofty Wallet"
+      ],
+      "add": [
+        "Grofty Wallet (Beta)"
+      ]
+    },
+    {
+      "reason": "Heading case. The restore column means PartyLayer attempts a resume; Nightly and OneSwap do not resume (the page's own notes), so the header and the note say so. Plainer wording ('native announce path', 'default catalog'). Plainer wording ('the default catalog connects'). Plainer wording ('official CIP-0103 announce discovery'). Fixes a missing space. The suggestion to send Bron-signed commands through ledgerApi's submit-and-wait is not provable from the code and bypasses PartyLayer's submission guards. The restore note explains the restore-attempt column. New verification section: how to read capabilities at runtime (task-page order). Heading as a question; the example is a complete component and no longer sets walletConnect without saying why. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "Capability Notes",
+        "Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError pointing you at this fix.",
+        "Send: the default catalog uses the native announce path. Select Devnet, Testnet or Mainnet in the extension to match the dApp. Send Connect handles login and passkey approval. See the Send guide.",
+        "Loop: the default catalog connects Loop through Loop's own CIP-0103 provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its ledgerApi goes through Loop's proxy, and requestTransfer through the profile's typed-transfer hook. A session saved by the deprecated LoopAdapter signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.",
+        "Nightly: the default catalog connects the Nightly extension (1.51.54 and later) through official CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer method, so build transfers as Ledger commands and use submitTransaction. Nightly starts disconnected after a reload, so a saved session expires and the user approves a new connect in Nightly.",
+        "Cantor8: hosted popup integration. Use submitTransactionfor its combined sign-and-execute flow. Separate message signing, transaction signing and Ledger API access are not exposed by this integration.",
+        "Bron, submitTransaction: Bron is a remote signer (OAuth), it signs commands but does not submit them directly to the ledger. Pair signTransaction with your own participant submission, or call ledgerApi against /v2/commands/submit-and-wait and let Bron sign the pre-built command. Requires the bron configuration with auth and api.",
+        "Session restore: support depends on the wallet and its live authentication. A stored PartyLayer session alone does not establish a wallet connection. Official popup providers are probed before restoration; OneSwap requires a fresh explicit connection. See Advanced → Session Persistence for per-wallet behavior.",
+        "Adding Bron (Enterprise)"
+      ],
+      "add": [
+        "Capability notes",
+        "Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError (CAPABILITY_NOT_SUPPORTED).",
+        "Send: connects through the CIP-0103 announce path. In the Send Connect browser extension, select Devnet, Testnet or Mainnet to match the dApp; Send Connect handles login and passkey approval. See the Send guide.",
+        "Loop: PartyLayer connects Loop through Loop's own CIP-0103 provider on the generic discovery path (QR or popup, on Devnet, Testnet and Mainnet). Its ledgerApi goes through Loop's proxy, and requestTransfer through the profile's typed-transfer hook. A session saved by the deprecated LoopAdapter signs out once after the upgrade; Loop keeps its own authorization, so the reconnect shows no QR.",
+        "Nightly: PartyLayer connects the Nightly extension (1.51.54 and later) through CIP-0103 announce discovery, on Canton Mainnet only. Nightly has no transfer method, so build transfers as Ledger commands and use submitTransaction. Nightly starts disconnected after a reload, so a saved session expires and the user approves a new connect in Nightly.",
+        "Cantor8: hosted popup integration. Use submitTransaction for its combined sign-and-execute flow and signMessage for message signing. Separate transaction signing and Ledger API access are not exposed by this integration.",
+        "Bron: a remote signer reached over OAuth. It signs commands but does not submit them to the ledger: pair signTransaction with your own participant submission. Requires the bron configuration with auth and api.",
+        "Restore: the restore attempt column means PartyLayer tries to resume a saved session on reload. Whether it succeeds depends on the wallet's own live login: a stored PartyLayer session alone is not a wallet connection, and popup providers are checked before a session is restored. Nightly starts disconnected after every reload and OneSwap asks for a new connection, so for both the user approves a new connect. See Advanced: session persistence.",
+        "How do I check what a wallet supports at runtime?",
+        "Read the capabilities before you offer an operation: wallet.capabilities on each entry of useWallets() (or client.listWallets()), and capabilitiesSnapshot on the connected Session.",
+        "code: import { useWallets } from '@partylayer/react';",
+        "code: ",
+        "code: export function TransferCapableWallets() {",
+        "code:   const { wallets } = useWallets();",
+        "code:   const names = wallets.filter((w) => w.capabilities.includes('submitTransaction')).map((w) => w.name);",
+        "code:   return <p>Can submit transactions: {names.join(', ')}</p>;",
+        "code: }",
+        "How do I enable Bron?"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code: // Your own project id from https://dashboard.reown.com (see Quick start: Enable WalletConnect).",
+        "code: const walletConnect = { projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID! };"
+      ],
+      "add": []
+    },
+    {
+      "reason": "Explains when Bron appears and how to add WalletConnect. Heading phrased as a question (writing rule). States registry signing plainly (not signed; registryPublicKeys for a self-hosted signed registry) instead of as a weakness; the offline fallback says what the client keeps. 'Adapter-only discovery, which can preserve known wallet entries' was vague; registry-client keeps a last-known-good copy. The modal decides 'CIP-0103 Native' from the registry, the row badge reads 'CIP-0103', and installed wallets get a 'Detected' chip (modal.tsx); announce discovery was missing. The deprecated classes (LoopAdapter, NightlyAdapter, ConsoleAdapter, SendAdapter, getBuiltinAdapters) moved to the migration page. Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "remove": [
+        "code: <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect} bron={bron}>",
+        "code:   <ConnectButton />",
+        "code: </PartyLayerKit>",
+        "Wallet Discovery",
+        "PartyLayer discovers wallets through two mechanisms:",
+        "1. Registry Discovery",
+        "On initialization, the SDK fetches the wallet registry from registry.partylayer.xyz. The registry contains wallet metadata, names, icons, capabilities, install hints, and supported networks. Entries are validated against the registry schema on every build; they are not signed today.",
+        "If the registry is unreachable, the SDK gracefully falls back to adapter-only discovery, which can preserve known wallet entries. Hosted-wallet login and ledger access still require their services.",
+        "2. CIP-0103 Native Detection",
+        "The SDK scans window.canton.* for CIP-0103 compliant providers injected by wallet extensions. Native wallets appear first in the wallet list with a \"Native\" badge.",
+        "code: // What the SDK does internally:",
+        "code: import { discoverInjectedProviders } from '@partylayer/provider';",
+        "code: ",
+        "code: const providers = discoverInjectedProviders();",
+        "code: // → [{ id: 'console', provider: CIP0103Provider }, ...]",
+        "getBuiltinAdapters",
+        "Returns the synchronous legacy subset (Loop, Cantor8), not the complete default catalog. It is for a client that passes its own adapters list, which does not run the registry loaders:",
+        "code: import { getBuiltinAdapters } from '@partylayer/sdk';",
+        "code: ",
+        "code: const adapters = getBuiltinAdapters();",
+        "code: // → [LoopAdapter, Cantor8Adapter]",
+        "The default client registers neither LoopAdapter nor NightlyAdapter. It connects Loop through Loop's own CIP-0103 provider and Nightly through the generic announce path. Both classes are still exported from @partylayer/sdk but are deprecated. To keep the old Loop path during the deprecation window, pass new LoopAdapter() in adapters or additionalAdapters: it shadows the default path, and the two never both initialize Loop on one page. Remove NightlyAdapter: Nightly 1.51.54 no longer has the methods it submits and transfers with.",
+        "The default client loads Cantor8's adapter on demand, the first time it lists wallets or restores a session and the registry offers Cantor8 on the client's network. Until then client.getAdapter('cantor8') returns undefined.",
+        "ConsoleAdapter is still exported from @partylayer/sdk but is deprecated: the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR mode, import it from @partylayer/adapter-console and pass it in adapters.",
+        "SendAdapter is deprecated the same way: Send Connect speaks CIP-0103 natively, and the default client connects it through the generic announce path. Remove it from adapters or additionalAdapters.",
+        "Creating a Custom Adapter",
+        "New wallets should follow CIP-0103 Path A or B. The following advanced example documents the existing WalletAdapter contract for application-owned integrations and test fixtures:"
+      ],
+      "add": [
+        "code: export function App() {",
+        "code:   return (",
+        "code:     <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" bron={bron}>",
+        "code:       <ConnectButton />",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }",
+        "Bron stays hidden until you pass bron. To enable WalletConnect as well, add walletConnect={{ projectId }} (see the quick start).",
+        "How are wallets discovered?",
+        "1. The registry",
+        "On initialization, the SDK fetches the wallet registry from registry.partylayer.xyz: wallet names, icons, capabilities, install hints and supported networks. Every entry is checked against the registry schema before it is published. The public registry is served over HTTPS and is not signed; if you host your own signed registry, pass its trust roots with registryPublicKeys.",
+        "If the registry cannot be reached, the SDK keeps using the copy it last fetched in this session, and wallets that announce themselves are still discovered. Hosted wallets still need their own services to sign in and reach the ledger.",
+        "2. CIP-0103 auto-detection",
+        "On page load, PartyLayer asks installed extensions to identify themselves with the CIP-0103 canton:requestProvider and canton:announceProvider events, and also checks the known window.canton injection points. An installed wallet is marked Detected in the connect modal. Wallets whose registry entry declares CIP-0103 support are grouped under CIP-0103 Native and carry a CIP-0103 badge. An extension that announces itself but is not in the registry still appears, connected through the same generic path.",
+        "Older releases exported per-wallet classes (LoopAdapter, NightlyAdapter, ConsoleAdapter, SendAdapter). The default client no longer uses them; see Migration to remove them.",
+        "How do I write a custom wallet integration?",
+        "New wallets should follow CIP-0103 Path A or B. This advanced example shows the WalletAdapter contract for application-owned integrations and test fixtures:"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:   WalletAdapter, AdapterContext, AdapterDetectResult,",
+        "code:   AdapterConnectResult, Session, SignMessageParams,",
+        "code:   SignTransactionParams, SubmitTransactionParams,"
+      ],
+      "add": [
+        "code:   WalletAdapter, WalletId, CapabilityKey, Signature, AdapterContext, AdapterDetectResult,",
+        "code:   AdapterConnectResult, Session, SignMessageParams, SignTransactionParams,"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [],
+      "add": [
+        "code: // Your wallet's injected API; declare its real type in your app.",
+        "code: declare const myWallet: {",
+        "code:   connect(o: { appName: string; network: string }): Promise<{ partyId: string; metadata?: Record<string, string> }>;",
+        "code:   disconnect(): Promise<void>;",
+        "code:   sign(message: string): Promise<string>;",
+        "code:   signTx(tx: unknown): Promise<{ signedPayload: unknown }>;",
+        "code: } | undefined;",
+        "code: "
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:   getCapabilities() {"
+      ],
+      "add": [
+        "code:   getCapabilities(): CapabilityKey[] {"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:     const installed = typeof window !== 'undefined' && !!window.myWallet;"
+      ],
+      "add": [
+        "code:     const installed = typeof window !== 'undefined' && !!myWallet;"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:   async connect(ctx: AdapterContext, opts?: { timeoutMs?: number }): Promise<AdapterConnectResult> {",
+        "code:     const result = await window.myWallet.connect({",
+        "code:       appName: ctx.appName,",
+        "code:       network: ctx.network,",
+        "code:     });"
+      ],
+      "add": [
+        "code:   async connect(ctx: AdapterContext): Promise<AdapterConnectResult> {",
+        "code:     if (!myWallet) throw new Error('Extension not found');",
+        "code:     const result = await myWallet.connect({ appName: ctx.appName, network: ctx.network });"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:       partyId: result.partyId,"
+      ],
+      "add": [
+        "code:       partyId: result.partyId as Session['partyId'],"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:   async disconnect(ctx: AdapterContext, session: Session): Promise<void> {",
+        "code:     await window.myWallet.disconnect();"
+      ],
+      "add": [
+        "code:   async disconnect(): Promise<void> {",
+        "code:     await myWallet?.disconnect();"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:   async signMessage(ctx: AdapterContext, session: Session, params: SignMessageParams) {",
+        "code:     const sig = await window.myWallet.sign(params.message);",
+        "code:     return {",
+        "code:       signature: sig,",
+        "code:       partyId: session.partyId,",
+        "code:       message: params.message,",
+        "code:     };"
+      ],
+      "add": [
+        "code:   async signMessage(_ctx: AdapterContext, session: Session, params: SignMessageParams) {",
+        "code:     if (!myWallet) throw new Error('Extension not found');",
+        "code:     const sig = await myWallet.sign(params.message);",
+        "code:     return { signature: sig as Signature, partyId: session.partyId, message: params.message };"
+      ]
+    },
+    {
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "remove": [
+        "code:   async signTransaction(ctx: AdapterContext, session: Session, params: SignTransactionParams) {",
+        "code:     const result = await window.myWallet.signTx(params.tx);",
+        "code:     return {",
+        "code:       signedTx: result.signedPayload,",
+        "code:       transactionHash: result.txHash,",
+        "code:       partyId: session.partyId,",
+        "code:     };"
+      ],
+      "add": [
+        "code:   async signTransaction(_ctx: AdapterContext, session: Session, params: SignTransactionParams) {",
+        "code:     if (!myWallet) throw new Error('Extension not found');",
+        "code:     const result = await myWallet.signTx(params.tx);",
+        "code:     return { signedTx: result.signedPayload, partyId: session.partyId };"
+      ]
+    },
+    {
+      "reason": "Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "remove": [
+        "Registering at Runtime",
+        "Register adapters at runtime using the client's registerAdapter method:"
+      ],
+      "add": [
+        "How do I add a wallet integration at runtime?"
+      ]
+    },
+    {
+      "reason": "Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "remove": [
+        "code: // Register your custom adapter"
+      ],
+      "add": [
+        "code: // Register your custom wallet integration"
+      ]
+    },
+    {
+      "reason": "Wording tightened. Heading phrased as a question (writing rule). Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "remove": [
+        "It accepts the same forms as the adapters option, including a remote wallet from createRemoteWalletAdapter for a URL the user saved. The client emits wallets:changed, so the React provider re-lists without a new client.",
+        "WalletAdapter Interface"
+      ],
+      "add": [
+        "It accepts the same forms as the adapters option, including a remote wallet from createRemoteWalletAdapter for a URL the user saved. The client emits wallets:changed, so the React provider lists the wallets again without a new client.",
+        "What does the WalletAdapter interface contain?"
+      ]
+    }
+  ]
+}

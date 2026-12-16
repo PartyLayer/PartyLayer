@@ -1,0 +1,190 @@
+---
+title: 'Error Handling'
+navTitle: 'Error handling'
+description: 'Handle PartyLayer errors in a Canton dApp: every stable error code, which outcomes are definite or unknown, typed catches, React error state and logging.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+PartyLayer reports every failure in a Canton dApp as a `PartyLayerError` with a stable `code`, a readable `message` and structured `details`. Each code has its own class, so you can match by `instanceof` or by `code`. Import the classes from `@partylayer/sdk`; a React-only app can match on `error.code` without installing the SDK.
+
+## What does a PartyLayerError contain? [#error-base]
+
+```typescript
+class PartyLayerError extends Error {
+  code: ErrorCode;       // Stable string error code
+  message: string;       // Human-readable error message
+  cause?: unknown;       // Original error (if wrapped)
+  details?: Record<string, unknown>; // Additional context
+  isOperational: boolean; // true for expected errors, false for bugs
+
+  toJSON(): {
+    name: string;
+    message: string;
+    code: string;
+    isOperational: boolean;
+    details?: Record<string, unknown>;
+    cause?: unknown;
+  };
+}
+```
+
+## Which error codes are there? [#error-codes]
+
+<ErrorCodes />
+
+This table is generated from `packages/core/src/errors.ts` each time the site is built.
+
+### What do some codes report in detail? [#error-details]
+
+- `WALLET_NOT_INSTALLED`: an extension that announced on the page but does not answer is reported as `TIMEOUT` instead. `connect()` without a `walletId` when no wallet is installed on the page also reports it (`details.reason: 'no_installed_wallet'`): it never picks an uninstalled or popup wallet on its own, so pass a `walletId` from `listWallets()` or show a picker.
+- `USER_REJECTED`: also a connect that a newer connect or a `disconnect()` replaced (`details.reason: 'superseded'`, with no error event). A connect cancelled through its signal with a newer connect started right after it (a hook switching wallets) also emits no error event.
+- `SESSION_EXPIRED`: also when no wallet is connected (`details.reason: 'no_active_session'`). A wallet refusing a sign, submit or transfer call with 4100 ends the session (`session:expired`). A `ledgerApi` 4100 is a scope refusal: the error keeps `details.walletRpcCode: 4100` and the session stays.
+- `TRANSACTION_REJECTED`: CIP-0103 -32003, or the wallet's explicit failed or rejected result (`details.transactionStatus`, `details.rpcCode`). A -32003 that names exhausted traffic is `INSUFFICIENT_TRAFFIC` instead, and a -32003 after the wallet reported the command signed or committed is `SUBMISSION_OUTCOME_UNKNOWN`.
+- `SUBMISSION_OUTCOME_UNKNOWN`: a timeout, network drop, disconnect or internal error after sending, or a refusal after the wallet reported the command signed or committed (also when the wallet chose the command id). After a reported commit, even a -32003 is unknown, with `details.updateId`. On `asProvider()` it surfaces as -32002.
+- `REGISTRY_FETCH_FAILED`: the client keeps using a copy it already fetched; with none, wallets your app supplies directly still connect.
+- `REGISTRY_VERIFICATION_FAILED` and `REGISTRY_SIGNATURE_MISSING`: only reachable when you configure `registryPublicKeys` yourself; the public registry publishes no signature.
+- `TIMEOUT`: a timeout after a transaction request was sent is `SUBMISSION_OUTCOME_UNKNOWN` instead. A connect to an extension that announced but did not answer within 5 seconds is `TIMEOUT` with `details.reason: 'extension_not_responding'`: ask the user to open the extension and try again.
+- `INTERNAL_ERROR`: a bug; please [report it](https://github.com/PartyLayer/PartyLayer/issues) with your package versions.
+
+## Which errors mean the transaction did not commit? [#did-not-commit]
+
+- **Did not commit:** `TRANSACTION_REJECTED`, `INSUFFICIENT_TRAFFIC`, `INVALID_REQUEST`, `USER_REJECTED`. Tell the user; never resubmit automatically.
+- **Outcome unknown:** `SUBMISSION_OUTCOME_UNKNOWN`. The transaction may still commit. Check its status on the ledger; never resubmit under a new command id. See [Transaction lifecycle](/docs/transaction-lifecycle).
+- **Not sent:** connection, capability and session errors such as `WALLET_NOT_INSTALLED`, `CAPABILITY_NOT_SUPPORTED`, `SESSION_EXPIRED`, or a `TIMEOUT` before submission.
+
+## How do I catch errors? [#try-catch]
+
+### Catching Specific Errors
+
+```typescript
+import {
+  UserRejectedError,
+  WalletNotInstalledError,
+  TimeoutError,
+  SessionExpiredError,
+} from '@partylayer/sdk';
+
+try {
+  const session = await client.connect({ walletId: 'console' });
+} catch (error) {
+  if (error instanceof UserRejectedError) {
+    // User clicked "Reject" in the wallet UI
+    showToast('Connection cancelled');
+  } else if (error instanceof WalletNotInstalledError) {
+    // Wallet not detected
+    showInstallPrompt(error.details?.walletId); // look up the install link in your wallet list
+  } else if (error instanceof TimeoutError) {
+    // Wallet didn't respond in time
+    showToast('Connection timed out. Please try again.');
+  } else if (error instanceof SessionExpiredError) {
+    // Session expired
+    showToast('Session expired. Please reconnect.');
+  } else {
+    // Unexpected error
+    console.error('Unexpected error:', error);
+  }
+}
+```
+
+### Catching by Error Code
+
+You can also match on the stable `code` property:
+
+```typescript
+import { PartyLayerError } from '@partylayer/sdk';
+
+try {
+  await client.signMessage({ message: 'Hello' });
+} catch (error) {
+  if (error instanceof PartyLayerError) {
+    switch (error.code) {
+      case 'USER_REJECTED':
+        console.log('User declined');
+        break;
+      case 'CAPABILITY_NOT_SUPPORTED':
+        console.log('Wallet cannot sign messages');
+        break;
+      case 'SESSION_EXPIRED':
+        console.log('Session expired, reconnecting...');
+        break;
+      default:
+        console.error('SDK error:', error.code, error.message);
+    }
+  }
+}
+```
+
+## How do I log every error? [#error-events]
+
+Subscribe to all SDK errors globally:
+
+```typescript
+import { PartyLayerError } from '@partylayer/sdk';
+
+client.on('error', ({ error }) => {
+  if (error instanceof PartyLayerError) {
+    console.error(`[${error.code}] ${error.message}`);
+    if (!error.isOperational) Sentry.captureException(error); // a bug: report it
+  } else {
+    Sentry.captureException(error);
+  }
+});
+```
+
+<Callout type="tip">
+
+`isOperational` is `true` for expected errors like user rejection or timeout. It's `false` for unexpected internal errors that indicate a bug.
+
+</Callout>
+
+## How do React hooks report errors? [#react-errors]
+
+The operation hooks resolve `null` on failure and expose the error in `error` (`useDisconnect` rejects instead; see [React hooks](/docs/hooks)):
+
+```tsx
+import { useConnect, useSignMessage } from '@partylayer/react';
+
+function App() {
+  const { connect, error: connectError, reset: resetConnect } = useConnect();
+  const { signMessage, error: signError } = useSignMessage();
+
+  return (
+    <div>
+      <button onClick={() => connect({ walletId: 'console' })}>Connect</button>
+      {connectError && (
+        <div className="error">
+          <p>{connectError.message}</p>
+          <button onClick={resetConnect}>Try Again</button>
+        </div>
+      )}
+
+      <button onClick={() => signMessage({ message: 'Hi' })}>Sign</button>
+      {signError && <p className="error">{signError.message}</p>}
+    </div>
+  );
+}
+```
+
+## How do I serialize an error for logs? [#serialization]
+
+All errors support JSON serialization for logging and error reporting:
+
+```typescript
+try {
+  await client.connect({ walletId: 'unknown' });
+} catch (error) {
+  if (error instanceof PartyLayerError) {
+    console.log(JSON.stringify(error.toJSON(), null, 2));
+    // {
+    //   "name": "WalletNotFoundError",
+    //   "message": "Wallet \"unknown\" not found",
+    //   "code": "WALLET_NOT_FOUND",
+    //   "isOperational": true,
+    //   "details": { "walletId": "unknown" }
+    // }
+  }
+}
+```

@@ -1,0 +1,122 @@
+{
+  "page": "/docs",
+  "legacy": "index.legacy.txt",
+  "head": {
+    "title": "Introduction | PartyLayer",
+    "description": "The Canton wallet connection kit: one installation, included wallet runtimes, branded React UI and CIP-0103 integrations. Start with Next.js, Vite or the TypeScript SDK.",
+    "canonical": "https://partylayer.xyz/docs",
+    "ogUrl": "https://partylayer.xyz/docs"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "PartyLayer connects Canton dApps to wallets: CIP-0103 wallets are detected automatically, with a branded React connect UI and SDKs for Vue and TypeScript.",
+      "reason": "The description was 169 characters; search results show 120-160, so it is rewritten to 154."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer, the Canton Network and CIP-0103 auto-detection, as the landing page does. The install command became npm/pnpm/yarn tabs, like every other install command; only the tab labels are new.",
+      "remove": [
+        "PartyLayer is an open-source TypeScript SDK and React UI for connecting Canton dApps to supported wallets. Install the kit once, mount it at your application boundary and render the default Connect Wallet button."
+      ],
+      "add": [
+        "PartyLayer is the open-source connection layer between Canton Network dApps and wallets. Wallets that implement CIP-0103, the Canton dApp standard, are detected automatically. Install the kit once, mount it at your application boundary and render the Connect Wallet button.",
+        "npm",
+        "pnpm",
+        "yarn"
+      ]
+    },
+    {
+      "reason": "The installation guide no longer records release versions; the link says what it covers.",
+      "remove": [
+        "Follow the quick start for complete Vite and Next.js setup, or generate a new app. The installation guide records the target release versions and release verification. Use its framework support table to choose the UI and runtime for your application.",
+        "What comes with the kit"
+      ],
+      "add": [
+        "Follow the quick start for complete Vite and Next.js setup, or generate a new app. The installation guide covers every framework and its requirements; use its framework support table to pick one.",
+        "What comes with the kit?"
+      ]
+    },
+    {
+      "reason": "Feature texts in plainer words ('official discovery owns browser-native connections' was jargon); 'catalog' became 'wallet list'.",
+      "remove": [
+        "Reviewed wallet runtimes load as needed. No per-wallet package installation or registration for the default catalog."
+      ],
+      "add": [
+        "Reviewed wallet runtimes load when they are needed. The default wallet list needs no per-wallet package or registration."
+      ]
+    },
+    {
+      "reason": "Feature texts in plainer words ('official discovery owns browser-native connections' was jargon; 'catalog' became 'wallet list').",
+      "remove": [
+        "Official discovery owns browser-native connections. Accounts, events and provider requests follow the connected wallet."
+      ],
+      "add": [
+        "Wallets that implement CIP-0103 are detected and connected through one standard path. Accounts, events and requests follow the connected wallet."
+      ]
+    },
+    {
+      "reason": "Feature texts in plainer words ('official discovery owns browser-native connections' was jargon; 'catalog' became 'wallet list').",
+      "remove": [
+        "Choose network, channel, themes and wallet order. Extend the catalog or build a custom UI when needed."
+      ],
+      "add": [
+        "Choose the network, registry channel, theme and wallet order. Add wallets to the list, or build your own UI."
+      ]
+    },
+    {
+      "reason": "Feature texts in plainer words ('official discovery owns browser-native connections' was jargon; 'catalog' became 'wallet list').",
+      "remove": [
+        "Reactive party/network state, optional backend sign-in, transaction activity and authorized holdings integration."
+      ],
+      "add": [
+        "Reactive party and network state, optional backend sign-in, transaction activity and authorized holdings."
+      ]
+    },
+    {
+      "reason": "Headings answer a question (writing rule). The wallet notes point to the Wallets page instead of repeating Send and Vala details ('Vala is Devnet beta' suggested the beta channel was needed), and internal 'acceptance' wording became a plain testing instruction. Heading phrased as the question it answers (writing rule); wording tightened. Heading phrased as a question; the list adds @partylayer/react-native, @partylayer/testing and create-partylayer-app, which were missing. Heading phrased as a question; the references are generated from these pages, and the AI integration page is linked. Wording tightened.",
+      "remove": [
+        "14 UI languages, searchable language selection, automatic Arabic RTL, light/dark/auto themes, keyboard navigation and typed React APIs.",
+        "Wallet availability",
+        "The selected network, registry channel and effective capabilities determine the wallet list. Vala is Devnet beta. Select the same Canton network in Send Connect and the dApp. WalletConnect needs your project ID and Bron needs your OAuth/API configuration. Users still log in to or install their wallet.",
+        "See the wallet directory for integrations and the capability matrix before offering a particular operation. A catalog listing is not proof of completed live wallet or ledger acceptance.",
+        "What your application supplies",
+        "Authentication: a backend challenge and independent signature/key verification for application login.",
+        "Data: authorized, party/network-bound ledger reads for holdings and application state.",
+        "Transactions: valid Canton/protocol commands and independent verification of final settlement.",
+        "Connecting a wallet or signing a message does not establish a successful transfer or swap. Start with authentication, transaction lifecycle and wallet balances when building those features.",
+        "Choose your integration",
+        "@partylayer/react: ready-made kit, ConnectButton and React hooks. Includes the SDK and supported wallet runtimes.",
+        "@partylayer/sdk: framework-independent client for custom application stacks.",
+        "@partylayer/vue: Vue composables and Nuxt patterns; custom connection UI.",
+        "@partylayer/provider: advanced provider infrastructure; not a prerequisite for using the kit.",
+        "Coming from Ethereum? The Canton comparison guide explains familiar concepts and where Canton party, ledger and authentication models differ.",
+        "Build with an AI coding assistant",
+        "Give your assistant the plain-text integration reference for complete React setup, SDK usage and wallet network requirements, or start with the documentation index. These references follow the maintained guides; check your installed version and the selected wallet's capabilities when applying an example."
+      ],
+      "add": [
+        "14 UI languages with a searchable selector, automatic right-to-left layout for Arabic, light, dark and auto themes, keyboard navigation and typed React APIs.",
+        "Which wallets will my users see?",
+        "Your network, registry channel and each wallet's capabilities decide which wallets appear. Some wallets are marked Beta, and some run on only one network. WalletConnect needs your own project ID, and Bron needs your OAuth and API configuration. Users still sign in to, or install, their wallet.",
+        "See Wallets for each wallet's networks, capabilities and setup, and the Canton wallet directory for a page per wallet. A wallet's listing shows what it declares: check its capabilities before you offer an operation, and test the flows you depend on with that wallet.",
+        "What does my application still provide?",
+        "Authentication: a backend challenge and independent signature or key verification for application login.",
+        "Data: authorized ledger reads, bound to the party and network, for holdings and application state.",
+        "Transactions: valid Canton commands and independent verification of final settlement.",
+        "Connecting a wallet or signing a message does not establish a successful transfer or swap. Start with authentication, transaction lifecycle and wallet balances when you build those features.",
+        "Which package should I use?",
+        "@partylayer/react: the ready-made kit, ConnectButton and React hooks. Includes the SDK and the wallet runtimes.",
+        "@partylayer/sdk: the framework-independent client, for other application stacks.",
+        "@partylayer/vue: Vue composables and Nuxt patterns, with your own connection UI. See Vue.",
+        "@partylayer/react-native: the React Native client, hooks and native connect UI. See React Native.",
+        "@partylayer/testing: a mock CIP-0103 wallet and test helpers for offline tests. See Testing.",
+        "@partylayer/provider: the raw CIP-0103 provider interface; you do not need it to use the kit. See CIP-0103.",
+        "create-partylayer-app: scaffolds one of six starter apps. See Installation.",
+        "Coming from Ethereum? The Canton comparison guide explains familiar concepts and where the Canton party, ledger and authentication models differ.",
+        "How do I build with an AI coding assistant?",
+        "Give your assistant the plain-text integration reference for complete React setup, SDK usage and wallet network requirements, or start with the documentation index. Both are generated from these pages; check your installed version and the selected wallet's capabilities when you apply an example. See AI integration."
+      ]
+    }
+  ]
+}

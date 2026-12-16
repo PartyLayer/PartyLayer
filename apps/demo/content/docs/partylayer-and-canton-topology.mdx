@@ -1,0 +1,99 @@
+---
+title: 'PartyLayer and Canton Topology: Where Your DARs Go'
+metaTitle: 'PartyLayer and Canton Topology'
+navTitle: 'Canton topology'
+description: 'Where DAR files go when a Canton dApp uses PartyLayer: package vetting follows Canton topology, and PartyLayer is the wallet connection layer, not a validator.'
+appliesTo:
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+When a Canton dApp uses PartyLayer with its own Daml templates, its DAR files go where Canton's topology requires: to the participants that host the parties involved, not to the wallets' validators and not to PartyLayer. PartyLayer is the wallet connection layer, not a validator, so DAR placement is the same with or without it.
+
+PartyLayer has no validator and is not a ledger bridge, so there is nothing on PartyLayer's side to publish a DAR to. Where DARs go is the same with or without PartyLayer: they go where Canton's topology requires. This document explains that boundary and where PartyLayer sits relative to it.
+
+## What is PartyLayer, and what is it not? [#what-partylayer-is]
+
+PartyLayer is the CIP-0103 connection layer for Canton wallets. It connects the user's wallet, requests signatures, and relays a prepared transaction to the wallet, which submits it through the wallet's own validator.
+
+It is not any of these:
+
+- **It is not a validator.** There is no PartyLayer participant node, and no PartyLayer DAR store. You cannot upload a DAR "to PartyLayer" because there is nothing there to upload it to.
+- **It is not a ledger bridge.** PartyLayer does not sit on the ledger data path, does not forward your contracts between participants, and does not synchronize transactions.
+- **It is not a participant and does not host parties.** Parties are hosted by Canton participants (validators), not by PartyLayer.
+
+<Callout type="note" title="Two senses of the word bridge">
+
+PartyLayer uses "bridge" in one unrelated place. The [generic bridge](/docs/generic-bridge) is the single CIP-0103 code path that discovers announced wallets (the Canton analog of EIP-6963) and drives them in the browser. It is not a ledger bridge, and it has nothing to do with where DARs live or how transactions synchronize. Do not let the two senses of the word collide.
+
+</Callout>
+
+## Where must your Daml packages (DARs) live? [#where-dars-live]
+
+This is governed by Canton, independent of PartyLayer. The rules that matter here:
+
+- There is no global DAR repository. Canton has no central place that all participants read packages from. Participants cannot read each other's packages.
+- For two participants to synchronize a transaction that uses your templates, both must have uploaded and vetted the same DAR before submission. If a participant involved in the transaction has not vetted your package, the transaction is rejected (for example with a `package-not-vetted` error, or `NO_DOMAIN_FOR_SUBMISSION` when no synchronizer can route it because of the missing vetting).
+
+So the rule of thumb is: your package must be vetted on every participant that hosts a party that is a stakeholder (a signatory or observer) on your contracts. In practice that means:
+
+- Your application's own validator, which hosts your app's parties and submits your transactions. Your DAR is uploaded and vetted there.
+- The validator of any wallet whose user's party is a stakeholder on your templates. If a user's party is a signatory or observer on one of your contracts, the participant hosting that party must have your package vetted in order to validate the transaction.
+
+And the important narrowing: a wallet whose user only connects and signs, where that user's party is not a stakeholder on your contracts, does not need your DAR. The DAR requirement follows stakeholder participation, not connection. A party that merely authenticates and signs something, without being a signatory or observer on your templates, does not pull your package onto its hosting participant.
+
+<Callout type="note">
+
+This is a Canton property. PartyLayer does not change it, relax it, or work around it.
+
+</Callout>
+
+## Where does PartyLayer fit in this picture? [#where-partylayer-fits]
+
+Once your packages are vetted on the participants that need them, PartyLayer handles the front-end connection and signing flow. Its role, when your dApp owns the ledger connection:
+
+- Connect the user's wallet over CIP-0103.
+- Read your contracts through a ledger connection you control. PartyLayer's query hooks (`useDamlContract`, `useChoice`) wrap a fetcher you supply. The ready readers (`createApplicationLedgerReader`, `createWalletLedgerReader`) call your own same-origin endpoint or the connected wallet's `ledgerApi` proxy. PartyLayer never holds participant credentials and never picks a participant for you.
+- Relay the prepared transaction to the wallet for signing and submission. The wallet submits through its own validator.
+
+PartyLayer never changes where DARs live or who vets them. It is the connection and relay layer in front of a topology you have already set up correctly.
+
+## What does the topology look like? [#the-picture]
+
+```text
+   Your dApp                         PartyLayer                    User's wallet
+   (your validator,                  (connection + relay,          (its own validator;
+    your DAR vetted)                  not a validator,              your DAR vetted there
+        |                             not on the data path)         only if the user's
+        |                                   |                        party is a stakeholder)
+        |   read your contracts via         |                                |
+        |   YOUR Ledger API / JSON API      |                                |
+        |   (you supply the                 |                                |
+        |    fetcher; hooks wrap it)        |                                |
+        |                                   |   connect / sign / relay        |
+        |  <------------- PartyLayer connection -------------------------->   |
+        |                                   |   prepared tx                   |
+        |                                   |                                 v
+        |                                   |                          submit via the
+        |                                   |                          wallet's validator
+        v                                   |                                 |
+   ------------------------------ Canton ledger / synchronizer ------------------------------
+        (a transaction synchronizes only if every stakeholder's hosting participant
+         has your DAR vetted; PartyLayer is the connection, never the data path)
+```
+
+The data path for reading contracts is your dApp to your Ledger API. PartyLayer is the connection and signing relay alongside it, not in the middle of it.
+
+## What are the common misconceptions? [#common-misconceptions]
+
+- **Misconception: that PartyLayer bridges DAML templates to the wallets.** Whether two participants can transact on a set of templates is governed by Canton topology and DAR vetting. PartyLayer connects the wallet and relays a prepared transaction; it does not move packages or contract data between participants.
+- **Misconception: that DARs are uploaded to PartyLayer.** There is no PartyLayer validator to upload to. DARs go to Canton participants (the application's validator, and any stakeholder party's hosting participant).
+- **Misconception: that the generic bridge bridges the ledger.** The generic bridge is wallet discovery (the CIP-0103 announce handshake), not a ledger bridge.
+- **Misconception: that PartyLayer reads contracts with its own ledger access.** Every read goes through your backend, your fetcher or the connected wallet's ledger proxy. PartyLayer runs no participant and holds no ledger credentials.
+
+## Where do I go next? [#see-also]
+
+- [Generic Bridge (wallet discovery)](/docs/generic-bridge)
+- [Dev and Staging guide](/docs/dev-and-staging)
+- [Quick Start](/docs/quick-start)
+- [Architecture](https://github.com/PartyLayer/PartyLayer/blob/main/docs/architecture.md)

@@ -10,7 +10,7 @@ Inspect the application's framework, package manager, installed versions and exi
 ## Pick the maintained path
 
 - For a new app, use the [CLI guide](../../packages/create-partylayer-app/README.md). Its six starters differ by framework and use case.
-- For an existing React DOM app, use the complete [quick start](../../docs/quick-start.md). Install `@partylayer/react` and `@tanstack/react-query` together using the existing package manager. Supported wallet runtimes are included; do not add a new per-wallet PartyLayer package.
+- For an existing React DOM app, use the complete [quick start](https://partylayer.xyz/docs/quick-start) (plain Markdown: https://partylayer.xyz/docs/quick-start.md). Install `@partylayer/react` and `@tanstack/react-query` together using the existing package manager. Supported wallet runtimes are included; do not add a new per-wallet PartyLayer package.
 - For an upgrade, read the [current migration guide](../../docs/migration.md) before changing providers, hook imports or native Ledger API consumers. Do not treat the historical v1-to-v2 guide as current setup.
 - For Vue, vanilla TypeScript or React Native, follow the framework's public package and [SDK reference](../../packages/sdk/README.md). Do not render React DOM components in a different framework.
 

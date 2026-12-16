@@ -1,0 +1,54 @@
+Wallet balances
+Canton holdings are private contracts. Read them through your authorized application backend or a wallet that supports ledgerApi, then pass the typed result to the standard account panel. PartyLayer does not invent a public balance endpoint or silently count an unavailable read as a zero balance.
+Prerequisites
+Connect a wallet on the intended network. The application read must be authorized for the current party/network and return TokenHoldingRef records: a contract id (cid) paired with its Holding view (owner, instrumentId, amount and optional lock). A wallet proxy additionally requires the actual ledgerApi capability. These reads never transfer funds.
+How the query works
+Use a consistent active-contract snapshot at a valid ledger offset and the Holding interface from your deployed Token Standard. Request interface views, read every page, and map each contract id and view into a typed holding. Inspect the deployed API version; streaming and paginated endpoint request/response shapes differ. A partial page is not a complete balance.
+The JSON Ledger API referencedocuments activeAtOffset, eventFormat and interface filters. The updatedwallet holdings exampledemonstrates a read-only v2 wallet proxy: ledger-end followed by active-contracts, exact Holding views, safe offset validation and rejection of unexpected pagination. It uses the public default wallet catalog and requires a compatible wallet/ledger deployment; it is not a claim that every live wallet read has passed.
+React
+Starting with SDK 0.21.0 / React 3.2.0, useWalletTokenHoldings is the ready alternative for compatible v2 wallet proxies. It scopes the cache and validates complete snapshots; the application-fetcher hook below remains available. See the reader guide.
+The same hook also accepts an explicit application endpoint/source configuration when a wallet has no ledger proxy. The server referenceauthorizes those reads with its own app session and rebuilds party-scoped filters; participant credentials stay server-side.
+code: import { ConnectButton, useAccount } from '@partylayer/react';
+code: import { useTokenHoldings } from '@partylayer/react/query';
+code: import type { TokenHoldingRef } from '@partylayer/react/query';
+code: 
+code: function AccountButton() {
+code:   const { party, networkId, isConnected } = useAccount();
+code:   const holdings = useTokenHoldings({
+code:     key: [party, networkId],
+code:     read: async (signal): Promise<TokenHoldingRef[]> => {
+code:       // Your backend authenticates and authorizes the requested party/network.
+code:       const response = await fetch('/api/holdings', {
+code:         method: 'POST', credentials: 'same-origin', signal,
+code:         headers: { 'Content-Type': 'application/json' },
+code:         body: JSON.stringify({ partyId: party, networkId }),
+code:       });
+code:       if (!response.ok) throw new Error('Holdings unavailable');
+code:       return response.json(); // Backend validates/maps the Holding interface schema.
+code:     },
+code:     query: { enabled: isConnected && !!party && !!networkId },
+code:   });
+code:   return <ConnectButton holdings={party && networkId ? {
+code:     partyId: party, networkId, holdings: holdings.holdings ?? [],
+code:     loading: holdings.isPending || holdings.isFetching, error: holdings.error,
+code:   } : undefined} />;
+code: }
+The ready-made account panel displays supplied holdings only when party and CAIP-2 network exactly match its active session. Previous-account data is hidden. Loading/errors are explicit. Custom views can render TokenBalances with owner, holdings, loading and error; formatInstrument receives both instrument admin and id.
+code: import { TokenBalances } from '@partylayer/react';
+code: import { summarizeTokenHoldings } from '@partylayer/react/query';
+code: 
+code: const balances = summarizeTokenHoldings(holdings, partyId);
+code: // { owner, instrumentId: { admin, id }, total, available, locked, holdingCount }[]
+code: // total/available/locked are exact decimal strings.
+code: <TokenBalances owner={partyId} holdings={holdings} />
+Vanilla JavaScript
+The existing core package exposes a framework-free decimal helper. Declare core directly in a separate backend/vanilla package rather than relying on a hoisted transitive dependency.
+code: import { sumTokenAmounts } from '@partylayer/core/amounts';
+code: 
+code: // Use only owner-filtered holdings for the SAME instrument admin AND id.
+code: const total = sumTokenAmounts(['9007199254740993.1', '0.2']);
+code: // '9007199254740993.3' — no conversion to Number/parseFloat.
+Notes
+⚠️ Warning
+Keep token amounts as decimal strings. Group by both instrument admin and id; two issuers may use the same token name. Never sum with parseFloat, Number or a floating-point reducer. Duplicate contract ids and malformed/negative amounts are rejected.
+Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover returned active holdings, not incomplete assignments, pending transfers, a proof of spendability or full historical activity. Backend authorization, complete reads and final live-wallet acceptance remain required.

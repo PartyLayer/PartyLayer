@@ -1,0 +1,44 @@
+---
+title: 'Canton wallet integration support'
+navTitle: 'Integration support'
+description: 'Get help integrating PartyLayer into a Canton dApp, report a reproducible wallet issue, or contribute a CIP-0103 wallet through the shared provider path.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+Get help integrating PartyLayer into a Canton dApp, or bring a CIP-0103 wallet to PartyLayer. A small public reproduction helps maintainers tell your app's configuration, PartyLayer's behavior and the wallet's responses apart.
+
+```bash
+npm install @partylayer/react @tanstack/react-query
+```
+
+Follow the [React and Next.js quick start](/docs/quick-start), use the [application generator](/docs/installation), and check the [wallet network and capability directory](/wallets).
+
+Before you report a setup error, review the [migration guide](/docs/migration) and run the CLI's [offline diagnostics](https://github.com/PartyLayer/PartyLayer/tree/main/packages/create-partylayer-app#diagnose-an-existing-application).
+
+## How do I ask for help with my app? [#application]
+
+- Include package versions, framework, browser, target network and wallet name.
+- Link a minimal public reproduction with no credentials, plus the expected and observed result.
+- Say which step fails: discovery, connect, restore, sign-in, message signing, transaction submission or independent confirmation.
+- For transactions, use a test network and share only redacted diagnostics that you are authorized to make public.
+
+[Open an integration support request](https://github.com/PartyLayer/PartyLayer/issues/new?template=integration.yml). Requests are public; there is no guaranteed response time or implied wallet-vendor support agreement.
+
+<Callout type="warning">
+
+Never include seed phrases, private keys, access tokens, session cookies, API credentials or private ledger data. For a security vulnerability, follow the [security policy](https://github.com/PartyLayer/PartyLayer/blob/main/SECURITY.md) instead of posting a public reproduction.
+
+</Callout>
+
+## How does a wallet join PartyLayer? [#wallet-provider]
+
+Implement CIP-0103. An in-page wallet announces itself and PartyLayer detects it through its generic path; a popup or remote wallet ships an official provider SDK. The [generic bridge guide](/docs/generic-bridge) covers both paths. Submit registry metadata through a pull request. A wallet that supports CIP-0103 needs no PartyLayer-specific package.
+
+Include supported networks, capabilities, SDK versions, setup steps and a test flow maintainers can run. A listing does not replace testing the live flows: connect, rejection, signing, restore, disconnect and a ledger transaction.
+
+## How do I share an integration that uses PartyLayer? [#reference]
+
+If your application uses PartyLayer, select “Share a live integration” in the support form and provide the public URL, version and network. Maintainers verify submissions before adding references; submitting a URL does not automatically publish a logo or endorsement. State logo attribution permission explicitly.

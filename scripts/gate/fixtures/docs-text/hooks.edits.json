@@ -1,0 +1,250 @@
+{
+  "page": "/docs/hooks",
+  "legacy": "hooks.legacy.txt",
+  "head": {
+    "title": "React Hooks API | PartyLayer",
+    "description": "Complete React hooks reference for Canton dApps: useConnect, useSession, useDisconnect, useSignMessage, useWallets, useSubmitTransaction, and more.",
+    "canonical": "https://partylayer.xyz/docs/hooks",
+    "ogUrl": "https://partylayer.xyz/docs/hooks"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "React hooks for Canton wallets in PartyLayer: useAccount, useSession, useConnect, useSignMessage, useSubmitTransaction, useLedgerApi and the query data hooks.",
+      "reason": "The description said 'Complete' while the page did not cover useAccount and other public hooks; it now names the main hooks."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton. Only the session hooks use useSyncExternalStore, and @tanstack/react-query is a required peer (only the provider is optional); the 'v2 adds' history is dropped. States the hooks' error contract, including useDisconnect's rejection. Heading phrased as a question (writing rule). useAccount had no section although other examples use it, and usePartyState was documented nowhere.",
+      "remove": [
+        "PartyLayer provides React hooks for accessing wallet state, performing operations, and managing sessions. The hooks below are the main entrypoint (@partylayer/react): they use useSyncExternalStore and must be used within a PartyLayerKit or PartyLayerProvider. v2 also adds a TanStack Query powered @partylayer/react/query entrypoint for ledger data and cost, documented in Data hooks at the end of this page.",
+        "Core Hooks"
+      ],
+      "add": [
+        "PartyLayer's React hooks read wallet state and run wallet operations on the Canton Network. Import them from @partylayer/react and use them inside PartyLayerKit or PartyLayerProvider. @tanstack/react-query is a required peer install; a QueryClientProvider is only needed for the data hooks in @partylayer/react/query.",
+        "The session hooks (useAccount, useSession, usePartyState, useAccountEffect) read a shared session store and re-render on every session change. The operation hooks (useConnect, useSignMessage, useSubmitTransaction and the others) keep their own loading and error state, and resolve null when the operation fails, with the error in error. useDisconnect is the exception: its disconnect() rejects.",
+        "How do I read the connected account?",
+        "useAccount",
+        "The account view of the session, in the shape wagmi users expect: party (also as address), account, accounts, status, isConnected, isConnecting, isReconnecting, isDisconnected, networkId, chain, lastError and networkMismatch.",
+        "code: import { useAccount } from '@partylayer/react';",
+        "code: ",
+        "code: function Party() {",
+        "code:   const { party, isConnected, networkMismatch } = useAccount();",
+        "code:   if (!isConnected) return null;",
+        "code:   return networkMismatch ? <p>Switch your wallet to {networkMismatch.expected}</p> : <p>{party}</p>;",
+        "code: }",
+        "usePartyState() returns the party-focused subset (party, account, accounts, status, isConnected, isDisconnected)."
+      ]
+    },
+    {
+      "reason": "The usePartyLayer example did not compile: it used await in a component that is not async.",
+      "remove": [
+        "code: function Advanced() {"
+      ],
+      "add": [
+        "code: function RefreshWallets() {"
+      ]
+    },
+    {
+      "reason": "The usePartyLayer example did not compile: it used await in a component that is not async.",
+      "remove": [
+        "code: ",
+        "code:   // Access any client method",
+        "code:   const wallets = await client.listWallets();",
+        "code:   const provider = client.asProvider();"
+      ],
+      "add": [
+        "code:   return <button onClick={() => void client.listWallets()}>Refresh wallets</button>;"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Version policy: the floor 'Requires React 3.6.1 or later' becomes a 'since' note. Internal changelog voice ('preserved VERBATIM') replaced by plain guidance.",
+      "remove": [
+        "Wrong network: when the wallet is on another network than the app, useSession() and useAccount() keep isConnected true (so the app can offer a reconnect or disconnect) and set networkMismatch to { expected, actual } (CAIP-2 ids); it is null otherwise. Under the default networkEnforcement, operations are refused with NETWORK_MISMATCH, so gate usable UI on isConnected && !networkMismatch. Requires React 3.6.1 or later.",
+        "⚠️ Warning",
+        "Migration: useSession() was re-pointed from the SDK-layer session getter (Session | null) to the reactive store. The old getter is preserved VERBATIM as useClientSession() (deprecated): it still returns the Session object (sessionId, walletId, partyId, network, …). Migrate useSession() → useClientSession() if you need that shape."
+      ],
+      "add": [
+        "Wrong network: when the wallet is on another network than the app, useSession() and useAccount() keep isConnected true (so the app can offer a reconnect or disconnect) and set networkMismatch to { expected, actual } (CAIP-2 ids); it is null otherwise. Under the default networkEnforcement, operations are refused with NETWORK_MISMATCH, so gate usable UI on isConnected && !networkMismatch. networkMismatch exists since React 3.6.1.",
+        "Warning",
+        "useSession() returns the reactive session store. If you need the SDK Session object (sessionId, walletId, partyId, network, …), use useClientSession() (deprecated) or read client.getActiveSession()."
+      ]
+    },
+    {
+      "reason": "Announced CIP-0103 wallets are listed too, not only registry and registered adapters; adds the missing space before `error`.",
+      "remove": [
+        "Fetch and list all available wallets (from both the registry and registered adapters).error is the last wallet-list failure, cleared once a list loads (a failed connect, signature or transaction never appears here), and refetch() loads the list again."
+      ],
+      "add": [
+        "List the wallets the app can offer: registry wallets, CIP-0103 wallets announced on the page, and any wallets you added. error is the last wallet-list failure, cleared once a list loads (a failed connect, signature or transaction never appears here), and refetch() loads the list again."
+      ]
+    },
+    {
+      "reason": "The return type omitted refetch, which the example uses (hooks.ts). Heading phrased as a question (writing rule).",
+      "remove": [
+        "Return type: { wallets: WalletInfo[], isLoading: boolean, error: Error | null }",
+        "Connection Hooks"
+      ],
+      "add": [
+        "Return type: { wallets: WalletInfo[], isLoading: boolean, error: Error | null, refetch: () => Promise<void> }",
+        "How do I connect and disconnect?"
+      ]
+    },
+    {
+      "reason": "connect() without a walletId does not open the modal: the client connects an installed wallet or fails with WALLET_NOT_INSTALLED (sdk connect-auto-select test); the Vue page already said so.",
+      "remove": [
+        "The options parameter accepts: walletId (optional: if omitted, opens the modal)."
+      ],
+      "add": [
+        "connect(options) accepts the SDK's ConnectOptions: walletId, preferInstalled, allowWallets, requiredCapabilities, timeoutMs, signal and onDisplayUri. Without a walletId, the client connects a wallet that is already installed on the page; if there is none, connect resolves null and error is a WALLET_NOT_INSTALLED error. To let the user choose, render ConnectButton or WalletModal."
+      ]
+    },
+    {
+      "reason": "useDisconnect's disconnect() rejects on failure (hooks.ts); the example no longer leaves it unhandled.",
+      "remove": [
+        "code:     <button onClick={() => disconnect()} disabled={isDisconnecting}>"
+      ],
+      "add": [
+        "code:     <button onClick={() => disconnect().catch(() => {})} disabled={isDisconnecting}>"
+      ]
+    },
+    {
+      "reason": "States useDisconnect's error contract. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Signing Hooks"
+      ],
+      "add": [
+        "disconnect() rejects if the wallet fails to disconnect, and also records the error in error. Catch the rejection when you render error yourself.",
+        "How do I sign and submit?"
+      ]
+    },
+    {
+      "reason": "Only Console, Bron and Cauri declare signTransaction, and the payload is wallet-specific; the invented { templateId, choiceId, argument } shape and the optional transactionHash logging are removed.",
+      "remove": [
+        "Sign a transaction without submitting it."
+      ],
+      "add": [
+        "Sign without submitting. Only a few wallets declare signTransaction (check wallet.capabilities or the capability matrix), and the payload format is wallet-specific. Most apps use useSubmitTransaction or useTransactionFlow instead."
+      ]
+    },
+    {
+      "reason": "useSignTransaction example: the payload is passed in (wallet-specific), not an invented { templateId, choiceId, argument } shape; optional transactionHash no longer logged.",
+      "remove": [
+        "code: function SignTx() {",
+        "code:   const { signTransaction, isSigning, error } = useSignTransaction();"
+      ],
+      "add": [
+        "code: function SignTx({ tx }: { tx: unknown }) {",
+        "code:   const { signTransaction, isSigning } = useSignTransaction();"
+      ]
+    },
+    {
+      "reason": "useSignTransaction example: the payload is passed in (wallet-specific), not an invented { templateId, choiceId, argument } shape; optional transactionHash no longer logged.",
+      "remove": [
+        "code:     const result = await signTransaction({",
+        "code:       tx: { templateId: '...', choiceId: '...', argument: { /* ... */ } },",
+        "code:     });",
+        "code: ",
+        "code:     if (result) {",
+        "code:       console.log('Transaction hash:', result.transactionHash);",
+        "code:       console.log('Signed payload:', result.signedTx);",
+        "code:     }"
+      ],
+      "add": [
+        "code:     const result = await signTransaction({ tx });",
+        "code:     if (result) console.log('Signed payload:', result.signedTx);"
+      ]
+    },
+    {
+      "reason": "Submission is one approval with the command payload in signedTx, not sign-then-submit with an undeclared signedPayload; logs updateId, which TxReceipt prefers (transactionHash is optional).",
+      "remove": [
+        "Sign and submit a transaction to the ledger in one step."
+      ],
+      "add": [
+        "Ask the wallet to sign and execute a Daml command in one approval. signedTx carries the command payload (commands, plus disclosedContracts and other fields when needed); the wallet signs it, so you do not call signTransaction first."
+      ]
+    },
+    {
+      "reason": "useSubmitTransaction example: one approval with the command payload in signedTx (no undeclared signedPayload); logs updateId, which TxReceipt prefers.",
+      "remove": [
+        "code: function SubmitTx() {",
+        "code:   const { submitTransaction, isSubmitting, error } = useSubmitTransaction();"
+      ],
+      "add": [
+        "code: function SubmitTx({ commands }: { commands: unknown[] }) {",
+        "code:   const { submitTransaction, isSubmitting } = useSubmitTransaction();"
+      ]
+    },
+    {
+      "reason": "useSubmitTransaction example: one approval with the command payload in signedTx (no undeclared signedPayload); logs updateId, which TxReceipt prefers.",
+      "remove": [
+        "code:     const receipt = await submitTransaction({",
+        "code:       signedTx: signedPayload,  // Pass the signed transaction",
+        "code:     });",
+        "code: ",
+        "code:     if (receipt) {",
+        "code:       console.log('TX Hash:', receipt.transactionHash);",
+        "code:       console.log('Submitted at:', new Date(receipt.submittedAt));",
+        "code:       console.log('Command ID:', receipt.commandId);",
+        "code:     }"
+      ],
+      "add": [
+        "code:     const receipt = await submitTransaction({ signedTx: { commands } });",
+        "code:     // A receipt is the wallet's acknowledgement, not ledger confirmation.",
+        "code:     if (receipt) console.log('Update id:', receipt.updateId ?? 'not reported');"
+      ]
+    },
+    {
+      "reason": "useLedgerApi does not throw: it resolves null and sets error (hooks.ts), also when the session changed during the read. Heading phrased as a question (writing rule).",
+      "remove": [
+        "Requires a wallet with ledgerApi capability, see Capability Matrix. Throws CapabilityNotSupportedError for wallets that don't support it (e.g. Cantor8).",
+        "Utility Hooks"
+      ],
+      "add": [
+        "Requires a wallet that declares the ledgerApi capability (see the capability matrix). With a wallet that does not, such as Cantor8, the call resolves null and error holds a CapabilityNotSupportedError. A read that finishes after the session changed (disconnect, expiry or a switch to another wallet) also resolves null, so it never paints another wallet's data.",
+        "How do I read registry, icon and theme state?"
+      ]
+    },
+    {
+      "reason": "Drops the 'v2 adds' history; the main-entry hooks need no QueryClientProvider, but TanStack Query is a required peer, so 'work without TanStack Query' was inaccurate. TanStack Query is a required peer; only its provider is optional for the main-entry hooks. 'Model 2' is internal vocabulary the page never explained; the heading says what the hooks do. Says who supplies the ledger access instead of 'Model 2'.",
+      "remove": [
+        "v2 adds a TanStack Query powered entrypoint for reading and writing ledger data and for cost estimation. These hooks import from @partylayer/react/query and require a QueryClientProvider (see Quick Start). PartyLayer does not own ledger transport: you supply the fetcher, and the hook wraps it in useQuery / useMutation.",
+        "ℹ️ Requires QueryClientProvider",
+        "The hooks above (the main entrypoint) work without TanStack Query. The data hooks here need a QueryClient in context, so wrap your app in QueryClientProvider (in addition to PartyLayerKit / PartyLayerProvider). The entrypoint also exports query-backed variants of useConnect, useWallets, useDisconnect, useSignMessage, and useSubmitTransaction.",
+        "useDamlContract / useChoice (DAML, Model 2)",
+        "Read a contract (generic over its type) and exercise a choice. You supply the fetcher."
+      ],
+      "add": [
+        "A second entrypoint, @partylayer/react/query, adds TanStack Query hooks for ledger data and cost. PartyLayer does not own the ledger transport: you supply the fetcher, and the hook wraps it in useQuery or useMutation.",
+        "Requires QueryClientProvider",
+        "The hooks above need no QueryClientProvider. The data hooks here need a QueryClient in context, so wrap your app in QueryClientProvider as well as PartyLayerKit or PartyLayerProvider (see the quick start). This entrypoint also exports query-backed variants of useConnect, useWallets, useDisconnect, useSignMessage and useSubmitTransaction.",
+        "useDamlContract and useChoice: read a contract and exercise a choice",
+        "Read a contract (generic over its type) and exercise a choice. Your app supplies the read and exercise functions; PartyLayer types the request and caches the result."
+      ]
+    },
+    {
+      "reason": "New pointer section for the public hooks documented on other pages (token, transaction lifecycle, authentication, localization). Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "remove": [
+        "optimisticMutationOptions wires an optimistic cache update with automatic rollback on error into useChoice. The partyLayerKeys factory (also exported here) produces the hierarchical cache keys, so manual cache reads/writes line up with the hooks. See the Pattern Cookbook for full recipes."
+      ],
+      "add": [
+        "optimisticMutationOptions wires an optimistic cache update into useChoice. It rolls the update back when the write fails, but keeps it after an unknown outcome until the follow-up refetch. The partyLayerKeys factory (also exported here) produces the hierarchical cache keys, so manual cache reads/writes line up with the hooks. See the Pattern Cookbook for full recipes.",
+        "Where are the other hooks documented?",
+        "Token holdings and transfer or allocation instructions (useTokenHoldings, useWalletTokenHoldings, useWalletTokenHoldingsV2, useTransferInstruction, useAllocationAction and related): Wallet balances, Token transfers and Multi-party patterns.",
+        "useTransactionFlow, useRecentTransactions and useClearRecentTransactions: Transaction lifecycle.",
+        "useAuthentication: Authentication.",
+        "usePartyLayerLocale: Localization."
+      ]
+    }
+  ]
+}

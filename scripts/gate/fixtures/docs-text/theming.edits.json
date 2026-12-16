@@ -1,0 +1,185 @@
+{
+  "page": "/docs/theming",
+  "legacy": "theming.legacy.txt",
+  "head": {
+    "title": "Theming Guide | PartyLayer",
+    "description": "Customize PartyLayer with light, dark, and auto themes. Custom colors, border radius, font family, and CSS-in-JS design tokens for Canton wallet UI.",
+    "canonical": "https://partylayer.xyz/docs/theming",
+    "ogUrl": "https://partylayer.xyz/docs/theming"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Theme the PartyLayer wallet UI for Canton: light, dark and auto modes, six theme families, accent presets, custom tokens and scoped CSS variables.",
+      "reason": "The description said 'CSS-in-JS design tokens' (the theme module has no CSS-in-JS dependency) and did not mention the theme families and presets."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Writing rule: the first paragraph names PartyLayer and Canton, and says what the page covers. Heading as a question; the three unclosed JSX lines became one complete example, and the dense contrast paragraph is shorter. New: the callable themes (darkTheme({ accentColor })), accentPresets and createTheme are public exports no page documented (theme.tsx). The examples render children, so they compile as complete components.",
+      "remove": [
+        "PartyLayer includes a built-in theme system with light, dark, and auto modes. You can also create fully custom themes to match your application's design.",
+        "Built-in Themes",
+        "Pass a theme preset to PartyLayerKit:",
+        "code: // Light theme (default)",
+        "code: <PartyLayerKit theme=\"light\" network=\"mainnet\" appName=\"My dApp\">"
+      ],
+      "add": [
+        "PartyLayer's wallet UI for Canton dApps ships with light, dark and auto modes and six theme families. Pass a preset, call a theme with your brand colour, or supply a full theme object.",
+        "How do I pick light, dark or auto?",
+        "Pass a preset to PartyLayerKit: \"light\" (the default), \"dark\" or \"auto\", which follows the system setting (prefers-color-scheme).",
+        "code: import type { ReactNode } from 'react';",
+        "code: import { PartyLayerKit } from '@partylayer/react';",
+        "code: ",
+        "code: export function App({ children }: { children: ReactNode }) {",
+        "code:   return (",
+        "code:     <PartyLayerKit theme=\"auto\" network=\"mainnet\" appName=\"My dApp\">",
+        "code:       {children}",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }",
+        "The built-in themes and accent presets are checked for 4.5:1 text contrast. When you set accentColor, PartyLayer picks a readable label colour, and keeps the base accent for hover when a darker shade would drop below 4.5:1. Colours you set yourself are your responsibility, and contrast checks do not replace testing with a screen reader.",
+        "How do I match my brand colour?",
+        "Call a theme with the values you want to change. PartyLayer derives the hover shade and a readable label colour from your accent:",
+        "code: import type { ReactNode } from 'react';",
+        "code: import { PartyLayerKit, darkTheme, accentPresets } from '@partylayer/react';",
+        "code: ",
+        "code: export function BrandedKit({ children }: { children: ReactNode }) {",
+        "code:   return <PartyLayerKit theme={darkTheme({ accentColor: '#7B3FE4', borderRadius: 'large' })} network=\"devnet\" appName=\"My dApp\">{children}</PartyLayerKit>;",
+        "code: }"
+      ]
+    },
+    {
+      "reason": "New: the five extra theme families and the themes catalog are public exports no page documented. New: the { lightMode, darkMode } theme input is part of ThemeInput and was undocumented. The examples render children, so they compile as complete components.",
+      "remove": [
+        "code: // Dark theme",
+        "code: <PartyLayerKit theme=\"dark\" network=\"mainnet\" appName=\"My dApp\">"
+      ],
+      "add": [
+        "code: export function PresetKit({ children }: { children: ReactNode }) {",
+        "code:   return <PartyLayerKit theme={darkTheme({ ...accentPresets.purple })} network=\"devnet\" appName=\"My dApp\">{children}</PartyLayerKit>;",
+        "code: }",
+        "The options are accentColor, accentColorForeground, borderRadius ('none', 'small', 'medium', 'large' or a CSS length), overlayBlur ('none', 'small', 'large' or a CSS length), fontStack ('system', 'rounded' or a font-family), fontStackMono, colors, shadows, motion, modalWidth and zIndex. The accent presets are partyYellow, blue, green, purple, orange, pink and red. createTheme(base, overrides) applies the same options to any theme object.",
+        "Which theme families are included?",
+        "Six families, each with a light and a dark theme: default, midnight, slate, teal, gold and warm. Use them directly (midnightDarkTheme, slateLightTheme, tealDarkTheme, goldLightTheme, warmDarkTheme and the rest) or through the catalog (themes.midnight.dark). Each one is callable, like darkTheme.",
+        "How do I follow the system setting with my own themes?",
+        "Pass { lightMode, darkMode }:",
+        "code: import type { ReactNode } from 'react';",
+        "code: import { PartyLayerKit, themes } from '@partylayer/react';"
+      ]
+    },
+    {
+      "reason": "Heading as a question; the object spread is now presented as the full-control option, after the callable form. The examples render children, so they compile as complete components.",
+      "remove": [
+        "code: // Auto, follows system preference (prefers-color-scheme)",
+        "code: <PartyLayerKit theme=\"auto\" network=\"mainnet\" appName=\"My dApp\">",
+        "Built-in theme families and accent presets have automated 4.5:1 checks for normal text, button labels and status text on their paired backgrounds. Hex accent overrides choose a readable foreground; a hover shade that reduces its contrast below 4.5:1 retains the base accent. Explicit foregrounds and custom color tokens remain your application's responsibility. These checks do not replace screen reader and complete interaction testing.",
+        "Custom Theme",
+        "Create a custom theme by providing a PartyLayerTheme object. The easiest way is to spread a built-in theme and override specific values:"
+      ],
+      "add": [
+        "code: export function App({ children }: { children: ReactNode }) {",
+        "code:   return (",
+        "code:     <PartyLayerKit theme={{ lightMode: themes.slate.light, darkMode: themes.slate.dark }} network=\"devnet\" appName=\"My dApp\">",
+        "code:       {children}",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }",
+        "How do I build a full custom theme?",
+        "For full control, build a PartyLayerTheme object. Spread a built-in theme and override the values you need:"
+      ]
+    },
+    {
+      "reason": "The examples render children, so they compile as complete components.",
+      "remove": [
+        "code:       {/* Components will use your custom theme */}"
+      ],
+      "add": [
+        "code:       {children}"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "PartyLayerTheme Interface"
+      ],
+      "add": [
+        "Which tokens does a theme have?"
+      ]
+    },
+    {
+      "reason": "modalWidth defaulted to '440px' in the docs, but the compact and wide layouts fix the panel at 392px and 800px (modal-styles.ts), so it has no effect today.",
+      "remove": [
+        "code:   modalWidth?: string;      // Default: '440px'"
+      ],
+      "add": [
+        "code:   modalWidth?: string;      // Not applied by the compact and wide layouts, which set their own width"
+      ]
+    },
+    {
+      "reason": "Heading as a question; the --pl-modal-width override had no effect in either layout, and a misplaced space in inline code is fixed.",
+      "remove": [
+        "CSS Variables"
+      ],
+      "add": [
+        "How do I override a single CSS variable?"
+      ]
+    },
+    {
+      "reason": "The --pl-modal-width override had no effect in either layout (modal-styles.ts sets the panel width).",
+      "remove": [
+        "code:   --pl-modal-width: 480px !important;"
+      ],
+      "add": []
+    },
+    {
+      "reason": "New: the five extra theme families and the themes catalog are public exports no page documented. 'Both built-in themes' was out of date now that there are twelve; the section names what it lists.",
+      "remove": [
+        "Theme Presets",
+        "Both built-in themes are exported for use as base themes:"
+      ],
+      "add": [
+        "What are the default colours?",
+        "The default light and dark themes use these colours. The other families are listed under Which theme families are included?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Accessing the Theme"
+      ],
+      "add": [
+        "How do I read the theme in my components?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; the example imports @partylayer/sdk, which a strict package manager resolves only if the app installs it.",
+      "remove": [
+        "Direct ThemeProvider Usage",
+        "If you're using PartyLayerProvider directly (instead of PartyLayerKit), wrap your components in ThemeProvider:"
+      ],
+      "add": [
+        "How do I theme an app-owned client?",
+        "If you use PartyLayerProvider directly instead of PartyLayerKit, wrap your components in ThemeProvider. This setup imports createPartyLayer, so add @partylayer/sdk to your own dependencies (npm install @partylayer/sdk):"
+      ]
+    },
+    {
+      "reason": "The examples render children, so they compile as complete components.",
+      "remove": [
+        "code:         {/* Your app */}"
+      ],
+      "add": [
+        "code:         {children}"
+      ]
+    },
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "💡 Tip"
+      ],
+      "add": [
+        "Tip"
+      ]
+    }
+  ]
+}

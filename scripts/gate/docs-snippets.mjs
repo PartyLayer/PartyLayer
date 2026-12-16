@@ -2,7 +2,8 @@
 /** Compile actual public entry-guide examples; no copied fixture can drift from the docs. */
 import ts from 'typescript';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fences, harness, exportedNames } from './docs-snippet-fragments.mjs';
@@ -28,22 +29,82 @@ function website(file) {
   visit(source);
   return snippets;
 }
-const quickStart = markdown('docs/quick-start.md');
+// MDX docs pages (apps/demo/content/docs) are the single source of their text,
+// so their examples are compiled here directly, whatever the fence meta
+// (```tsx tab="Next.js" title="app/providers.tsx" {1,4}).
+// - quick-start: every tsx fence compiles as a complete file, as a reader pastes it.
+// - every other page: every tsx, ts and typescript fence compiles strictly in
+//   the fragment harness (docs-snippet-fragments.mjs), which imports the names
+//   the PartyLayer entry points export and declares the placeholders below.
+const mdx = file => [...read(file).matchAll(/```tsx[^\n]*\n([\s\S]*?)\n```/g)].map(match => match[1]);
+const mdxFences = file => [...read(file).matchAll(/^(`{3,})(tsx|ts|typescript)\b[^\n]*\n([\s\S]*?)\n\1\s*$/gm)]
+  .map(match => ({ language: match[2] === 'tsx' ? 'tsx' : 'ts', code: match[3] }));
+const mdxPages = readdirSync(join(root,'apps/demo/content/docs'),{recursive:true})
+  .filter(name => String(name).endsWith('.mdx')).map(name => `apps/demo/content/docs/${name}`).sort();
+const QUICK_START = 'apps/demo/content/docs/quick-start.mdx';
+const quickStart = mdx(QUICK_START);
+// A fence that does not compile yet is listed, with its reason, in
+// fixtures/docs-snippets-pending.json (keyed by page and a hash of the code).
+// Editing such a fence changes its hash, so it must then compile or be listed
+// again; a listed fence that compiles fails the gate until it leaves the list.
+const PENDING = JSON.parse(read('scripts/gate/fixtures/docs-snippets-pending.json'));
+const fenceKey = code => createHash('sha256').update(code).digest('hex').slice(0,12);
+const MDX_IMPORTS = ['@partylayer/react','@partylayer/react/query','@partylayer/sdk','@partylayer/core','react'];
+// Pages about another framework import its names first.
+const MDX_PAGE_IMPORTS = {
+  'apps/demo/content/docs/react-native.mdx': ['@partylayer/react-native','@partylayer/react-native/ui','@partylayer/sdk','@partylayer/core','react'],
+  'apps/demo/content/docs/vue.mdx': ['@partylayer/vue','@partylayer/sdk','@partylayer/core'],
+  'apps/demo/content/docs/testing.mdx': ['@partylayer/testing','@partylayer/testing/query','@partylayer/sdk','@partylayer/core'],
+  'apps/demo/content/docs/cip-0103.mdx': ['@partylayer/provider','@partylayer/sdk','@partylayer/core'],
+};
+// The placeholders a docs fence may use without declaring them: the values a
+// reader's app already has (a client, a provider, its own UI and logging
+// functions, the command or context its app built). Anything else must be
+// declared or imported in the fence itself.
+const MDX_CONTEXT = {
+  client: "declare const client: import('@partylayer/sdk').PartyLayerClient;",
+  provider: "declare const provider: import('@partylayer/core').CIP0103Provider;",
+  session: "declare const session: import('@partylayer/sdk').Session;",
+  children: "declare const children: import('react').ReactNode;",
+  showToast: 'declare function showToast(message: string): void;',
+  showInstallPrompt: 'declare function showInstallPrompt(walletId: unknown): void;',
+  Sentry: 'declare const Sentry: { captureException(error: unknown): void };',
+  logError: 'declare function logError(error: unknown): void;',
+  longRunningOperation: 'declare function longRunningOperation(): Promise<void>;',
+  payload: 'declare const payload: { commands: unknown[] };',
+  baseCommand: "declare const baseCommand: Parameters<typeof import('@partylayer/react/query').attachDisclosedContracts>[0];",
+  factoryCid: 'declare const factoryCid: string;',
+  ctxA: "declare const ctxA: import('@partylayer/react/query').TokenChoiceContext;",
+  ctxB: "declare const ctxB: import('@partylayer/react/query').TokenChoiceContext;",
+  walletXFactory: "declare const walletXFactory: import('@partylayer/sdk').OfficialAdapterFactory;",
+  MyWalletAdapter: "declare const MyWalletAdapter: new () => import('@partylayer/core').WalletAdapter;",
+  queryClient: "declare const queryClient: import('@tanstack/react-query').QueryClient;",
+  isOpen: 'declare const isOpen: boolean;',
+  setIsOpen: 'declare function setIsOpen(open: boolean): void;',
+  handleConnect: 'declare function handleConnect(...args: any[]): void;',
+  handleDisconnect: 'declare function handleDisconnect(...args: any[]): void;',
+  handleError: 'declare function handleError(...args: any[]): void;',
+  handler: 'declare function handler(...args: any[]): void;',
+  holdings: "declare const holdings: import('@partylayer/react/query').TokenHoldingRef[];",
+  partyId: 'declare const partyId: string;',
+  commands: 'declare const commands: unknown[];',
+  YourApp: 'declare function YourApp(): null;',
+  MyContract: 'type MyContract = { contractId: string };',
+  MyResult: 'type MyResult = { updateId: string };',
+  MyVars: 'type MyVars = { amount: string };',
+  fetchContract: 'declare function fetchContract(...args: any[]): Promise<MyContract | null>;',
+  exercise: 'declare function exercise(variables: MyVars): Promise<MyResult>;',
+  fetchEstimate: 'declare function fetchEstimate(...args: any[]): Promise<any>;',
+  fetchPaid: 'declare function fetchPaid(...args: any[]): Promise<any>;',
+};
 const provider = quickStart.find(code => code.includes('export function Providers'));
 const app = quickStart.find(code => /export default function/.test(code) && code.includes('ConnectButton') && !code.includes('PartyLayerKit'));
 assert.ok(provider && app,'Quick-start provider and application examples must remain independently compilable');
 const groups = [
-  ['docs/quick-start.md',quickStart],
-  ...['docs/migration.md', 'docs/ai-integration.md'].map(file => [file,markdown(file)]),
+  [QUICK_START,quickStart],
   ...['docs/wallet-ledger-reader.md', 'docs/transaction-lifecycle.md'].map(file => [file,completeMarkdown(file)]),
-  ...['migration', 'ai-integration'].map(slug => { const file = `apps/demo/src/app/docs/${slug}/content.tsx`; return [file,website(file)]; }),
   ['docs/react-cookie-ssr.md',markdown('docs/react-cookie-ssr.md')],
-  ['apps/demo/public/llms-full.txt',markdown('apps/demo/public/llms-full.txt')],
-  ['apps/demo/src/app/docs/introduction/content.tsx',website('apps/demo/src/app/docs/introduction/content.tsx')],
-  ['apps/demo/src/app/docs/installation/content.tsx',website('apps/demo/src/app/docs/installation/content.tsx')],
-  ['apps/demo/src/app/docs/quick-start/content.tsx',website('apps/demo/src/app/docs/quick-start/content.tsx')],
   ['apps/demo/src/app/content.tsx',website('apps/demo/src/app/content.tsx')],
-  ['apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx',website('apps/demo/src/app/docs/rainbowkit-for-canton/content.tsx')],
   ...compatibilityReadmes.map(file => [file,completeMarkdown(file)]),
 ];
 // Package guides: every ts/tsx fence compiles under strict TypeScript as a
@@ -159,7 +220,7 @@ try {
     esModuleInterop:true,types:['react','node'],
     typeRoots:[join(root,'apps/demo/node_modules/@types'),join(root,'node_modules/@types')],
   };
-  const specifiers = [...new Set(guides.flatMap(guide => guide.imports))];
+  const specifiers = [...new Set([...guides.flatMap(guide => guide.imports), ...MDX_IMPORTS, ...Object.values(MDX_PAGE_IMPORTS).flat()])];
   const probe = join(temporary,'exports.ts');
   writeFileSync(probe,specifiers.map((specifier,index) => `import * as m${index} from '${specifier}';`).join('\n'));
   const probeProgram = ts.createProgram([probe],options);
@@ -190,9 +251,45 @@ try {
       files.push(file);labels.set(file,`${guide.file} (code block ${index+1}, strict)`);
     }
   }
+  const pendingFiles = new Map();
+  const mdxMeta = new Map();
+  const seenPending = new Set();
+  for (const page of mdxPages.filter(file => file !== QUICK_START)) {
+    for (const [index,fence] of mdxFences(page).entries()) {
+      const directory = join(temporary,`mdx-${files.length}`);
+      mkdirSync(directory);
+      const file = join(directory,fence.language === 'tsx' ? 'example.tsx' : 'example.ts');
+      writeFileSync(file,harness(fence.code,{tsx:fence.language === 'tsx',context:MDX_CONTEXT,
+        imports:(MDX_PAGE_IMPORTS[page] ?? MDX_IMPORTS).map(specifier => [specifier,exportsOf.get(specifier)])}));
+      files.push(file);labels.set(file,`${page} (code block ${index+1} of its ts/tsx blocks, strict)`);
+      mdxMeta.set(file,{ page, hash: fenceKey(fence.code), first: fence.code.split('\n').find(line => line.trim())?.trim().slice(0,80) ?? '' });
+      const pending = PENDING[page]?.find(entry => entry.hash === fenceKey(fence.code));
+      if (pending) { pendingFiles.set(file,pending); seenPending.add(`${page}#${pending.hash}`); }
+    }
+  }
+  const stalePending = Object.entries(PENDING).flatMap(([page,entries]) => entries
+    .filter(entry => !seenPending.has(`${page}#${entry.hash}`)).map(entry => `${page}: ${entry.hash} (${entry.first})`));
+  if (stalePending.length) {
+    console.error(`fixtures/docs-snippets-pending.json lists code blocks that no longer exist; remove them:\n  ${stalePending.join('\n  ')}`);
+    process.exitCode = 1;
+  }
   const program = ts.createProgram(files,options);
-  const diagnostics = ts.getPreEmitDiagnostics(program);
+  const allDiagnostics = ts.getPreEmitDiagnostics(program);
+  const diagnostics = allDiagnostics.filter(diagnostic => !pendingFiles.has(diagnostic.file?.fileName));
+  const failing = new Set(allDiagnostics.map(diagnostic => diagnostic.file?.fileName));
+  const nowCompiling = [...pendingFiles].filter(([file]) => !failing.has(file)).map(([file,entry]) => `${labels.get(file)}: ${entry.hash} (${entry.first})`);
+  if (nowCompiling.length) {
+    console.error(`These code blocks compile now; remove them from fixtures/docs-snippets-pending.json:\n  ${nowCompiling.join('\n  ')}`);
+    process.exitCode = 1;
+  }
+  // `--print-failing`: the failing MDX code blocks as pending-list entries, to review and copy.
+  if (process.argv.includes('--print-failing')) {
+    const out = {};
+    for (const [file,meta] of mdxMeta) if (failing.has(file)) (out[meta.page] ??= []).push({ hash: meta.hash, first: meta.first, reason: '' });
+    console.log(JSON.stringify(out,null,2));
+  }
   if (diagnostics.length) {
+    process.exitCode = 1;
     for (const diagnostic of diagnostics) {
       if (diagnostic.file && labels.has(diagnostic.file.fileName)) console.error(`Source: ${labels.get(diagnostic.file.fileName)}`);
       console.error(ts.formatDiagnosticsWithColorAndContext([diagnostic],{getCanonicalFileName:file=>file,getCurrentDirectory:()=>root,getNewLine:()=> '\n'}));

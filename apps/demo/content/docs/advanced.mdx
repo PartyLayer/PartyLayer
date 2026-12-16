@@ -1,0 +1,209 @@
+---
+title: 'Advanced'
+metaTitle: 'Advanced Guide'
+description: 'PartyLayer internals for Canton dApps: opt-in telemetry, session persistence layers, custom storage, the wallet registry and its status, and security headers.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-15'
+---
+
+This page explains how PartyLayer works under the hood in a Canton dApp: what telemetry it can send, where session data lives, how the wallet registry is loaded and checked, and which security headers to set.
+
+## What telemetry can PartyLayer send? [#telemetry]
+
+PartyLayer includes an opt-in telemetry system for collecting anonymous usage metrics. Telemetry is **disabled by default** and respects user privacy.
+
+### Enabling Telemetry
+
+```typescript
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'mainnet',
+  app: { name: 'My dApp' },
+  telemetry: {
+    enabled: true,
+    endpoint: 'https://metrics.my-dapp.com/collect',
+    sampleRate: 0.1,        // 10% sampling
+    batchSize: 10,           // Send in batches of 10
+    flushIntervalMs: 30000,  // Flush every 30s
+  },
+});
+```
+
+### Telemetry Configuration
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | `boolean` | `false` | Enable/disable telemetry collection. |
+| `endpoint` | `string` | — | URL to send telemetry data to. |
+| `sampleRate` | `number` | `1.0` | Sampling rate (0.0 to 1.0). |
+| `appId` | `string` | — | App identifier (SHA-256 hashed before sending). |
+| `includeOrigin` | `boolean` | `false` | Include a hash of the dApp origin in metrics. |
+| `batchSize` | `number` | `10` | Number of events to batch before sending. |
+| `flushIntervalMs` | `number` | `30000` | Interval between flushes (ms). |
+
+### Collected Metrics
+
+The SDK collects 9 canonical metrics:
+
+- `wallet_connect_attempts`, Total connection attempts
+- `wallet_connect_success`, Successful connections
+- `sessions_created`, New sessions created
+- `sessions_restored`, Sessions restored from storage
+- `restore_attempts`, Session restore attempts
+- `registry_fetch`, Registry fetch operations
+- `registry_cache_hit`, Registry cache hits
+- `registry_stale`, Stale registry data usage
+- `error_<CODE>`, Error counts by error code
+
+<Callout type="tip" title="Privacy">
+
+The bundled metrics send counts, the SDK version, the network name and timestamps. The app id and the origin are opt-in and SHA-256 hashed before sending. See [Observability](/docs/observability) for what each sink receives.
+
+</Callout>
+
+---
+
+## Where does session data live? [#session-persistence]
+
+Session persistence has three distinct layers: the wallet-owned connection, the SDK cache and the React live session view. A stored cache or cookie is never proof of wallet authorization or application login.
+
+### How It Works
+
+- The SDK restores a CIP-0103 session only after checking the live provider, party, network, origin and expiry.
+- A session cached by an older version without the provider hint needs one explicit reconnect; a failed check never displays a cached connected account.
+- The SDK cache uses its configured `storage` and `crypto` implementations. The default SDK storage is browser localStorage; its origin-derived crypto encoding is not a secret vault and can fall back to base64. Do not put authentication secrets or keys in this cache.
+- The React kit uses an in-memory live projection by default. Explicit `sessionOptions.storage` is a UI cache; it does not bypass wallet checks.
+- Standalone `@partylayer/session` stores default to encrypted IndexedDB where supported and memory otherwise. This standalone default is distinct from the kit and SDK defaults.
+
+### Per-Wallet Restore Support
+
+Restoration depends on wallet support and live authentication. Popup providers are probed before restoration; Nightly starts disconnected after a reload and OneSwap asks for a new connection (see the [restore attempt column](/docs/wallets#capability-matrix)). A wallet logout, expired session or changed party/network must not be hidden by a saved UI state. Inspect the current session and capabilities instead of assuming every wallet silently reconnects.
+
+### Explicit logout across tabs
+
+Enable `sessionOptions={{ broadcast: true }}` on `PartyLayerKit` to coordinate sessions across tabs on the same origin. Use `ConnectButton` or the React disconnect hooks, including `@partylayer/react/query`, for explicit logout. They cancel reconnect and synchronize the shared store. Receiving tabs disconnect their own provider once and clear their SDK-backed account view; they do not rebroadcast that logout. Provider failures remain visible as session errors.
+
+A direct SDK call manages that client's lifecycle. Applications that orchestrate their own session store must coordinate its lifecycle too. Cross-tab synchronization does not turn a cached identity into wallet authorization.
+
+### Custom Storage
+
+Provide a custom storage implementation for non-browser environments:
+
+```typescript
+import { createPartyLayer } from '@partylayer/sdk';
+
+const client = createPartyLayer({
+  network: 'mainnet',
+  app: { name: 'My dApp' },
+  storage: {
+    get: (key) => myCustomStorage.get(key),
+    set: (key, value) => myCustomStorage.set(key, value),
+    remove: (key) => myCustomStorage.delete(key),
+    clear: () => myCustomStorage.clear(),
+  },
+});
+```
+
+---
+
+## How is the wallet registry loaded and checked? [#registry]
+
+The PartyLayer wallet registry is a JSON manifest of wallet metadata, published from a public repository and served from a single HTTPS origin. It is validated against a JSON Schema on every build; see **Integrity** below.
+
+### How the Registry Works
+
+- **Fetch**, On init, the SDK fetches the registry from `registry.partylayer.xyz`
+- **Validate**, The payload is checked against the registry schema; entries that do not match are rejected
+- **Cache**, Validated data is cached with ETag support for efficient updates
+- **Fallback**, If the registry is unreachable, the SDK keeps the copy it already fetched; with none, wallets your app supplies directly still connect, and wallets that announce themselves are still discovered
+
+### Integrity
+
+Every registry build is checked against a JSON Schema, a gate blocks removing a wallet's CIP-0103 native flag, every change is in the public commit history, and the registry is served over TLS from one origin. The client also supports Ed25519 signature checks: pass `registryPublicKeys` to require them. The public channels do not publish signatures, so verification runs only for a registry you sign yourself; do not treat the public registry as cryptographically attested.
+
+### Custom Registry
+
+```typescript
+<PartyLayerKit
+  network="mainnet"
+  appName="My dApp"
+  registryUrl="https://my-registry.example.com"
+  channel="beta"
+>
+```
+
+### Registry Status
+
+Monitor registry health with `useRegistryStatus` or the `registry:status` event:
+
+```typescript
+client.on('registry:status', (event) => {
+  const { status } = event;
+
+  if (status.error) {
+    console.warn('Registry error:', status.error.message);
+    console.log('Using cached data:', status.source === 'cache');
+  }
+
+  console.log('Verified:', status.verified);
+  console.log('Stale:', status.stale);
+});
+```
+
+---
+
+## Which security settings should I use? [#security]
+
+### Content Security Policy (CSP)
+
+Start from a restrictive policy and add only the origins your enabled wallets need on your network:
+
+```text
+connect-src 'self' https://registry.partylayer.xyz;
+img-src 'self' data: https://registry.partylayer.xyz;
+style-src 'self' 'unsafe-inline';
+```
+
+The React UI uses inline styles, and a custom registry needs its own origin. See the [production security guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/security-production.md) for the full policy and SSR nonce setup.
+
+### Origin and transport
+
+PartyLayer sends your app's origin with each connection request and records it in the session, and its postMessage channels check the origin of every message. Whether a wallet enforces an origin allowlist is up to the wallet.
+
+---
+
+## What should I check before production? [#production]
+
+See the [Production checklist](/docs/production-checklist).
+
+## How do I use the lower-level provider? [#lower-level]
+
+If you need more control than `PartyLayerKit` provides, use the lower-level `PartyLayerProvider` directly. If you use hooks from `@partylayer/react/query`, wrap this tree in your own `QueryClientProvider`.
+
+```tsx
+import { PartyLayerProvider, ThemeProvider } from '@partylayer/react';
+import { createPartyLayer } from '@partylayer/sdk';
+
+// Create and configure the client manually
+const client = createPartyLayer({
+  network: 'mainnet',
+  app: { name: 'My dApp', origin: 'https://my-dapp.com' },
+  registryUrl: 'https://my-registry.example.com',
+  storage: customStorageAdapter,
+  telemetry: { enabled: true, endpoint: '...' },
+  logger: customLogger,
+});
+
+function App() {
+  return (
+    <ThemeProvider theme="dark">
+      <PartyLayerProvider client={client} network="mainnet">
+        {/* Full manual control */}
+      </PartyLayerProvider>
+    </ThemeProvider>
+  );
+}
+```

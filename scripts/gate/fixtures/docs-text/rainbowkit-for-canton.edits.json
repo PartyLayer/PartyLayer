@@ -1,0 +1,97 @@
+{
+  "page": "/docs/rainbowkit-for-canton",
+  "legacy": "rainbowkit-for-canton.legacy.txt",
+  "head": {
+    "title": "RainbowKit for Canton: a React wallet connection guide | PartyLayer",
+    "description": "Looking for a RainbowKit-style wallet experience on Canton? Install PartyLayer once, add ConnectButton, and understand CIP-0103, wallet networks and transaction limits.",
+    "canonical": "https://partylayer.xyz/docs/rainbowkit-for-canton",
+    "ogUrl": "https://partylayer.xyz/docs/rainbowkit-for-canton"
+  },
+  "headEdits": [
+    {
+      "field": "description",
+      "to": "Looking for RainbowKit on Canton? Install PartyLayer once, add ConnectButton, and learn how CIP-0103 wallets, networks and transaction checks differ from EVM.",
+      "reason": "The description was 168 characters; search results show 120-160, so it is rewritten to 158."
+    }
+  ],
+  "edits": [
+    {
+      "reason": "Callout titles: the emoji icon became an SVG icon, which is not text.",
+      "remove": [
+        "ℹ️ Note"
+      ],
+      "add": [
+        "Note"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Install the Canton React wallet kit"
+      ],
+      "add": [
+        "How do I install the Canton React wallet kit?"
+      ]
+    },
+    {
+      "reason": "The floor 'PartyLayer React 3.1.0+ / SDK 0.20.0+' was stale; current versions are on the installation page.",
+      "remove": [
+        "Use React 18+ and PartyLayer React 3.1.0+ / SDK 0.20.0+. The SDK and supported wallet runtimes are included. You do not install a PartyLayer package for each wallet or import a separate stylesheet."
+      ],
+      "add": [
+        "Use React 18 or later. The SDK and the wallet runtimes come with @partylayer/react; there is no per-wallet package or stylesheet to import."
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "Start a new application"
+      ],
+      "add": [
+        "How do I start a new application?"
+      ]
+    },
+    {
+      "reason": "Heading phrased as a question (writing rule).",
+      "remove": [
+        "What carries over from RainbowKit"
+      ],
+      "add": [
+        "What carries over from RainbowKit?"
+      ]
+    },
+    {
+      "reason": "Layout is a kit prop, not part of the theme; names the callable themes that match RainbowKit's theme functions.",
+      "remove": [
+        "Themes: configure colors, light/dark mode and layout through the theme system."
+      ],
+      "add": [
+        "Themes and layout: pick a theme family or call darkTheme({ accentColor }), like RainbowKit's theme functions, and set layout=\"compact\" or \"wide\". See Theming."
+      ]
+    },
+    {
+      "reason": "Heading as a question; the wallet paragraph no longer repeats wallet-specific setup (Send Connect) without context. Heading phrased as the question the section answers.",
+      "remove": [
+        "Choose wallets and networks explicitly",
+        "The Canton wallet directory lists actual registry entries, networks and capabilities. Choose devnet, testnet or mainnet in your kit configuration. Match the dApp network in Send Connect. Beta wallets are included and marked with a Beta badge. WalletConnect needs your project ID, and Bron needs your application-owned credentials. Hosted-wallet login and wallet approvals remain user actions.",
+        "Connection, sign-in, send and swap have different requirements"
+      ],
+      "add": [
+        "How do I choose wallets and networks?",
+        "The Canton wallet directory lists each wallet's networks and capabilities. Choose devnet, testnet or mainnet in the kit; the picker shows the wallets available there, and wallets still in testing carry a Beta badge. WalletConnect and Bron need your own configuration. Wallet login and approvals remain user actions.",
+        "Does a connected wallet mean a transfer or swap works?"
+      ]
+    },
+    {
+      "reason": "Heading as a question; internal 'acceptance evidence' wording replaced by the published wallet test status.",
+      "remove": [
+        "Build and verify your integration",
+        "Open the interactive wallet kit demo, follow the quick start, or use integration support with a minimal reproduction. Live wallet and ledger acceptance is recorded separately from automated checks; see the acceptance evidence."
+      ],
+      "add": [
+        "How do I build and verify my integration?",
+        "Open the interactive wallet kit demo, follow the quick start, or ask for integration support with a minimal reproduction. Test the wallets you depend on with their live flows; see the published wallet test status."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "page": "/docs/multi-party-patterns",
+  "legacy": "multi-party-patterns.legacy.txt",
+  "head": {
+    "title": "Multi-Party Patterns | PartyLayer",
+    "description": "Two-step transfers, atomic delivery versus payment, abort and release paths, and registry-mediated writes on Canton with PartyLayer.",
+    "canonical": "https://partylayer.xyz/docs/multi-party-patterns",
+    "ogUrl": "https://partylayer.xyz/docs/multi-party-patterns"
+  },
+  "edits": [
+    {
+      "reason": "'Model 2' was internal vocabulary the page never defined; the rule is stated plainly (PartyLayer types the request, the dApp owns the submit). The demo apps are linked instead of bare repository paths, the topology link points to the docs page, 'adapter' is reworded, and the snippet says what baseCommand is.",
+      "remove": [
+        "A note on Model 2, which runs through all four: PartyLayer types the request and the dApp owns the submit. The ledger read and the exercise both go through the dApp's own transport, as described in the topology guide. The kit does not submit for you."
+      ],
+      "add": [
+        "One rule runs through all four: PartyLayer types the request and the dApp owns the submit. The ledger read and the exercise both go through the dApp's own transport, as described in the topology guide. The kit does not submit for you."
+      ]
+    },
+    {
+      "reason": "'Model 2' was internal vocabulary the page never defined; the rule is stated plainly (PartyLayer types the request, the dApp owns the submit). The demo apps are linked instead of bare repository paths, the topology link points to the docs page, 'adapter' is reworded, and the snippet says what baseCommand is.",
+      "remove": [
+        "Example. The tokenization vertical (apps/tokenization)."
+      ],
+      "add": [
+        "Example. The tokenization demo."
+      ]
+    },
+    {
+      "reason": "'Model 2' was internal vocabulary the page never defined; the rule is stated plainly (PartyLayer types the request, the dApp owns the submit). The demo apps are linked instead of bare repository paths, the topology link points to the docs page, 'adapter' is reworded, and the snippet says what baseCommand is.",
+      "remove": [
+        "Example. The dvp vertical (apps/dvp), whose src/lib/match.ts is a thin adapter over allocationMatchesRequestLeg."
+      ],
+      "add": [
+        "Example. The delivery-versus-payment demo, whose src/lib/match.ts is a thin wrapper over allocationMatchesRequestLeg."
+      ]
+    },
+    {
+      "reason": "'Model 2' was internal vocabulary the page never defined; the rule is stated plainly (PartyLayer types the request, the dApp owns the submit). The demo apps are linked instead of bare repository paths, the topology link points to the docs page, 'adapter' is reworded, and the snippet says what baseCommand is.",
+      "remove": [
+        "On-ledger shape. Every write goes through a registry factory or a per-action choice context. The dApp fetches that context from the registry's off-ledger API and passes it into the exercise as extraArgs.context, alongside the disclosedContracts the choice references. This is why the kit types the request but the dApp owns the submit: the registry context is fetched by the dApp's own fetcher, so PartyLayer cannot and does not supply it. That is Model 2.",
+        "Kit surface. The disclosure helpers are the shared plumbing here. TokenDisclosedContract and TokenChoiceContext are the typed shapes the registry returns. When a submission combines more than one context, mergeDisclosedContracts folds their disclosures into one set, and assertSingleSynchronizer checks that set is consistent on a single synchronizer before you build the command. attachDisclosedContracts then writes that set onto the command payload, merging through mergeDisclosedContracts and never mutating the input, so you do not hand write the disclosedContracts field. Model 2 still holds: the helper only builds the command, the dApp submits it through its own fetcher. A sketch of where they sit in a submit fetcher:"
+      ],
+      "add": [
+        "On-ledger shape. Every write goes through a registry factory or a per-action choice context. The dApp fetches that context from the registry's off-ledger API and passes it into the exercise as extraArgs.context, alongside the disclosedContracts the choice references. This is why the kit types the request but the dApp owns the submit: the registry context is fetched by the dApp's own fetcher, so PartyLayer cannot and does not supply it.",
+        "Kit surface. The disclosure helpers are the shared plumbing here. TokenDisclosedContract and TokenChoiceContext are the typed shapes the registry returns. When a submission combines more than one context, mergeDisclosedContracts folds their disclosures into one set, and assertSingleSynchronizer checks that set is consistent on a single synchronizer before you build the command. attachDisclosedContracts then writes that set onto the command payload, merging through mergeDisclosedContracts and never mutating the input, so you do not hand write the disclosedContracts field. The helper only builds the command; the dApp submits it through its own fetcher. A sketch of where they sit in a submit fetcher:"
+      ]
+    },
+    {
+      "reason": "'Model 2' was internal vocabulary the page never defined; the rule is stated plainly (PartyLayer types the request, the dApp owns the submit). The demo apps are linked instead of bare repository paths, the topology link points to the docs page, 'adapter' is reworded, and the snippet says what baseCommand is.",
+      "remove": [
+        "code: // Attach onto the command, then submit it with your own fetcher (Model 2)."
+      ],
+      "add": [
+        "code: // Attach onto the command, then submit it with your own fetcher.",
+        "code: // baseCommand: the exercise command your app built for this choice."
+      ]
+    }
+  ]
+}

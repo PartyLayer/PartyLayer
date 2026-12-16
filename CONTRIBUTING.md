@@ -869,22 +869,72 @@ exact bug it was built to end.
 - Update JSDoc comments for API changes
 - Update README if needed
 
+### Docs pages are MDX
+
+Every page of the docs site lives in `apps/demo/content/docs/<slug>.mdx` (the
+docs home at `/docs` is `index.mdx`). The site renders it, and
+`/docs/<slug>.md`, `/llms.txt` and `/llms-full.txt` are generated from it at build
+time. The sidebar order is `apps/demo/content/docs/meta.json`.
+
+- **Frontmatter:** each page needs the fields in `apps/demo/src/lib/docs/frontmatter.mjs`:
+  `title` (the H1), a unique 120-160 character `description`, `appliesTo`,
+  `lastVerified`, and `sources` when its claims rest on an outside source. Use
+  `metaTitle` when the browser title differs from the H1 and `navTitle` when the
+  sidebar name does. `pnpm gate:docs-content` checks it together with the page tree.
+- **Links:** `pnpm gate:docs-links` checks every internal link and heading anchor.
+- **Code:** `pnpm gate:docs-snippets` compiles the `tsx` and `ts` blocks.
+- **Wording:** `pnpm gate:docs-text` compares each page's visible text with the
+  baseline captured from the page before it moved to MDX
+  (`scripts/gate/fixtures/docs-text/<slug>.legacy.txt`). Every intended change is
+  listed, with its reason, in `<slug>.edits.json` beside it; an unlisted change fails.
+
+### Docs stay in sync
+
+The docs describe what the code does today, so facts that change with the code
+are rendered from it when the site is built, and gates check the rest.
+
+**Generated from source** (MDX placeholders expanded by
+`apps/demo/src/lib/docs/remark-generated.ts`, also in `/docs/<slug>.md` and
+`llms-full.txt`):
+
+- `<PackageVersions />`: current versions, from each `packages/*/package.json`.
+- `<WalletTable kind="networks|capabilities" />`: names, Beta labels, homepages,
+  networks, connection path and capabilities, from `registry/v1/stable/registry.json`
+  and the generated `apps/demo/src/lib/wallets.generated.ts` (`pnpm gen:readme`).
+- `<SizeBudgets />`: the budgets in `.size-limit.js`.
+- `<ErrorCodes />`: every code and class in `packages/core/src/errors.ts`. A new code
+  needs a one-line meaning in `apps/demo/src/lib/docs/generated/errors.ts`, or the
+  build fails.
+- `<PropsTable of="PartyLayerKit|ConnectButton|WalletModal" />`: the props
+  interfaces and their doc comments in `packages/react/src`. A prop's doc comment is
+  its documentation.
+
+**Checked by `pnpm gate`:**
+
+- `gate:docs-api`: every PartyLayer API a page names (imports from `@partylayer/*`,
+  `client.<member>`, hooks in inline code) exists in the built declarations; every
+  export of the main entry points is documented or listed with a reason in
+  `scripts/gate/fixtures/docs-api-allowlist.json`; no version floor in prose is older
+  than the current major.minor unless it is a "since" note; and "adapter" appears
+  only inside code (say "wallet integration" in prose).
+- `gate:docs-snippets`: every `ts`/`tsx` block compiles; a block that cannot (a
+  fragment that needs the reader's own values) is listed with its reason in
+  `scripts/gate/fixtures/docs-snippets-pending.json`.
+- `gate:docs-content`, `gate:docs-links` and `gate:docs-text`, described above.
+
+**A pull request that changes public behaviour updates the docs in the same pull
+request**: the page that describes the behaviour, and the allowlist or pending list
+when an export or example changes.
+
 ### Docs that live in two places
 
-A few topics are documented twice: a markdown file under `docs/<slug>.md` (read on
-GitHub) and a hand-authored page under `apps/demo/src/app/docs/<slug>/content.tsx`
-(served at `partylayer.xyz/docs/<slug>`). The site page is written by hand, not
-generated from the markdown, so the two can drift apart if you edit only one.
-
-If you change one of these, change the other in the same PR. The markdown is the
-source of truth. `pnpm gate:docs-drift` (part of `pnpm gate`) enforces this: for every
-slug that exists in both places it compares the two sets of section headings and fails
-naming the pair and which side is missing which heading. The current pairs are
-`generic-bridge`, `partylayer-and-canton-topology`, and `dev-and-staging`.
-`quick-start` is a documented exception, because `docs/quick-start.md` (a full
-reference) and its site page (a short getting-started tutorial) are intentionally
-different documents rather than two copies of one; see the header of
-`scripts/gate/docs-drift.test.mjs`.
+A few topics also have a markdown file under `docs/<slug>.md` (read on GitHub)
+that is written by hand, so the two can drift apart if you edit only one. Change
+both in the same PR. `pnpm gate:docs-drift` (part of `pnpm gate`) compares the two
+sets of section headings for every pair it classifies and fails naming the pair and
+which side is missing which heading. Once a pair's markdown-only content has moved
+into the MDX page, `docs/<slug>.md` becomes a pointer to the site and must stay
+one (`gate:docs-drift` checks).
 
 ### JSDoc Comments
 
