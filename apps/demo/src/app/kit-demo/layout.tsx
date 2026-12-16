@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { socialMetadata } from '../../lib/og/card';
+import { PAGE_CARDS } from '../../lib/og/pages';
 
 /**
  * Route-scoped metadata for /kit-demo. Without this the route inherits the root
@@ -6,16 +8,14 @@ import type { Metadata } from 'next';
  * as the homepage.
  */
 const title = 'PartyLayerKit theming playground · PartyLayer';
-const description =
-  'Interactive playground for PartyLayerKit: switch theme families, accents, light/dark/auto modes and ConnectButton account states, and watch the connect UI update live.';
+const { description } = PAGE_CARDS['kit-demo'];
 const url = 'https://partylayer.xyz/kit-demo';
 
 export const metadata: Metadata = {
   title: { absolute: title },
   description,
   alternates: { canonical: url },
-  openGraph: { title, description, url },
-  twitter: { title, description },
+  ...socialMetadata({ title, description, url, image: '/og/pages/kit-demo', alt: 'PartyLayerKit theming playground' }),
 };
 
 export default function KitDemoLayout({

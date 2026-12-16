@@ -921,6 +921,12 @@ are rendered from it when the site is built, and gates check the rest.
   fragment that needs the reader's own values) is listed with its reason in
   `scripts/gate/fixtures/docs-snippets-pending.json`.
 - `gate:docs-content`, `gate:docs-links` and `gate:docs-text`, described above.
+- `gate:docs-seo` (reads the production build): every sitemap URL has its own
+  `og:image` and a large Twitter card, every `/docs/<page>.md` starts with the pointer
+  to `llms.txt`, and with full git history every docs page's sitemap `lastmod`,
+  `dateModified` and visible "Last updated" are the same date. A route that sets
+  `openGraph` or `twitter` replaces the root's objects, so build them with
+  `socialMetadata()` from `apps/demo/src/lib/og/card.tsx`, which carries the card.
 
 **A pull request that changes public behaviour updates the docs in the same pull
 request**: the page that describes the behaviour, and the allowlist or pending list

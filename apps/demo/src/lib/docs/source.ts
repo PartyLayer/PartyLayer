@@ -1,6 +1,7 @@
 import { docs } from 'collections/server';
 import { loader } from 'fumadocs-core/source';
 import type * as PageTree from 'fumadocs-core/page-tree';
+import { socialMetadata } from '../og/card';
 
 /** Replace a folder that holds only its index page by that page (content/docs/wallets). */
 function flattenLoneIndex(nodes: PageTree.Node[]): PageTree.Node[] {
@@ -59,36 +60,14 @@ export function githubSourceUrl(page: DocsPage): string {
   return `${REPOSITORY}/blob/main/${CONTENT_DIR}/${page.path}`;
 }
 
-/**
- * Open Graph and Twitter metadata for a docs page. A route's `openGraph` and
- * `twitter` objects replace the root layout's whole objects rather than merge
- * with them, so the site name, type and image are set here again, and the
- * image is the page's own card from /og/docs/<slug>.
- */
+/** Open Graph and Twitter metadata for a docs page, with the page's own card from /og/docs/<slug>. */
 export function docsSocialMetadata(page: DocsPage, title: string, description: string | undefined, url: string) {
-  const image = {
-    url: `${SITE}/og/docs${page.slugs.length ? `/${page.slugs.join('/')}` : ''}`,
-    width: 1200,
-    height: 630,
+  return socialMetadata({
+    title,
+    description,
+    url,
+    image: `/og/docs${page.slugs.length ? `/${page.slugs.join('/')}` : ''}`,
     alt: `${page.data.title} | PartyLayer Docs`,
-    type: 'image/png',
-  };
-  return {
-    openGraph: {
-      type: 'article' as const,
-      siteName: 'PartyLayer',
-      locale: 'en_US',
-      title,
-      description,
-      url,
-      images: [image],
-    },
-    twitter: {
-      card: 'summary_large_image' as const,
-      site: '@partylayerkit',
-      title,
-      description,
-      images: [image],
-    },
-  };
+    type: 'article',
+  });
 }
