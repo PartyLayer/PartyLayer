@@ -62,7 +62,7 @@ export async function GET(request: Request, { params }: Context) {
         ...CORS,
         'Content-Type': 'application/octet-stream',
         // A published version never changes.
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
       },
     });
   }
