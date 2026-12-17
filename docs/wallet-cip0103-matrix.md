@@ -47,7 +47,7 @@ passed PartyLayer's compatibility and live acceptance checks.
 | `@console-wallet/dapp-sdk` | 2.2.8 | 3.0.0 | The legacy wrapper pins 2.2.8 for callback-first subscriptions. Published versions 2.4.0 and 3.0.0 require subscription options and return unsubscribe handlers. The default kit connects through native announce. |
 | `@cantor8/wallet-connect-sdk` | 0.9.0 | 0.9.0 | The kit uses the published message signing and combined transaction submission methods. |
 | `@edel-finance/supanova-connect` | 0.9.0 | 0.9.0 | The private bundle uses Titan Labs Limited's published browser provider. The vendor React entry is excluded. |
-| `@k2flabs/walley-dapp-sdk` | 1.2.0 | 1.2.0 | Current; preserve its `@canton-network/dapp-sdk ^0.24.0` peer. |
+| `@k2flabs/walley-dapp-sdk` | 1.2.0 | 1.2.0 | Current. It declares a `@canton-network/dapp-sdk ^0.24.0` peer but its published code imports only `@canton-network/core-rpc-errors` and `@canton-network/core-splice-provider`, so `@partylayer/sdk` no longer pins that peer (removed 2026-12-17); npm and pnpm install it for Walley on their own. |
 | `@lithiumdigital/cauri-dapp-sdk` | 0.2.0 | 0.2.0 | Current. |
 | `@oneswap/wallet-cip0103-adapter` | 0.2.0 (test only) | 0.2.0 | Its `@partylayer/core ^0.12.1` peer excludes core 0.16. It is a development-only protocol oracle; the runtime uses an independent hosted profile. |
 | `@vala-wallet/dapp-sdk` | 0.1.0 | 0.1.0 | Current; contradictory command IDs are rejected at the shared SDK/provider boundary. |
