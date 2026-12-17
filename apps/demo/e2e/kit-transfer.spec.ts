@@ -143,7 +143,7 @@ for (const wallet of wallets) {
   });
 }
 
-test('the kit playground opens the transfer test for the selected network', async ({ page }) => {
+test('the actions lab links the Devnet transfer test and keeps Mainnet off', async ({ page }) => {
   await page.goto('/kit-demo');
   const section = page.getByRole('region', { name: 'Transfer test' });
   await expect(section.getByRole('link', { name: 'Open Devnet transfer test' })).toHaveAttribute('href', '/kit-demo/transfer/devnet');
@@ -151,9 +151,12 @@ test('the kit playground opens the transfer test for the selected network', asyn
   await picker.click();
   await page.getByRole('option', { name: /Mainnet/ }).click();
   await expect(page).toHaveURL(/network=mainnet/);
+  // The Actions lab does not start Mainnet transfers: the card is disabled with
+  // the reason and offers no start button or link. The dedicated page stays.
   await expect(section).toContainText('Mainnet transfers move real Canton Coin.');
-  await section.getByRole('link', { name: 'Open Mainnet transfer test' }).click();
-  await expect(page).toHaveURL(/\/kit-demo\/transfer\/mainnet$/);
+  await expect(section.getByRole('link', { name: /transfer test/ })).toHaveCount(0);
+  await expect(section.getByRole('button', { name: /^Start the/ })).toHaveCount(0);
+  await page.goto('/kit-demo/transfer/mainnet');
   await expect(page.getByRole('heading', { name: 'Mainnet transfer test' })).toBeVisible();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://partylayer.xyz/kit-demo/transfer/mainnet');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);

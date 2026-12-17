@@ -173,6 +173,36 @@ export async function verifyTransferWalletAccess(
   if (rows.length > 0) readHolding(rows[0], partyId);
 }
 
+/**
+ * The read-only request for a party's token standard holdings at a ledger
+ * offset, for `useLedgerApi()`: the HoldingV1 interface by its package-name
+ * selector, at most `holdingLimit` rows.
+ */
+export function holdingsRequest(partyId: string, offset: number) {
+  return {
+    requestMethod: 'POST' as const,
+    resource: '/v2/state/active-contracts',
+    query: { limit: holdingLimit },
+    body: holdingReadBody(partyId, offset),
+  };
+}
+
+/**
+ * The holdings in a `holdingsRequest` answer, each checked to belong to the
+ * party. Throws on an unknown shape or an answer that may be incomplete, so a
+ * partial list is never shown as the balance.
+ */
+export function parseHoldingsSnapshot(result: unknown, partyId: string): { cid: string; holding: ReturnType<typeof parseTokenHoldingV1> }[] {
+  const snapshot = parseLedgerApiResponse(result);
+  const wrapped = record(snapshot);
+  const rows = Array.isArray(snapshot) ? snapshot : wrapped?.activeContracts;
+  if (!Array.isArray(rows)) throw new Error('The wallet did not return an active holdings response.');
+  if (rows.length >= holdingLimit || wrapped?.nextPageToken || wrapped?.truncated === true || wrapped?.hasMore === true || wrapped?.complete === false) {
+    throw new Error('The wallet returned more holdings than one read covers.');
+  }
+  return rows.map(row => readHolding(row, partyId));
+}
+
 function holdingReadBody(partyId: string, offset: number): Json {
   return {
     activeAtOffset: offset,

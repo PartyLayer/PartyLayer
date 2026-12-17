@@ -44,8 +44,9 @@ test.describe('Full Connect Flow — Kit Demo', () => {
     await expect(connectBtn).toBeVisible({ timeout: 15000 });
     await connectBtn.click();
 
-    // Modal should appear
-    const modal = page.locator('[role="dialog"][aria-label="Connect Wallet"]');
+    // Modal should appear. By role, so only the dialog a visitor can reach
+    // counts: the playground also stages an inert, aria-hidden picker.
+    const modal = page.getByRole('dialog', { name: 'Connect Wallet' });
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // "CIP-0103 Native" section header should be present
@@ -111,7 +112,7 @@ test.describe('Full Connect Flow — Kit Demo', () => {
     await page.waitForLoadState('networkidle');
 
     // Wait for the page to fully load
-    await page.getByRole('heading', { name: /One SDK for every/i }).waitFor({ timeout: 15000 });
+    await page.getByRole('heading', { level: 1, name: 'Canton wallet connection playground' }).waitFor({ timeout: 15000 });
 
     // Check if session was restored
     // Note: Session restore depends on adapter support + localStorage persistence.

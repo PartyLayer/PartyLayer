@@ -103,7 +103,8 @@ function Transfer({ instrument, network }: { instrument: TokenInstrumentId; netw
   </>;
 }
 
-function TransferPanel({ network }: { network: CantonCoinNetwork }) {
+/** The transfer test for the page's live session; also used by the /kit-demo Actions lab. */
+export function TransferPanel({ network }: { network: CantonCoinNetwork }) {
   const deployment = cantonCoinNetworks[network];
   const { label, networkId } = deployment;
   const session = useClientSession();

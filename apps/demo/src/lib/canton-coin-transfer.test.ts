@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CIP0103Provider, Session } from '@partylayer/core';
 import type { TransactionFlowRecord } from '@partylayer/react';
-import { cantonCoinNetworks, confirmCantonCoinTransfer, createReviewedTransferStore, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer,
+import { cantonCoinNetworks, confirmCantonCoinTransfer, createReviewedTransferStore, holdingsRequest, parseHoldingsSnapshot, prepareCantonCoinTransfer, readCantonCoinInstrument, resolveAcknowledgedTransfer,
   transferUpdateId, verifyTransferWalletAccess, type ExpectedTransfer } from './canton-coin-transfer';
 
 const sender = `alice::1220${'1'.repeat(64)}`;
@@ -364,4 +364,18 @@ test('keeps reviewed transfers across a reload and ignores tampered or foreign e
   assert.equal(reviews.load(commandId), undefined);
   reviews.save(recent);
   assert.equal(reviews.load(commandId)?.commandId, commandId);
+});
+
+test('builds the read-only holdings request and parses only a complete answer for the party', () => {
+  const request = holdingsRequest(sender, 42);
+  assert.equal(request.requestMethod, 'POST');
+  assert.equal(request.resource, '/v2/state/active-contracts');
+  assert.deepEqual(request.query, { limit: 1000 });
+  assert.equal(request.body.activeAtOffset, 42);
+  assert.deepEqual(Object.keys(request.body.eventFormat as object), ['filtersByParty', 'verbose']);
+  const rows = parseHoldingsSnapshot({ response: JSON.stringify({ activeContracts: [holding('a', '1.5'), holding('b', '0.25')] }) }, sender);
+  assert.deepEqual(rows.map(row => [row.cid, row.holding.amount]), [['a', '1.5'], ['b', '0.25']]);
+  assert.throws(() => parseHoldingsSnapshot({ response: JSON.stringify({ activeContracts: [], nextPageToken: 'more' }) }, sender), /more holdings/);
+  assert.throws(() => parseHoldingsSnapshot({ response: JSON.stringify({ unexpected: true }) }, sender), /active holdings response/);
+  assert.throws(() => parseHoldingsSnapshot({ response: JSON.stringify({ activeContracts: [holding('c', '1')] }) }, receiver));
 });
