@@ -4,8 +4,8 @@ navTitle: 'Migration'
 description: 'Migrate PartyLayer React providers, hooks and native CIP-0103 sessions with current setup examples, offline diagnostics and a production verification checklist.'
 appliesTo:
   - '@partylayer/react >=3.6.1'
-  - '@partylayer/sdk >=0.24.1'
-lastVerified: '2026-12-15'
+  - '@partylayer/sdk >=0.25.0'
+lastVerified: '2026-12-17'
 ---
 
 This guide helps you upgrade a PartyLayer app on the Canton Network to the current `@partylayer/react` and `@partylayer/sdk` releases (listed on [Installation](/docs/installation#versions)). Start from a working app and a committed lockfile, and work on a branch. Carry over your network, wallet, theme and authentication settings before you replace a connection boundary.
@@ -78,6 +78,15 @@ The two entry points have different return shapes: the main-entry `useConnect()`
 CIP-0103 wallets connect through one generic path; do not restore another identity from a UI cache. A session cached by an older version without the provider hint needs one explicit reconnect, and a failed live account or network check never shows an old connected account. After the upgrade, users of some hosted wallets, such as OneSwap, connect once more because the earlier session is not restored.
 
 `client.asProvider()` Ledger API requests now return the wallet's raw JSON. Remove the old `JSON.parse(result.response)` only on that path: `client.ledgerApi()` and the SDK ledger hooks keep their `{ response: string }` result. Accounts, key metadata and transaction events keep the wallet's own CIP-0103 shape. Never resubmit a transaction automatically after a timeout or a command-ID mismatch; treat the outcome as unknown and check the ledger.
+
+With `@partylayer/provider` 0.8 and `@partylayer/sdk` 0.25, the provider follows the reference dApp SDK exactly. Update code that calls the provider directly:
+
+- `signMessage` returns `{ signature }`, not a bare string. Replace `const sig = await provider.request({ method: 'signMessage', ... })` with `const { signature } = await provider.request(...)`. `client.signMessage()` and `useSignMessage` are unchanged.
+- `ledgerApi` on the provider returns the parsed body on every wallet; `client.ledgerApi()` keeps `{ response: string }`.
+- `connect` and `isConnected` include `isNetworkConnected`, and `disconnect` and `prepareExecute` return `null`.
+- `connected` is emitted only by an asynchronous (remote) wallet, with a `StatusEvent`. Listen to `statusChanged` for every wallet.
+- A disconnected `statusChanged` carries its reason in `connection.reason`, not at the top level.
+- Error codes from a wallet: `-32003` is `TRANSACTION_REJECTED` for every method, and a timeout is `-32002` with `data.originalCode: 'TIMEOUT'`.
 
 ## Which wallet classes are deprecated? [#deprecated-wallet-classes]
 

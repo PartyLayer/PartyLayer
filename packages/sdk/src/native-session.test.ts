@@ -337,7 +337,7 @@ describe('public SDK native-owner integration', () => {
     await c.connect({ walletId: toWalletId('native-test') });
     expect(
       await c.asProvider().request({ method: 'signMessage', params: { message: 'hello' } })
-    ).toBe('test-signature');
+    ).toEqual({ signature: 'test-signature' });
     expect(f.request).toHaveBeenCalledWith({
       method: 'signMessage',
       params: { message: 'aGVsbG8=' },

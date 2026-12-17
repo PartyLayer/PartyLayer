@@ -30,7 +30,11 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
   REGISTRY_SCHEMA_INVALID: JSON_RPC_ERRORS.INTERNAL_ERROR,
   INTERNAL_ERROR: JSON_RPC_ERRORS.INTERNAL_ERROR,
   NETWORK_MISMATCH: JSON_RPC_ERRORS.INVALID_INPUT,
-  TIMEOUT: JSON_RPC_ERRORS.INVALID_INPUT,
+  // A wait that ran out: the reference dApp SDK reports it as -32002
+  // (`rpcErrors.resourceUnavailable`, @canton-network/dapp-sdk 1.12.0
+  // dist/index.js:319-322). -32000 means invalid input. `data.originalCode`
+  // keeps TIMEOUT apart from the other -32002 causes.
+  TIMEOUT: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
   // Traffic allowance exhausted maps to the spec's limit-exceeded code. CIP-0103's
   // own table lists -32005 as the limit exceeded semantic; it was defined but unused
   // until now, so no proprietary code is introduced.
@@ -80,8 +84,15 @@ const RPC_TO_ERROR_CODE: Partial<Record<number, ErrorCode>> = {
   [JSON_RPC_ERRORS.METHOD_NOT_FOUND]: 'CAPABILITY_NOT_SUPPORTED',
   [JSON_RPC_ERRORS.RESOURCE_NOT_FOUND]: 'WALLET_NOT_FOUND',
   [JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE]: 'WALLET_NOT_INSTALLED',
-  [JSON_RPC_ERRORS.TRANSACTION_REJECTED]: 'USER_REJECTED',
-  [JSON_RPC_ERRORS.INVALID_INPUT]: 'TIMEOUT',
+  // -32003 is "rejected by the signing provider or the ledger", for any
+  // method. A user's refusal is 4001, never -32003.
+  [JSON_RPC_ERRORS.TRANSACTION_REJECTED]: 'TRANSACTION_REJECTED',
+  [JSON_RPC_ERRORS.METHOD_NOT_SUPPORTED]: 'CAPABILITY_NOT_SUPPORTED',
+  // Malformed or invalid requests: the caller must change the request.
+  [JSON_RPC_ERRORS.INVALID_INPUT]: 'INVALID_REQUEST',
+  [JSON_RPC_ERRORS.INVALID_PARAMS]: 'INVALID_REQUEST',
+  [JSON_RPC_ERRORS.INVALID_REQUEST]: 'INVALID_REQUEST',
+  [JSON_RPC_ERRORS.PARSE_ERROR]: 'INVALID_REQUEST',
   [JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED]: 'INSUFFICIENT_TRAFFIC',
 };
 
@@ -171,12 +182,11 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
       (submitted && (err.code === JSON_RPC_ERRORS.INTERNAL_ERROR || err.code === RPC_ERRORS.DISCONNECTED))) {
     return new SubmissionOutcomeUnknownError(err.message, details, err);
   }
-  // -32003 from a submission is CIP-0103's "the signing provider or the ledger
-  // rejected it": a definite failure, not a user rejection. transactionStatus
-  // 'failed' is exactly what the forward map turns into -32003, so a round
-  // trip that carries it keeps it, whatever originalCode says.
-  const status = (err.data as { details?: { transactionStatus?: unknown } } | null | undefined)?.details?.transactionStatus;
-  if (err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED && (bare || status === 'failed' || (status === 'rejected' && original !== 'USER_REJECTED'))) {
+  // -32003 is CIP-0103's "the signing provider or the ledger rejected it", for
+  // any method: a definite failure, never a user rejection (that is 4001). The
+  // reference SDK documents the same split for signMessage and
+  // prepareExecuteAndWait (@canton-network/dapp-sdk 1.12.0 dist/index.js:1318-1332).
+  if (err.code === JSON_RPC_ERRORS.TRANSACTION_REJECTED && original !== 'USER_REJECTED') {
     return new TransactionRejectedError(err.message, err, { ...details, transactionStatus: 'failed' });
   }
   // Otherwise a round trip keeps the PartyLayer code it started with.

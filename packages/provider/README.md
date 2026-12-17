@@ -60,8 +60,8 @@ const account = await provider.request({ method: 'getPrimaryAccount' });
 
 ### Client compatibility bridge
 
-The bridge projects the active SDK party, retains the legacy `{ response: string }`
-Ledger API result, and emits transaction states only with genuine evidence. It does
+The bridge projects the active SDK party, returns the parsed Ledger API body as
+CIP-0103 defines it, and emits transaction states only with genuine evidence. It does
 not establish full account/key enumeration or complete native protocol ownership.
 See [alignment and limits](https://github.com/PartyLayer/PartyLayer/blob/main/docs/CIP-0103-ALIGNMENT.md) before relying on it
 as an exact standard wire implementation.
@@ -89,7 +89,8 @@ await provider.request({ method: 'status' });
 provider.on('statusChanged', (status) => { /* connection state changed */ });
 provider.on('accountsChanged', (accounts) => { /* accounts updated */ });
 provider.on('txChanged', (tx) => { /* transaction lifecycle update */ });
-provider.on('connected', (result) => { /* async connect completed */ });
+provider.on('messageSignature', (event) => { /* message signature lifecycle */ });
+provider.on('connected', (status) => { /* async (remote) wallets: login completed; a StatusEvent */ });
 ```
 
 ---

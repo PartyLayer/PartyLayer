@@ -224,8 +224,9 @@ For browser-native connections, account methods return real wallet accounts and
 key metadata; Ledger API requests forward path/query/header fields and return raw
 JSON. The official discovery client owns that native connection. Message signing
 retains the reviewed encoding/normalization policy. Existing compatibility
-integrations and explicit `createProviderBridge(client)` preserve their old
-one-party/`{ response: string }` behavior. `client.ledgerApi()` is unchanged.
+integrations and explicit `createProviderBridge(client)` keep their one-party
+projection and return the parsed Ledger API body. `client.ledgerApi()` is unchanged
+and keeps `{ response: string }`.
 Migrate native `asProvider` ledger consumers to use raw JSON instead of parsing
 `result.response`. Genuine native events pass through; the compatibility bridge
 requires real signature or ledger update/offset evidence for signed/executed events.

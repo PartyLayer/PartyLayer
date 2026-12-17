@@ -353,7 +353,8 @@ export async function discoverAnnouncedProviders(
     onAnnounce as EventListener,
   );
   try {
-    window.dispatchEvent(new CustomEvent(CANTON_REQUEST_PROVIDER_EVENT));
+    // `detail: {}`, as the reference SDK sends it: a wallet may read fields of it.
+    window.dispatchEvent(new CustomEvent(CANTON_REQUEST_PROVIDER_EVENT, { detail: {} }));
     await new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
   } finally {
     window.removeEventListener(
@@ -445,7 +446,8 @@ export function subscribeAnnouncedProviders(
     onAnnounce as EventListener,
   );
   if (options.requestOnSubscribe !== false) {
-    window.dispatchEvent(new CustomEvent(CANTON_REQUEST_PROVIDER_EVENT));
+    // `detail: {}`, as the reference SDK sends it: a wallet may read fields of it.
+    window.dispatchEvent(new CustomEvent(CANTON_REQUEST_PROVIDER_EVENT, { detail: {} }));
   }
   return () =>
     window.removeEventListener(

@@ -26,10 +26,13 @@ describe('toProviderRpcError', () => {
     expect(result).toBeInstanceOf(ProviderRpcError);
   });
 
-  it('should map TimeoutError to -32000', () => {
+  it('should map TimeoutError to -32002, as the reference dApp SDK reports a timeout', () => {
     const err = new TimeoutError('connect', 30000);
     const result = toProviderRpcError(err);
-    expect(result.code).toBe(JSON_RPC_ERRORS.INVALID_INPUT);
+    expect(result.code).toBe(JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+    expect(result.data).toMatchObject({ originalCode: 'TIMEOUT' });
+    // A round trip outside a submission is still a TIMEOUT.
+    expect(toPartyLayerError(result, { method: 'connect' }).code).toBe('TIMEOUT');
   });
 
   it('keeps a wallet JSON-RPC code the client recorded, but never over an unknown outcome', () => {
@@ -116,7 +119,8 @@ describe('regression: every previously mapped code is unchanged', () => {
     REGISTRY_SCHEMA_INVALID: JSON_RPC_ERRORS.INTERNAL_ERROR,
     INTERNAL_ERROR: JSON_RPC_ERRORS.INTERNAL_ERROR,
     NETWORK_MISMATCH: JSON_RPC_ERRORS.INVALID_INPUT,
-    TIMEOUT: JSON_RPC_ERRORS.INVALID_INPUT,
+    // -32000 was "invalid input"; a timeout is -32002, as the reference SDK reports it.
+    TIMEOUT: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
   };
 
   it('forward maps TRANSACTION_REJECTED to -32003 and INVALID_REQUEST to -32602', () => {
@@ -143,11 +147,18 @@ describe('regression: every previously mapped code is unchanged', () => {
     [JSON_RPC_ERRORS.METHOD_NOT_FOUND, 'CAPABILITY_NOT_SUPPORTED'],
     [JSON_RPC_ERRORS.RESOURCE_NOT_FOUND, 'WALLET_NOT_FOUND'],
     [JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, 'WALLET_NOT_INSTALLED'],
-    [JSON_RPC_ERRORS.TRANSACTION_REJECTED, 'USER_REJECTED'],
-    [JSON_RPC_ERRORS.INVALID_INPUT, 'TIMEOUT'],
+    // CIP-0103: -32003 is a rejection by the signing provider or the ledger, never the user.
+    [JSON_RPC_ERRORS.TRANSACTION_REJECTED, 'TRANSACTION_REJECTED'],
+    // CIP-0103: -32000 is "invalid input", not a timeout.
+    [JSON_RPC_ERRORS.INVALID_INPUT, 'INVALID_REQUEST'],
+    [JSON_RPC_ERRORS.INVALID_PARAMS, 'INVALID_REQUEST'],
+    [JSON_RPC_ERRORS.INVALID_REQUEST, 'INVALID_REQUEST'],
+    [JSON_RPC_ERRORS.PARSE_ERROR, 'INVALID_REQUEST'],
+    [JSON_RPC_ERRORS.METHOD_NOT_SUPPORTED, 'CAPABILITY_NOT_SUPPORTED'],
+    [JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED, 'INSUFFICIENT_TRAFFIC'],
   ];
 
-  it('reverse maps every legacy code exactly as before', () => {
+  it('reverse maps every CIP-0103 code to its meaning', () => {
     for (const [rpcCode, expected] of REVERSE) {
       const result = toPartyLayerError(new ProviderRpcError('x', rpcCode), { method: 'connect' });
       expect(result.code, `reverse ${rpcCode}`).toBe(expected);
@@ -276,8 +287,13 @@ describe('reverse mapping of -32000 and -32003 from a possible submission', () =
     expect(toProviderRpcError(result).code).toBe(JSON_RPC_ERRORS.TRANSACTION_REJECTED);
   });
 
-  it('keeps the existing mappings for a method that dispatches no command', () => {
-    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.INVALID_INPUT), { method: 'ledgerApi' }).code).toBe('TIMEOUT');
-    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.TRANSACTION_REJECTED), { method: 'signMessage' }).code).toBe('USER_REJECTED');
+  it('maps -32000 to INVALID_REQUEST and -32003 to TRANSACTION_REJECTED for a method that dispatches no command', () => {
+    expect(toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.INVALID_INPUT), { method: 'ledgerApi' }).code).toBe('INVALID_REQUEST');
+    for (const method of ['signMessage', 'ledgerApi', 'getPrimaryAccount']) {
+      const result = toPartyLayerError(new ProviderRpcError('x', JSON_RPC_ERRORS.TRANSACTION_REJECTED), { method });
+      expect(result.code, method).toBe('TRANSACTION_REJECTED');
+    }
+    // A user's refusal stays 4001 → USER_REJECTED.
+    expect(toPartyLayerError(new ProviderRpcError('x', RPC_ERRORS.USER_REJECTED), { method: 'signMessage' }).code).toBe('USER_REJECTED');
   });
 });

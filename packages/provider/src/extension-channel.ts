@@ -159,10 +159,11 @@ export function createExtensionChannelProvider(
     const notification = event.data as { type?: string; target?: string; request?: { id?: unknown; jsonrpc?: string; method?: string; params?: unknown } } | undefined;
     if (notification?.type === SPLICE_WALLET_REQUEST && notification.request?.jsonrpc === '2.0' &&
         notification.request.id == null && (!target || notification.target === target)) {
+      // Every notification the wallet pushes is an event of that name, as the
+      // reference transport forwards it (@canton-network/core-provider-dapp
+      // DappSyncProvider: `emit(method, params)`), including `messageSignature`.
       const method = notification.request.method;
-      if (method && ['statusChanged', 'accountsChanged', 'txChanged', 'connected'].includes(method)) {
-        eventBus.emit(method, notification.request.params);
-      }
+      if (typeof method === 'string' && method) eventBus.emit(method, notification.request.params);
       return;
     }
     const data = event.data as Partial<SpliceResponseMessage> | undefined;

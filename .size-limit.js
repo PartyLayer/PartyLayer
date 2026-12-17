@@ -105,7 +105,8 @@ module.exports = [
     // the orbit stage, the dotted QR with the logo inset and the dev-only
     // WalletConnect setup row.
     // 2026-12-14 polish: 44.19 kB (explainer, Get a Wallet, trace ring, keyboard list, offline).
-    limit: '44.35 kB',
+    // 2026-12-17: the native CIP-0103 connector reads SignMessageResult { signature }. 44.37 kB.
+    limit: '44.5 kB',
   },
   {
     // Ceiling over everything, every lazy chunk inlined (all 12 lazy catalogs, the
@@ -768,6 +769,11 @@ module.exports = [
     // Loop and Nightly leave the eager default list (#411).
     // MERGED, #411's generic Loop/Nightly default plus main's WalletConnect
     // setup check (#412): 66.28 kB measured. 66.6 kB leaves ~0.3 kB of headroom.
-    limit: '66.6 kB',
+    // 2026-12-17 CIP-0103 reference parity: the provider answers with the
+    // wallet's own ConnectResult, reports a native disconnect as the wallet's
+    // status, forwards messageSignature, parses the bridge Ledger API body and
+    // maps every CIP-0103 error code as the reference dApp SDK does (~0.55 kB).
+    // Measured 67.15 kB.
+    limit: '67.45 kB',
   },
 ];

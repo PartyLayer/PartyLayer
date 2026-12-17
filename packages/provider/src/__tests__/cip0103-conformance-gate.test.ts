@@ -188,17 +188,18 @@ describe('CIP-0103 Conformance Gate', () => {
       expect(result.partyId.length).toBeGreaterThan(0);
     });
 
-    it('signMessage → string signature', async () => {
+    it('signMessage → SignMessageResult { signature }', async () => {
       const p = createProviderBridge(createMockClient());
-      const result = await p.request<string>({ method: 'signMessage', params: { message: 'test' } });
-      expect(typeof result).toBe('string');
-      expect(result.length).toBeGreaterThan(0);
+      const result = await p.request<{ signature: string }>({ method: 'signMessage', params: { message: 'test' } });
+      expect(Object.keys(result)).toEqual(['signature']);
+      expect(typeof result.signature).toBe('string');
+      expect(result.signature.length).toBeGreaterThan(0);
     });
 
-    it('disconnect → undefined', async () => {
+    it('disconnect → null', async () => {
       const p = createProviderBridge(createMockClient());
       const result = await p.request({ method: 'disconnect' });
-      expect(result).toBeUndefined();
+      expect(result).toBeNull();
     });
   });
 
@@ -316,6 +317,7 @@ describe('CIP-0103 Conformance Gate', () => {
   describe('GATE: Error model compliance', () => {
     it('all errors are ProviderRpcError with numeric code', async () => {
       const client = createMockClient({
+        getActiveSession: vi.fn(async () => null),
         connect: vi.fn(async () => { throw new Error('generic failure'); }),
       });
       const p = createProviderBridge(client);
@@ -408,7 +410,7 @@ describe('CIP-0103 Conformance Gate', () => {
       expect(accounts[0].partyId).toBe('p1');
     });
 
-    it('session:connected → connected event with { isConnected: true }', () => {
+    it('session:connected → no connected event (async wallets emit their own)', () => {
       const { client, fire } = createClientWithEvents();
       const p = createProviderBridge(client);
       const fn = vi.fn();
@@ -419,8 +421,7 @@ describe('CIP-0103 Conformance Gate', () => {
         session: { partyId: 'p1', network: 'devnet' },
       });
 
-      expect(fn).toHaveBeenCalledTimes(1);
-      expect(fn.mock.calls[0][0]).toMatchObject({ isConnected: true });
+      expect(fn).not.toHaveBeenCalled();
     });
 
     it('session:disconnected → statusChanged with isConnected: false', () => {
@@ -442,11 +443,12 @@ describe('CIP-0103 Conformance Gate', () => {
   describe('GATE: ledgerApi handling', () => {
     it('proxies when client supports it', async () => {
       const p = createProviderBridge(createMockClient());
-      const result = await p.request<{ response: string }>({
+      const result = await p.request<Record<string, unknown>>({
         method: 'ledgerApi',
         params: { requestMethod: 'GET', resource: '/v1/state/acs' },
       });
-      expect(typeof result.response).toBe('string');
+      // LedgerApiResult: the parsed response body.
+      expect(result).toEqual({ method: 'GET', resource: '/v1/state/acs' });
     });
 
     it('throws UNSUPPORTED_METHOD (4200) when client lacks ledgerApi', async () => {

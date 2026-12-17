@@ -36,8 +36,10 @@ export function assertPrimaryParty(account: { partyId?: unknown } | null | undef
  * The wallet's payout-preapproval report from its primary account, copied only
  * when present and well formed. Never inferred: absent stays absent.
  */
-export function preapprovalOf(account: { hasPreapproval?: unknown; utilityPreapprovalAdmins?: unknown }):
+export function preapprovalOf(wallet: object):
   { hasPreapproval?: boolean; utilityPreapprovalAdmins?: string[] } {
+  // PartyLayer extension fields, outside the CIP-0103 Wallet type.
+  const account = wallet as { hasPreapproval?: unknown; utilityPreapprovalAdmins?: unknown };
   const admins = account.utilityPreapprovalAdmins;
   return {
     ...(typeof account.hasPreapproval === 'boolean' ? { hasPreapproval: account.hasPreapproval } : {}),

@@ -14,6 +14,7 @@
 import type {
   CIP0103Provider,
   CIP0103ConnectResult,
+  CIP0103StatusEvent,
   CIP0103TxChangedEvent,
   CIP0103TxStatus,
 } from '@partylayer/core';
@@ -71,24 +72,43 @@ export async function handleAsyncConnect(
         reject(
           new ProviderRpcError(
             'Async connect timed out',
-            JSON_RPC_ERRORS.INVALID_INPUT,
-            { timeoutMs },
+            JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
+            { timeoutMs, originalCode: 'TIMEOUT' },
           ),
         );
       }
     }, timeoutMs);
 
-    const onConnected = (result: CIP0103ConnectResult) => {
+    // CIP-0103: the `connected` payload is a StatusEvent (the same payload as
+    // `statusChanged`); its `connection` is the ConnectResult. A wallet that
+    // sends the bare ConnectResult is read as well.
+    const onConnected = (payload: CIP0103StatusEvent | CIP0103ConnectResult) => {
       if (!settled) {
+        const connection = connectionOf(payload);
+        if (!connection) return;
         settled = true;
         clearTimeout(timer);
         walletProvider.removeListener(CIP0103_EVENTS.CONNECTED, onConnected);
-        resolve(result);
+        resolve(connection);
       }
     };
 
     walletProvider.on(CIP0103_EVENTS.CONNECTED, onConnected);
   });
+}
+
+/** The ConnectResult a `connected` payload carries, or undefined when it carries none. */
+function connectionOf(payload: unknown): CIP0103ConnectResult | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const status = payload as { connection?: unknown; isConnected?: unknown; isNetworkConnected?: unknown };
+  const connection = status.connection && typeof status.connection === 'object'
+    ? status.connection as { isConnected?: unknown; isNetworkConnected?: unknown } : status;
+  if (typeof connection.isConnected !== 'boolean') return undefined;
+  return {
+    ...(connection as object),
+    isConnected: connection.isConnected,
+    isNetworkConnected: typeof connection.isNetworkConnected === 'boolean' ? connection.isNetworkConnected : connection.isConnected,
+  } as CIP0103ConnectResult;
 }
 
 // ─── Async PrepareExecute ───────────────────────────────────────────────────
@@ -124,8 +144,8 @@ export async function handleAsyncPrepareExecute(
         reject(
           new ProviderRpcError(
             'Async prepareExecute timed out',
-            JSON_RPC_ERRORS.INVALID_INPUT,
-            { commandId, timeoutMs },
+            JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
+            { commandId, timeoutMs, originalCode: 'TIMEOUT' },
           ),
         );
       }
@@ -147,9 +167,12 @@ export async function handleAsyncPrepareExecute(
           if (event.status === 'failed') {
             reject(
               new ProviderRpcError(
-                'Transaction failed',
-                JSON_RPC_ERRORS.TRANSACTION_REJECTED,
-                { commandId },
+                event.error?.message ?? 'Transaction failed',
+                // The wallet's own CIP-0103 code (4001 user rejection, -32003
+                // rejected by the signing provider or ledger), as the
+                // reference SDK keeps it; -32003 when it reports none.
+                typeof event.error?.code === 'number' ? event.error.code : JSON_RPC_ERRORS.TRANSACTION_REJECTED,
+                { commandId, ...(event.error?.data !== undefined ? { data: event.error.data } : {}) },
               ),
             );
           } else {
