@@ -24,7 +24,7 @@ import { buildCode, changedCount } from './config';
 import { Canvas, useCanvasZoom, useDesktopShell, type CanvasZoom } from './canvas';
 import { Dock } from './dock';
 import { Inspector } from './inspector';
-import { ActionsLab } from './lab';
+import { ActionsLab, AboutPlayground } from './lab';
 import { LanguageControl, LiveConnectButton, Segmented, useCopy, playgroundStyles as s } from './playground';
 import { DEVICES, useStudio, type Device, type Studio } from './use-studio';
 import st from './studio.module.css';
@@ -410,6 +410,7 @@ export default function KitDemoPage() {
         </div>
 
         <ActionsLab control={networkControl} />
+        <AboutPlayground />
 
         <HelpDialog dialog={help} onClose={closeHelp} />
       </PartyLayerKit>

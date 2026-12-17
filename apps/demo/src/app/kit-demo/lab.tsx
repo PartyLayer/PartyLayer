@@ -461,3 +461,49 @@ export function ActionsLab({ control }: { control: DemoNetworkControl }) {
     </section>
   );
 }
+
+// ─── About ──────────────────────────────────────────────────────────────────
+
+const ABOUT_LINKS: { href: string; label: string }[] = [
+  { href: '/docs/quick-start', label: 'Quick start' },
+  { href: '/docs/partylayer-kit', label: 'PartyLayerKit' },
+  { href: '/docs/theming', label: 'Theming' },
+  { href: '/docs/wallets', label: 'Wallets' },
+  { href: '/docs/events', label: 'Events' },
+];
+
+/**
+ * What the playground is, in plain prose below the tool: what it shows, which
+ * network it uses, and what a real connection needs. Rendered on the server,
+ * so search engines and AI agents read more than the controls' labels.
+ */
+export function AboutPlayground() {
+  return (
+    <section className={`${l.lab} ${l.about}`} aria-labelledby="kd-about-title">
+      <div className={l.inner}>
+        <h2 id="kd-about-title" className={l.title}>What this playground shows</h2>
+        <p className={l.lede}>
+          This playground runs the real <code>PartyLayerKit</code> from <code>@partylayer/react</code>. Change the theme, the
+          picker layout, the wallet order, the language or the account button in the inspector, and the preview and the live
+          Connect Wallet button update at once. The Code panel shows the <code>PartyLayerKit</code> props for exactly the
+          options you changed, ready to paste into a React or Next.js app, or start a new app with <code>create-partylayer-app</code>.
+        </p>
+        <p className={l.lede}>
+          The playground opens on Devnet; switch to Testnet or Mainnet in the toolbar. The wallets come from the PartyLayer
+          registry for the selected network and channel. Picker states in the simulator are staged with listed wallets and
+          sample outcomes; the Live button is never simulated.
+        </p>
+        <p className={l.lede}>
+          For a real connection you need a supported Canton wallet on the selected network: a browser extension that announces
+          itself over CIP-0103, such as Console Wallet or Send, or a popup or mobile wallet such as 5N Loop. Your wallet asks
+          before anything is signed or sent. The Actions lab runs real requests through that session: sign a message, read the
+          ledger, and on Devnet or Testnet send a test transfer of at most 1 CC.
+        </p>
+        <nav aria-label="Read more in the docs" className={l.readMore}>
+          <span>Read more</span>
+          {ABOUT_LINKS.map((x) => <a key={x.href} href={x.href} className={l.link}>{x.label}</a>)}
+        </nav>
+      </div>
+    </section>
+  );
+}
