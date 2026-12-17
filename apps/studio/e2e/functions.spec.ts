@@ -159,7 +159,7 @@ test('Open in CodeSandbox creates a sandbox', async ({ page, context }) => {
     page.getByRole('button', { name: 'CodeSandbox' }).click(),
   ]);
   await popup.waitForLoadState('domcontentloaded', { timeout: 60_000 }).catch(() => {});
-  await expect.poll(() => popup.url(), { timeout: 60_000 }).toMatch(/codesandbox\.io\/(s|p\/sandbox|p\/devbox)\//);
+  await expect.poll(() => popup.url(), { timeout: 60_000 }).toMatch(/^https:\/\/codesandbox\.io\/(s|p\/sandbox|p\/devbox)\//);
   await popup.close();
 });
 

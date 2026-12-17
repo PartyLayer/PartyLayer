@@ -16,6 +16,9 @@ import { variantsOf } from '../scenarios/definitions';
 import { BRIDGE_PREVIEW } from '../scenarios/sandbox';
 import { useTheme } from './theme';
 import { bridgeMessage, readState, writeState, type WorkbenchState } from './workbench-state';
+
+/** Origins Sandpack serves its preview from (https://<version>-sandpack.codesandbox.io and siblings). */
+const PREVIEW_ORIGIN = /^https:\/\/([a-z0-9-]+\.)*codesandbox\.io$/;
 import { StaticFrame, type PaneView } from './StaticFrame';
 
 const LiveSandbox = dynamic(() => import('./LiveSandbox').then((m) => m.LiveSandbox), {
@@ -140,7 +143,11 @@ export function Workbench({ slug, driver }: WorkbenchProps) {
   }, [state, hydrated, variants]);
 
   // The bridge: answer the preview's "ready", push every change after it.
+  // Only the Sandpack preview frame on this page may talk to it: the sender
+  // must be one of this page's iframes and be served from codesandbox.io, and
+  // replies go to that origin only.
   const previewWindow = useRef<MessageEventSource | null>(null);
+  const previewOrigin = useRef<string | null>(null);
   const message = bridgeMessage(state, driver, theme);
   const latest = useRef(message);
   latest.current = message;
@@ -148,8 +155,12 @@ export function Workbench({ slug, driver }: WorkbenchProps) {
     function onMessage(event: MessageEvent) {
       const data = event.data as { source?: string; type?: string } | null;
       if (!data || data.source !== BRIDGE_PREVIEW || data.type !== 'ready' || !event.source) return;
+      if (!PREVIEW_ORIGIN.test(event.origin)) return;
+      const fromOwnFrame = Array.from(document.querySelectorAll('iframe')).some((f) => f.contentWindow === event.source);
+      if (!fromOwnFrame) return;
       previewWindow.current = event.source;
-      (event.source as Window).postMessage(latest.current, '*');
+      previewOrigin.current = event.origin;
+      (event.source as Window).postMessage(latest.current, event.origin);
     }
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -157,7 +168,8 @@ export function Workbench({ slug, driver }: WorkbenchProps) {
   const serialized = JSON.stringify(message);
   useEffect(() => {
     const target = previewWindow.current as Window | null;
-    if (target && typeof target.postMessage === 'function') target.postMessage(JSON.parse(serialized), '*');
+    const origin = previewOrigin.current;
+    if (target && origin && typeof target.postMessage === 'function') target.postMessage(JSON.parse(serialized), origin);
   }, [serialized]);
 
   const variant = variants.find((v) => v.key === state.variant) ?? variants[0];
