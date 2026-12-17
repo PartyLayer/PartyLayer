@@ -274,13 +274,15 @@ function Sandbox({
       files={files}
       customSetup={{
         dependencies: variant.dependencies,
-        // The @partylayer scope comes from the npm registry, through Studio's
-        // own /npm route (see app/npm/[...path]/route.ts), not from
-        // CodeSandbox's prebuilt package cache, which can lag or fail for a new
-        // release. Every other package still comes from the cache.
+        // The @partylayer scope and the 5N Loop SDK (@fivenorth) come from the
+        // npm registry, through Studio's own /npm route (see
+        // app/npm/[...path]/route.ts), not from CodeSandbox's prebuilt package
+        // cache or the public CDN: a new release can lag or fail there, and a
+        // slow Loop SDK left Loop out of the picker. Everything else still
+        // comes from the cache.
         npmRegistries: [
           {
-            enabledScopes: ['@partylayer'],
+            enabledScopes: ['@partylayer', '@fivenorth'],
             limitToScopes: true,
             registryUrl: scopeRegistry(),
             proxyEnabled: false,
