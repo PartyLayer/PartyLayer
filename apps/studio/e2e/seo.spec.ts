@@ -87,7 +87,12 @@ test('the /npm route serves the @partylayer scope with CORS, and nothing else', 
   expect(tarball).toContain('/npm/@partylayer/react/-/react-');
   expect((await request.get(new URL(tarball).pathname)).status()).toBe(200);
 
-  for (const path of ['/npm/react', '/npm/@partylayer%2f..%2fsecret', '/npm/@partylayer/..%2f..%2fetc%2fpasswd', '/npm/@evil/pkg', '/npm/@partylayer/react/-/other.tgz']) {
+  // The 5N Loop SDK is served too, with tarball URLs pointing back here; no
+  // other @fivenorth package is.
+  const loop = await request.get('/npm/@fivenorth%2floop-sdk', { headers: { Accept: 'application/vnd.npm.install-v1+json' } });
+  expect(loop.status()).toBe(200);
+  expect(await loop.text()).toContain('/npm/@fivenorth/loop-sdk/-/loop-sdk-');
+  for (const path of ['/npm/react', '/npm/@partylayer%2f..%2fsecret', '/npm/@partylayer/..%2f..%2fetc%2fpasswd', '/npm/@evil/pkg', '/npm/@partylayer/react/-/other.tgz', '/npm/@fivenorth%2fother', '/npm/@fivenorth/loop-sdk/-/other.tgz', '/npm/@fivenorth/loop-sdk-evil']) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
   expect((await request.post('/npm/@partylayer%2freact', { data: {} })).status()).toBe(405);

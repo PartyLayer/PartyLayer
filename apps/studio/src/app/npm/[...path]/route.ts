@@ -6,11 +6,16 @@
 // errors for @partylayer/react 3.6.1). Studio's sandboxes therefore fetch the
 // @partylayer scope as a registry (LiveSandbox's npmRegistries). The bundler
 // sends a CORS preflight that registry.npmjs.org does not answer, so the
-// requests come here. Only GET of @partylayer metadata and tarballs is served;
-// anything else is a 404.
+// requests come here. Only GET of the allowed packages' metadata and tarballs
+// is served: the @partylayer scope, and @fivenorth/loop-sdk, the official 5N Loop
+// SDK the SDK loads for Loop (from the public CDN it sometimes arrived too late
+// and Loop was left out of the picker). Anything else is a 404.
 const UPSTREAM = 'https://registry.npmjs.org';
-const NAME = /^@partylayer\/[a-z0-9][a-z0-9._-]*$/;
-const TARBALL = /^(@partylayer\/[a-z0-9][a-z0-9._-]*)\/-\/[a-z0-9][a-z0-9._-]*-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tgz$/;
+const PACKAGE = '(?:@partylayer\\/[a-z0-9][a-z0-9._-]*|@fivenorth\\/loop-sdk)';
+const NAME = new RegExp(`^${PACKAGE}$`);
+const TARBALL = new RegExp(`^(${PACKAGE})\\/-\\/[a-z0-9][a-z0-9._-]*-\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?\\.tgz$`);
+/** Scopes whose tarball URLs in the metadata point back here. */
+const SCOPES = ['@partylayer', '@fivenorth'];
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -43,7 +48,8 @@ export async function GET(request: Request, { params }: Context) {
     if (!upstream.ok) return new Response(upstream.statusText, { status: upstream.status, headers: CORS });
     // Point tarballs here too, so every request the bundler makes for the
     // scope gets the same CORS answer.
-    const body = (await upstream.text()).replaceAll(`${UPSTREAM}/@partylayer/`, `${origin}/npm/@partylayer/`);
+    let body = await upstream.text();
+    for (const scope of SCOPES) body = body.replaceAll(`${UPSTREAM}/${scope}/`, `${origin}/npm/${scope}/`);
     return new Response(body, {
       headers: {
         ...CORS,
