@@ -19,16 +19,16 @@ PartyLayer is the CIP-0103 connection layer for Canton wallets. It connects the 
 
 ## Step 1: How do I try it with nothing installed? [#step-1-studio]
 
-The fastest first look is [PartyLayer Studio](https://studio.partylayer.xyz), a Sandpack workbench that runs in the browser with nothing to install. It runs scenarios against a mock CIP-0103 wallet, including:
+The fastest first look is [PartyLayer Studio](https://studio.partylayer.xyz), a Sandpack workbench that runs in the browser with nothing to install. It runs the current PartyLayer packages against the mock CIP-0103 wallet from `@partylayer/testing`, in these scenarios:
 
-- Connect a wallet and read the session.
-- Sign a message.
-- Submit a prepared transaction.
-- Session resilience: reconnect after a reload, and disconnect and clear.
-- React Query integration, including the DevTools panel.
-- A React, Vue, and Vanilla toggle, so you can see the same flow in each binding.
+- [Connect a wallet](https://studio.partylayer.xyz/s/connect) with `PartyLayerKit` and `ConnectButton`, and read the session.
+- [Sign a message](https://studio.partylayer.xyz/s/sign-message).
+- [Submit a transaction](https://studio.partylayer.xyz/s/submit-transaction) and follow its status.
+- Session resilience: [reconnect after a reload](https://studio.partylayer.xyz/s/session-reconnect), and [disconnect for good](https://studio.partylayer.xyz/s/session-disconnect).
+- [TanStack Query](https://studio.partylayer.xyz/s/react-query), including the DevTools panel.
+- [React, Vue and vanilla TypeScript](https://studio.partylayer.xyz/s/frameworks), the same connection in each.
 
-Studio is the best way to see the full surface end to end before you write any code. You can change the scenario, edit the code live, and watch the mock wallet respond, all without a real wallet or a network.
+Studio is the best way to see the full surface end to end before you write any code. Edit the code live, set the mock wallet to approve, reject or fail each request, and read the error code the app receives, all without a real wallet or funds.
 
 ## Step 2: How do I develop against a mock wallet? [#step-2-mock]
 
