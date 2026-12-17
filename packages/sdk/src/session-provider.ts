@@ -28,6 +28,11 @@ interface SessionProviderOptions {
   bridge: CIP0103Provider;
   native: () => CIP0103Provider | null;
   ensureSession: () => Promise<unknown>;
+  /**
+   * The disconnected StatusEvent the native wallet pushed when it ended the
+   * session, read once; null when the session ended another way.
+   */
+  endedStatus?: () => unknown;
   /** Refuse a call on the wrong network; a write may first ask the wallet again. */
   guardNetwork: (method: string) => void | Promise<void>;
   subscribe: (changed: () => void) => () => void;
@@ -242,7 +247,8 @@ export function createSessionProvider(options: SessionProviderOptions): {
 
   /** The disconnected StatusEvent for a native wallet whose session ended. */
   function nativeDisconnectStatus(bridged: { connection?: Record<string, unknown> } | undefined): Record<string, unknown> {
-    const own = nativeDisconnect;
+    const ended = options.endedStatus?.() as Record<string, unknown> | null | undefined;
+    const own = nativeDisconnect ?? (ended && typeof ended === 'object' && ended.provider && ended.connection ? ended : null);
     const base = own ?? lastNativeStatus ?? {};
     const ownConnection = (own?.connection ?? {}) as Record<string, unknown>;
     const reason = bridged?.connection?.reason;

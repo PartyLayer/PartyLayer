@@ -103,3 +103,6 @@ id_ecdsa
 registry/keys/*
 !registry/keys/*.pub
 !registry/keys/README.md
+# Test-only CIP-0103 journey harness build artifacts (served by cip0103-journey.spec.ts)
+apps/demo/e2e/cip0103-journey/bundle.js
+apps/demo/e2e/cip0103-journey/registry/

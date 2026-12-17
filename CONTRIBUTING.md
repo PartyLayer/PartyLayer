@@ -861,6 +861,42 @@ setting to change, rather than returning quietly — the repository's default
 workflow token is read-only, so a sink that swallowed a 403 would reproduce the
 exact bug it was built to end.
 
+### CIP-0103 parity with the reference dApp SDK
+
+PartyLayer must behave as the CIP-0103 standard and the reference
+`@canton-network/dapp-sdk` do. That is checked continuously, not once.
+
+**Checked by `pnpm gate`:**
+
+- `gate:cip0103-parity` (`tests/cip0103-parity`) drives one spec-exact wallet
+  through the reference `@canton-network/dapp-sdk`, pinned in that package, and
+  through PartyLayer (`client` and `client.asProvider()`), method by method and
+  event by event, including the error cases. It fails on:
+  - a result, error code or event that differs, unless the difference is listed
+    with its reason in `tests/cip0103-parity/intended-differences.json`;
+  - a listed difference that no longer occurs;
+  - a result or event outside the vendored OpenRPC definition
+    (`packages/conformance-runner/src/openrpc`, source and commit in its README);
+  - a conformance runner score below 100%.
+- `gate:conformance` runs the conformance runner, which checks every result and event
+  against the same OpenRPC definition, against PartyLayer's native provider.
+- The PR e2e subset (`apps/demo`, `test:e2e:pr`, run by `gate:verify-e2e`) includes
+  `cip0103-journey.spec.ts`: the real kit UI, on both connection paths, from the
+  picker through connecting, signing, a committed transaction, a reload and a
+  disconnect, plus a user rejection, a ledger rejection, an unknown outcome and a
+  wallet on another network.
+
+To change CIP-0103 behaviour, change the code, run `pnpm gate:cip0103-parity`, and
+either make the difference go away or add it to `intended-differences.json` with
+the reason a reader of the docs would accept. Error messages are not compared
+(CIP-0103 makes them display text); codes, results and event payloads are.
+
+**Checked nightly:** the `cip0103-drift` job (`scripts/gate/cip0103-drift.mjs`)
+fails when splice-wallet-kernel's `openrpc-dapp-api.json` or
+`openrpc-dapp-remote-api.json` differs from the vendored copy, or when npm has a newer
+`@canton-network/dapp-sdk` than the pinned one. That is the signal to re-vendor or
+bump the pin and run the parity gate again; it is not a regression in PartyLayer.
+
 ## Documentation
 
 ### Updating Documentation

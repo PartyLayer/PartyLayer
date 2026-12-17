@@ -211,7 +211,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: CIP0103TxChangedEvent[] = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e as CIP0103TxChangedEvent));
 
-      await p.request({ method: 'prepareExecute', params: { tx: { dummy: true } } });
+      await p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: { dummy: true } } });
 
       expect(events).toHaveLength(3);
       expect(events[0].status).toBe('pending');
@@ -224,7 +224,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: unknown[] = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e));
 
-      await p.request({ method: 'prepareExecute', params: { tx: {} } });
+      await p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       const pending = events[0] as { status: string; commandId: string };
       expect(pending.status).toBe('pending');
@@ -237,7 +237,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: unknown[] = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e));
 
-      await p.request({ method: 'prepareExecute', params: { tx: {} } });
+      await p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       const signed = events[1] as {
         status: string;
@@ -258,7 +258,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: unknown[] = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e));
 
-      await p.request({ method: 'prepareExecute', params: { tx: {} } });
+      await p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       const executed = events[2] as {
         status: string;
@@ -278,7 +278,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: Array<{ commandId: string }> = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e as { commandId: string }));
 
-      await p.request({ method: 'prepareExecute', params: { tx: {} } });
+      await p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       const cmdId = events[0].commandId;
       expect(events[1].commandId).toBe(cmdId);
@@ -293,7 +293,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: Array<{ status: string }> = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e as { status: string }));
 
-      await expect(p.request({ method: 'prepareExecute', params: { tx: {} } })).rejects.toThrow();
+      await expect(p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } })).rejects.toThrow();
 
       expect(events.map(e => e.status)).toEqual(['pending', 'failed']);
     });
@@ -306,7 +306,7 @@ describe('CIP-0103 Conformance Gate', () => {
       const events: Array<{ status: string }> = [];
       p.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e as { status: string }));
 
-      await expect(p.request({ method: 'prepareExecute', params: { tx: {} } })).rejects.toThrow();
+      await expect(p.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } })).rejects.toThrow();
 
       expect(events.map(e => e.status)).toEqual(['pending', 'signed', 'failed']);
     });

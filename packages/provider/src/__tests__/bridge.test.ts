@@ -254,6 +254,20 @@ describe('createProviderBridge', () => {
       expect(result).toEqual({ signature: 'sig-abc' });
     });
 
+    it('refuses a prepareExecute without a commands array with -32602, before signing or sending', async () => {
+      const client = createMockClient();
+      const provider = createProviderBridge(client);
+      const events = vi.fn();
+      provider.on(CIP0103_EVENTS.TX_CHANGED, events);
+      for (const params of [{}, { tx: {} }, { commands: 'x' }]) {
+        await expect(provider.request({ method: 'prepareExecute', params })).rejects.toMatchObject({ code: -32602 });
+        await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({ code: -32602 });
+      }
+      expect(client.signTransaction).not.toHaveBeenCalled();
+      expect(client.submitTransaction).not.toHaveBeenCalled();
+      expect(events).not.toHaveBeenCalled();
+    });
+
     it('refuses a message that is not a string with -32602', async () => {
       const provider = createProviderBridge(createMockClient());
       await expect(provider.request({ method: 'signMessage', params: {} })).rejects.toMatchObject({ code: -32602 });
@@ -268,7 +282,7 @@ describe('createProviderBridge', () => {
 
       await provider.request({
         method: 'prepareExecute',
-        params: { tx: {} },
+        params: { commands: [{ CreateCommand: {} }], tx: {} },
       });
 
       expect(handler).toHaveBeenCalledTimes(3);
@@ -315,7 +329,7 @@ describe('createProviderBridge', () => {
       try {
         await provider.request({
           method: 'prepareExecute',
-          params: { tx: {} },
+          params: { commands: [{ CreateCommand: {} }], tx: {} },
         });
         expect.fail('should have thrown');
       } catch (err) {
@@ -340,7 +354,7 @@ describe('createProviderBridge', () => {
       try {
         await provider.request({
           method: 'prepareExecute',
-          params: { tx: {} },
+          params: { commands: [{ CreateCommand: {} }], tx: {} },
         });
         expect.fail('should have thrown');
       } catch (err) {
@@ -360,7 +374,7 @@ describe('createProviderBridge', () => {
 
       await provider.request({
         method: 'prepareExecute',
-        params: { tx: {} },
+        params: { commands: [{ CreateCommand: {} }], tx: {} },
       });
 
       const commandId = handler.mock.calls[0][0].commandId;

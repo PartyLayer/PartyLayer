@@ -37,7 +37,7 @@ function load(options: MockWalletInjectionOptions, storage = new Map<string, str
   };
   const isConnected = async () =>
     ((await call('status'))?.result as { connection: { isConnected: boolean } }).connection.isConnected;
-  return { call, isConnected, storage };
+  return { call, isConnected, storage, window };
 }
 
 describe('mockWalletInjectionScript', () => {
@@ -67,6 +67,26 @@ describe('mockWalletInjectionScript', () => {
     expect((await page.call('connect'))?.error?.code).toBe(4001);
     expect((await page.call('prepareExecuteAndWait', { commandId: 'c1' }))?.error?.code).toBe(-32002);
     expect((await page.call('prepareExecute', { commandId: 'c2' }))?.error?.code).toBe(-32002);
-    expect((await page.call('signMessage', { message: 'hi' }))?.result).toBe('mock-signature');
+    // connect was refused, so the wallet has no session to sign with.
+    expect((await page.call('signMessage', { message: 'hi' }))?.error?.code).toBe(4100);
+  });
+});
+
+describe('mockWalletInjectionScript speaks CIP-0103 as the reference SDK expects', () => {
+  it('answers SPLICE_WALLET_EXT_READY with SPLICE_WALLET_EXT_ACK, and spec result shapes', async () => {
+    const page = load({});
+    const acks: unknown[] = [];
+    page.window.addEventListener('message', (event) => {
+      const data = (event as FakeMessageEvent).data as { type?: string };
+      if (data?.type === 'SPLICE_WALLET_EXT_ACK') acks.push(data);
+    });
+    page.window.dispatchEvent(new FakeMessageEvent('message', { data: { type: 'SPLICE_WALLET_EXT_READY', target: 'mock' } }));
+    page.window.dispatchEvent(new FakeMessageEvent('message', { data: { type: 'SPLICE_WALLET_EXT_READY', target: 'another' } }));
+    expect(acks).toEqual([{ type: 'SPLICE_WALLET_EXT_ACK', target: 'mock' }]);
+    expect((await page.call('connect'))?.result).toEqual({ isConnected: true, isNetworkConnected: true });
+    expect((await page.call('signMessage', { message: 'hi' }))?.result).toEqual({ signature: 'mock-signature' });
+    expect((await page.call('prepareExecute', {}))?.error?.code).toBe(-32602);
+    expect((await page.call('disconnect'))?.result).toBeNull();
+    expect((await page.call('getPrimaryAccount'))?.error?.code).toBe(4100);
   });
 });

@@ -97,12 +97,18 @@ program
   .action(async (options) => {
     try {
       const { runCIP0103ConformanceTests, formatCIP0103Report } = await import('./cip0103-tests');
-      const { PartyLayerProvider } = await import('@partylayer/provider');
+      const { PartyLayerProvider, createProviderBridge } = await import('@partylayer/provider');
 
       console.log('Running CIP-0103 conformance tests...');
 
-      const provider = new PartyLayerProvider();
-      const report = await runCIP0103ConformanceTests(provider);
+      // PartyLayer's native provider, routing to an in-memory reference wallet
+      // (the same construction `pnpm gate:conformance` checks).
+      const provider = new PartyLayerProvider({
+        walletProvider: { id: 'reference', provider: createProviderBridge(referenceClient()), source: 'injected' },
+      });
+      const report = await runCIP0103ConformanceTests(provider, {
+        prepareExecuteParams: { commands: [{ CreateCommand: { templateId: '#reference:Main:Asset', createArguments: {} } }], commandId: 'cli-conformance-1' },
+      });
 
       writeFileSync(options.output, JSON.stringify(report, null, 2));
       console.log(`\nReport written to: ${options.output}`);
@@ -116,5 +122,28 @@ program
       process.exit(1);
     }
   });
+
+/** An in-memory wallet client behind the bridge: one session, honest receipts. */
+function referenceClient() {
+  const session = {
+    sessionId: 'sess-reference', walletId: 'reference', partyId: 'reference::1220aa', network: 'devnet',
+    expiresAt: Number.MAX_SAFE_INTEGER, capabilitiesSnapshot: ['connect', 'signMessage', 'submitTransaction', 'ledgerApi'],
+  };
+  let connected = false;
+  return {
+    connect: async () => { connected = true; return session; },
+    disconnect: async () => { connected = false; },
+    getActiveSession: async () => (connected ? session : null),
+    signMessage: async () => ({ signature: 'reference-signature' }),
+    signTransaction: async () => { throw new Error('combined-only reference wallet'); },
+    submitTransaction: async (_params: unknown, options?: { requestCommandId?: string }) => ({
+      submittedAt: 0, commandId: options?.requestCommandId ?? 'reference-command',
+      updateId: `1220${'cd'.repeat(32)}`, completionOffset: 1,
+    }),
+    ledgerApi: async () => ({ response: JSON.stringify({ offset: 1 }) }),
+    getRegistryStatus: () => null,
+    on: () => () => {},
+  };
+}
 
 program.parse();

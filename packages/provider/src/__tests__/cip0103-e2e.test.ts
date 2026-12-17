@@ -114,7 +114,7 @@ describe('CIP-0103 E2E Compliance', () => {
         events.push(e as { status: string; commandId: string });
       });
 
-      await provider.request({ method: 'prepareExecute', params: { tx: { dummy: true } } });
+      await provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: { dummy: true } } });
 
       expect(events).toHaveLength(3);
       expect(events[0].status).toBe('pending');
@@ -132,7 +132,7 @@ describe('CIP-0103 E2E Compliance', () => {
       const events: unknown[] = [];
       provider.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e));
 
-      await provider.request({ method: 'prepareExecute', params: { tx: {} } });
+      await provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       const signed = events[1] as {
         status: string;
@@ -151,7 +151,7 @@ describe('CIP-0103 E2E Compliance', () => {
       const events: unknown[] = [];
       provider.on(CIP0103_EVENTS.TX_CHANGED, (e: unknown) => events.push(e));
 
-      await provider.request({ method: 'prepareExecute', params: { tx: {} } });
+      await provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       const executed = events[2] as {
         status: string;
@@ -175,7 +175,7 @@ describe('CIP-0103 E2E Compliance', () => {
       });
 
       await expect(
-        provider.request({ method: 'prepareExecute', params: { tx: {} } }),
+        provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } }),
       ).rejects.toThrow();
 
       expect(events.map((e) => e.status)).toEqual(['pending', 'failed']);
@@ -192,7 +192,7 @@ describe('CIP-0103 E2E Compliance', () => {
       });
 
       await expect(
-        provider.request({ method: 'prepareExecute', params: { tx: {} } }),
+        provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } }),
       ).rejects.toThrow();
 
       expect(events.map((e) => e.status)).toEqual(['pending', 'signed', 'failed']);

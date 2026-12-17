@@ -63,7 +63,7 @@ describe('createMockWallet — scenarios', () => {
     expect(connected.isConnected).toBe(true);
     // … but the submission inside prepareExecute fails with the chain code.
     await expectRpcCode(
-      provider.request({ method: 'prepareExecute', params: { tx: {} } }),
+      provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } }),
       RPC_ERRORS.CHAIN_DISCONNECTED,
     );
   });

@@ -1,0 +1,22 @@
+{
+  "name": "@partylayer/cip0103-parity",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CIP-0103 reference parity: PartyLayer against @canton-network/dapp-sdk and the OpenRPC definition (gate:cip0103-parity). Not published.",
+  "type": "module",
+  "scripts": {
+    "parity": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@canton-network/dapp-sdk": "1.12.0",
+    "@partylayer/conformance-runner": "workspace:^",
+    "@partylayer/core": "workspace:^",
+    "@partylayer/sdk": "workspace:^",
+    "@partylayer/testing": "workspace:^",
+    "ajv": "^8.17.1",
+    "jsdom": "^24.0.0",
+    "typescript": "^5.3.3",
+    "vitest": "^1.2.0"
+  }
+}

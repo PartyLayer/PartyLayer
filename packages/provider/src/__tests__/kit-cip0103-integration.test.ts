@@ -125,7 +125,7 @@ describe('Kit → CIP-0103 Integration', () => {
 
     await provider.request({
       method: 'prepareExecute',
-      params: { tx: { amount: '100', recipient: 'party-xyz' } },
+      params: { commands: [{ CreateCommand: {} }], tx: { amount: '100', recipient: 'party-xyz' } },
     });
 
     // Verify full lifecycle
