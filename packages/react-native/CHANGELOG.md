@@ -1,5 +1,18 @@
 # @partylayer/react-native
 
+## 5.0.0
+
+### Patch Changes
+
+- Updated dependencies [a2530d6]
+- Updated dependencies [973b6db]
+- Updated dependencies [8918206]
+  - @partylayer/provider@0.8.0
+  - @partylayer/sdk@0.25.0
+  - @partylayer/core@0.19.0
+  - @partylayer/session@1.1.14
+  - @partylayer/registry-client@0.8.2
+
 ## 4.0.1
 
 ### Patch Changes

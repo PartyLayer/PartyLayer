@@ -1,5 +1,43 @@
 # @partylayer/sdk
 
+## 0.25.0
+
+### Minor Changes
+
+- 973b6db: Breaking: the CIP-0103 provider (`client.asProvider()`, `createProviderBridge`, `PartyLayerProvider`) now answers exactly as the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference `@canton-network/dapp-sdk` 1.12.0 do.
+  - `signMessage` returns `{ signature }` instead of a bare string. Migration: replace `const sig = await provider.request({ method: 'signMessage', ... })` with `const { signature } = await provider.request(...)`. `client.signMessage()` and `useSignMessage` are unchanged.
+  - `ledgerApi` on the provider returns the parsed response body on every path; `client.ledgerApi()` keeps `{ response: string }`.
+  - `connect`, `isConnected` and `status.connection` include `isNetworkConnected`; `disconnect` and `prepareExecute` return `null`. Calling `connect` while connected no longer logs in again.
+  - `connected` is no longer synthesized: only an asynchronous wallet emits it, with a `StatusEvent`. `PartyLayerProvider` reads that payload and is connected after an async login.
+  - A disconnected `statusChanged` reports the wallet's own status, with PartyLayer's reason in `connection.reason`.
+  - Every event a wallet pushes on an extension channel is forwarded, including `messageSignature`; a failed `txChanged` keeps the wallet's `error`.
+  - Error codes: `-32003` maps to `TRANSACTION_REJECTED` for every method, `-32004` to `CAPABILITY_NOT_SUPPORTED`, `-32000`/`-32602`/`-32600`/`-32700` to `INVALID_REQUEST`, and `TIMEOUT` to `-32002` with `data.originalCode: 'TIMEOUT'`.
+  - `canton:requestProvider` is dispatched with `detail: {}`; announce metadata reads `status.provider.id` and a string `network.ledgerApi`.
+  - On a user disconnect, the page-global `splice_discovery_client_session` hint is cleared when it names that wallet.
+  - `@partylayer/core` CIP-0103 types follow the OpenRPC definition; PartyLayer's preapproval fields move to `PartyLayerAccountExtension`.
+
+### Patch Changes
+
+- a2530d6: The CIP-0103 conformance runner now checks what the standard defines, and the test wallets answer as a real CIP-0103 wallet does.
+  - `@partylayer/conformance-runner`: every result and event payload is validated against the CIP-0103 OpenRPC definition (`openrpc-dapp-api.json` 0.5.0, vendored with its source commit). A method that needs a session must answer 4100 or 4900 before connecting, and an unknown method 4200 or -32601. The transaction lifecycle runs only with `options.prepareExecuteParams`, a command the wallet can execute; without one it is reported as skipped, never as passed. `signed` is no longer required. The report adds `skipped` and `openRpcVersion`. Breaking for callers that relied on the lifecycle passing without a command: pass `prepareExecuteParams`.
+  - `@partylayer/testing`: `announceMockWallet` and `mockWalletInjectionScript` answer `SPLICE_WALLET_EXT_READY` with `SPLICE_WALLET_EXT_ACK`, so the reference `@canton-network/dapp-sdk` lists them as it lists a real extension. `mockWalletInjectionScript` returns `{ signature }`, the full `ConnectResult`, the parsed Ledger API body, 4100 before connecting and -32602 for a `prepareExecute` without `commands`.
+  - `@partylayer/provider`: the bridge refuses a `prepareExecute` without a `commands` array with -32602, before anything is signed or sent.
+  - `@partylayer/sdk`: when a wallet ends the session itself, `asProvider()` reports the wallet's own disconnected `statusChanged`, as the reference SDK does.
+
+- 8918206: `@partylayer/sdk` no longer depends on `@canton-network/dapp-sdk` 0.24.0. Nothing in the SDK imports it; it was pinned only to satisfy a peer that the bundled Walley SDK declares and does not import. npm and pnpm still install that peer for Walley, so nothing changes at runtime.
+- Updated dependencies [a2530d6]
+- Updated dependencies [973b6db]
+  - @partylayer/provider@0.8.0
+  - @partylayer/core@0.19.0
+  - @partylayer/adapter-send@1.2.14
+  - @partylayer/adapter-bron@0.7.3
+  - @partylayer/adapter-cantor8@0.6.3
+  - @partylayer/adapter-console@0.5.6
+  - @partylayer/adapter-loop@0.7.2
+  - @partylayer/adapter-nightly@0.3.6
+  - @partylayer/adapter-walletconnect@0.5.5
+  - @partylayer/registry-client@0.8.2
+
 ## 0.24.1
 
 ### Patch Changes
