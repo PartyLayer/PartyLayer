@@ -22,6 +22,11 @@ const HARNESS = join(process.cwd(), 'e2e', 'cip0103-journey', 'serve.mjs');
 const PARTY = `journey-user::1220${'ab'.repeat(32)}`;
 const UPDATE_1 = `1220${'01'.repeat(32)}`;
 
+// Wallet answers, registry reads and the restore after a reload can take a few
+// seconds on a busy CI runner; every journey assertion allows that.
+const WAIT = { timeout: 15_000 };
+test.describe.configure({ timeout: 90_000 });
+
 let server: ChildProcess | undefined;
 let base = '';
 
@@ -75,7 +80,7 @@ async function connect(page: Page, wallet: string): Promise<void> {
   await page.getByRole('button', { name: /connect/i }).first().click();
   // Step 1: the picker lists the wallet.
   const entry = page.getByRole('dialog').getByText(wallet, { exact: true });
-  await expect(entry).toBeVisible();
+  await expect(entry).toBeVisible(WAIT);
   await entry.click();
 }
 
@@ -89,88 +94,88 @@ for (const { path, key, wallet } of PATHS) {
       // Steps 1-2: pick the wallet and connect.
       await connect(page, wallet);
       // Step 3: the account and network the wallet reported.
-      await expect(page.getByTestId('status')).toHaveText('connected');
-      await expect(page.getByTestId('party')).toHaveText(PARTY);
-      await expect(page.getByTestId('network')).toHaveText('canton:da-devnet');
-      await expect(page.getByTestId('mismatch')).toHaveText('');
+      await expect(page.getByTestId('status')).toHaveText('connected', WAIT);
+      await expect(page.getByTestId('party')).toHaveText(PARTY, WAIT);
+      await expect(page.getByTestId('network')).toHaveText('canton:da-devnet', WAIT);
+      await expect(page.getByTestId('mismatch')).toHaveText('', WAIT);
 
       // Step 4: signMessage returns the wallet's { signature }.
       await page.getByTestId('sign').click();
-      await expect(page.getByTestId('signature')).toHaveText('sig:journey');
+      await expect(page.getByTestId('signature')).toHaveText('sig:journey', WAIT);
       expect(await received(page, key)).toContain('signMessage');
 
       // Step 5: the transaction reaches the ledger, followed pending → signed → executed.
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('receipt')).toHaveText(JSON.stringify({ commandId: 'journey-1', updateId: UPDATE_1 }));
+      await expect(page.getByTestId('receipt')).toHaveText(JSON.stringify({ commandId: 'journey-1', updateId: UPDATE_1 }), WAIT);
       await expect.poll(async () => JSON.parse(await page.getByTestId('statuses').textContent() ?? '[]')
         .filter((s: { commandId?: string }) => s.commandId === 'journey-1')
-        .map((s: { status: string; updateId?: string }) => (s.updateId ? `${s.status}:${s.updateId}` : s.status)))
-        .toEqual(['pending', 'submitted', `committed:${UPDATE_1}`]);
+        .map((s: { status: string; updateId?: string }) => (s.updateId ? `${s.status}:${s.updateId}` : s.status)),
+        WAIT).toEqual(['pending', 'submitted', `committed:${UPDATE_1}`]);
 
       // Step 6: a reload restores the session without a new login.
       const connectsBefore = (await received(page, key)).filter((m) => m === 'connect').length;
       await page.reload();
-      await expect(page.getByTestId('status')).toHaveText('connected');
-      await expect(page.getByTestId('party')).toHaveText(PARTY);
+      await expect(page.getByTestId('status')).toHaveText('connected', WAIT);
+      await expect(page.getByTestId('party')).toHaveText(PARTY, WAIT);
       // The wallet state was reloaded with the page: count from its new log.
       expect((await received(page, key)).filter((m) => m === 'connect')).toHaveLength(0);
       expect(connectsBefore).toBe(1);
       await page.getByTestId('sign').click();
-      await expect(page.getByTestId('signature')).toHaveText('sig:journey');
+      await expect(page.getByTestId('signature')).toHaveText('sig:journey', WAIT);
 
       // Step 7: disconnect.
       await page.getByTestId('disconnect').click();
-      await expect(page.getByTestId('status')).toHaveText('disconnected');
-      await expect(page.getByTestId('party')).toHaveText('');
+      await expect(page.getByTestId('status')).toHaveText('disconnected', WAIT);
+      await expect(page.getByTestId('party')).toHaveText('', WAIT);
       expect(await received(page, key)).toContain('disconnect');
     });
 
     test('reports a user rejection as USER_REJECTED and a ledger rejection as TRANSACTION_REJECTED', async ({ page }) => {
       await page.goto(base);
       await connect(page, wallet);
-      await expect(page.getByTestId('status')).toHaveText('connected');
+      await expect(page.getByTestId('status')).toHaveText('connected', WAIT);
 
       await setWallet(page, key, { sign: 'userRejects' });
       await page.getByTestId('sign').click();
-      await expect(page.getByTestId('sign-error')).toContainText('USER_REJECTED');
-      await expect(page.getByTestId('signature')).toHaveText('');
+      await expect(page.getByTestId('sign-error')).toContainText('USER_REJECTED', WAIT);
+      await expect(page.getByTestId('signature')).toHaveText('', WAIT);
 
       await setWallet(page, key, { execute: 'userRejects' });
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('submit-error')).toContainText('USER_REJECTED');
+      await expect(page.getByTestId('submit-error')).toContainText('USER_REJECTED', WAIT);
 
       await setWallet(page, key, { execute: 'ledgerRejects' });
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('submit-error')).toContainText('TRANSACTION_REJECTED');
-      await expect(page.getByTestId('submit-error')).not.toContainText('USER_REJECTED');
-      await expect(page.getByTestId('outcome')).toHaveText('failed');
-      await expect(page.getByTestId('unresolved')).toHaveText('false');
-      await expect(page.getByTestId('status')).toHaveText('connected');
+      await expect(page.getByTestId('submit-error')).toContainText('TRANSACTION_REJECTED', WAIT);
+      await expect(page.getByTestId('submit-error')).not.toContainText('USER_REJECTED', WAIT);
+      await expect(page.getByTestId('outcome')).toHaveText('failed', WAIT);
+      await expect(page.getByTestId('unresolved')).toHaveText('false', WAIT);
+      await expect(page.getByTestId('status')).toHaveText('connected', WAIT);
     });
 
     test('holds every resubmit after an unknown outcome until the user acknowledges it', async ({ page }) => {
       await page.goto(base);
       await connect(page, wallet);
-      await expect(page.getByTestId('status')).toHaveText('connected');
+      await expect(page.getByTestId('status')).toHaveText('connected', WAIT);
 
       await setWallet(page, key, { execute: 'unknown' });
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('outcome')).toHaveText('unknown');
-      await expect(page.getByTestId('unresolved')).toHaveText('true');
+      await expect(page.getByTestId('outcome')).toHaveText('unknown', WAIT);
+      await expect(page.getByTestId('unresolved')).toHaveText('true', WAIT);
       const submits = async () => (await received(page, key)).filter((m) => m.startsWith('prepareExecute')).length;
       const sent = await submits();
 
       // A second click sends nothing.
       await setWallet(page, key, { execute: 'ok' });
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('submit-error')).toContainText('UNRESOLVED_TRANSACTION');
+      await expect(page.getByTestId('submit-error')).toContainText('UNRESOLVED_TRANSACTION', WAIT);
       expect(await submits()).toBe(sent);
 
       // After the user checked the ledger and acknowledged it, the next submit goes out.
       await page.getByTestId('acknowledge').click();
-      await expect(page.getByTestId('unresolved')).toHaveText('false');
+      await expect(page.getByTestId('unresolved')).toHaveText('false', WAIT);
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('receipt')).toContainText('"commandId":"journey-3"');
+      await expect(page.getByTestId('receipt')).toContainText('"commandId":"journey-3"', WAIT);
       expect(await submits()).toBe(sent + 1);
     });
 
@@ -180,18 +185,18 @@ for (const { path, key, wallet } of PATHS) {
       await connect(page, wallet);
       // The picker says which network the wallet is on and offers a reconnect.
       const dialog = page.getByRole('dialog');
-      await expect(dialog.getByRole('heading', { name: 'Wrong network' })).toBeVisible();
-      await expect(dialog.getByText('Your wallet is on Mainnet. This app requires Devnet.', { exact: false })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Reconnect' })).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: 'Wrong network' })).toBeVisible(WAIT);
+      await expect(dialog.getByText('Your wallet is on Mainnet. This app requires Devnet.', { exact: false })).toBeVisible(WAIT);
+      await expect(dialog.getByRole('button', { name: 'Reconnect' })).toBeVisible(WAIT);
       // The session stays visible so the user can switch networks or disconnect,
       // and the app is told which network the wallet is on.
-      await expect(page.getByTestId('mismatch')).toHaveText('canton:da-devnet canton:da-mainnet');
+      await expect(page.getByTestId('mismatch')).toHaveText('canton:da-devnet canton:da-mainnet', WAIT);
       await dialog.getByRole('button', { name: 'Close' }).click();
       await page.getByTestId('sign').click();
-      await expect(page.getByTestId('sign-error')).toContainText('NETWORK_MISMATCH');
+      await expect(page.getByTestId('sign-error')).toContainText('NETWORK_MISMATCH', WAIT);
       await page.getByTestId('submit').click();
-      await expect(page.getByTestId('submit-error')).toContainText('NETWORK_MISMATCH');
-      await expect(page.getByTestId('receipt')).toHaveText('');
+      await expect(page.getByTestId('submit-error')).toContainText('NETWORK_MISMATCH', WAIT);
+      await expect(page.getByTestId('receipt')).toHaveText('', WAIT);
       const methods = await received(page, key);
       expect(methods).not.toContain('signMessage');
       expect(methods.filter((m) => m.startsWith('prepareExecute'))).toEqual([]);

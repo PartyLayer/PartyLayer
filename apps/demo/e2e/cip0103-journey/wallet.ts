@@ -163,6 +163,8 @@ export function installExtensionWallet(id = 'journeywallet', name = 'Journey Ext
   }));
   window.addEventListener('canton:requestProvider', announce);
   window.addEventListener('message', (event: MessageEvent) => {
+    // An extension's content script serves only its own page.
+    if (event.origin !== location.origin) return;
     const data = event.data as { type?: string; target?: string; request?: { id?: unknown; method?: unknown; params?: unknown } } | null;
     if (!data || typeof data !== 'object') return;
     if (data.type === 'SPLICE_WALLET_EXT_READY') {

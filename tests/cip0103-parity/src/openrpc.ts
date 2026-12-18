@@ -27,27 +27,27 @@ ajv.addFormat('uri', true);
 
 const cache = new Map<string, ValidateFunction>();
 function compile(key: string, schema: Schema): ValidateFunction {
-  let validate = cache.get(key);
-  if (!validate) {
-    validate = ajv.compile({ ...(localRefs(schema) as Schema), definitions });
-    cache.set(key, validate);
-  }
+  const cached = cache.get(key);
+  if (typeof cached === 'function') return cached;
+  const validate = ajv.compile({ ...(localRefs(schema) as Schema), definitions });
+  cache.set(key, validate);
   return validate;
 }
 
 /** Event name → its payload schema. statusChanged and connected carry a StatusEvent. */
-const EVENT_SCHEMA: Record<string, Schema> = {
-  statusChanged: { $ref: `${PREFIX}StatusEvent` },
-  connected: { $ref: `${PREFIX}StatusEvent` },
-};
+const EVENT_SCHEMA = new Map<string, Schema>([
+  ['statusChanged', { $ref: `${PREFIX}StatusEvent` }],
+  ['connected', { $ref: `${PREFIX}StatusEvent` }],
+]);
 
 export const OPENRPC_VERSION = (api as { info: { version: string } }).info.version;
 
 /** ajv errors for a method result (`connect`, `status`, ...) or event payload; empty when valid. */
 export function resultErrors(name: string, value: unknown): string[] {
-  const schema = EVENT_SCHEMA[name] ?? methods.find((m) => m.name === name)?.result.schema;
-  if (!schema) throw new Error(`No OpenRPC result or event named ${name}`);
-  const validate = compile(`result:${name}`, schema);
+  const known = EVENT_SCHEMA.has(name) ? name : methods.find((m) => m.name === name)?.name;
+  if (!known) throw new Error(`No OpenRPC result or event named ${name}`);
+  const schema = EVENT_SCHEMA.get(known) ?? methods.find((m) => m.name === known)!.result.schema;
+  const validate = compile(`result:${known}`, schema);
   return validate(value) ? [] : (validate.errors ?? []).map((e) => `${name}${e.instancePath} ${e.message}`);
 }
 
@@ -57,6 +57,6 @@ export function paramErrors(method: string, params: unknown): string[] | undefin
   if (!entry) return [`Method not found: ${method}`];
   const schema = entry.params[0]?.schema;
   if (!schema) return undefined;
-  const validate = compile(`params:${method}`, schema);
+  const validate = compile(`params:${entry.name}`, schema);
   return validate(params) ? [] : (validate.errors ?? []).map((e) => `params${e.instancePath} ${e.message}`);
 }

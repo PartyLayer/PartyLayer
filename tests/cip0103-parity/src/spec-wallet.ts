@@ -75,6 +75,10 @@ export class SpecWallet {
     }));
     const onRequest = (event: Event) => { this.requestDetails.push((event as CustomEvent).detail); announce(); };
     const onMessage = (event: MessageEvent) => {
+      // An extension's content script serves only its own page: same-window
+      // messages carry the page origin (jsdom's same-document dispatch, an
+      // empty one).
+      if (event.origin !== window.location.origin && event.origin !== '') return;
       const data = event.data as { type?: string; target?: string; request?: { id?: unknown; method?: unknown; params?: unknown } } | null;
       if (!data || typeof data !== 'object') return;
       if (data.type === 'SPLICE_WALLET_EXT_READY') {
