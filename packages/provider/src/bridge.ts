@@ -23,11 +23,13 @@ import type {
   CIP0103Network,
   CIP0103TxChangedEvent,
   CIP0103LedgerApiResponse,
+  CIP0103SignMessageResult,
+  PartyLayerAccountExtension,
   LedgerApiMethod,
 } from '@partylayer/core';
 import { CIP0103_EVENTS, SubmissionOutcomeUnknownError } from '@partylayer/core';
 import { CIP0103EventBus } from './event-bus';
-import { unsupportedMethod, disconnected, resourceUnavailable } from './errors';
+import { unsupportedMethod, disconnected, resourceUnavailable, invalidParams, internalError } from './errors';
 import { toProviderRpcError } from './error-map';
 import { validateRequestPayload } from './request-validation';
 import { toCAIP2Network } from './network';
@@ -184,31 +186,31 @@ async function handleRequest(
     switch (method) {
       case 'connect': {
         const options = connectOptionsFrom(params);
+        // Already connected to the wallet the caller asks for: answer like a
+        // wallet does, without a second login. CIP-0103 `connect` establishes a
+        // session only when there is none.
+        const active = await client.getActiveSession();
+        if (active && (!options?.walletId || options.walletId === String(active.walletId))) {
+          return { ...CONNECTED };
+        }
         await (options ? client.connect(options) : client.connect());
-        return {
-          isConnected: true,
-        } satisfies CIP0103ConnectResult;
+        return { ...CONNECTED };
       }
 
       case 'disconnect': {
         await client.disconnect();
-        return undefined;
+        return null;
       }
 
       case 'isConnected': {
         const session = await client.getActiveSession();
-        return {
-          isConnected: session !== null,
-          reason: session ? undefined : 'No active session',
-        } satisfies CIP0103ConnectResult;
+        return session ? { ...CONNECTED } : { ...NOT_CONNECTED };
       }
 
       case 'status': {
         const session = await client.getActiveSession();
         return {
-          connection: {
-            isConnected: session !== null,
-          },
+          connection: session ? { ...CONNECTED } : { ...NOT_CONNECTED },
           provider: {
             id: 'partylayer',
             version: PROVIDER_VERSION,
@@ -248,17 +250,19 @@ async function handleRequest(
 
       case 'signMessage': {
         const p = normalizeParams(params);
+        if (typeof p.message !== 'string') throw invalidParams('signMessage requires a string message');
         const result = await client.signMessage({
-          message: String(p.message ?? ''),
+          message: p.message,
           nonce: p.nonce ? String(p.nonce) : undefined,
           domain: p.domain ? String(p.domain) : undefined,
         });
-        return String(result.signature);
+        // SignMessageResult (openrpc-dapp-api.json 0.5.0): an object, never a bare string.
+        return { signature: String(result.signature) } satisfies CIP0103SignMessageResult;
       }
 
       case 'prepareExecute':
         await submitPrepared(client, normalizeParams(params), eventBus, pendingEmitted, terminalEmitted);
-        return undefined;
+        return null;
 
       case 'prepareExecuteAndWait': {
         // Submits exactly once. The result is reported executed only when the
@@ -291,18 +295,24 @@ async function handleRequest(
           throw unsupportedMethod('ledgerApi');
         }
         const p = normalizeParams(params);
+        if (typeof p.requestMethod !== 'string' || typeof p.resource !== 'string') {
+          throw invalidParams('ledgerApi requires requestMethod and resource');
+        }
         const result = await client.ledgerApi({
           // Forward the verb case AND the body type (string OR object) UNCHANGED;
           // the active wallet's adapter normalizes to its required shape
           // (lower+object for CIP-0103, string for Loop/Bron). Do NOT String()
           // the body — that would turn an object into "[object Object]".
-          requestMethod: String(p.requestMethod ?? 'get') as LedgerApiMethod,
-          resource: String(p.resource ?? ''),
+          requestMethod: p.requestMethod as LedgerApiMethod,
+          resource: p.resource,
           ...(p.body !== undefined ? { body: p.body as string | Record<string, unknown> } : {}),
           ...(p.query !== undefined ? { query: p.query as Record<string, unknown> } : {}),
           ...(p.path !== undefined ? { path: p.path as Record<string, unknown> } : {}),
         });
-        return result satisfies CIP0103LedgerApiResponse;
+        // LedgerApiResult (openrpc-dapp-api.json 0.5.0) is the response body as a
+        // parsed object. `client.ledgerApi` keeps PartyLayer's `{ response }`
+        // envelope; the CIP-0103 surface unwraps it.
+        return parseLedgerBody(result) satisfies CIP0103LedgerApiResponse;
       }
 
       default:
@@ -323,6 +333,11 @@ async function submitPrepared(
   pendingEmitted: Set<string>,
   terminalEmitted: TerminalEmits,
 ): Promise<{ cmdId: string; receipt: BridgeReceipt }> {
+  // JsPrepareSubmissionRequest (openrpc-dapp-api.json 0.5.0): `commands` is
+  // required. Refused before anything is signed or sent.
+  if (!Array.isArray(p.commands)) {
+    throw invalidParams('prepareExecute requires a commands array (JsPrepareSubmissionRequest)');
+  }
   const session = await client.getActiveSession();
   if (!session) throw disconnected('No active session');
   const cmdId = nonempty(p.commandId) ? p.commandId : `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -416,7 +431,7 @@ function wireEvents(
     const session = (e as { session: { partyId: unknown; network: string; expiresAt?: number; hasPreapproval?: boolean; utilityPreapprovalAdmins?: string[] } }).session;
 
     eventBus.emit(CIP0103_EVENTS.STATUS_CHANGED, {
-      connection: { isConnected: true },
+      connection: { ...CONNECTED },
       provider: {
         id: 'partylayer',
         version: PROVIDER_VERSION,
@@ -440,15 +455,12 @@ function wireEvents(
         networkId: toCAIP2Network(session.network).networkId,
         signingProviderId: '',
         // Fund-safety passthrough, present only when the wallet reported it.
-        hasPreapproval: session.hasPreapproval,
-        utilityPreapprovalAdmins: session.utilityPreapprovalAdmins,
+        ...preapproval(session),
       },
-    ] satisfies CIP0103Account[]);
-
-    // Emit CIP-0103 'connected' event (async wallet completion signal)
-    eventBus.emit(CIP0103_EVENTS.CONNECTED, {
-      isConnected: true,
-    } satisfies CIP0103ConnectResult);
+    ] satisfies (CIP0103Account & PartyLayerAccountExtension)[]);
+    // No `connected` event: CIP-0103 defines it for async (remote) wallets
+    // only, emitted by the wallet itself once its login page completes. A
+    // native wallet's own `connected` is forwarded by the session provider.
   });
 
   // session:disconnected and session:expired → statusChanged (disconnected).
@@ -458,14 +470,16 @@ function wireEvents(
   const disconnectedStatus = (event?: unknown) => {
     const reason = record(event)?.reason;
     eventBus.emit(CIP0103_EVENTS.STATUS_CHANGED, {
-      connection: { isConnected: false },
+      // StatusEvent allows no other top-level field: the reason belongs to the
+      // connection, as `ConnectResult.reason`.
+      connection: reason === 'switched' || reason === 'disconnect' || reason === 'other_tab'
+        ? { ...NOT_CONNECTED, reason } : { ...NOT_CONNECTED },
       provider: {
         id: 'partylayer',
         version: PROVIDER_VERSION,
         providerType: 'browser',
       },
-      ...(reason === 'switched' || reason === 'disconnect' || reason === 'other_tab' ? { reason } : {}),
-    } satisfies CIP0103StatusEvent & { reason?: string });
+    } satisfies CIP0103StatusEvent);
   };
   client.on('session:disconnected', disconnectedStatus);
   client.on('session:expired', disconnectedStatus);
@@ -498,7 +512,7 @@ function wireEvents(
       case 'signed': txEvent = signedEvent(tx, commandId); break;
       case 'committed': txEvent = executedEvent(tx, commandId); break;
       case 'rejected':
-      case 'failed': txEvent = { status: 'failed', commandId }; break;
+      case 'failed': txEvent = { status: 'failed', commandId, ...failureOf(e) }; break;
       default: return;
     }
     if (txEvent) {
@@ -566,7 +580,7 @@ function sessionToAccount(session: {
   network: string;
   hasPreapproval?: boolean;
   utilityPreapprovalAdmins?: string[];
-}): CIP0103Account {
+}): CIP0103Account & PartyLayerAccountExtension {
   return {
     primary: true,
     partyId: String(session.partyId),
@@ -577,7 +591,53 @@ function sessionToAccount(session: {
     networkId: toCAIP2Network(session.network).networkId,
     signingProviderId: '',
     // Fund-safety passthrough, present only when the wallet reported it.
-    hasPreapproval: session.hasPreapproval,
-    utilityPreapprovalAdmins: session.utilityPreapprovalAdmins,
+    ...preapproval(session),
   };
+}
+
+/** PartyLayer's payout-preapproval fields, only when the wallet reported them. */
+function preapproval(session: { hasPreapproval?: boolean; utilityPreapprovalAdmins?: string[] }): PartyLayerAccountExtension {
+  return {
+    ...(typeof session.hasPreapproval === 'boolean' ? { hasPreapproval: session.hasPreapproval } : {}),
+    ...(Array.isArray(session.utilityPreapprovalAdmins) ? { utilityPreapprovalAdmins: session.utilityPreapprovalAdmins } : {}),
+  };
+}
+
+/** ConnectResult while a session is active; the session was opened on a network. */
+const CONNECTED: CIP0103ConnectResult = Object.freeze({ isConnected: true, isNetworkConnected: true });
+/** ConnectResult without a session, with the reasons the reference SDK reports. */
+const NOT_CONNECTED: CIP0103ConnectResult = Object.freeze({
+  isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated', networkReason: 'Unauthenticated',
+});
+
+/** The wallet's FailureError for a failed transaction, when the status carries one. */
+function failureOf(event: Record<string, unknown>): { error?: { code: number; message: string; data?: unknown } } {
+  // The client keeps the wallet's own txChanged under `raw` (a few envelopes deep).
+  const raw = record(event.raw);
+  const inner = record(record(raw?.event)?.raw);
+  const error = [raw?.error, record(raw?.tx)?.error, inner?.error, record(raw?.event)?.error]
+    .map(record).find((candidate) => candidate !== null) ?? null;
+  if (!error || typeof error.code !== 'number' || typeof error.message !== 'string') return {};
+  return { error: { code: error.code, message: error.message, ...(error.data !== undefined ? { data: error.data } : {}) } };
+}
+
+/**
+ * The Ledger API body from a `{ response }` envelope, parsed. A body that is
+ * not JSON is a wallet fault, never returned as data.
+ */
+function parseLedgerBody(result: unknown): CIP0103LedgerApiResponse {
+  const envelope = record(result);
+  const body = envelope && 'response' in envelope ? envelope.response : result;
+  if (typeof body !== 'string') {
+    if (body && typeof body === 'object') return body as CIP0103LedgerApiResponse;
+    throw internalError('The wallet returned no Ledger API response body');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw internalError('The wallet returned a Ledger API response that is not JSON');
+  }
+  if (!parsed || typeof parsed !== 'object') throw internalError('The wallet returned a Ledger API response that is not a JSON object');
+  return parsed as CIP0103LedgerApiResponse;
 }

@@ -19,7 +19,7 @@ describe('offline example — connect → submit → finalize', () => {
     expect(connected.isConnected).toBe(true);
 
     // 2. submit a transaction via the CIP-0103 prepareExecute lifecycle
-    await provider.request({ method: 'prepareExecute', params: { tx: { hello: 'world' } } });
+    await provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: { hello: 'world' } } });
 
     // 3. assert the full lifecycle was emitted
     expect(rec.statuses()).toEqual(['pending', 'signed', 'executed']);
@@ -36,7 +36,7 @@ describe('offline example — connect → submit → finalize', () => {
       const rec = recordTxEvents(provider);
 
       await connectMock(provider);
-      const submit = provider.request({ method: 'prepareExecute', params: { tx: {} } });
+      const submit = provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } });
 
       // Session validation resolves first; signing still waits for its own delay.
       await vi.advanceTimersByTimeAsync(0);
@@ -61,7 +61,7 @@ describe('offline example — connect → submit → finalize', () => {
 
     await connectMock(provider);
     await expect(
-      provider.request({ method: 'prepareExecute', params: { tx: {} } }),
+      provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } }),
     ).rejects.toMatchObject({ code: -32003 });
 
     expect(rec.statuses()).toEqual(['pending', 'signed', 'failed']);
@@ -76,7 +76,7 @@ describe('offline example — connect → submit → finalize', () => {
 
     await connectMock(provider);
     await expect(
-      provider.request({ method: 'prepareExecute', params: { tx: {} } }),
+      provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } }),
     ).rejects.toMatchObject({ code: 4001 });
 
     expect(rec.statuses()).toEqual(['pending', 'failed']);
@@ -87,7 +87,7 @@ describe('offline example — connect → submit → finalize', () => {
     const provider = createMockWallet();
     await connectMock(provider);
     const result = await provider.request<{ tx: { status: string; commandId: string; payload: { updateId: string } } }>({
-      method: 'prepareExecuteAndWait', params: { commandId: 'cmd-1', tx: {} },
+      method: 'prepareExecuteAndWait', params: { commandId: 'cmd-1', commands: [{ CreateCommand: {} }] },
     });
     expect(result.tx.status).toBe('executed');
     expect(result.tx.payload.updateId).toMatch(/^1220[0-9a-f]{64}$/);
@@ -98,7 +98,7 @@ describe('offline example — connect → submit → finalize', () => {
     const provider = createMockWallet({ scenarios: { submitTransaction: 'transactionTimeout' } });
     const rec = recordTxEvents(provider);
     await connectMock(provider);
-    await expect(provider.request({ method: 'prepareExecute', params: { tx: {} } })).rejects.toMatchObject({ code: -32603 });
+    await expect(provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: {} }], tx: {} } })).rejects.toMatchObject({ code: -32603 });
     expect(rec.statuses()).toEqual(['pending', 'signed']);
     rec.stop();
   });

@@ -98,7 +98,7 @@ describe('createProviderBridge', () => {
     });
 
     it('forwards allowWallets and requiredCapabilities when they are string lists', async () => {
-      const client = createMockClient();
+      const client = createMockClient({ getActiveSession: vi.fn(async () => null) });
       const provider = createProviderBridge(client);
       await provider.request({
         method: 'connect',
@@ -112,10 +112,31 @@ describe('createProviderBridge', () => {
     });
 
     it('calls client.connect with no options when no params are given', async () => {
+      const client = createMockClient({ getActiveSession: vi.fn(async () => null) });
+      const provider = createProviderBridge(client);
+      await expect(provider.request({ method: 'connect' })).resolves.toEqual({ isConnected: true, isNetworkConnected: true });
+      expect(client.connect).toHaveBeenCalledWith();
+    });
+
+    it('answers connect without a second login when a session is already active', async () => {
       const client = createMockClient();
       const provider = createProviderBridge(client);
-      await provider.request({ method: 'connect' });
-      expect(client.connect).toHaveBeenCalledWith();
+      const statuses = vi.fn();
+      provider.on(CIP0103_EVENTS.STATUS_CHANGED, statuses);
+      await expect(provider.request({ method: 'connect' })).resolves.toEqual({ isConnected: true, isNetworkConnected: true });
+      await expect(provider.request({ method: 'connect', params: { walletId: 'console' } }))
+        .resolves.toEqual({ isConnected: true, isNetworkConnected: true });
+      expect(client.connect).not.toHaveBeenCalled();
+      expect(statuses).not.toHaveBeenCalled();
+    });
+
+    it('reports isConnected and isNetworkConnected, as ConnectResult requires', async () => {
+      const connected = createProviderBridge(createMockClient());
+      await expect(connected.request({ method: 'isConnected' })).resolves.toEqual({ isConnected: true, isNetworkConnected: true });
+      const idle = createProviderBridge(createMockClient({ getActiveSession: vi.fn(async () => null) }));
+      await expect(idle.request({ method: 'isConnected' })).resolves.toEqual({
+        isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated', networkReason: 'Unauthenticated',
+      });
     });
   });
 
@@ -224,13 +245,32 @@ describe('createProviderBridge', () => {
   });
 
   describe('signMessage', () => {
-    it('should return signature string', async () => {
+    it('returns SignMessageResult { signature }, never a bare string', async () => {
       const provider = createProviderBridge(createMockClient());
-      const result = await provider.request<string>({
+      const result = await provider.request<{ signature: string }>({
         method: 'signMessage',
         params: { message: 'hello' },
       });
-      expect(result).toBe('sig-abc');
+      expect(result).toEqual({ signature: 'sig-abc' });
+    });
+
+    it('refuses a prepareExecute without a commands array with -32602, before signing or sending', async () => {
+      const client = createMockClient();
+      const provider = createProviderBridge(client);
+      const events = vi.fn();
+      provider.on(CIP0103_EVENTS.TX_CHANGED, events);
+      for (const params of [{}, { tx: {} }, { commands: 'x' }]) {
+        await expect(provider.request({ method: 'prepareExecute', params })).rejects.toMatchObject({ code: -32602 });
+        await expect(provider.request({ method: 'prepareExecuteAndWait', params })).rejects.toMatchObject({ code: -32602 });
+      }
+      expect(client.signTransaction).not.toHaveBeenCalled();
+      expect(client.submitTransaction).not.toHaveBeenCalled();
+      expect(events).not.toHaveBeenCalled();
+    });
+
+    it('refuses a message that is not a string with -32602', async () => {
+      const provider = createProviderBridge(createMockClient());
+      await expect(provider.request({ method: 'signMessage', params: {} })).rejects.toMatchObject({ code: -32602 });
     });
   });
 
@@ -242,7 +282,7 @@ describe('createProviderBridge', () => {
 
       await provider.request({
         method: 'prepareExecute',
-        params: { tx: {} },
+        params: { commands: [{ CreateCommand: {} }], tx: {} },
       });
 
       expect(handler).toHaveBeenCalledTimes(3);
@@ -289,7 +329,7 @@ describe('createProviderBridge', () => {
       try {
         await provider.request({
           method: 'prepareExecute',
-          params: { tx: {} },
+          params: { commands: [{ CreateCommand: {} }], tx: {} },
         });
         expect.fail('should have thrown');
       } catch (err) {
@@ -314,7 +354,7 @@ describe('createProviderBridge', () => {
       try {
         await provider.request({
           method: 'prepareExecute',
-          params: { tx: {} },
+          params: { commands: [{ CreateCommand: {} }], tx: {} },
         });
         expect.fail('should have thrown');
       } catch (err) {
@@ -334,7 +374,7 @@ describe('createProviderBridge', () => {
 
       await provider.request({
         method: 'prepareExecute',
-        params: { tx: {} },
+        params: { commands: [{ CreateCommand: {} }], tx: {} },
       });
 
       const commandId = handler.mock.calls[0][0].commandId;
@@ -346,14 +386,15 @@ describe('createProviderBridge', () => {
   describe('ledgerApi', () => {
     it('should proxy ledgerApi request when client supports it', async () => {
       const provider = createProviderBridge(createMockClient());
-      const result = await provider.request<{ response: string }>({
+      const result = await provider.request<Record<string, unknown>>({
         method: 'ledgerApi',
         params: {
           requestMethod: 'GET',
           resource: '/v1/state/acs',
         },
       });
-      expect(result.response).toBe(JSON.stringify({ status: 'ok' }));
+      // LedgerApiResult is the parsed response body (openrpc-dapp-api.json 0.5.0).
+      expect(result).toEqual({ status: 'ok' });
     });
 
     it('forwards an OBJECT body to client.ledgerApi unchanged (never "[object Object]")', async () => {
@@ -408,7 +449,7 @@ describe('createProviderBridge', () => {
   });
 
   describe('connected event', () => {
-    it('should emit connected event on session:connected', () => {
+    it('does not emit connected for a session:connected (async wallets emit it themselves)', () => {
       const handlers: Record<string, (event: unknown) => void> = {};
       const client = createMockClient({
         on: vi.fn((event: string, handler: (event: unknown) => void) => {
@@ -429,11 +470,8 @@ describe('createProviderBridge', () => {
         },
       });
 
-      expect(connectedHandler).toHaveBeenCalledWith(
-        expect.objectContaining({
-          isConnected: true,
-        }),
-      );
+      // CIP-0103 defines `connected` for async (remote) wallets only.
+      expect(connectedHandler).not.toHaveBeenCalled();
     });
 
     it('passes a switch or an application logout on as the statusChanged reason', () => {
@@ -450,13 +488,15 @@ describe('createProviderBridge', () => {
       handlers['session:disconnected']?.({ type: 'session:disconnected', sessionId: 's1', reason: 'switched' });
       handlers['session:disconnected']?.({ type: 'session:disconnected', sessionId: 's2', reason: 'disconnect' });
       handlers['session:disconnected']?.({ type: 'session:disconnected', sessionId: 's3' });
-      expect(statusHandler.mock.calls.map(([event]) => (event as { reason?: string }).reason))
-        .toEqual(['switched', 'disconnect', undefined]);
+      // The reason travels as ConnectResult.reason; StatusEvent has no top-level reason.
+      expect(statusHandler.mock.calls.map(([event]) => (event as { connection: { reason?: string } }).connection.reason))
+        .toEqual(['switched', 'disconnect', 'Unauthenticated']);
+      expect(statusHandler.mock.calls.every(([event]) => !('reason' in (event as object)))).toBe(true);
       expect(statusHandler.mock.calls.every(([event]) =>
         (event as { connection: { isConnected: boolean } }).connection.isConnected === false)).toBe(true);
     });
 
-    it('should emit statusChanged and accountsChanged alongside connected', () => {
+    it('should emit statusChanged and accountsChanged, and no connected, on session:connected', () => {
       const handlers: Record<string, (event: unknown) => void> = {};
       const client = createMockClient({
         on: vi.fn((event: string, handler: (event: unknown) => void) => {
@@ -482,8 +522,9 @@ describe('createProviderBridge', () => {
       });
 
       expect(statusHandler).toHaveBeenCalledTimes(1);
+      expect(statusHandler.mock.calls[0][0]).toMatchObject({ connection: { isConnected: true, isNetworkConnected: true } });
       expect(accountsHandler).toHaveBeenCalledTimes(1);
-      expect(connectedHandler).toHaveBeenCalledTimes(1);
+      expect(connectedHandler).not.toHaveBeenCalled();
     });
   });
 
@@ -503,6 +544,7 @@ describe('createProviderBridge', () => {
   describe('error wrapping', () => {
     it('should wrap client errors as ProviderRpcError', async () => {
       const client = createMockClient({
+        getActiveSession: vi.fn(async () => null),
         connect: vi.fn(async () => {
           throw new Error('connection refused');
         }),

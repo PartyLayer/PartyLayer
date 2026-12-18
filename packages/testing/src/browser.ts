@@ -18,7 +18,9 @@ import { scenarioToError, type MockScenario } from './scenarios';
 
 const REQUEST = 'SPLICE_WALLET_REQUEST';
 const RESPONSE = 'SPLICE_WALLET_RESPONSE';
-const WALLET_EVENTS = ['statusChanged', 'accountsChanged', 'txChanged', 'connected'] as const;
+const WALLET_EVENTS = ['statusChanged', 'accountsChanged', 'txChanged', 'connected', 'messageSignature'] as const;
+const EXT_READY = 'SPLICE_WALLET_EXT_READY';
+const EXT_ACK = 'SPLICE_WALLET_EXT_ACK';
 
 export interface AnnounceMockWalletOptions extends MockWalletConfig {
   /** Announce id and channel target. The SDK lists it as `browser:ext:<id>`. Default `mock`. */
@@ -85,6 +87,12 @@ export function announceMockWallet(options: AnnounceMockWalletOptions = {}): Ann
     const own = window.location?.origin && window.location.origin !== 'null' ? window.location.origin : '';
     if (event.origin !== '' && event.origin !== own) return;
     const data = event.data as { type?: unknown; target?: unknown; request?: { id?: unknown; method?: unknown; params?: unknown } } | null;
+    // The reference dApp SDK lists an announced extension only after it
+    // answers this check (@canton-network/dapp-sdk ExtensionAdapter.detect).
+    if (data && data.type === EXT_READY && (data.target === undefined || data.target === id)) {
+      post({ type: EXT_ACK, target: id });
+      return;
+    }
     if (!data || data.type !== REQUEST || data.target !== id) return;
     const request = data.request;
     if (!request || request.id == null || typeof request.method !== 'string') return;
@@ -191,33 +199,44 @@ export function mockWalletInjectionScript(options: MockWalletInjectionOptions = 
   const origin = location.origin && location.origin !== 'null' ? location.origin : '';
   const post = (data) => window.dispatchEvent(new MessageEvent('message', { data, source: window, origin }));
   const emit = (method, params) => post({ type: 'SPLICE_WALLET_REQUEST', target: id, request: { jsonrpc: '2.0', id: null, method, params } });
-  const status = () => ({ connection: { isConnected: connected }, network: { networkId }, provider: { id, providerType: 'browser' } });
+  const connection = () => (connected ? { isConnected: true, isNetworkConnected: true }
+    : { isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated', networkReason: 'Unauthenticated' });
+  const status = () => ({ connection: connection(), ...(connected ? { network: { networkId } } : {}), provider: { id, providerType: 'browser' } });
+  const needsSession = new Set(['getActiveNetwork', 'listAccounts', 'getPrimaryAccount', 'signMessage', 'prepareExecute', 'prepareExecuteAndWait', 'ledgerApi']);
   const updateId = () => '1220' + (Date.now().toString(16) + (++seq).toString(16)).padStart(64, '0').slice(-64);
   const handle = async (method, params) => {
     if (failures[method]) throw failures[method];
+    if (needsSession.has(method) && !connected) throw { code: 4100, message: 'Unauthorized' };
     switch (method) {
-      case 'connect': setConnected(true); emit('statusChanged', status()); emit('accountsChanged', [account]); return { isConnected: true };
+      case 'connect': setConnected(true); emit('statusChanged', status()); emit('accountsChanged', [account]); return connection();
       case 'disconnect': setConnected(false); emit('statusChanged', status()); return null;
-      case 'isConnected': return { isConnected: connected };
+      case 'isConnected': return connection();
       case 'status': return status();
       case 'getActiveNetwork': return { networkId };
       case 'listAccounts': return [account];
       case 'getPrimaryAccount': return account;
-      case 'signMessage': return 'mock-signature';
+      case 'signMessage':
+        if (!params || typeof params.message !== 'string') throw { code: -32602, message: 'Invalid params: { message }' };
+        return { signature: 'mock-signature' };
       case 'prepareExecute':
       case 'prepareExecuteAndWait': {
+        if (!params || !Array.isArray(params.commands)) throw { code: -32602, message: 'Invalid params: commands' };
         const commandId = (params && params.commandId) || 'mock-cmd-' + (++seq);
         const tx = { status: 'executed', commandId, payload: { updateId: updateId(), completionOffset: seq } };
         emit('txChanged', { status: 'pending', commandId });
         emit('txChanged', tx);
         return method === 'prepareExecute' ? null : { tx };
       }
-      case 'ledgerApi': return { response: JSON.stringify({ requestMethod: params && params.requestMethod, resource: params && params.resource }) };
-      default: throw { code: 4200, message: 'Unsupported method: ' + method };
+      case 'ledgerApi': return { requestMethod: params && params.requestMethod, resource: params && params.resource };
+      default: throw { code: -32601, message: 'Method not found: ' + method };
     }
   };
   window.addEventListener('message', (event) => {
     const data = event.data;
+    if (data && data.type === 'SPLICE_WALLET_EXT_READY' && (data.target === undefined || data.target === id)) {
+      post({ type: 'SPLICE_WALLET_EXT_ACK', target: id });
+      return;
+    }
     if (!data || data.type !== 'SPLICE_WALLET_REQUEST' || data.target !== id) return;
     const request = data.request;
     if (!request || request.id == null) return;

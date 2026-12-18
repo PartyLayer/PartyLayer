@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const failureSink = require('./nightly-failure-sink.cjs');
 
-const ALL = ['R_GATE', 'R_CANARY', 'R_SESSION', 'R_MOCK', 'R_MANUAL'];
+const ALL = ['R_GATE', 'R_CANARY', 'R_SESSION', 'R_MOCK', 'R_MANUAL', 'R_DRIFT'];
 
 /** A fake Octokit that records every call instead of performing it. */
 function harness({ openIssues = [] } = {}) {
@@ -43,7 +43,8 @@ function harness({ openIssues = [] } = {}) {
 }
 
 function setResults(results) {
-  ALL.forEach((k, i) => { process.env[k] = results[i]; });
+  // A job a case does not name passed.
+  ALL.forEach((k, i) => { process.env[k] = results[i] ?? 'success'; });
 }
 
 test('first failure opens one labelled issue with a streak of 1', async () => {
@@ -171,4 +172,17 @@ test('a stale manual-coverage ledger is reported by name, not folded into anothe
   const body = h.calls.create[0].body;
   assert.match(body, /<!-- failing: manual-coverage -->/);
   assert.match(body, /Manual coverage \(by-hand specs still current\)/);
+});
+
+test('a moved CIP-0103 spec or reference SDK is reported by name, as the signal to re-verify', async () => {
+  // The drift job fails when upstream moved, not when PartyLayer regressed:
+  // it must arrive as its own job, never folded into the gate.
+  setResults(['success', 'success', 'success', 'success', 'success', 'failure']);
+  const h = harness();
+  await failureSink(h);
+
+  assert.equal(h.calls.create.length, 1);
+  const body = h.calls.create[0].body;
+  assert.match(body, /<!-- failing: cip0103-drift -->/);
+  assert.match(body, /CIP-0103 upstream drift \(spec and reference SDK\)/);
 });

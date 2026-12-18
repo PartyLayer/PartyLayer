@@ -105,15 +105,15 @@ describe('Kit → CIP-0103 Integration', () => {
     expect(status.provider.id).toBe('partylayer');
 
     // 3. Sign message
-    const sig = await provider.request<string>({
+    const sig = await provider.request<{ signature: string }>({
       method: 'signMessage',
       params: { message: 'Hello Canton' },
     });
-    expect(typeof sig).toBe('string');
+    expect(typeof sig.signature).toBe('string');
 
     // 4. Disconnect
     const disc = await provider.request({ method: 'disconnect' });
-    expect(disc).toBeUndefined();
+    expect(disc).toBeNull();
   });
 
   it('full transaction lifecycle through Kit bridge', async () => {
@@ -125,7 +125,7 @@ describe('Kit → CIP-0103 Integration', () => {
 
     await provider.request({
       method: 'prepareExecute',
-      params: { tx: { amount: '100', recipient: 'party-xyz' } },
+      params: { commands: [{ CreateCommand: {} }], tx: { amount: '100', recipient: 'party-xyz' } },
     });
 
     // Verify full lifecycle
@@ -182,6 +182,7 @@ describe('Kit → CIP-0103 Integration', () => {
 
     expect(statusFn).toHaveBeenCalledTimes(1);
     expect(accountsFn).toHaveBeenCalledTimes(1);
-    expect(connectedFn).toHaveBeenCalledTimes(1);
+    // `connected` is for async (remote) wallets only.
+    expect(connectedFn).not.toHaveBeenCalled();
   });
 });

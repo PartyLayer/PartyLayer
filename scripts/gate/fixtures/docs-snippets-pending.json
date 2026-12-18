@@ -25,11 +25,6 @@
   ],
   "apps/demo/content/docs/cip-0103.mdx": [
     {
-      "hash": "ca8515949704",
-      "first": "await provider.request({",
-      "reason": "Fragment: preparedSubmission stands for the command payload the app built."
-    },
-    {
       "hash": "20d6185df185",
       "first": "import { resolveReportedNetwork, detectNetworkMismatch } from '@partylayer/core'",
       "reason": "Fragment: status and account stand for CIP-0103 responses read earlier on the page."

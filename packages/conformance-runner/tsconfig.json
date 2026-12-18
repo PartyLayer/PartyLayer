@@ -9,6 +9,6 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "src/openrpc/*.json"],
   "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
 }

@@ -1,0 +1,949 @@
+{
+    "openrpc": "1.2.6",
+    "info": {
+        "title": "Wallet JSON-RPC dApp API",
+        "version": "0.5.0",
+        "description": "An OpenRPC specification for the dapp to interact with a Wallet Provider."
+    },
+    "methods": [
+        {
+            "name": "status",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/StatusEvent"
+                }
+            },
+            "description": "Returns the current status of the wallet provider session."
+        },
+        {
+            "name": "connect",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/ConnectResult"
+                }
+            },
+            "description": "Ensures ledger connectivity and returns the connected network information along with the session information."
+        },
+        {
+            "name": "disconnect",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Null"
+                }
+            },
+            "description": "Invoke a disconnect of the wallet provider session."
+        },
+        {
+            "name": "isConnected",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/ConnectResult"
+                }
+            },
+            "description": "Returns the connection status and the connected network information."
+        },
+        {
+            "name": "getActiveNetwork",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Network"
+                }
+            },
+            "description": "Returns the active network."
+        },
+        {
+            "name": "prepareExecute",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "prepareExecuteParams",
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/JsPrepareSubmissionRequest"
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Null"
+                }
+            },
+            "description": "Prepares a transaction for subsequent signing & execution."
+        },
+        {
+            "name": "prepareExecuteAndWait",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "prepareExecuteParams",
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/JsPrepareSubmissionRequest"
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "title": "prepareExecuteAndWaitResult",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "tx": {
+                            "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedExecutedEvent"
+                        }
+                    },
+                    "required": ["tx"]
+                }
+            },
+            "description": "Like prepareExecute, but waits for the transaction to be executed on the ledger."
+        },
+        {
+            "name": "signMessage",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "signMessageParams",
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/SignMessageRequest"
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/SignMessageResult"
+                }
+            },
+            "description": "Signs a message."
+        },
+        {
+            "name": "ledgerApi",
+            "params": [
+                {
+                    "name": "params",
+                    "required": true,
+                    "schema": {
+                        "title": "ledgerApiParams",
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/LedgerApiRequest"
+                    }
+                }
+            ],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/LedgerApiResult"
+                }
+            },
+            "description": "Proxy for the JSON-API endpoints. Injects authorization headers automatically."
+        },
+        {
+            "name": "accountsChanged",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/AccountsChangedEvent"
+                }
+            }
+        },
+        {
+            "name": "getPrimaryAccount",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Wallet"
+                }
+            },
+            "description": "Returns the primary account."
+        },
+        {
+            "name": "listAccounts",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/ListAccountsResult"
+                }
+            },
+            "description": "Lists the addresses (wallets) with their properties; including which network they are associated to and with signing provider is used."
+        },
+        {
+            "name": "txChanged",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedEvent"
+                }
+            }
+        },
+        {
+            "name": "messageSignature",
+            "params": [],
+            "result": {
+                "name": "result",
+                "schema": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageSignatureEvent"
+                }
+            }
+        }
+    ],
+    "components": {
+        "schemas": {
+            "Null": {
+                "title": "Null",
+                "type": "null",
+                "description": "Represents a null value, used in responses where no data is returned."
+            },
+            "Provider": {
+                "title": "Provider",
+                "type": "object",
+                "description": "Represents a Provider.",
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "title": "providerId",
+                        "type": "string",
+                        "description": "The unique identifier of the Provider."
+                    },
+                    "version": {
+                        "title": "version",
+                        "type": "string",
+                        "description": "The version of the Provider."
+                    },
+                    "providerType": {
+                        "title": "providerType",
+                        "type": "string",
+                        "enum": ["browser", "desktop", "mobile", "remote"],
+                        "description": "The type of client that implements the Provider."
+                    },
+                    "url": {
+                        "title": "url",
+                        "type": "string",
+                        "description": "The URL of the Wallet Provider."
+                    },
+                    "userUrl": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/UserUrl"
+                    }
+                },
+                "required": ["id", "providerType"]
+            },
+            "LedgerApiResult": {
+                "title": "LedgerApiResult",
+                "type": "object",
+                "description": "Ledger Api response",
+                "additionalProperties": true
+            },
+            "UserUrl": {
+                "title": "UserUrl",
+                "type": "string",
+                "format": "uri",
+                "description": "A URL that points to a user interface."
+            },
+            "JsPrepareSubmissionRequest": {
+                "title": "JsPrepareSubmissionRequest",
+                "type": "object",
+                "description": "Structure representing the request for prepare and execute calls",
+                "additionalProperties": false,
+                "properties": {
+                    "commandId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CommandId"
+                    },
+                    "commands": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Commands"
+                    },
+                    "actAs": {
+                        "title": "actAs",
+                        "type": "array",
+                        "description": "Set of parties on whose behalf the command should be executed, if submitted. If not set, the primary wallet's party is used.",
+                        "items": {
+                            "title": "party",
+                            "type": "string"
+                        }
+                    },
+                    "readAs": {
+                        "title": "readAs",
+                        "type": "array",
+                        "description": "Set of parties that should be granted read access to the command, if submitted. If not set, no additional read parties are granted.",
+                        "items": {
+                            "title": "party",
+                            "type": "string"
+                        }
+                    },
+                    "disclosedContracts": {
+                        "title": "disclosedContracts",
+                        "type": "array",
+                        "description": "List of contract IDs to be disclosed with the command.",
+                        "items": {
+                            "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/DisclosedContract"
+                        }
+                    },
+                    "synchronizerId": {
+                        "title": "synchronizerId",
+                        "type": "string",
+                        "description": "If not set, a suitable synchronizer that this node is connected to will be chosen."
+                    },
+                    "packageIdSelectionPreference": {
+                        "title": "packageIdSelectionPreference",
+                        "type": "array",
+                        "description": "The package-id selection preference of the client for resolving package names and interface instances in command submission and interpretation",
+                        "items": {
+                            "title": "packageId",
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": ["commands"]
+            },
+            "DisclosedContract": {
+                "title": "DisclosedContract",
+                "type": "object",
+                "description": "Structure representing a disclosed contract for transaction execution",
+                "additionalProperties": false,
+                "properties": {
+                    "templateId": {
+                        "title": "templateId",
+                        "type": "string",
+                        "description": "The template identifier of the disclosed contract."
+                    },
+                    "contractId": {
+                        "title": "contractId",
+                        "type": "string",
+                        "description": "The unique identifier of the disclosed contract."
+                    },
+                    "createdEventBlob": {
+                        "title": "createdEventBlob",
+                        "type": "string",
+                        "description": "The blob data of the created event for the disclosed contract."
+                    },
+                    "synchronizerId": {
+                        "title": "synchronizerId",
+                        "type": "string",
+                        "description": "The synchronizer identifier associated with the disclosed contract."
+                    }
+                },
+                "required": ["createdEventBlob"]
+            },
+            "CreateCommand": {
+                "title": "CreateCommand",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["CreateCommand"],
+                "properties": {
+                    "CreateCommand": {
+                        "title": "CreateCommandPayload",
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Inner shape is defined by the Canton Ledger API CreateCommand schema; do not re-specify here."
+                    }
+                }
+            },
+            "ExerciseCommand": {
+                "title": "ExerciseCommand",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ExerciseCommand"],
+                "properties": {
+                    "ExerciseCommand": {
+                        "title": "ExerciseCommandPayload",
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Inner shape is defined by the Canton Ledger API ExerciseCommand schema; do not re-specify here."
+                    }
+                }
+            },
+            "CreateAndExerciseCommand": {
+                "title": "CreateAndExerciseCommand",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["CreateAndExerciseCommand"],
+                "properties": {
+                    "CreateAndExerciseCommand": {
+                        "title": "CreateAndExerciseCommandPayload",
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Inner shape is defined by the Canton Ledger API CreateAndExerciseCommand schema; do not re-specify here."
+                    }
+                }
+            },
+            "ExerciseByKeyCommand": {
+                "title": "ExerciseByKeyCommand",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ExerciseByKeyCommand"],
+                "properties": {
+                    "ExerciseByKeyCommand": {
+                        "title": "ExerciseByKeyCommandPayload",
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Inner shape is defined by the Canton Ledger API ExerciseByKeyCommand schema; do not re-specify here."
+                    }
+                }
+            },
+            "Command": {
+                "title": "Command",
+                "description": "A Daml command atom. Mirror of the Canton Ledger API Command union; inner shapes are intentionally opaque so the dApp layer never drifts from the Ledger API contract.",
+                "oneOf": [
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CreateCommand"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/ExerciseCommand"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CreateAndExerciseCommand"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/ExerciseByKeyCommand"
+                    }
+                ]
+            },
+            "Commands": {
+                "title": "Commands",
+                "type": "array",
+                "minItems": 1,
+                "description": "Non-empty array of Daml command atoms to submit atomically as a single transaction.",
+                "items": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Command"
+                }
+            },
+            "JsPrepareSubmissionResponse": {
+                "title": "JsPrepareSubmissionResponse",
+                "type": "object",
+                "description": "Structure representing the result of a prepareReturn call",
+                "additionalProperties": false,
+                "properties": {
+                    "preparedTransaction": {
+                        "title": "preparedTransaction",
+                        "type": "string",
+                        "description": "The prepared transaction data."
+                    },
+                    "preparedTransactionHash": {
+                        "title": "preparedTransactionHash",
+                        "type": "string",
+                        "description": "The hash of the prepared transaction."
+                    }
+                }
+            },
+            "LedgerApiRequest": {
+                "title": "LedgerApiRequest",
+                "type": "object",
+                "description": "Ledger API request structure",
+                "additionalProperties": false,
+                "properties": {
+                    "requestMethod": {
+                        "title": "requestMethod",
+                        "type": "string",
+                        "enum": ["get", "post", "patch", "put", "delete"]
+                    },
+                    "resource": {
+                        "title": "resource",
+                        "type": "string"
+                    },
+                    "body": {
+                        "title": "body",
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "query": {
+                        "title": "query",
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Query parameters as key-value pairs."
+                    },
+                    "path": {
+                        "title": "path",
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Path parameters as key-value pairs."
+                    }
+                },
+                "required": ["requestMethod", "resource"]
+            },
+            "AccountsChangedEvent": {
+                "title": "AccountsChangedEvent",
+                "type": "array",
+                "description": "Event emitted when the user's accounts change.",
+                "items": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Wallet"
+                }
+            },
+            "ListAccountsResult": {
+                "title": "ListAccountsResult",
+                "type": "array",
+                "description": "An array of accounts that the user has authorized the dapp to access..",
+                "items": {
+                    "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Wallet"
+                }
+            },
+            "CommandId": {
+                "title": "CommandId",
+                "type": "string",
+                "description": "The unique identifier of the command associated with the transaction."
+            },
+            "MessageId": {
+                "title": "MessageId",
+                "type": "string",
+                "description": "The unique identifier of the message associated with the message to be signed."
+            },
+            "TxChangedPendingEvent": {
+                "title": "TxChangedPendingEvent",
+                "description": "Event emitted when a transaction is pending.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusPending",
+                        "type": "string",
+                        "enum": ["pending"],
+                        "description": "The status of the transaction."
+                    },
+                    "commandId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CommandId"
+                    }
+                },
+                "required": ["status", "commandId"]
+            },
+            "TxChangedSignedPayload": {
+                "type": "object",
+                "title": "TxChangedSignedPayload",
+                "description": "Payload for the TxChangedSignedEvent.",
+                "additionalProperties": false,
+                "properties": {
+                    "signature": {
+                        "title": "signature",
+                        "type": "string",
+                        "description": "The signature of the transaction."
+                    },
+                    "signedBy": {
+                        "title": "signedBy",
+                        "type": "string",
+                        "description": "The identifier of the provider that signed the transaction."
+                    },
+                    "party": {
+                        "title": "party",
+                        "type": "string",
+                        "description": "The party that signed the transaction."
+                    }
+                },
+                "required": ["signature", "signedBy", "party"]
+            },
+            "TxChangedSignedEvent": {
+                "title": "TxChangedSignedEvent",
+                "description": "Event emitted when a transaction has been signed.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusSigned",
+                        "type": "string",
+                        "enum": ["signed"],
+                        "description": "The status of the transaction."
+                    },
+                    "commandId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CommandId"
+                    },
+                    "payload": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedSignedPayload"
+                    }
+                },
+                "required": ["status", "commandId", "payload"]
+            },
+            "TxChangedExecutedPayload": {
+                "type": "object",
+                "title": "TxChangedExecutedPayload",
+                "description": "Payload for the TxChangedExecutedEvent.",
+                "additionalProperties": false,
+                "properties": {
+                    "updateId": {
+                        "title": "updateId",
+                        "type": "string",
+                        "description": "The update ID corresponding to the transaction."
+                    },
+                    "completionOffset": {
+                        "title": "completionOffset",
+                        "type": "integer"
+                    }
+                },
+                "required": ["updateId", "completionOffset"]
+            },
+            "TxChangedExecutedEvent": {
+                "title": "TxChangedExecutedEvent",
+                "description": "Event emitted when a transaction is executed against the participant.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusExecuted",
+                        "type": "string",
+                        "enum": ["executed"],
+                        "description": "The status of the transaction."
+                    },
+                    "commandId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CommandId"
+                    },
+                    "payload": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedExecutedPayload"
+                    }
+                },
+                "required": ["status", "commandId", "payload"]
+            },
+            "FailureError": {
+                "title": "FailureError",
+                "type": "object",
+                "description": "Why it failed, as a JSON-RPC error object with one of the error codes adopted by CIP-103, e.g. 4001 when the user rejected it or -32003 when the signing provider or the ledger rejected it. The message is human readable and meant for display, not for parsing.",
+                "additionalProperties": false,
+                "properties": {
+                    "code": {
+                        "title": "errorCode",
+                        "type": "integer",
+                        "description": "One of the EIP-1193 or EIP-1474 error codes adopted by CIP-103."
+                    },
+                    "message": {
+                        "title": "errorMessage",
+                        "type": "string",
+                        "description": "Human readable description of the failure."
+                    },
+                    "data": {
+                        "title": "errorData",
+                        "description": "Optional additional information about the failure, as for JSON-RPC errors."
+                    }
+                },
+                "required": ["code", "message"]
+            },
+            "TxChangedFailedEvent": {
+                "title": "TxChangedFailedEvent",
+                "description": "Event emitted when a transaction has failed.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusFailed",
+                        "type": "string",
+                        "enum": ["failed"],
+                        "description": "The status of the transaction."
+                    },
+                    "commandId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/CommandId"
+                    },
+                    "error": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/FailureError"
+                    }
+                },
+                "required": ["status", "commandId"]
+            },
+            "TxChangedEvent": {
+                "title": "TxChangedEvent",
+                "description": "Event emitted when a transaction changes.",
+                "oneOf": [
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedPendingEvent"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedSignedEvent"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedExecutedEvent"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/TxChangedFailedEvent"
+                    }
+                ]
+            },
+            "MessageSignaturePendingEvent": {
+                "title": "MessageSignaturePendingEvent",
+                "description": "Event emitted when a message signature is requested.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusPending",
+                        "type": "string",
+                        "enum": ["pending"],
+                        "description": "The status of the message signature."
+                    },
+                    "messageId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageId"
+                    }
+                },
+                "required": ["status", "messageId"]
+            },
+            "MessageSignatureSignedEvent": {
+                "title": "MessageSignatureSignedEvent",
+                "description": "Event emitted when a message signature is completed.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusSigned",
+                        "type": "string",
+                        "enum": ["signed"],
+                        "description": "The status of the message signature."
+                    },
+                    "messageId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageId"
+                    },
+                    "signature": {
+                        "title": "signature",
+                        "type": "string",
+                        "description": "The signature of the message."
+                    }
+                },
+                "required": ["status", "messageId", "signature"]
+            },
+            "MessageSignatureFailedEvent": {
+                "title": "MessageSignatureFailedEvent",
+                "description": "Event emitted when a message signature has failed.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "title": "statusFailed",
+                        "type": "string",
+                        "enum": ["failed"],
+                        "description": "The status of the message signature."
+                    },
+                    "messageId": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageId"
+                    },
+                    "error": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/FailureError"
+                    }
+                },
+                "required": ["status", "messageId"]
+            },
+            "MessageSignatureEvent": {
+                "title": "MessageSignatureEvent",
+                "description": "Event emitted when a message signature is requested or completed.",
+                "oneOf": [
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageSignaturePendingEvent"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageSignatureSignedEvent"
+                    },
+                    {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/MessageSignatureFailedEvent"
+                    }
+                ]
+            },
+            "ConnectResult": {
+                "title": "ConnectResult",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "isConnected": {
+                        "title": "isConnectedValue",
+                        "type": "boolean",
+                        "description": "Whether or not the user is authenticated with the Wallet."
+                    },
+                    "reason": {
+                        "title": "reason",
+                        "type": "string",
+                        "description": "The reason why the user is not connected to the Wallet."
+                    },
+                    "isNetworkConnected": {
+                        "title": "isNetworkConnected",
+                        "type": "boolean",
+                        "description": "Whether or not a connection to a network is established."
+                    },
+                    "networkReason": {
+                        "title": "networkReason",
+                        "type": "string",
+                        "description": "If not connected to a network, the reason why."
+                    },
+                    "userUrl": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/UserUrl"
+                    }
+                },
+                "required": ["isConnected", "isNetworkConnected"]
+            },
+            "StatusEvent": {
+                "title": "StatusEvent",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "provider": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Provider"
+                    },
+                    "connection": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/ConnectResult"
+                    },
+                    "network": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Network"
+                    },
+                    "session": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/Session"
+                    }
+                },
+                "required": ["provider", "connection"]
+            },
+            "SignMessageRequest": {
+                "title": "SignMessageRequest",
+                "type": "object",
+                "description": "Request to sign a message.",
+                "additionalProperties": false,
+                "properties": {
+                    "message": {
+                        "title": "message",
+                        "type": "string",
+                        "description": "The message to sign."
+                    }
+                },
+                "required": ["message"]
+            },
+            "SignMessageResult": {
+                "title": "SignMessageResult",
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Result of signing a message.",
+                "properties": {
+                    "signature": {
+                        "title": "signature",
+                        "type": "string",
+                        "description": "The signature of the message."
+                    }
+                },
+                "required": ["signature"]
+            },
+            "Network": {
+                "title": "network",
+                "type": "object",
+                "description": "Network information, if connected to a network.",
+                "additionalProperties": false,
+                "properties": {
+                    "networkId": {
+                        "title": "networkId",
+                        "type": "string",
+                        "description": "A CAIP-2 compliant chain ID, e.g. 'canton:da-mainnet'."
+                    },
+                    "ledgerApi": {
+                        "title": "ledgerApiUrl",
+                        "type": "string",
+                        "description": "The base URL of the ledger API.",
+                        "format": "uri"
+                    },
+                    "accessToken": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/AccessToken"
+                    }
+                },
+                "required": ["networkId"]
+            },
+            "AccessToken": {
+                "title": "accessToken",
+                "type": "string",
+                "description": "JWT authentication token."
+            },
+            "Session": {
+                "title": "session",
+                "type": "object",
+                "description": "Session information, if authenticated.",
+                "additionalProperties": false,
+                "properties": {
+                    "accessToken": {
+                        "$ref": "api-specs/openrpc-dapp-api.json#/components/schemas/AccessToken"
+                    },
+                    "userId": {
+                        "title": "userId",
+                        "type": "string",
+                        "description": "The user identifier."
+                    }
+                },
+                "required": ["accessToken", "userId"]
+            },
+            "Wallet": {
+                "title": "Wallet",
+                "type": "object",
+                "description": "Structure representing a wallet",
+                "additionalProperties": false,
+                "properties": {
+                    "primary": {
+                        "title": "primary",
+                        "type": "boolean",
+                        "description": "Set as primary wallet for dApp usage."
+                    },
+                    "partyId": {
+                        "title": "partyId",
+                        "type": "string",
+                        "description": "The party ID corresponding to the wallet."
+                    },
+                    "status": {
+                        "title": "walletStatus",
+                        "type": "string",
+                        "enum": ["initialized", "allocated", "removed"],
+                        "description": "The status of the wallet."
+                    },
+                    "hint": {
+                        "title": "hint",
+                        "type": "string",
+                        "description": "The party hint and name of the wallet."
+                    },
+                    "publicKey": {
+                        "title": "publicKey",
+                        "type": "string",
+                        "description": "The public key of the party."
+                    },
+                    "namespace": {
+                        "title": "namespace",
+                        "type": "string",
+                        "description": "The namespace of the party."
+                    },
+                    "networkId": {
+                        "title": "networkId",
+                        "type": "string",
+                        "description": "The network ID the wallet corresponds to."
+                    },
+                    "signingProviderId": {
+                        "title": "signingProviderId",
+                        "type": "string",
+                        "description": "The signing provider ID the wallet corresponds to."
+                    },
+                    "externalTxId": {
+                        "title": "externalTxId",
+                        "type": "string",
+                        "description": "Unique identifier of the signed transaction given by the Signing Provider. This may not be the same as the internal txId given by the Wallet Gateway."
+                    },
+                    "topologyTransactions": {
+                        "title": "topologyTransactions",
+                        "type": "string",
+                        "description": "The topology transactions"
+                    },
+                    "disabled": {
+                        "title": "disabled",
+                        "type": "boolean",
+                        "description": "Whether the wallet is disabled. Wallets are disabled when no signing provider matches the party's namespace during sync. Disabled wallets use participant as the default signing provider."
+                    },
+                    "reason": {
+                        "title": "reason",
+                        "type": "string",
+                        "description": "Reason for the wallet state, e.g., 'no signing provider matched'."
+                    }
+                },
+                "required": [
+                    "primary",
+                    "partyId",
+                    "status",
+                    "hint",
+                    "publicKey",
+                    "namespace",
+                    "networkId",
+                    "signingProviderId"
+                ]
+            }
+        }
+    }
+}

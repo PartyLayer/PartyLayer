@@ -94,7 +94,7 @@ import { createMockWallet, recordTxEvents, connectMock } from '@partylayer/testi
 const provider = createMockWallet();
 const rec = recordTxEvents(provider);                 // collect txChanged
 await connectMock(provider);
-await provider.request({ method: 'prepareExecute', params: { tx: {} } });
+await provider.request({ method: 'prepareExecute', params: { commands: [{ CreateCommand: { templateId: '#my-package:Main:Asset', createArguments: {} } }] } });
 rec.statuses();   // ['pending', 'signed', 'executed']
 rec.stop();
 ```

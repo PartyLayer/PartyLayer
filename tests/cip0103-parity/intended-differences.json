@@ -1,0 +1,33 @@
+{
+  "comment": "Every difference between PartyLayer (client.asProvider()) and the reference @canton-network/dapp-sdk on the same spec-exact wallet, with the reason it is intended. gate:cip0103-parity fails on a difference not listed here and on a listed one that no longer occurs.",
+  "differences": [
+    {
+      "case": "before.status",
+      "reason": "The reference SDK has no provider before a wallet is connected and rejects every call with 4100. client.asProvider() exists from the start and answers status with a schema-valid disconnected StatusEvent (docs/cip-0103 divergence 6)."
+    },
+    {
+      "case": "before.listAccounts",
+      "reason": "Before a connection asProvider() reports an empty account list rather than 4100, so a session store can read it at mount (docs/cip-0103 divergence 6)."
+    },
+    {
+      "case": "before.getPrimaryAccount",
+      "reason": "Before a connection asProvider() rejects with 4900 (Disconnected); the reference SDK, which has no provider yet, uses 4100. Both are CIP-0103 codes for a call without a session (docs/cip-0103 divergence 6)."
+    },
+    {
+      "case": "before.getActiveNetwork",
+      "reason": "As before.getPrimaryAccount: 4900 from asProvider(), 4100 from the reference SDK before any provider exists (docs/cip-0103 divergence 6)."
+    },
+    {
+      "case": "after.listAccounts",
+      "reason": "After a disconnect asProvider() answers like before a connection: an empty account list instead of 4100 (docs/cip-0103 divergence 6)."
+    },
+    {
+      "case": "walletSideDisconnect.listAccounts",
+      "reason": "After the wallet ended the session asProvider() answers like before a connection: an empty account list instead of 4100 (docs/cip-0103 divergence 6)."
+    },
+    {
+      "case": "connect.events",
+      "reason": "PartyLayer reports the connected wallet's status and accounts when the session attaches, read live from the wallet. The reference SDK subscribes only after connect resolves, so it misses the statusChanged and accountsChanged the wallet sends while connecting. The payloads PartyLayer reports are the wallet's own and validate against the OpenRPC schema."
+    }
+  ]
+}

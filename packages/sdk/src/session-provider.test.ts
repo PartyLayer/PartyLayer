@@ -102,7 +102,31 @@ describe('session provider request validation', () => {
     } finally { f.destroy(); }
   });
 
-  it.each(['connect', 'disconnect', 'signMessage'])('keeps valid %s on the compatibility bridge', async method => {
+  it('connects through the compatibility bridge, then answers with the native wallet\'s own ConnectResult', async () => {
+    const f = fixture();
+    const payload = { method: 'connect' };
+    vi.mocked(f.native.request).mockResolvedValue({
+      provider: { id: 'wallet', providerType: 'browser' },
+      connection: { isConnected: true, isNetworkConnected: true },
+    });
+    try {
+      await expect(f.provider.request(payload)).resolves.toEqual({ isConnected: true, isNetworkConnected: true });
+      expect(f.bridge.request).toHaveBeenCalledWith(payload);
+      expect(f.native.request).toHaveBeenCalledWith({ method: 'status' });
+      expect(f.ensureSession).not.toHaveBeenCalled();
+      expect(f.guardNetwork).not.toHaveBeenCalled();
+    } finally { f.destroy(); }
+  });
+
+  it('keeps the bridge ConnectResult when the native wallet cannot report its status', async () => {
+    const f = fixture();
+    vi.mocked(f.native.request).mockRejectedValue(new Error('unavailable'));
+    try {
+      await expect(f.provider.request({ method: 'connect' })).resolves.toEqual({ result: 'fixture' });
+    } finally { f.destroy(); }
+  });
+
+  it.each(['disconnect', 'signMessage'])('keeps valid %s on the compatibility bridge', async method => {
     const f = fixture();
     const payload = { method, params: { message: 'fixture' } };
     try {
@@ -162,5 +186,126 @@ describe('native execute results are raw', () => {
       await expect(f.provider.request({ method: 'prepareExecuteAndWait', params: { commandId: 'cmd', commands: [] } }))
         .rejects.toMatchObject({ data: { originalCode: 'SUBMISSION_OUTCOME_UNKNOWN' } });
     } finally { f.destroy(); }
+  });
+});
+
+describe('session provider events (reference dApp SDK parity)', () => {
+  function events(endedStatus?: () => unknown) {
+    const listeners: Record<string, Set<(...args: unknown[]) => void>> = {};
+    const make = (request: (args: CIP0103RequestPayload) => Promise<unknown>) => {
+      const provider = {
+        request: vi.fn(request),
+        on: vi.fn((event: string, listener: (...args: unknown[]) => void) => { (listeners[event] ??= new Set()).add(listener); return provider; }),
+        emit: vi.fn(() => false),
+        removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => { listeners[event]?.delete(listener); return provider; }),
+      };
+      return provider as unknown as CIP0103Provider;
+    };
+    const walletStatus = {
+      provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
+      connection: { isConnected: true, isNetworkConnected: true },
+      network: { networkId: 'canton:da-devnet' },
+    };
+    const native = make(async ({ method }) => (method === 'status' ? walletStatus : method === 'listAccounts' ? [] : null));
+    const bridgeListeners: Record<string, Set<(...args: unknown[]) => void>> = {};
+    const bridge = {
+      request: vi.fn(async () => null),
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => { (bridgeListeners[event] ??= new Set()).add(listener); return bridge; }),
+      emit: vi.fn(() => false),
+      removeListener: vi.fn(() => bridge),
+    } as unknown as CIP0103Provider;
+    let active: CIP0103Provider | null = null;
+    let changed: () => void = () => {};
+    const facade = createSessionProvider({
+      bridge, native: () => active, ensureSession: async () => undefined, guardNetwork: () => undefined, endedStatus,
+      subscribe: (callback) => { changed = callback; return () => {}; },
+    });
+    const seen: Array<[string, unknown]> = [];
+    for (const name of ['statusChanged', 'accountsChanged', 'txChanged', 'connected', 'messageSignature']) {
+      facade.provider.on(name, (payload: unknown) => seen.push([name, payload]));
+    }
+    return {
+      facade, seen,
+      attach: () => { active = native; changed(); },
+      detach: () => { active = null; changed(); },
+      walletPush: (name: string, payload: unknown) => listeners[name]?.forEach((listener) => listener(payload)),
+      bridgePush: (name: string, payload: unknown) => bridgeListeners[name]?.forEach((listener) => listener(payload)),
+    };
+  }
+
+  it('does not synthesize a connected event when a native wallet attaches', async () => {
+    const e = events();
+    e.attach();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(e.seen.map(([name]) => name)).not.toContain('connected');
+    expect(e.seen.find(([name]) => name === 'statusChanged')?.[1]).toMatchObject({ provider: { id: 'wallet' } });
+    e.facade.destroy();
+  });
+
+  it('forwards the wallet\'s own connected and messageSignature events', () => {
+    const e = events();
+    e.attach();
+    const status = { provider: { id: 'wallet', providerType: 'remote' }, connection: { isConnected: true, isNetworkConnected: true } };
+    e.walletPush('connected', status);
+    e.walletPush('messageSignature', { status: 'signed', messageId: 'm', signature: 's' });
+    expect(e.seen).toContainEqual(['connected', status]);
+    expect(e.seen).toContainEqual(['messageSignature', { status: 'signed', messageId: 'm', signature: 's' }]);
+    e.facade.destroy();
+  });
+
+  it('reports a native session\'s end as that wallet\'s status, with its own disconnected connection', async () => {
+    const e = events();
+    e.attach();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    e.seen.length = 0;
+    // The wallet pushes its disconnected status; the client then ends the session.
+    const ended = {
+      provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated' },
+    };
+    e.walletPush('statusChanged', ended);
+    e.detach();
+    e.bridgePush('statusChanged', { provider: { id: 'partylayer', providerType: 'browser' }, connection: { isConnected: false, isNetworkConnected: false } });
+    await Promise.resolve();
+    const statuses = e.seen.filter(([name]) => name === 'statusChanged').map(([, payload]) => payload);
+    // Reported once, not again by the client's own end of the session.
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toEqual({
+      provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated' },
+    });
+    e.facade.destroy();
+  });
+
+  it('keeps PartyLayer\'s reason in connection.reason when it ended the session', async () => {
+    const e = events();
+    e.attach();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    e.seen.length = 0;
+    e.detach();
+    e.bridgePush('statusChanged', { provider: { id: 'partylayer', providerType: 'browser' }, connection: { isConnected: false, isNetworkConnected: false, reason: 'switched' } });
+    await Promise.resolve();
+    expect(e.seen).toEqual([['statusChanged', {
+      provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'switched' },
+    }]]);
+    e.facade.destroy();
+  });
+
+  it('reports the status the wallet ended the session with, even when the session was already gone', async () => {
+    const ended = {
+      provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Logged out', networkReason: 'Logged out' },
+    };
+    const e = events(() => ended);
+    e.attach();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    e.seen.length = 0;
+    // The owner ended the session on the wallet's push before this facade saw it.
+    e.detach();
+    e.bridgePush('statusChanged', { provider: { id: 'partylayer', providerType: 'browser' }, connection: { isConnected: false, isNetworkConnected: false } });
+    await Promise.resolve();
+    expect(e.seen).toEqual([['statusChanged', ended]]);
+    e.facade.destroy();
   });
 });

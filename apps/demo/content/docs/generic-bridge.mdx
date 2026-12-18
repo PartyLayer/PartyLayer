@@ -46,7 +46,7 @@ A wallet never writes a PartyLayer-specific package. An in-page wallet that anno
 
 Discovery follows the same pattern as EIP-6963 in Ethereum, adapted to Canton.
 
-1. The dApp dispatches a `canton:requestProvider` event on `window`.
+1. The dApp dispatches a `canton:requestProvider` event on `window`, with `detail: {}`.
 2. Each installed wallet replies with a `canton:announceProvider` event carrying its metadata.
 3. PartyLayer collects the replies, deduplicates them by stable id, and lists each wallet under the provider id `browser:ext:<id>`. A wallet the registry knows is listed under its registry entry instead, unless that entry does not list the dApp's network: an installed extension is never hidden by the registry.
 
@@ -55,11 +55,13 @@ The announce payload is:
 ```typescript
 interface AnnouncedWallet {
   id: string;       // stable provider id (the extension id)
-  name?: string;    // display name shown in the wallet picker
+  name: string;     // display name shown in the wallet picker
   icon?: string;    // data: URI or URL
   target?: string;  // routing key for the extension postMessage channel
 }
 ```
+
+Send `name`: the reference `@canton-network/dapp-sdk` ignores an announce without one, while PartyLayer falls back to a label derived from the id. The reference SDK also lists a wallet only after it answers a `SPLICE_WALLET_EXT_READY` message (with your `target`) with `SPLICE_WALLET_EXT_ACK`, so answer it to be listed by both.
 
 `target` is the channel the bridge talks to. When omitted it defaults to `id`, so an announce with no explicit target still routes to the announcing wallet's own channel, never a shared or last-one-wins slot. Because every call is scoped to that channel, a pick in the wallet list can only reach the wallet that announced it. The implementation is `GenericAnnounceAdapter` in [`packages/sdk/src/announce-adapter.ts`](https://github.com/PartyLayer/PartyLayer/blob/main/packages/sdk/src/announce-adapter.ts).
 
@@ -315,7 +317,7 @@ A URL a user saved works the same way: create one integration per saved URL, eac
 - **A blocked window is `POPUP_BLOCKED`**, never a cancellation. Retry from a new click.
 - **The session token comes from either place a wallet puts it:** the `connect` result (`sessionToken`) or the login window's `SPLICE_WALLET_IDP_AUTH_SUCCESS` message (`token`). Only messages from the window it opened, and from the wallet's origin, count.
 - **Every wait is bounded.** After approval, the wallet has 15 seconds to report a live session through `status`; there is no five-minute wait for a `statusChanged` event.
-- **Its session is its own.** The token is stored under a key scoped to the integration's `id` and `url`, and the page reload restores it silently through `status`. The page-global `splice_discovery_client_session` key is never read or cleared. A new login revokes the earlier session, and a token whose connect fails the identity check is revoked and not kept.
+- **Its session is its own.** The token is stored under a key scoped to the integration's `id` and `url`, and the page reload restores it silently through `status`. The page-global `splice_discovery_client_session` key is not read; when the user disconnects, it is cleared only if it names this wallet, as the reference SDK does. A new login revokes the earlier session, and a token whose connect fails the identity check is revoked and not kept.
 - **Events arrive over a `fetch` stream.** The token goes in the protocol's `token` query parameter and in an `Authorization` header, with no referrer and no cookies. A dropped stream is reopened up to three times. If the wallet refuses the stream as unauthorized, the session ends.
 - **Ledger API calls keep `query` and `path`**, so `/v2/commands/completions` reads work.
 - **Transactions use the shared receipt contract.** It sends `prepareExecute`, opens the approval page, and waits for the wallet's `txChanged` outcome. Only a Canton update id (`1220…`) becomes `updateId`; a UUID never does. A wallet-reported failure is terminal. A refusal before the wallet created the command carries `details.submitted: false`: `SESSION_EXPIRED` when the wallet no longer accepts the session, otherwise `WALLET_REFUSED`. Once the wallet has accepted the command, a closed window, a lost connection or a timeout is `SUBMISSION_OUTCOME_UNKNOWN`: confirm on the ledger and do not resubmit. After the wallet reports the command signed, a closed window waits up to two more minutes for the outcome.
@@ -361,7 +363,7 @@ If you would rather not open a pull request, open a [GitHub issue](https://githu
 The bridge speaks the standard CIP-0103 surface, and it is **identical on both paths**. A wallet implements CIP-0103 once; whether PartyLayer reaches it by announce or through its SDK does not change the method set.
 
 - Requests: `connect`, `disconnect`, `isConnected`, `status`, `getActiveNetwork`, `listAccounts`, `getPrimaryAccount`, `signMessage`, `prepareExecute`, `ledgerApi`.
-- Events: `statusChanged`, `accountsChanged`, `txChanged`, `connected`.
+- Events: `statusChanged`, `accountsChanged`, `txChanged`, `messageSignature`, and `connected` (asynchronous wallets only). Every event a wallet pushes on its channel is forwarded.
 
 CIP-0103 requires a wallet to answer all ten methods; `4200` (Unsupported Method) is for methods outside that list, and PartyLayer's conformance suite fails a mandatory method that answers `4200` or `-32601`. For PartyLayer, three working methods are enough to be useful: `connect`, `signMessage` and `prepareExecute`. The [CIP-0103 provider reference](/docs/cip-0103) gives the exact request and result shape of every method and event.
 

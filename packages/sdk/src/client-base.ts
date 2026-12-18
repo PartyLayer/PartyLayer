@@ -3245,6 +3245,7 @@ export class PartyLayerClientBase {
           return this.nativeOwner.getProvider(String(session!.walletId));
         },
         ensureSession: () => this.getActiveSession(),
+        endedStatus: () => this.nativeOwner?.takeEndedStatus() ?? null,
         walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
         beginSubmission: (params) => this.beginNativeSubmission(params),
         guardNetwork: async (method) => {

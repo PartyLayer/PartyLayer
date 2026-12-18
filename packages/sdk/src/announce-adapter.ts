@@ -225,9 +225,12 @@ export interface GenericAnnounceAdapterArgs {
 interface AnnounceStatus {
   isConnected?: boolean;
   connection?: { isConnected?: boolean };
-  /** Standard splice-wallet-kernel / CIP-0103 runtime kernel info (not wallet-specific). */
+  /** CIP-0103 `StatusEvent.provider` (openrpc-dapp-api.json 0.5.0). */
+  provider?: { id?: string };
+  /** The earlier splice-wallet-kernel name for `provider`, read as a fallback. */
   kernel?: { id?: string };
-  network?: { networkId?: string; ledgerApi?: { baseUrl?: string } };
+  /** `ledgerApi` is a URL string in CIP-0103; `{ baseUrl }` is an earlier shape, read as a fallback. */
+  network?: { networkId?: string; ledgerApi?: string | { baseUrl?: string } };
   session?: { userId?: string };
 }
 
@@ -630,13 +633,14 @@ function buildMetadata(
   const put = (k: string, v: unknown): void => {
     if (typeof v === 'string' && v.length > 0) meta[k] = v;
   };
-  put('kernelId', status?.kernel?.id);
+  put('kernelId', status?.provider?.id ?? status?.kernel?.id);
   put('publicKey', account.publicKey);
   put('namespace', account.namespace);
   put('networkId', account.networkId);
   put('signingProviderId', account.signingProviderId);
   put('hint', account.hint);
-  put('ledgerApiBaseUrl', status?.network?.ledgerApi?.baseUrl);
+  const ledgerApi = status?.network?.ledgerApi;
+  put('ledgerApiBaseUrl', typeof ledgerApi === 'string' ? ledgerApi : ledgerApi?.baseUrl);
   put('userId', status?.session?.userId);
   return meta;
 }

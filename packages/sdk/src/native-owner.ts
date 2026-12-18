@@ -77,6 +77,23 @@ function ended(error: Error): Error {
   return error;
 }
 
+/** The official DiscoveryClient's page-global session hint (core-wallet-discovery storage.ts). */
+const DISCOVERY_HINT_KEY = 'splice_discovery_client_session';
+
+/**
+ * Remove the official client's page-global session hint when it names `id`:
+ * the user disconnected that wallet. See {@link NativeConnectionOwner.disconnect}.
+ */
+function clearOwnHint(id: string): void {
+  try {
+    const storage = globalThis.localStorage;
+    const raw = storage?.getItem(DISCOVERY_HINT_KEY);
+    if (raw && (JSON.parse(raw) as { providerId?: unknown } | null)?.providerId === id) storage.removeItem(DISCOVERY_HINT_KEY);
+  } catch {
+    /* Storage is unavailable or the hint is not ours to read. */
+  }
+}
+
 function teardown(source: { teardown?: () => void } | undefined): void {
   try {
     source?.teardown?.();
@@ -240,6 +257,8 @@ export class NativeConnectionOwner {
   private pending: Promise<unknown> | null = null;
   private closing: Promise<void> | null = null;
   private projection: { id: string; identity: NativeIdentity } | null = null;
+  /** The disconnected StatusEvent the wallet pushed when it ended the session, until read. */
+  private endedStatus: unknown = null;
   private unsubscribers: (() => void)[] = [];
   private disposed = false;
   private refreshRevision = 0;
@@ -301,12 +320,13 @@ export class NativeConnectionOwner {
 
   /**
    * Whether the official client's page-global hint names `id`. Read only, to
-   * accept sessions saved before PartyLayer marked native connections itself;
-   * the hint is never written or cleared here.
+   * accept sessions saved before PartyLayer marked native connections itself.
+   * The only write is in {@link disconnect}, which clears a hint naming the
+   * wallet the user disconnected.
    */
   legacyHintNames(id: string): boolean {
     try {
-      const raw = globalThis.localStorage?.getItem('splice_discovery_client_session');
+      const raw = globalThis.localStorage?.getItem(DISCOVERY_HINT_KEY);
       return !!raw && (JSON.parse(raw) as { providerId?: unknown } | null)?.providerId === id;
     } catch {
       return false;
@@ -654,6 +674,18 @@ export class NativeConnectionOwner {
     }
   }
 
+  /**
+   * The disconnected `statusChanged` payload with which the wallet itself
+   * ended the last session, once. The provider facade reports it to the
+   * application instead of a status of its own, as the reference SDK forwards
+   * the wallet's payload. Null when the session ended any other way.
+   */
+  takeEndedStatus(): unknown {
+    const status = this.endedStatus;
+    this.endedStatus = null;
+    return status;
+  }
+
   getSession(): { id: string; identity: NativeIdentity } | null {
     if (this.disposed || !this.active() || !this.projection) return null;
     return this.projection;
@@ -722,11 +754,15 @@ export class NativeConnectionOwner {
 
   private attach(id: string): void {
     const provider = this.getProvider(id);
+    this.endedStatus = null;
     // The session user the wallet's status events last named.
     let eventUser: string | undefined;
     const update = (payload: unknown, event: string) => {
       if (this.active()?.provider !== provider || this.projection?.id !== id) return;
       if (explicitlyDisconnected(payload) || (Array.isArray(payload) && payload.length === 0)) {
+        // The wallet's own words for the end, reported to the application as
+        // the reference dApp SDK reports them (see takeEndedStatus).
+        if (event === 'statusChanged') this.endedStatus = payload;
         this.invalidate(id);
         return;
       }
@@ -810,6 +846,14 @@ export class NativeConnectionOwner {
    * client's `disconnect()` is not used: it clears the page-global session hint
    * even when another DiscoveryClient on the page wrote it.
    *
+   * The hint is cleared here only when it names the wallet being disconnected.
+   * The official client's `connect()` wrote it for that wallet, and the
+   * reference SDK removes it when its user disconnects
+   * (@canton-network/core-wallet-discovery 1.21.1 `endSession`). Leaving it would
+   * let any DiscoveryClient on the page restore, on the next load, the wallet
+   * the user just disconnected. A hint naming another wallet belongs to someone
+   * else and is left alone, as everywhere else in this class.
+   *
    * The connection always ends locally. When the wallet's revoke call fails the
    * adapter's optional `release()` runs too, and the failure is rethrown for the
    * caller to report; it is not a reason to keep the session.
@@ -840,6 +884,7 @@ export class NativeConnectionOwner {
           teardown(active.adapter);
           this.resetClient();
         }
+        if (id) clearOwnHint(id);
         this.operation = null;
         if (id) this.changed(id, null);
       }

@@ -118,7 +118,7 @@
       "add": []
     },
     {
-      "reason": "Performance publishes only budgets that are provable: the table is generated from .size-limit.js (<SizeBudgets />), which the size gate enforces. The measured and historical tables contradicted .size-limit.js (SDK client 53.5 vs 66.6 kB, React Native headless 23.00 vs about 53.5 kB, React Native UI 5.5 vs 8.4 kB) and are removed, with the release-evidence subsection ('publication evidence', 'private OneSwap hosted profile'); the claim that OriginNotAllowedError loads lazily was wrong (a static import in client-base.ts); headings answer a question. docs/performance.md is now a pointer.",
+      "reason": "Performance publishes only budgets that are provable: the table is generated from .size-limit.js (<SizeBudgets />), which the size gate enforces. The measured and historical tables contradicted .size-limit.js (SDK client 53.5 vs 66.6 kB, React Native headless 23.00 vs about 53.5 kB, React Native UI 5.5 vs 8.4 kB) and are removed, with the release-evidence subsection ('publication evidence', 'private OneSwap hosted profile'); the claim that OriginNotAllowedError loads lazily was wrong (a static import in client-base.ts); headings answer a question. docs/performance.md is now a pointer. The generated budget table follows .size-limit.js: 2026-12-17 raised the SDK client budget to 67.45 kB and the picker chunk budget to 44.5 kB for CIP-0103 reference parity.",
       "remove": [
         "Headroom",
         "Connect surface",
@@ -136,7 +136,7 @@
         "connect surface + wallet picker chunk (after the first open)",
         "@partylayer/react",
         "{ PartyLayerProvider, ConnectButton, WalletModal }",
-        "44.35 kB",
+        "44.5 kB",
         "connect surface, every lazy chunk included (ceiling)",
         "@partylayer/react",
         "{ PartyLayerProvider, ConnectButton }",
@@ -173,7 +173,7 @@
       ]
     },
     {
-      "reason": "Performance publishes only budgets that are provable: the table is generated from .size-limit.js (<SizeBudgets />), which the size gate enforces. The measured and historical tables contradicted .size-limit.js (SDK client 53.5 vs 66.6 kB, React Native headless 23.00 vs about 53.5 kB, React Native UI 5.5 vs 8.4 kB) and are removed, with the release-evidence subsection ('publication evidence', 'private OneSwap hosted profile'); the claim that OriginNotAllowedError loads lazily was wrong (a static import in client-base.ts); headings answer a question. docs/performance.md is now a pointer.",
+      "reason": "Performance publishes only budgets that are provable: the table is generated from .size-limit.js (<SizeBudgets />), which the size gate enforces. The measured and historical tables contradicted .size-limit.js (SDK client 53.5 vs 66.6 kB, React Native headless 23.00 vs about 53.5 kB, React Native UI 5.5 vs 8.4 kB) and are removed, with the release-evidence subsection ('publication evidence', 'private OneSwap hosted profile'); the claim that OriginNotAllowedError loads lazily was wrong (a static import in client-base.ts); headings answer a question. docs/performance.md is now a pointer. The generated budget table follows .size-limit.js: 2026-12-17 raised the SDK client budget to 67.45 kB and the picker chunk budget to 44.5 kB for CIP-0103 reference parity.",
       "remove": [
         "~57.2%",
         "RN ui",
@@ -196,7 +196,7 @@
         "createPartyLayer client",
         "@partylayer/sdk",
         "{ createPartyLayer }",
-        "66.6 kB",
+        "67.45 kB",
         "This table is read from .size-limit.js each time the site is built. Budgets sit slightly above the measured size, so they act as regression guards: a change that grows a bundle past its budget fails locally and in CI instead of reaching your users. Run the check with pnpm gate:size.",
         "What does the connect surface cost?",
         "The wallet picker is its own chunk. ConnectButton loads it on the first click and prefetches it on hover, focus and when the browser is idle, so the page pays for the button only. That is why the connect surface has three budgets above: the initial bundle (dynamic imports excluded), the bundle after the first open (with the picker chunk), and a ceiling with every lazy chunk inlined, so total bytes cannot drift unseen. No page loads the ceiling: a visitor downloads at most one of the 12 lazily loaded language catalogs.",
