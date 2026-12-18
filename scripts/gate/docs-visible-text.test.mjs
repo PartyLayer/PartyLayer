@@ -33,7 +33,12 @@ const BUILT = join(ROOT, 'apps/demo/.next/server/app');
 
 async function newPageHtml(url) {
   if (process.env.DOCS_TEXT_BASE_URL) {
-    const res = await fetch(new URL(url, process.env.DOCS_TEXT_BASE_URL));
+    // The page comes from a fixture file and the server from the environment:
+    // only a docs path on a local server is fetched.
+    assert.match(url, /^\/docs(?:\/[a-z0-9-]+)*$/, `${url} is not a docs path`);
+    const base = new URL(process.env.DOCS_TEXT_BASE_URL);
+    assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), `DOCS_TEXT_BASE_URL must be a local server, not ${base.host}`);
+    const res = await fetch(new URL(url, base.origin));
     assert.equal(res.status, 200, `${url} answered ${res.status}`);
     return res.text();
   }
@@ -44,7 +49,8 @@ async function newPageHtml(url) {
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-const decode = (value) => value?.replace(/&amp;/g, '&').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+// &amp; is decoded last, so an encoded entity such as &amp;lt; stays "&lt;" instead of becoming "<".
+const decode = (value) => value?.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** The head fields a migration must keep, read from a rendered page. */
 function headOf(html) {

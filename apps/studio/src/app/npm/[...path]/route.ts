@@ -41,7 +41,7 @@ export async function GET(request: Request, { params }: Context) {
   const origin = new URL(request.url).origin;
 
   if (NAME.test(path)) {
-    const upstream = await fetch(`${UPSTREAM}/${path.replace('/', '%2f')}`, {
+    const upstream = await fetch(`${UPSTREAM}/${path.replaceAll('/', '%2f')}`, {
       headers: { Accept: request.headers.get('accept') ?? 'application/json' },
       next: { revalidate: 300 },
     });
