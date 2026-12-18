@@ -1,5 +1,11 @@
 # create-partylayer-app
 
+## 0.7.7
+
+### Patch Changes
+
+- New projects install `@partylayer/sdk` ^0.25.0, the release whose CIP-0103 provider answers exactly as the reference dApp SDK does.
+
 ## 0.7.6
 
 ### Patch Changes
