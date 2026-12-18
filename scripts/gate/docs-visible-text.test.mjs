@@ -49,6 +49,14 @@ async function newPageHtml(url) {
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/**
+ * Package versions are generated from the manifests (<PackageVersions />,
+ * version chips) and change with every release; gate:docs-api checks them.
+ * Compare text with every version number masked, so a release does not read
+ * as a lost word.
+ */
+const versionless = (text) => text.replace(/(?<![\w.])\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?(?![\w.])/g, '<version>');
+
 // &amp; is decoded last, so an encoded entity such as &amp;lt; stays "&lt;" instead of becoming "<".
 const decode = (value) => value?.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
@@ -67,11 +75,11 @@ function headOf(html) {
 for (const name of readdirSync(FIXTURES).filter((f) => f.endsWith('.edits.json'))) {
   const spec = JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
   test(`${spec.page}: the MDX page keeps every word of the legacy page, apart from the listed edits`, async () => {
-    const before = readFileSync(join(FIXTURES, spec.legacy), 'utf8').trimEnd().split('\n');
+    const before = readFileSync(join(FIXTURES, spec.legacy), 'utf8').trimEnd().split('\n').map(versionless);
     const html = await newPageHtml(spec.page);
-    const after = visibleTextBlocks(html);
+    const after = visibleTextBlocks(html).map(versionless);
     const hunks = diffBlocks(before, after);
-    const unused = [...spec.edits];
+    const unused = spec.edits.map((e) => ({ ...e, remove: e.remove.map(versionless), add: e.add.map(versionless) }));
     const unexpected = [];
     for (const hunk of hunks) {
       const at = unused.findIndex((e) => same(e.remove, hunk.remove) && same(e.add, hunk.add));
