@@ -1,6 +1,6 @@
 {
   "name": "@partylayer/adapter-walletconnect",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "sideEffects": false,
   "description": "WalletConnect adapter for PartyLayer — wraps @canton-network/dapp-sdk's WalletConnectAdapter (opt-in)",
   "main": "./dist/index.js",

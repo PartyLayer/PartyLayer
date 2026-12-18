@@ -1,5 +1,14 @@
 # @partylayer/adapter-send
 
+## 1.2.14
+
+### Patch Changes
+
+- Updated dependencies [a2530d6]
+- Updated dependencies [973b6db]
+  - @partylayer/provider@0.8.0
+  - @partylayer/core@0.19.0
+
 ## 1.2.13
 
 ### Patch Changes
