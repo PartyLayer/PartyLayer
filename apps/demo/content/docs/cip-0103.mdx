@@ -293,20 +293,28 @@ CIP-0103 requires a wallet to answer all ten methods, emit the three synchronous
 
 ## How do I check conformance? [#conformance]
 
-`runCIP0103ConformanceTests(provider)` checks any CIP-0103 provider object you pass it: the interface shape, that all ten methods answer, event subscription, error shape and lifecycle. The `partylayer-conformance run-cip0103` command runs the same suite against PartyLayer's own provider; to test your wallet, call the function with your provider. The function lives in a second entry of the package, so import it by path.
+`runCIP0103ConformanceTests(provider, options)` checks any CIP-0103 provider object you pass it: the interface shape, that all ten methods answer, that every result and every event payload matches the CIP-0103 OpenRPC definition (`openrpc-dapp-api.json` 0.5.0, shipped with the runner), the error codes (`4100` or `4900` before connecting, `4200` or `-32601` for an unknown method) and, when you give it a command, the transaction lifecycle. The `partylayer-conformance run-cip0103` command runs the same suite against PartyLayer's own provider; to test your wallet, call the function with your provider. The function lives in a second entry of the package, so import it by path.
 
 ```typescript
 import { runCIP0103ConformanceTests } from '@partylayer/conformance-runner/dist/cip0103-tests';
 
-const report = await runCIP0103ConformanceTests(provider);
+const report = await runCIP0103ConformanceTests(provider, {
+  // A command your wallet can execute on its network; the lifecycle checks submit it once.
+  prepareExecuteParams: {
+    commands: [{ CreateCommand: { templateId: '#my-package:Main:Asset', createArguments: { owner: 'alice::1220…' } } }],
+    commandId: 'conformance-1',
+  },
+});
 
-console.log(`${report.passed}/${report.total} passed`);
-for (const r of report.results.filter((x) => !x.passed)) {
+console.log(`${report.passed}/${report.total} passed, ${report.skipped} skipped (OpenRPC ${report.openRpcVersion})`);
+for (const r of report.results.filter((x) => !x.passed && !x.skipped)) {
   console.log(r.category, r.name, r.error);
 }
 ```
 
-Results are grouped as `interface`, `method`, `event`, `error` and `lifecycle`, so a failure tells you which obligation you missed rather than only that something is wrong. What it does not do is tell you whether your wallet is correct: it checks that the interface is honoured, not that a signature is valid or a transaction reached the ledger.
+Without `prepareExecuteParams` the lifecycle checks are reported as skipped, never as passed: the suite submits nothing it was not given. A wallet must emit `txChanged` for the command and reach `executed` or `failed`; `signed` is optional, as in the standard.
+
+Results are grouped as `interface`, `method`, `schema`, `event`, `error` and `lifecycle`, so a failure tells you which obligation you missed rather than only that something is wrong. What it does not do is tell you whether your wallet is correct: it checks that the interface is honoured, not that a signature is valid or a transaction reached the ledger.
 
 ## How do I get a provider from the client? [#bridge]
 

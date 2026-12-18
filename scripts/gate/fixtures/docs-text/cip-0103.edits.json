@@ -105,7 +105,7 @@
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Corrected 2026-12-17: the conformance runner validates results and events against the vendored CIP-0103 OpenRPC definition, checks error codes, and runs the transaction lifecycle only with a command the caller supplies (prepareExecuteParams); without one it is reported as skipped.",
       "remove": [
         "Verifying compliance",
         "We ship the conformance suite we used to take wallets through this standard. It runs against any CIP-0103 provider, not only ours, and it checks interface shape, that all ten mandatory methods are handled, event subscription, error shape, and lifecycle.",
@@ -113,17 +113,8 @@
       ],
       "add": [
         "How do I check conformance?",
-        "runCIP0103ConformanceTests(provider) checks any CIP-0103 provider object you pass it: the interface shape, that all ten methods answer, event subscription, error shape and lifecycle. The partylayer-conformance run-cip0103 command runs the same suite against PartyLayer's own provider; to test your wallet, call the function with your provider. The function lives in a second entry of the package, so import it by path.",
+        "runCIP0103ConformanceTests(provider, options) checks any CIP-0103 provider object you pass it: the interface shape, that all ten methods answer, that every result and every event payload matches the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0, shipped with the runner), the error codes (4100 or 4900 before connecting, 4200 or -32601 for an unknown method) and, when you give it a command, the transaction lifecycle. The partylayer-conformance run-cip0103 command runs the same suite against PartyLayer's own provider; to test your wallet, call the function with your provider. The function lives in a second entry of the package, so import it by path.",
         "code: import { runCIP0103ConformanceTests } from '@partylayer/conformance-runner/dist/cip0103-tests';"
-      ]
-    },
-    {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
-      "remove": [
-        "Provider Bridge"
-      ],
-      "add": [
-        "How do I get a provider from the client?"
       ]
     },
     {
@@ -396,6 +387,44 @@
         "code: // For those methods a bare -32000 is also unknown. Otherwise -32000, -32602,",
         "code: // -32600 and -32700 are INVALID_REQUEST and -32004 is CAPABILITY_NOT_SUPPORTED.",
         "code: // -32003 is TRANSACTION_REJECTED for every method, never USER_REJECTED."
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17: the conformance runner validates results and events against the vendored CIP-0103 OpenRPC definition, checks error codes, and runs the transaction lifecycle only with a command the caller supplies (prepareExecuteParams); without one it is reported as skipped.",
+      "remove": [
+        "code: const report = await runCIP0103ConformanceTests(provider);"
+      ],
+      "add": [
+        "code: const report = await runCIP0103ConformanceTests(provider, {",
+        "code:   // A command your wallet can execute on its network; the lifecycle checks submit it once.",
+        "code:   prepareExecuteParams: {",
+        "code:     commands: [{ CreateCommand: { templateId: '#my-package:Main:Asset', createArguments: { owner: 'alice::1220…' } } }],",
+        "code:     commandId: 'conformance-1',",
+        "code:   },",
+        "code: });"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17: the conformance runner validates results and events against the vendored CIP-0103 OpenRPC definition, checks error codes, and runs the transaction lifecycle only with a command the caller supplies (prepareExecuteParams); without one it is reported as skipped.",
+      "remove": [
+        "code: console.log(`${report.passed}/${report.total} passed`);",
+        "code: for (const r of report.results.filter((x) => !x.passed)) {"
+      ],
+      "add": [
+        "code: console.log(`${report.passed}/${report.total} passed, ${report.skipped} skipped (OpenRPC ${report.openRpcVersion})`);",
+        "code: for (const r of report.results.filter((x) => !x.passed && !x.skipped)) {"
+      ]
+    },
+    {
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Corrected 2026-12-17: the conformance runner validates results and events against the vendored CIP-0103 OpenRPC definition, checks error codes, and runs the transaction lifecycle only with a command the caller supplies (prepareExecuteParams); without one it is reported as skipped.",
+      "remove": [
+        "Results are grouped as interface, method, event, error and lifecycle, so a failure tells you which obligation you missed rather than only that something is wrong. What it does not do is tell you whether your wallet is correct: it checks that the interface is honoured, not that a signature is valid or a transaction reached the ledger.",
+        "Provider Bridge"
+      ],
+      "add": [
+        "Without prepareExecuteParams the lifecycle checks are reported as skipped, never as passed: the suite submits nothing it was not given. A wallet must emit txChanged for the command and reach executed or failed; signed is optional, as in the standard.",
+        "Results are grouped as interface, method, schema, event, error and lifecycle, so a failure tells you which obligation you missed rather than only that something is wrong. What it does not do is tell you whether your wallet is correct: it checks that the interface is honoured, not that a signature is valid or a transaction reached the ledger.",
+        "How do I get a provider from the client?"
       ]
     }
   ]

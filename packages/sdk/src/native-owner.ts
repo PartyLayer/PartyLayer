@@ -257,6 +257,8 @@ export class NativeConnectionOwner {
   private pending: Promise<unknown> | null = null;
   private closing: Promise<void> | null = null;
   private projection: { id: string; identity: NativeIdentity } | null = null;
+  /** The disconnected StatusEvent the wallet pushed when it ended the session, until read. */
+  private endedStatus: unknown = null;
   private unsubscribers: (() => void)[] = [];
   private disposed = false;
   private refreshRevision = 0;
@@ -672,6 +674,18 @@ export class NativeConnectionOwner {
     }
   }
 
+  /**
+   * The disconnected `statusChanged` payload with which the wallet itself
+   * ended the last session, once. The provider facade reports it to the
+   * application instead of a status of its own, as the reference SDK forwards
+   * the wallet's payload. Null when the session ended any other way.
+   */
+  takeEndedStatus(): unknown {
+    const status = this.endedStatus;
+    this.endedStatus = null;
+    return status;
+  }
+
   getSession(): { id: string; identity: NativeIdentity } | null {
     if (this.disposed || !this.active() || !this.projection) return null;
     return this.projection;
@@ -740,11 +754,15 @@ export class NativeConnectionOwner {
 
   private attach(id: string): void {
     const provider = this.getProvider(id);
+    this.endedStatus = null;
     // The session user the wallet's status events last named.
     let eventUser: string | undefined;
     const update = (payload: unknown, event: string) => {
       if (this.active()?.provider !== provider || this.projection?.id !== id) return;
       if (explicitlyDisconnected(payload) || (Array.isArray(payload) && payload.length === 0)) {
+        // The wallet's own words for the end, reported to the application as
+        // the reference dApp SDK reports them (see takeEndedStatus).
+        if (event === 'statusChanged') this.endedStatus = payload;
         this.invalidate(id);
         return;
       }

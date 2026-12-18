@@ -116,7 +116,13 @@ const provider = new PartyLayerProvider({
   },
 });
 
-const report = await runCIP0103ConformanceTests(provider);
+// The lifecycle checks submit this command once through the reference wallet.
+const report = await runCIP0103ConformanceTests(provider, {
+  prepareExecuteParams: {
+    commands: [{ CreateCommand: { templateId: '#reference:Main:Asset', createArguments: {} } }],
+    commandId: 'gate-conformance-1',
+  },
+});
 
 console.log(formatCIP0103Report(report));
 
@@ -128,5 +134,5 @@ if (report.failed > 0) {
 }
 
 console.log(
-  `✓ CIP-0103 native-path conformance PASSED: ${report.passed}/${report.total} checks green.`,
+  `✓ CIP-0103 native-path conformance PASSED: ${report.passed}/${report.total} checks green (openrpc-dapp-api.json ${report.openRpcVersion}, ${report.skipped} skipped).`,
 );

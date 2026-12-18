@@ -333,6 +333,11 @@ async function submitPrepared(
   pendingEmitted: Set<string>,
   terminalEmitted: TerminalEmits,
 ): Promise<{ cmdId: string; receipt: BridgeReceipt }> {
+  // JsPrepareSubmissionRequest (openrpc-dapp-api.json 0.5.0): `commands` is
+  // required. Refused before anything is signed or sent.
+  if (!Array.isArray(p.commands)) {
+    throw invalidParams('prepareExecute requires a commands array (JsPrepareSubmissionRequest)');
+  }
   const session = await client.getActiveSession();
   if (!session) throw disconnected('No active session');
   const cmdId = nonempty(p.commandId) ? p.commandId : `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;

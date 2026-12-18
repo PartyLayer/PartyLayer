@@ -59,19 +59,30 @@ const SIGNATURE = '0xmocksignature';
  */
 function createConformantProvider(): CIP0103Provider {
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+  // Starts with an authorized session; the runner disconnects it first.
+  let connected = true;
 
   const provider: CIP0103Provider = {
     async request<T = unknown>(args: CIP0103RequestPayload): Promise<T> {
+      // Answers as openrpc-dapp-api.json 0.5.0 defines each result.
+      const session = ['getActiveNetwork', 'listAccounts', 'getPrimaryAccount', 'signMessage', 'prepareExecute', 'ledgerApi'];
+      if (session.includes(args.method) && !connected) {
+        throw Object.assign(new Error('Unauthorized'), { code: 4100 });
+      }
+      const connection = () => (connected ? { isConnected: true, isNetworkConnected: true }
+        : { isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated' });
       switch (args.method) {
         case 'connect':
-          return { isConnected: true } as T;
+          connected = true;
+          return connection() as T;
         case 'disconnect':
-          return undefined as T;
+          connected = false;
+          return null as T;
         case 'isConnected':
-          return true as T;
+          return connection() as T;
         case 'status':
           return {
-            connection: { isConnected: true },
+            connection: connection(),
             provider: { id: 'mock', version: '1', providerType: 'browser' },
             session: { accessToken: 'tok', userId: 'party::mock-1' },
           } as T;
@@ -82,24 +93,27 @@ function createConformantProvider(): CIP0103Provider {
         case 'getPrimaryAccount':
           return PRIMARY_ACCOUNT as T;
         case 'signMessage':
-          return SIGNATURE as T;
+          return { signature: SIGNATURE } as T;
         case 'prepareExecute': {
+          const params = args.params as { commands?: unknown; commandId?: string } | undefined;
+          if (!Array.isArray(params?.commands)) throw Object.assign(new Error('Invalid params'), { code: -32602 });
+          const commandId = params.commandId ?? 'cmd-1';
           // Emit the full CIP-0103 transaction lifecycle the runner checks for.
-          provider.emit(CIP0103_EVENTS.TX_CHANGED, { status: 'pending', commandId: 'cmd-1' });
+          provider.emit(CIP0103_EVENTS.TX_CHANGED, { status: 'pending', commandId });
           provider.emit(CIP0103_EVENTS.TX_CHANGED, {
             status: 'signed',
-            commandId: 'cmd-1',
+            commandId,
             payload: { signature: SIGNATURE, signedBy: 'party::mock-1', party: 'party::mock-1' },
           });
           provider.emit(CIP0103_EVENTS.TX_CHANGED, {
             status: 'executed',
-            commandId: 'cmd-1',
+            commandId,
             payload: { updateId: '1220abc', completionOffset: 1 },
           });
-          return { commandId: 'cmd-1', updateId: '1220abc', transactionHash: '0xtx', signedTx: { signed: true } } as T;
+          return null as T;
         }
         case 'ledgerApi':
-          return { response: '{}' } as T;
+          return {} as T;
         default: {
           const err = Object.assign(new Error(`Unsupported method: ${args.method}`), { code: 4200 });
           throw err;
@@ -136,7 +150,9 @@ const mockSession = { partyId: 'party::mock-1' as PartyId } as unknown as Sessio
 describe('React CIP-0103 conformance: the consumed provider passes the runner', () => {
   it('a minimally conformant provider passes runCIP0103ConformanceTests with 0 failures', async () => {
     const provider = createConformantProvider();
-    const report = await runCIP0103ConformanceTests(provider);
+    const report = await runCIP0103ConformanceTests(provider, {
+      prepareExecuteParams: { commands: [{ CreateCommand: { templateId: '#p:M:T', createArguments: {} } }], commandId: 'conformance-1' },
+    });
 
     expect(report.total).toBeGreaterThan(0);
     expect(report.failed).toBe(0);
@@ -238,8 +254,8 @@ describe('React CIP-0103 conformance: NativeCIP0103Adapter drives the provider p
   it('only ever speaks CIP-0103 method names (no PartyLayer client involved)', async () => {
     const { adapter, methods } = setup();
     await adapter.connect(mockCtx);
-    await adapter.disconnect(mockCtx, mockSession);
     await adapter.signMessage(mockCtx, mockSession, { message: 'm' } as unknown as SignMessageParams);
+    await adapter.disconnect(mockCtx, mockSession);
     const allowed = new Set(['connect', 'getPrimaryAccount', 'status', 'disconnect', 'signMessage', 'prepareExecute', 'prepareExecuteAndWait']);
     for (const m of methods()) {
       expect(allowed.has(m)).toBe(true);

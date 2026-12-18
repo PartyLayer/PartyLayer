@@ -190,7 +190,7 @@ describe('native execute results are raw', () => {
 });
 
 describe('session provider events (reference dApp SDK parity)', () => {
-  function events() {
+  function events(endedStatus?: () => unknown) {
     const listeners: Record<string, Set<(...args: unknown[]) => void>> = {};
     const make = (request: (args: CIP0103RequestPayload) => Promise<unknown>) => {
       const provider = {
@@ -217,7 +217,7 @@ describe('session provider events (reference dApp SDK parity)', () => {
     let active: CIP0103Provider | null = null;
     let changed: () => void = () => {};
     const facade = createSessionProvider({
-      bridge, native: () => active, ensureSession: async () => undefined, guardNetwork: () => undefined,
+      bridge, native: () => active, ensureSession: async () => undefined, guardNetwork: () => undefined, endedStatus,
       subscribe: (callback) => { changed = callback; return () => {}; },
     });
     const seen: Array<[string, unknown]> = [];
@@ -289,6 +289,23 @@ describe('session provider events (reference dApp SDK parity)', () => {
       provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
       connection: { isConnected: false, isNetworkConnected: false, reason: 'switched' },
     }]]);
+    e.facade.destroy();
+  });
+
+  it('reports the status the wallet ended the session with, even when the session was already gone', async () => {
+    const ended = {
+      provider: { id: 'wallet', version: '0.5.0', providerType: 'browser' },
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Logged out', networkReason: 'Logged out' },
+    };
+    const e = events(() => ended);
+    e.attach();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    e.seen.length = 0;
+    // The owner ended the session on the wallet's push before this facade saw it.
+    e.detach();
+    e.bridgePush('statusChanged', { provider: { id: 'partylayer', providerType: 'browser' }, connection: { isConnected: false, isNetworkConnected: false } });
+    await Promise.resolve();
+    expect(e.seen).toEqual([['statusChanged', ended]]);
     e.facade.destroy();
   });
 });

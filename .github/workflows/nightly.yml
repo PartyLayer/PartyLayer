@@ -297,6 +297,24 @@ jobs:
         # failure sink, and nobody's work stops.
         run: node scripts/gate/manual-coverage.mjs
 
+  cip0103-drift:
+    name: CIP-0103 upstream drift (spec and reference SDK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Vendored OpenRPC definition and pinned dApp SDK are current
+        # `pnpm gate:cip0103-parity` proves PartyLayer matches the CIP-0103
+        # OpenRPC definition and the reference @canton-network/dapp-sdk as
+        # vendored and pinned in this repository; it cannot see either move
+        # upstream. This job can. A failure is not a PartyLayer regression: it
+        # names what moved and is the signal to re-vendor or bump the pin and
+        # re-run the parity gate. It needs the network, so it lives here, not
+        # in `pnpm gate`.
+        run: node scripts/gate/cip0103-drift.mjs
+
   # ─────────────────────────────────────────────────────────────────────────────
   # FAILURE SINK (institutional note)
   #
@@ -328,7 +346,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   failure-sink:
     name: Failure sink (tracking issue)
-    needs: [gate-main, npm-consumer-canary, session-persistence-e2e, mock-e2e, manual-coverage]
+    needs: [gate-main, npm-consumer-canary, session-persistence-e2e, mock-e2e, manual-coverage, cip0103-drift]
     # `always()` so the sink runs whether the nightly passed (to close a stale
     # issue) or failed (to open one). Without it this job would be skipped on the
     # exact runs it exists for.
@@ -351,6 +369,7 @@ jobs:
           R_SESSION: ${{ needs.session-persistence-e2e.result }}
           R_MOCK: ${{ needs.mock-e2e.result }}
           R_MANUAL: ${{ needs.manual-coverage.result }}
+          R_DRIFT: ${{ needs.cip0103-drift.result }}
         with:
           script: |
             const script = require('.github/scripts/nightly-failure-sink.cjs');

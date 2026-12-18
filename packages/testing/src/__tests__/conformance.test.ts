@@ -16,10 +16,12 @@ import { describe, it, expect } from 'vitest';
 import { runCIP0103ConformanceTests } from '@partylayer/conformance-runner/dist/cip0103-tests.js';
 import { createMockWallet } from '../mock-wallet';
 
+const COMMAND = { commands: [{ CreateCommand: { templateId: '#p:M:T', createArguments: {} } }], commandId: 'conformance-1' };
+
 describe('mock wallet conformance', () => {
   it('default config passes runCIP0103ConformanceTests with zero failures', async () => {
     const provider = createMockWallet();
-    const report = await runCIP0103ConformanceTests(provider);
+    const report = await runCIP0103ConformanceTests(provider, { prepareExecuteParams: COMMAND });
 
     if (report.failed > 0) {
       const failures = report.results
@@ -31,12 +33,13 @@ describe('mock wallet conformance', () => {
 
     expect(report.failed).toBe(0);
     expect(report.passed).toBe(report.total);
+    expect(report.skipped).toBe(0);
     expect(report.total).toBeGreaterThan(0);
   });
 
   it('a connected mock also passes conformance', async () => {
     const provider = createMockWallet({ connected: true });
-    const report = await runCIP0103ConformanceTests(provider);
+    const report = await runCIP0103ConformanceTests(provider, { prepareExecuteParams: COMMAND });
     expect(report.failed).toBe(0);
   });
 });
