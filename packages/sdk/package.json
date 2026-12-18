@@ -54,7 +54,6 @@
   "dependencies": {
     "@canton-network/core-types": "1.14.0",
     "@canton-network/core-wallet-discovery": "1.20.0",
-    "@canton-network/dapp-sdk": "0.24.0",
     "@console-wallet/dapp-sdk": "3.0.0",
     "@fivenorth/loop-sdk": "0.18.0",
     "@k2flabs/walley-dapp-sdk": "1.2.0",
