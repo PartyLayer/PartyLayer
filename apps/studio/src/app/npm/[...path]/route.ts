@@ -43,7 +43,9 @@ export async function GET(request: Request, { params }: Context) {
   if (NAME.test(path)) {
     const upstream = await fetch(`${UPSTREAM}/${path.replaceAll('/', '%2f')}`, {
       headers: { Accept: request.headers.get('accept') ?? 'application/json' },
-      next: { revalidate: 300 },
+      // Never from the function's data cache: after a release it kept serving
+      // the old version list, and sandboxes failed to resolve the new version.
+      cache: 'no-store',
     });
     if (!upstream.ok) return new Response(upstream.statusText, { status: upstream.status, headers: CORS });
     // Point tarballs here too, so every request the bundler makes for the
@@ -54,7 +56,8 @@ export async function GET(request: Request, { params }: Context) {
       headers: {
         ...CORS,
         'Content-Type': upstream.headers.get('content-type') ?? 'application/json',
-        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
+        // A new release must reach the sandboxes within a minute.
+        'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=30',
       },
     });
   }
