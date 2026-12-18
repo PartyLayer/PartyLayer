@@ -10,22 +10,22 @@
   "headEdits": [
     {
       "field": "description",
-      "to": "How PartyLayer implements CIP-0103 on Canton: the ten provider methods, four events, error codes, where the SDK differs from upstream, and conformance tests.",
-      "reason": "The description was 267 characters; it is rewritten to 157."
+      "to": "How PartyLayer implements CIP-0103 on Canton: the ten provider methods, five events, error codes, where the SDK differs from upstream, and conformance tests.",
+      "reason": "The description was 267 characters; it is rewritten to 157. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does."
     }
   ],
   "edits": [
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
       "remove": [
         "CIP-0103 is the Canton dApp Standard, the specification for how wallets and dApps communicate on the Canton Network. PartyLayer exposes the provider interface, shared wallet integrations and typed errors. Backing capabilities and the client compatibility limits below determine which operations and event payloads are available."
       ],
       "add": [
-        "CIP-0103 is the Canton dApp standard: it defines how a dApp and a wallet talk on the Canton Network, through ten request methods and four events. PartyLayer implements it on both sides: its kit and hooks call CIP-0103 for you, and @partylayer/provider gives you the raw provider interface, typed errors and conformance tests when you need them."
+        "CIP-0103 is the Canton dApp standard: it defines how a dApp and a wallet talk on the Canton Network, through ten request methods and five events. PartyLayer implements it on both sides: its kit and hooks call CIP-0103 for you, and @partylayer/provider gives you the raw provider interface, typed errors and conformance tests when you need them."
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
       "remove": [
         "ℹ️ Note",
         "Sources. Semantics on this page come from the CIP-0103 specification. Request and response shapes were read from the published type declarations of @canton-network/core-wallet-dapp-rpc-client at version 1.14.0, which the standard's authors ship, reviewed 2026-10-23. That version is pinned here on purpose: it is the one claim on this page that can go stale without anything telling us, so it is stated where a reader can judge its age. For the reasoning behind the standard rather than its mechanics, read Canton's own Scaling Canton Apps and Canton Unlocks the Wallet Stack rather than a paraphrase here. Where those sources and this SDK disagree, the divergences section says so.",
@@ -33,7 +33,7 @@
       ],
       "add": [
         "Note",
-        "Sources. Semantics on this page come from the CIP-0103 specification. Request and response shapes were read from the published type declarations of @canton-network/core-wallet-dapp-rpc-client at version 1.14.0, which the standard's authors ship, reviewed 2026-10-23. Later upstream releases may differ. For the reasoning behind the standard rather than its mechanics, read Canton's own Scaling Canton Apps and Canton Unlocks the Wallet Stack rather than a paraphrase here. Where those sources and this SDK disagree, the divergences section says so.",
+        "Sources. Semantics on this page come from the CIP-0103 specification. Request and response shapes come from its machine-readable definition, openrpc-dapp-api.json version 0.5.0, which the CIP names as the ground truth, and were checked against the reference @canton-network/dapp-sdk 1.12.0, reviewed 2026-12-17. Later upstream releases may differ. For the reasoning behind the standard rather than its mechanics, read Canton's own Scaling Canton Apps and Canton Unlocks the Wallet Stack rather than a paraphrase here. Where those sources and this SDK disagree, the divergences section says so.",
         "Which integration path should I use?"
       ]
     },
@@ -56,74 +56,26 @@
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
       "remove": [
         "code: const result = await nativeProvider.request<{ offset: number }>({"
       ],
       "add": [
-        "code: const result = await provider.request<{ response: string }>({"
+        "code: const result = await provider.request<CIP0103LedgerApiResponse>({"
       ]
     },
     {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
       "remove": [
         "code: }); // Raw JSON response from this node's Ledger API version.",
         "4 Events"
       ],
       "add": [
-        "code: }); // CIP-0103 shape: the node's JSON body as a string. Some wallets return it parsed;",
+        "code: }); // → { offset: 42 }: the node's JSON body, parsed (openrpc-dapp-api.json 0.5.0).",
+        "code: // client.ledgerApi() keeps PartyLayer's { response: string } envelope;",
         "code: // readLedgerOffset(result) from @partylayer/sdk reads either.",
-        "Which four events can a provider emit?"
-      ]
-    },
-    {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
-      "remove": [
-        "Where the upstream client and this SDK diverge",
-        "This section exists because we are probably the only people positioned to notice. We wrote the conformance suite and took wallets through it, so the gaps below come from comparing three things that should agree and do not entirely: the specification's method table, the type declarations shipped by @canton-network/core-wallet-dapp-rpc-client (read at version 1.14.0), and this SDK."
-      ],
-      "add": [
-        "Where do the upstream client and this SDK differ?",
-        "This section lists where three sources differ: the specification's method table, the types published in @canton-network/core-wallet-dapp-rpc-client (read at version 1.14.0), and the PartyLayer SDK. The specification is authoritative. Some differences are optional extensions, others are compatibility limits. Passing the conformance suite does not certify a wallet or a deployment."
-      ]
-    },
-    {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
-      "remove": [
-        "This SDK uses it. The WalletConnect and Send adapters both call it, because a single call that returns the executed transaction is far easier to build a UI around than a void call plus an event subscription. Our CIP0103_METHODS includes the optional verb, while CIP0103_MANDATORY_METHODS retains the ten normative methods. Generic providers fall back only for explicit unsupported-method errors; accepted or uncertain submissions are never replayed to obtain a better receipt.",
-        "Client bridge account, Ledger API and transaction limits",
-        "The direct wrapper forwards its attached provider. In the SDK 0.20 candidate, client.asProvider uses one official discovery owner for browser-native connections, exposes real account/key metadata and forwards raw Ledger API JSON plus path/query/header fields. Existing compatibility integrations and explicit createProviderBridge keep the older one-party and response-string wrapper. Native callers migrating from that wrapper must consume raw JSON directly. Native prepareExecute and prepareExecuteAndWait calls are reported on tx:status like client.submitTransaction, and a failure after the request may have reached the wallet is SUBMISSION_OUTCOME_UNKNOWN, as on the bridge path. See the storage and API migration guide.",
-        "Combined-only wallets submit directly. A transaction hash is never a signature, a command ID is never a ledger update ID, and missing completion offsets are never filled with zero. Signed/executed events require actual complete evidence; lost submit responses remain unknown. Use independent read-only reconciliation for application confirmation. See the protocol ownership decision."
-      ],
-      "add": [
-        "This SDK uses it. PartyLayer's WalletConnect and Send integrations both call it, because a single call that returns the executed transaction is far easier to build a UI around than a void call plus an event subscription. Our CIP0103_METHODS includes the optional verb, while CIP0103_MANDATORY_METHODS retains the ten normative methods. Generic providers fall back only for explicit unsupported-method errors; accepted or uncertain submissions are never replayed to obtain a better receipt."
-      ]
-    },
-    {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
-      "remove": [
-        "Upstream declares a messageSignature key with three payload shapes, pending, signed and failed, mirroring the transaction lifecycle for message signing. It appears in neither the spec's event table nor this SDK. If you need to track a signature request through a multi-step flow, the upstream client can express it and our hooks cannot."
-      ],
-      "add": [
-        "Upstream declares a messageSignature key with three payload shapes, pending, signed and failed, mirroring the transaction lifecycle for message signing. It is not in the specification's event table, and PartyLayer's hooks do not expose it; useSignMessage returns the signature directly."
-      ]
-    },
-    {
-      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code.",
-      "remove": [
-        "Our choice, and a debatable one: the constant does not distinguish sync from async, so it over-declares for a synchronous wallet. We kept one list because a dApp does not know in advance which variant a wallet implements, and a subscription to an event that never fires is harmless. The cost is that the constant is not a conformance target for a synchronous provider.",
-        "6. completionOffset is dropped",
-        "Upstream's executed-transaction payload is { updateId, completionOffset }. Our TxReceipt has no field for an offset, so the SDK reads updateId and discards completionOffset. If you need the offset, reach for ledgerApi rather than the receipt.",
-        "ℹ️ Note",
-        "Sourcing note. The request and response shapes on this page were read from the published type declarations of @canton-network/core-wallet-dapp-rpc-client@1.11.0, which the standard's authors ship and nobody here wrote. Semantics come from the specification. Our own constants are corroboration, not the source: a page about a standard we did not author should not cite our implementation as evidence about the standard.",
-        "Implementing CIP-0103 in a dApp"
-      ],
-      "add": [
-        "CIP0103_EVENTS lists all four events, including connected, which only asynchronous wallets emit. A dApp cannot know in advance which variant a wallet implements, and subscribing to an event that never fires is harmless. For a synchronous wallet, treat connected as optional.",
-        "6. completionOffset is optional",
-        "Upstream's executed payload is { updateId, completionOffset }. PartyLayer's TxReceipt carries completionOffset only when the wallet reports it together with an update id, and never fills in a default. If you need an offset and the receipt has none, read it with ledgerApi.",
-        "Combined-only wallets submit directly. A transaction hash is never a signature, a command ID is never a ledger update ID, and missing completion offsets are never filled with zero. Signed/executed events require actual complete evidence; lost submit responses remain unknown. Use independent read-only reconciliation for application confirmation.",
-        "How do I use CIP-0103 directly in a dApp?"
+        "{ response: string } was the result shape of @canton-network/dapp-sdk 0.x. The current specification and the reference SDK return the parsed body, and so does the provider.",
+        "Which five events can a provider emit?"
       ]
     },
     {
@@ -271,6 +223,179 @@
       "add": [
         "code: // Wait for a specific injected provider to appear (returns null if not found)",
         "code: const discovered = await waitForProvider('console', 5000);"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code: // → { isConnected: true }"
+      ],
+      "add": [
+        "code: // → { isConnected: true, isNetworkConnected: true }"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code: await provider.request({ method: 'disconnect' });"
+      ],
+      "add": [
+        "code: await provider.request({ method: 'disconnect' }); // → null"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code: // → { isConnected: true/false }"
+      ],
+      "add": [
+        "code: // → { isConnected: true/false, isNetworkConnected: true/false, reason?, networkReason? }"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [],
+      "add": [
+        "An account PartyLayer reports may also carry hasPreapproval and utilityPreapprovalAdmins, typed as PartyLayerAccountExtension, when the wallet reports them. They are outside the standard Wallet shape."
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code: const signature = await provider.request<string>({"
+      ],
+      "add": [
+        "code: const { signature } = await provider.request<CIP0103SignMessageResult>({"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code: // Signature encoding is defined by the wallet; verify exact bytes and authorized keys."
+      ],
+      "add": [
+        "code: // → { signature: '...' }. Signature encoding is defined by the wallet; verify exact bytes and authorized keys."
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code:   params: preparedSubmission, // Valid application-owned Daml commands and required fields.",
+        "code: });"
+      ],
+      "add": [
+        "code:   params: {",
+        "code:     commands: [{ CreateCommand: { templateId: '#my-package:Main:Asset', createArguments: { owner: 'alice::1220…' } } }],",
+        "code:     commandId: 'my-command-1', // optional: actAs, readAs, disclosedContracts, synchronizerId, packageIdSelectionPreference",
+        "code:   },",
+        "code: }); // → null; the outcome arrives as txChanged events"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code:       console.log('TX failed:', event.commandId);"
+      ],
+      "add": [
+        "code:       console.log('TX failed:', event.commandId, event.error?.code); // 4001, -32003, ..."
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "Emitted when an async connect completes.",
+        "code: provider.on('connected', (result: CIP0103ConnectResult) => {",
+        "code:   console.log('Async connect completed:', result.isConnected);"
+      ],
+      "add": [
+        "Emitted by an asynchronous (remote) wallet when the login its userUrl started completes. The payload is a StatusEvent, the same as statusChanged. A synchronous wallet never emits it.",
+        "code: provider.on('connected', (status: CIP0103StatusEvent) => {",
+        "code:   console.log('Async connect completed:', status.connection.isConnected);",
+        "code: });",
+        "messageSignature",
+        "The lifecycle of a message signature: pending, then signed with the signature, or failed with an error. A remote wallet uses it to deliver a signature the user approved on its own page.",
+        "code: provider.on('messageSignature', (event: CIP0103MessageSignatureEvent) => {",
+        "code:   if (event.status === 'signed') console.log(event.messageId, event.signature);"
+      ]
+    },
+    {
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "Where the upstream client and this SDK diverge",
+        "This section exists because we are probably the only people positioned to notice. We wrote the conformance suite and took wallets through it, so the gaps below come from comparing three things that should agree and do not entirely: the specification's method table, the type declarations shipped by @canton-network/core-wallet-dapp-rpc-client (read at version 1.14.0), and this SDK.",
+        "The standard remains authoritative. Some differences are optional extensions; others are compatibility limits and versioned migration requirements. A passing local fixture does not certify every wallet or deployment.",
+        "1. prepareExecuteAndWait is in the client, not in the spec's method table",
+        "The upstream RpcTypes map declares prepareExecuteAndWait as a first-class key returning { tx: TxChangedExecutedEvent }. The specification's synchronous method table does not list it: there, prepareExecute returns void and the result arrives as a txChanged event.",
+        "This SDK uses it. The WalletConnect and Send adapters both call it, because a single call that returns the executed transaction is far easier to build a UI around than a void call plus an event subscription. Our CIP0103_METHODS includes the optional verb, while CIP0103_MANDATORY_METHODS retains the ten normative methods. Generic providers fall back only for explicit unsupported-method errors; accepted or uncertain submissions are never replayed to obtain a better receipt.",
+        "Client bridge account, Ledger API and transaction limits",
+        "The direct wrapper forwards its attached provider. In the SDK 0.20 candidate, client.asProvider uses one official discovery owner for browser-native connections, exposes real account/key metadata and forwards raw Ledger API JSON plus path/query/header fields. Existing compatibility integrations and explicit createProviderBridge keep the older one-party and response-string wrapper. Native callers migrating from that wrapper must consume raw JSON directly. Native prepareExecute and prepareExecuteAndWait calls are reported on tx:status like client.submitTransaction, and a failure after the request may have reached the wallet is SUBMISSION_OUTCOME_UNKNOWN, as on the bridge path. See the storage and API migration guide.",
+        "Combined-only wallets submit directly. A transaction hash is never a signature, a command ID is never a ledger update ID, and missing completion offsets are never filled with zero. Signed/executed events require actual complete evidence; lost submit responses remain unknown. Use independent read-only reconciliation for application confirmation. See the protocol ownership decision.",
+        "2. messageSignature exists upstream and not here",
+        "Upstream declares a messageSignature key with three payload shapes, pending, signed and failed, mirroring the transaction lifecycle for message signing. It appears in neither the spec's event table nor this SDK. If you need to track a signature request through a multi-step flow, the upstream client can express it and our hooks cannot."
+      ],
+      "add": [
+        "Where do the upstream client and this SDK differ?",
+        "This section lists where three sources differ: the method table in the CIP-0103 prose, its machine-readable definition (openrpc-dapp-api.json 0.5.0) with the reference @canton-network/dapp-sdk 1.12.0, and the PartyLayer SDK. The specification is authoritative. Some differences are optional extensions, others are compatibility limits. Passing the conformance suite does not certify a wallet or a deployment.",
+        "1. prepareExecuteAndWait is in the OpenRPC definition, not in the prose method table",
+        "The OpenRPC definition of the synchronous dApp API lists prepareExecuteAndWait, returning { tx: TxChangedExecutedEvent }. The method table in the CIP prose does not: there, prepareExecute returns void and the result arrives as a txChanged event. The asynchronous (remote) API does not define it; the reference SDK builds it from prepareExecute plus txChanged.",
+        "This SDK uses it, because a single call that returns the executed transaction is far easier to build a UI around than a void call plus an event subscription. CIP0103_METHODS includes it, while CIP0103_MANDATORY_METHODS keeps the ten methods of the prose table, so the conformance suite never requires it of a wallet. Generic providers fall back to prepareExecute only on an explicit unsupported-method error; accepted or uncertain submissions are never replayed to obtain a better receipt.",
+        "2. messageSignature is forwarded, not used by the hooks",
+        "The messageSignature event (pending, signed, failed) is in the OpenRPC definition and not in the prose event table. The provider forwards it from the wallet, as the reference SDK does. PartyLayer's hooks do not expose it: useSignMessage returns the signature directly."
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "Upstream RpcTypes has fourteen keys. Ten are the spec's methods, and accountsChanged and txChanged sit alongside them as keys of the same map, each typed as a function returning its event payload. The spec lists those two as events, not methods."
+      ],
+      "add": [
+        "The OpenRPC definition lists accountsChanged, txChanged and messageSignature next to the methods, each with its payload as a result. The spec prose lists them as events, not methods."
+      ]
+    },
+    {
+      "reason": "Content pass on the CIP-0103 page: the first paragraph says what CIP-0103 is and what PartyLayer provides; headings answer a question; self-referential and debating wording is gone ('probably the only people positioned to notice', 'our choice, and a debatable one', 'our hooks cannot'); the bottom sourcing note contradicted the top one (1.11.0 vs 1.14.0) and is removed; the 'SDK 0.20 candidate' asProvider paragraph and its internal decision-record links are removed; completionOffset is kept when the wallet reports it (core types.ts, receipt normaliser), so 'dropped' was wrong; CIP-0103's ten required methods and PartyLayer's three-method minimum are stated consistently with the generic bridge page; the conformance import used the package's CLI entry, which runs on import, and now imports the suite entry by path; snippet fixes (provider instead of nativeProvider, no await on the synchronous discoverInjectedProviders, UserRejectedError's package named); 'adapter' kept only for code. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "4. statusChanged is a spec event with no upstream key",
+        "The spec lists statusChanged as an event carrying StatusEvent. Upstream has no such key: it exposes status as a method returning StatusEvent and leaves the change notification out of the typed map. We implement the event, following the spec.",
+        "5. connected only exists in the asynchronous variant",
+        "Our CIP0103_EVENTS constant lists four events, and the fourth, connected, comes from the spec's asynchronous dApp API, where connect returns a userUrl and the wallet emits connected once login completes. A purely synchronous provider never emits it.",
+        "Our choice, and a debatable one: the constant does not distinguish sync from async, so it over-declares for a synchronous wallet. We kept one list because a dApp does not know in advance which variant a wallet implements, and a subscription to an event that never fires is harmless. The cost is that the constant is not a conformance target for a synchronous provider.",
+        "6. completionOffset is dropped",
+        "Upstream's executed-transaction payload is { updateId, completionOffset }. Our TxReceipt has no field for an offset, so the SDK reads updateId and discards completionOffset. If you need the offset, reach for ledgerApi rather than the receipt.",
+        "ℹ️ Note",
+        "Sourcing note. The request and response shapes on this page were read from the published type declarations of @canton-network/core-wallet-dapp-rpc-client@1.11.0, which the standard's authors ship and nobody here wrote. Semantics come from the specification. Our own constants are corroboration, not the source: a page about a standard we did not author should not cite our implementation as evidence about the standard.",
+        "Implementing CIP-0103 in a dApp"
+      ],
+      "add": [
+        "4. connected only exists in the asynchronous variant",
+        "connected comes from the spec's asynchronous dApp API: connect returns a userUrl, and the wallet emits connected, carrying a StatusEvent, once the login completes. A synchronous wallet never emits it, and PartyLayer does not invent one: the provider forwards a wallet's own connected only. A dApp cannot know in advance which variant a wallet implements, and subscribing to an event that never fires is harmless.",
+        "5. completionOffset is optional",
+        "Upstream's executed payload is { updateId, completionOffset }. PartyLayer's TxReceipt carries completionOffset only when the wallet reports it together with an update id, and never fills in a default. If you need an offset and the receipt has none, read it with ledgerApi.",
+        "Combined-only wallets submit directly. A transaction hash is never a signature, a command ID is never a ledger update ID, and missing completion offsets are never filled with zero. Signed/executed events require actual complete evidence; lost submit responses remain unknown. Use independent read-only reconciliation for application confirmation.",
+        "6. The provider answers before a wallet is connected",
+        "The reference SDK has no provider until a wallet is connected, and rejects every call with 4100. client.asProvider() exists from the start: before a connection, status and isConnected report isConnected: false, listAccounts returns an empty list, and the other methods reject with 4900 (Disconnected).",
+        "How do I use CIP-0103 directly in a dApp?"
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "The PartyLayer code stays in data.originalCode. A ledgerApi error keeps the wallet's own numeric code (a 4100 scope refusal stays 4100, a -32602 stays -32602). A submission whose outcome is unknown is -32002 with originalCode: 'SUBMISSION_OUTCOME_UNKNOWN': it may still commit, so confirm it on the ledger and never send it again. Other -32002 causes (a blocked approval window, a missing wallet) sent nothing. A transaction the wallet or ledger reported failed is -32003; a user rejection before submission stays 4001."
+      ],
+      "add": [
+        "The PartyLayer code stays in data.originalCode. A ledgerApi error keeps the wallet's own numeric code (a 4100 scope refusal stays 4100, a -32602 stays -32602). A submission whose outcome is unknown is -32002 with originalCode: 'SUBMISSION_OUTCOME_UNKNOWN': it may still commit, so confirm it on the ledger and never send it again. Other -32002 causes (a blocked approval window, a missing wallet, a wait that timed out with originalCode: 'TIMEOUT', as the reference SDK reports a timeout) sent nothing. A transaction the wallet or ledger reported failed is -32003; a user rejection before submission stays 4001."
+      ]
+    },
+    {
+      "reason": "Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "remove": [
+        "code: // For those methods a bare -32000 is also unknown (not TIMEOUT), and a bare",
+        "code: // -32003 is a ledger/wallet failure (transactionStatus 'failed'), not USER_REJECTED."
+      ],
+      "add": [
+        "code: // For those methods a bare -32000 is also unknown. Otherwise -32000, -32602,",
+        "code: // -32600 and -32700 are INVALID_REQUEST and -32004 is CAPABILITY_NOT_SUPPORTED.",
+        "code: // -32003 is TRANSACTION_REJECTED for every method, never USER_REJECTED."
       ]
     }
   ]

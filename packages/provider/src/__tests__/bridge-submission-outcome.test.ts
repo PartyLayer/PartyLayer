@@ -68,7 +68,10 @@ describe('bridge prepareExecuteAndWait', () => {
   });
 
   it('passes a blocked approval window through as POPUP_BLOCKED, not a rejection', async () => {
-    const { provider } = setup({ connect: vi.fn(async () => { throw new PopupBlockedError('connect', { walletId: 'vala' }); }) });
+    const { provider } = setup({
+      getActiveSession: vi.fn(async () => null),
+      connect: vi.fn(async () => { throw new PopupBlockedError('connect', { walletId: 'vala' }); }),
+    });
     await expect(provider.request({ method: 'connect' })).rejects.toMatchObject({
       code: -32002, data: { originalCode: 'POPUP_BLOCKED' },
     });
@@ -79,7 +82,9 @@ describe('bridge events', () => {
   it('maps session:expired to a disconnected status', () => {
     const { statuses, fire } = setup();
     fire('session:expired', { type: 'session:expired', sessionId: 'session' });
-    expect(statuses).toEqual([expect.objectContaining({ connection: { isConnected: false } })]);
+    expect(statuses).toEqual([expect.objectContaining({
+      connection: { isConnected: false, isNetworkConnected: false, reason: 'Unauthenticated', networkReason: 'Unauthenticated' },
+    })]);
   });
 
   it('reports one failure under the bridge command id when the wallet names another command', async () => {

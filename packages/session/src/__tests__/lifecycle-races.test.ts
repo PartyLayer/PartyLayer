@@ -154,6 +154,20 @@ describe('a wallet switch made through the client', () => {
     store.destroy();
   });
 
+  it('reads the switch reason from connection.reason, where CIP-0103 carries it', async () => {
+    const p = mockProvider();
+    const store = make(p);
+    await establish(store, p);
+    const events: SessionEvent[] = [];
+    store.on('session:switched', (e) => events.push(e));
+    p.emit('statusChanged', { provider: { id: 'wallet', providerType: 'browser' }, connection: { isConnected: false, isNetworkConnected: false, reason: 'switched' } });
+    p.emit('statusChanged', { connection: { isConnected: true }, network: { networkId: 'canton:da-devnet' } });
+    p.emit('accountsChanged', [acct('party::b')]);
+    await tick();
+    expect(events).toEqual([{ type: 'session:switched', previous: 'party::a', current: 'party::b' }]);
+    store.destroy();
+  });
+
   it('is not a switch when the wallet refused it and the session ended instead', async () => {
     const p = mockProvider();
     const store = make(p);

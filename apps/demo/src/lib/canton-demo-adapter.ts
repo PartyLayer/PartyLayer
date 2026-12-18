@@ -175,10 +175,13 @@ export class CantonDemoWalletAdapter implements WalletAdapter {
     if (typeof params.message !== 'string' || params.message.length === 0) {
       throw new Error('signMessage requires a non-empty string `message`');
     }
-    const signature = (await provider.request({
+    const result = (await provider.request({
       method: 'signMessage',
       params: { message: params.message },
-    })) as string;
+    })) as { signature?: unknown } | string;
+    // SignMessageResult is `{ signature }`; an older fixture answered a bare string.
+    const signature = typeof result === 'string' ? result : result?.signature;
+    if (typeof signature !== 'string' || !signature) throw new Error('The wallet returned no signature');
     return {
       signature: toSignature(signature),
       partyId: session.partyId,

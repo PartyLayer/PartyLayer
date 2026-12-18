@@ -544,6 +544,16 @@ describe('a second DiscoveryClient on the page', () => {
     expect(localStorage.getItem(HINT)).toBe(foreign);
   });
 
+  it('clears the hint naming the wallet the user disconnected, as the reference SDK does', async () => {
+    const { owner, source } = fixture();
+    await owner.prepare('native-fixture', source, 'devnet');
+    await owner.connect('native-fixture');
+    // The official client's connect() wrote the hint for this wallet.
+    expect(JSON.parse(localStorage.getItem(HINT)!)).toEqual({ providerId: 'native-fixture' });
+    await owner.disconnect();
+    expect(localStorage.getItem(HINT)).toBeNull();
+  });
+
   it('does not clear another client\'s hint when a restore finds no session', async () => {
     const { owner, source } = fixture();
     source.restore = vi.fn(async () => null);

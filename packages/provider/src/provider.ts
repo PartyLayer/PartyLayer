@@ -153,10 +153,11 @@ export class PartyLayerProvider implements CIP0103Provider {
     );
 
     // disconnect: update state, emit statusChanged
-    this.router.register<void>('disconnect', async (wp, params) => {
+    this.router.register<null>('disconnect', async (wp, params) => {
       await wp.request<void>({ method: 'disconnect', params });
       this.connected = false;
       this.emitStatusChanged();
+      return null;
     });
 
     // isConnected: can work without a wallet provider
@@ -166,6 +167,7 @@ export class PartyLayerProvider implements CIP0103Provider {
         if (!wp) {
           return {
             isConnected: false,
+            isNetworkConnected: false,
             reason: 'No wallet provider connected',
           };
         }
@@ -194,6 +196,7 @@ export class PartyLayerProvider implements CIP0103Provider {
       CIP0103_EVENTS.ACCOUNTS_CHANGED,
       CIP0103_EVENTS.TX_CHANGED,
       CIP0103_EVENTS.CONNECTED,
+      CIP0103_EVENTS.MESSAGE_SIGNATURE,
     ];
 
     for (const event of eventsToForward) {

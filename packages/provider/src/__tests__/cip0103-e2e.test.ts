@@ -204,13 +204,12 @@ describe('CIP-0103 E2E Compliance', () => {
   describe('ledgerApi', () => {
     it('proxies GET request', async () => {
       const provider = createProviderBridge(createMockClient());
-      const result = await provider.request<{ response: string }>({
+      const result = await provider.request<{ method: string }>({
         method: 'ledgerApi',
         params: { requestMethod: 'GET', resource: '/v1/state/acs' },
       });
-      expect(typeof result.response).toBe('string');
-      const parsed = JSON.parse(result.response);
-      expect(parsed.method).toBe('GET');
+      // LedgerApiResult: the parsed response body.
+      expect(result.method).toBe('GET');
     });
 
     it('proxies POST request with body', async () => {
@@ -220,11 +219,11 @@ describe('CIP-0103 E2E Compliance', () => {
         })),
       });
       const provider = createProviderBridge(client);
-      const result = await provider.request<{ response: string }>({
+      const result = await provider.request<{ received: string }>({
         method: 'ledgerApi',
         params: { requestMethod: 'POST', resource: '/v1/commands', body: '{"command":"test"}' },
       });
-      expect(JSON.parse(result.response).received).toBe('{"command":"test"}');
+      expect(result.received).toBe('{"command":"test"}');
     });
 
     it('throws UNSUPPORTED_METHOD when adapter does not support it', async () => {
@@ -291,7 +290,7 @@ describe('CIP-0103 E2E Compliance', () => {
       expect(accounts[0].primary).toBe(true);
     });
 
-    it('session:connected triggers connected event', () => {
+    it('session:connected does not trigger a connected event', () => {
       const { client, handlers } = createClientWithEventCapture();
       const provider = createProviderBridge(client);
       const fn = vi.fn();
@@ -302,8 +301,8 @@ describe('CIP-0103 E2E Compliance', () => {
         session: { partyId: 'p1', network: 'devnet' },
       });
 
-      expect(fn).toHaveBeenCalledTimes(1);
-      expect(fn.mock.calls[0][0]).toMatchObject({ isConnected: true });
+      // CIP-0103 defines `connected` for async (remote) wallets only.
+      expect(fn).not.toHaveBeenCalled();
     });
 
     it('session:disconnected triggers statusChanged with isConnected false', () => {
@@ -337,6 +336,7 @@ describe('CIP-0103 E2E Compliance', () => {
 
     it('all errors are ProviderRpcError instances', async () => {
       const client = createMockClient({
+        getActiveSession: vi.fn(async () => null),
         connect: vi.fn(async () => { throw new Error('generic'); }),
       });
       const provider = createProviderBridge(client);
@@ -360,10 +360,10 @@ describe('CIP-0103 E2E Compliance', () => {
       expect(result.isConnected).toBe(true);
     });
 
-    it('disconnect returns undefined', async () => {
+    it('disconnect returns null', async () => {
       const provider = createProviderBridge(createMockClient());
       const result = await provider.request({ method: 'disconnect' });
-      expect(result).toBeUndefined();
+      expect(result).toBeNull();
     });
 
     it('isConnected returns false when no session', async () => {

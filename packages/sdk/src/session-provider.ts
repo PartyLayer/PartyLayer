@@ -1,6 +1,9 @@
 import type { CIP0103Provider } from '@partylayer/core';
 import { CIP0103EventBus, JSON_RPC_ERRORS, ProviderRpcError, RPC_ERRORS, toProviderRpcError } from '@partylayer/provider';
 
+/** The CIP-0103 events forwarded from the active wallet (openrpc-dapp-api.json 0.5.0 plus the remote API's `connected`). */
+const NATIVE_EVENTS = ['statusChanged', 'accountsChanged', 'txChanged', 'connected', 'messageSignature'] as const;
+
 /** Writes outside CIP-0103 that a native wallet would get with no submission report. */
 const UNGUARDED_WRITE_METHODS = new Set(['prepareTransaction', 'executeTransaction', 'signTransaction']);
 import { assertExecuteCorrelation, unknownIfDispatched } from './prepare-execute';
@@ -65,6 +68,12 @@ export function createSessionProvider(options: SessionProviderOptions): {
   let revision = 0;
   const nativeSubscriptions: (() => void)[] = [];
   const bridgeSubscriptions: (() => void)[] = [];
+  /** The native wallet's last StatusEvent, so a disconnect reports that wallet. */
+  let lastNativeStatus: Record<string, unknown> | null = null;
+  /** A disconnected status the native wallet itself pushed, merged into the next one reported. */
+  let nativeDisconnect: Record<string, unknown> | null = null;
+  /** That disconnected status already reached the application. */
+  let nativeDisconnectForwarded = false;
 
   const provider: CIP0103Provider = {
     request: async <T>(args: Parameters<CIP0103Provider['request']>[0]): Promise<T> => {
@@ -78,11 +87,21 @@ export function createSessionProvider(options: SessionProviderOptions): {
         if (disposed) throw new Error('PartyLayer client was destroyed');
         // Lifecycle stays at the kit boundary. Message signing keeps its reviewed
         // encoding/normalization policy (including Console's declared encoding).
-        if (
-          args.method === 'connect' ||
-          args.method === 'disconnect' ||
-          args.method === 'signMessage'
-        ) {
+        if (args.method === 'connect') {
+          const result = await options.bridge.request<T>(args);
+          // A native wallet answers with its own ConnectResult, as the
+          // reference SDK returns `status().connection` after connecting.
+          const native = options.native();
+          if (!native) return result;
+          try {
+            const status = await native.request<{ connection?: unknown }>({ method: 'status' });
+            const connection = status?.connection as { isConnected?: unknown } | undefined;
+            return (connection && connection.isConnected === true ? connection : result) as T;
+          } catch {
+            return result;
+          }
+        }
+        if (args.method === 'disconnect' || args.method === 'signMessage') {
           return options.bridge.request<T>(args);
         }
         await options.ensureSession();
@@ -150,9 +169,13 @@ export function createSessionProvider(options: SessionProviderOptions): {
     current = next;
     if (!next || disposed) return;
     const captured = revision;
-    for (const name of ['statusChanged', 'accountsChanged', 'txChanged', 'connected']) {
+    for (const name of NATIVE_EVENTS) {
       const listener = (...args: unknown[]) => {
-        if (!disposed && next === options.native()) events.emit(name, ...args);
+        if (name === 'statusChanged') noteNativeStatus(args[0]);
+        if (!disposed && next === options.native()) {
+          if (name === 'statusChanged' && nativeDisconnect === args[0]) nativeDisconnectForwarded = true;
+          events.emit(name, ...args);
+        }
       };
       next.on(name, listener);
       nativeSubscriptions.push(() => next.removeListener(name, listener));
@@ -165,22 +188,79 @@ export function createSessionProvider(options: SessionProviderOptions): {
     ] as const) {
       void next.request({ method }).then(
         (value) => {
+          if (event === 'statusChanged') noteNativeStatus(value);
           if (!disposed && captured === revision && next === options.native())
             events.emit(event, value);
         },
         () => {}
       );
     }
-    events.emit('connected', { isConnected: true });
+    // No synthesized `connected`: CIP-0103 defines it for async (remote)
+    // wallets, which emit it themselves; it is forwarded above.
   };
 
-  for (const name of ['statusChanged', 'accountsChanged', 'txChanged', 'connected']) {
+  for (const name of NATIVE_EVENTS) {
     const listener = (...args: unknown[]) => {
-      if (!options.native() && !disposed) events.emit(name, ...args);
+      if (options.native() || disposed) return;
+      if (name === 'statusChanged' && lastNativeStatus) {
+        // The session of a native wallet ended. Report it as that wallet's
+        // status (its provider, and its own disconnected status when it pushed
+        // one), with PartyLayer's reason (`disconnect`, `switched`,
+        // `other_tab`) when there is one. Deferred by a microtask so a status
+        // the wallet pushes in the same turn is merged rather than lost.
+        const bridged = args[0] as { connection?: Record<string, unknown> } | undefined;
+        queueMicrotask(() => {
+          if (disposed || options.native()) return;
+          // The wallet's own disconnected status already reached the
+          // application: report the end again only to add PartyLayer's reason.
+          const reason = bridged?.connection?.reason;
+          const plReason = reason === 'switched' || reason === 'disconnect' || reason === 'other_tab';
+          if (nativeDisconnectForwarded && !plReason) {
+            lastNativeStatus = null;
+            nativeDisconnect = null;
+            nativeDisconnectForwarded = false;
+            return;
+          }
+          events.emit(name, nativeDisconnectStatus(bridged));
+        });
+        return;
+      }
+      events.emit(name, ...args);
     };
     options.bridge.on(name, listener);
     bridgeSubscriptions.push(() => options.bridge.removeListener(name, listener));
   }
+  function noteNativeStatus(value: unknown): void {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+    const status = value as Record<string, unknown>;
+    const connection = status.connection as { isConnected?: unknown } | undefined;
+    if (!status.provider || typeof status.provider !== 'object') return;
+    lastNativeStatus = status;
+    nativeDisconnect = connection?.isConnected === false ? status : null;
+    nativeDisconnectForwarded = false;
+  }
+
+  /** The disconnected StatusEvent for a native wallet whose session ended. */
+  function nativeDisconnectStatus(bridged: { connection?: Record<string, unknown> } | undefined): Record<string, unknown> {
+    const own = nativeDisconnect;
+    const base = own ?? lastNativeStatus ?? {};
+    const ownConnection = (own?.connection ?? {}) as Record<string, unknown>;
+    const reason = bridged?.connection?.reason;
+    const plReason = reason === 'switched' || reason === 'disconnect' || reason === 'other_tab' ? reason : undefined;
+    lastNativeStatus = null;
+    nativeDisconnect = null;
+    nativeDisconnectForwarded = false;
+    return {
+      provider: base.provider,
+      connection: {
+        ...ownConnection,
+        isConnected: false,
+        isNetworkConnected: ownConnection.isNetworkConnected === true,
+        ...(plReason ? { reason: plReason } : ownConnection.reason === undefined ? { reason: 'Disconnected' } : {}),
+      },
+    };
+  }
+
   const unsubscribe = options.subscribe(refresh);
   refresh();
   return {

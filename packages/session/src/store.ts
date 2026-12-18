@@ -398,7 +398,10 @@ export function createSessionStore(
       }
       persistOnFirstConnect(); // persist if accounts already arrived (status-after-accounts order)
     } else {
-      const reason = (evt as { reason?: unknown } | undefined)?.reason;
+      // PartyLayer's reason travels as `connection.reason` (CIP-0103
+      // ConnectResult). A top-level `reason` is what @partylayer/provider sent
+      // before 0.8 and is still read.
+      const reason = evt?.connection?.reason ?? (evt as { reason?: unknown } | undefined)?.reason;
       // A wallet switch: the next wallet's connected status and accounts
       // follow at once. Keep the current identity until they arrive, so the
       // party change is reported as one, with no disconnect in between and no

@@ -181,7 +181,8 @@
         }
         var message = params && params.message ? params.message : '';
         var sig = '0xdemo_sig_' + btoa(message).slice(0, 32) + '_' + Date.now().toString(36);
-        return Promise.resolve(sig);
+        // SignMessageResult (openrpc-dapp-api.json 0.5.0).
+        return Promise.resolve({ signature: sig });
 
       case 'prepareExecute':
         if (!connected) {

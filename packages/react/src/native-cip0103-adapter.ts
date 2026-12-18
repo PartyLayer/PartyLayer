@@ -141,10 +141,16 @@ export class NativeCIP0103Adapter implements WalletAdapter {
     _session: Session,
     params: SignMessageParams,
   ): Promise<SignedMessage> {
-    const signature = await this.provider.request<string>({
+    const result = await this.provider.request<{ signature?: unknown } | string>({
       method: 'signMessage',
       params: { message: params.message },
     });
+    // SignMessageResult (openrpc-dapp-api.json 0.5.0) is `{ signature }`. A
+    // wallet that answers the bare string the CIP's prose table names is read too.
+    const signature = typeof result === 'string' ? result : result?.signature;
+    if (typeof signature !== 'string' || signature.length === 0) {
+      throw new Error('The wallet returned no message signature');
+    }
 
     return {
       signature: signature as unknown as SignedMessage['signature'],
