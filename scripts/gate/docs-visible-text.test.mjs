@@ -17,8 +17,7 @@
  * head apart from those, so a migration keeps every URL, title and canonical.
  *
  * The new page is read from the production build (.next/server/app/docs/
- * <slug>.html, so this runs after `pnpm build`), or from a running server
- * when DOCS_TEXT_BASE_URL is set (e.g. http://localhost:3491).
+ * <slug>.html, so this runs after `pnpm build`).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,18 +31,8 @@ const FIXTURES = join(ROOT, 'scripts/gate/fixtures/docs-text');
 const BUILT = join(ROOT, 'apps/demo/.next/server/app');
 
 async function newPageHtml(url) {
-  if (process.env.DOCS_TEXT_BASE_URL) {
-    // The page comes from a fixture file and the server from the environment:
-    // only a docs path on a local server is fetched.
-    assert.match(url, /^\/docs(?:\/[a-z0-9-]+)*$/, `${url} is not a docs path`);
-    const base = new URL(process.env.DOCS_TEXT_BASE_URL);
-    assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), `DOCS_TEXT_BASE_URL must be a local server, not ${base.host}`);
-    const res = await fetch(new URL(url, base.origin));
-    assert.equal(res.status, 200, `${url} answered ${res.status}`);
-    return res.text();
-  }
   const file = join(BUILT, `${url.replace(/^\//, '')}.html`);
-  assert.ok(existsSync(file), `${file} is missing. Run \`pnpm --filter partylayer-demo build\` first, or set DOCS_TEXT_BASE_URL to a running server.`);
+  assert.ok(existsSync(file), `${file} is missing. Run \`pnpm --filter partylayer-demo build\` first.`);
   return readFileSync(file, 'utf8');
 }
 
