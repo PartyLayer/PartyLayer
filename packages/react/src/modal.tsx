@@ -487,20 +487,26 @@ interface QrModule {
  * The PartyLayer wordless mark: a brand-yellow gradient rounded square with the
  * ring + dot motif. Self-contained inline SVG (no external asset).
  */
+/**
+ * The PartyLayer mark, drawn from the logo's own geometry (289x287 artboard):
+ * a gold squircle, a ring whose inside sweeps from clear to black (a conic
+ * gradient, which SVG cannot draw, so this is HTML), and a black centre. All
+ * sizes are fractions of the artboard, so it stays true at any size.
+ */
 function PartyLayerMark({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
-      <defs>
-        <linearGradient id="pl-mark-grad" x1="16" y1="0" x2="16" y2="32" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#F6C400" />
-          <stop offset="0.75" stopColor="#E6B800" />
-          <stop offset="1" stopColor="#C99700" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="7.7" fill="url(#pl-mark-grad)" />
-      <circle cx="16" cy="16" r="10.2" stroke="#0F0F0F" strokeWidth="2.2" />
-      <circle cx="16" cy="16" r="3.9" fill="#0F0F0F" />
-    </svg>
+    <span aria-hidden="true" style={{
+      display: 'grid', placeItems: 'center', flexShrink: 0, width: size, height: size,
+      borderRadius: '24.2%', background: 'linear-gradient(#F6C400, #E6B800 75%, #C99700)',
+    }}>
+      <span style={{
+        display: 'grid', placeItems: 'center', width: '64%', height: '62.4%', borderRadius: '50%',
+        background: 'conic-gradient(from 137.7deg, rgba(255,255,255,0), #000 359.5deg, rgba(255,255,255,0))',
+        boxShadow: `inset 0 0 0 ${(size * 20) / 289}px #0F0F0F`,
+      }}>
+        <span style={{ width: '38%', height: '40%', borderRadius: '50%', background: '#000' }} />
+      </span>
+    </span>
   );
 }
 
@@ -517,7 +523,7 @@ function WalletGlyph({ wallet, size, iconUrl }: { wallet: WalletInfo; size: numb
   } as React.CSSProperties;
   if (iconUrl && !imgError) {
     // contain, not cover: show the whole mark rather than crop a non-square logo.
-    return <img className="pl-wicon" src={iconUrl} alt={wallet.name} loading="lazy" decoding="async" onError={() => setImgError(true)} style={style} />;
+    return <img className="pl-wicon" src={iconUrl} alt={wallet.name} decoding="async" onError={() => setImgError(true)} style={style} />;
   }
   return <div className="pl-wicon pl-wicon-fb" role="img" aria-label={wallet.name} style={style} />;
 }
@@ -1215,7 +1221,7 @@ export function WalletModal({
         </span>
         {/* The wide layout names the last-used wallet in its section header. */}
         {styled && ((isLast && !wide) || detected) && (
-          <span className="pl-row-chips">
+          <span className="pl-row-chips" data-detected-only={detected && !(isLast && !wide) ? '' : undefined}>
             {isLast && !wide && <span className="pl-status-chip pl-badge-last" data-kind="last"><bdi dir="auto">{t('lastUsed')}</bdi></span>}
             {detected && <span className="pl-status-chip" data-kind="detected" title={t('detectedExplainer')}><bdi dir="auto">{t('detected')}</bdi></span>}
           </span>
