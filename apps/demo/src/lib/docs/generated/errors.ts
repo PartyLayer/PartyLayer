@@ -35,6 +35,7 @@ const MEANING: Record<string, string> = {
   SUBMISSION_OUTCOME_UNKNOWN: 'The transaction reached the wallet but its outcome is unknown; it may still commit. Never resubmit; confirm on the ledger.',
   TRANSACTION_REJECTED: 'The wallet or the ledger definitively rejected the transaction. It did not commit.',
   INVALID_REQUEST: 'The request was invalid (for example a transfer amount given as a number) and was refused before anything reached a wallet. Nothing can commit.',
+  RATE_LIMITED: 'The wallet\'s ledger proxy refused a read because it received too many requests. Nothing was read or written; read again after a pause instead of polling.',
 };
 
 const ERRORS_FILE = 'packages/core/src/errors.ts';

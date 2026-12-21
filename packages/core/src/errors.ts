@@ -63,7 +63,14 @@ export type ErrorCode =
    * to a wallet (for example a transfer amount given as a number). Nothing can
    * commit; fix the request.
    */
-  | 'INVALID_REQUEST';
+  | 'INVALID_REQUEST'
+  /**
+   * The wallet's ledger proxy refused a read because too many requests reached
+   * it (CIP-0103 -32005 "limit exceeded", or an HTTP 429 the wallet's SDK
+   * reports in its message). Nothing was read and nothing was written. Wait and
+   * read again later; PartyLayer never retries it on its own.
+   */
+  | 'RATE_LIMITED';
 
 /** A JSON-RPC error object: the wallet's own code, message and data. */
 export interface JsonRpcErrorObject {
@@ -526,6 +533,99 @@ export class InvalidRequestError extends PartyLayerError {
 }
 
 /**
+ * The wallet's ledger proxy refused a read because it received too many
+ * requests: CIP-0103 -32005 ("limit exceeded", EIP-1474), or an HTTP 429 that
+ * a wallet SDK reports in its error message. Nothing was read and nothing was
+ * written, so it is safe to read again after a pause; PartyLayer never retries
+ * it on its own, which would only add to the limit. `details.rpcCode` keeps the
+ * wallet's JSON-RPC code and `details.httpStatus` the HTTP status, when known.
+ */
+export class RateLimitedError extends PartyLayerError {
+  /** Reading again after a pause is safe: the refused read changed nothing. */
+  public readonly retryable = true;
+
+  constructor(message: string, cause?: unknown, details?: Record<string, unknown>) {
+    super(message, 'RATE_LIMITED', { cause, details });
+    this.name = 'RateLimitedError';
+  }
+}
+
+/** What identifies a wallet rate limit, read by {@link rateLimitSignal}. */
+export interface RateLimitSignal {
+  /** The wallet's JSON-RPC code, when it sent one. */
+  rpcCode?: number;
+  /** The HTTP status, when the wallet or its SDK reported one. */
+  httpStatus?: number;
+}
+
+/**
+ * CIP-0103's "limit exceeded" code (EIP-1474 -32005, `rpcErrors.limitExceeded`
+ * in the @metamask/rpc-errors table CIP-0103 adopts).
+ */
+const LIMIT_EXCEEDED = -32005;
+
+/**
+ * An HTTP 429 named in a wallet SDK's error message. Each phrase is one a
+ * shipped wallet SDK writes for a non-2xx answer: Walley's ledger proxy
+ * (`ledger proxy 429 Too Many Requests`), Cauri's gateway (`failed with HTTP
+ * 429`, `(HTTP 429)`), Supanova's gateway (`Unexpected gateway response (429)`)
+ * and PartyLayer's remote wallet (`failed with HTTP 429`).
+ */
+const HTTP_429_MESSAGE = /\bHTTP 429\b|\bledger proxy 429\b|\bgateway response \(429\)|\btoo many requests\b/i;
+
+/**
+ * Whether an error is a wallet rate limit, and what it carried. Reads the error
+ * and its `cause` chain (a wallet error wrapped by an adapter keeps it there):
+ *
+ * - a JSON-RPC -32005 (not one PartyLayer classified otherwise in
+ *   `data.originalCode`), the code the reference CIP-0103 transport
+ *   (@canton-network/core-rpc-transport) and 5N Loop's SDK send for an HTTP
+ *   429. The reference transport also sends -32005 for an HTTP 413 (request too
+ *   large) with `data.status: 413`; that is not a rate limit and is not read as
+ *   one;
+ * - an error PartyLayer already classified as `RATE_LIMITED`, also after a
+ *   round trip through `asProvider()` (`data.originalCode`);
+ * - an HTTP 429 named in the message, as listed above.
+ *
+ * Returns undefined for anything else. It only reads what the wallet said; it
+ * never infers a rate limit from a timeout or a generic failure.
+ */
+export function rateLimitSignal(err: unknown): RateLimitSignal | undefined {
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const e = current as { code?: unknown; message?: unknown; data?: unknown; cause?: unknown };
+    const data = e.data && typeof e.data === 'object' ? e.data as { originalCode?: unknown } : undefined;
+    if (current instanceof PartyLayerError && current.code === 'RATE_LIMITED') {
+      const rpcCode = current.details?.rpcCode;
+      const httpStatus = current.details?.httpStatus;
+      return {
+        ...(typeof rpcCode === 'number' ? { rpcCode } : {}),
+        ...(typeof httpStatus === 'number' ? { httpStatus } : {}),
+      };
+    }
+    const rpc = current instanceof PartyLayerError ? undefined : jsonRpcError(current);
+    if (data?.originalCode === 'RATE_LIMITED') {
+      return rpc ? { rpcCode: rpc.code } : {};
+    }
+    // A -32005 PartyLayer itself gave another meaning (INSUFFICIENT_TRAFFIC on
+    // asProvider()) names it in `data.originalCode`.
+    const classified = typeof data?.originalCode === 'string';
+    if (rpc?.code === LIMIT_EXCEEDED && !classified) {
+      const status = (rpc.data && typeof rpc.data === 'object' ? (rpc.data as { status?: unknown }).status : undefined);
+      if (status === 413) return undefined;
+      const httpStatus = typeof status === 'number' ? status
+        : typeof e.message === 'string' && HTTP_429_MESSAGE.test(e.message) ? 429 : undefined;
+      return { rpcCode: LIMIT_EXCEEDED, ...(httpStatus !== undefined ? { httpStatus } : {}) };
+    }
+    if (typeof e.message === 'string' && HTTP_429_MESSAGE.test(e.message)) {
+      return { ...(rpc ? { rpcCode: rpc.code } : {}), httpStatus: 429 };
+    }
+    current = e.cause;
+  }
+  return undefined;
+}
+
+/**
  * Synchronizer error: a synchronizer level condition the kit surfaces directly,
  * for example a submission blocked because its disclosed contracts do not all
  * share one synchronizer, or a synchronizer the app routes to being unavailable.
@@ -592,6 +692,24 @@ export function mapUnknownErrorToPartyLayerError(
         phase: context.phase,
         transport: context.transport,
       });
+    }
+
+    // A wallet ledger proxy refusing a read for too many requests. Only for
+    // `ledgerApi`, where nothing is dispatched: on a submission the same code
+    // keeps the submit paths' own reading (an outcome they cannot prove stays
+    // unknown). Checked before the refusals, whose patterns a proxy's
+    // "Too Many Requests" body could otherwise match.
+    if (context.phase === 'ledgerApi') {
+      const signal = rateLimitSignal(err);
+      if (signal) {
+        return new RateLimitedError(`The wallet's ledger proxy is rate limiting reads: ${err.message}`, err, {
+          walletId: context.walletId,
+          phase: context.phase,
+          transport: context.transport,
+          ...signal,
+          originalMessage: err.message,
+        });
+      }
     }
 
     // ── Refusals ────────────────────────────────────────────────────────

@@ -5,7 +5,7 @@
  * and provides a reverse path for the bridge.
  */
 
-import { jsonRpcError, PartyLayerError, SubmissionOutcomeUnknownError, TransactionRejectedError, type ErrorCode } from '@partylayer/core';
+import { jsonRpcError, PartyLayerError, RateLimitedError, rateLimitSignal, SubmissionOutcomeUnknownError, TransactionRejectedError, type ErrorCode } from '@partylayer/core';
 import { ProviderRpcError, RPC_ERRORS, JSON_RPC_ERRORS } from './errors';
 
 // ─── PartyLayer ErrorCode → CIP-0103 numeric code ──────────────────────────
@@ -37,8 +37,14 @@ const ERROR_CODE_TO_RPC: Partial<Record<ErrorCode, number>> = {
   TIMEOUT: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
   // Traffic allowance exhausted maps to the spec's limit-exceeded code. CIP-0103's
   // own table lists -32005 as the limit exceeded semantic; it was defined but unused
-  // until now, so no proprietary code is introduced.
+  // until now, so no proprietary code is introduced. `data.originalCode` keeps it
+  // apart from RATE_LIMITED below.
   INSUFFICIENT_TRAFFIC: JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED,
+  // A wallet ledger proxy refusing reads for too many requests: exactly
+  // EIP-1474's -32005 "Request limit exceeded", which the reference transport
+  // (@canton-network/core-rpc-transport 1.22.0 dist/index.js:140) sends for an
+  // HTTP 429.
+  RATE_LIMITED: JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED,
   // The browser blocked the approval window: the wallet is unreachable for this
   // click, not refused. Not 4001, which would tell the dApp the user said no.
   POPUP_BLOCKED: JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE,
@@ -182,6 +188,22 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
       (submitted && (err.code === JSON_RPC_ERRORS.INTERNAL_ERROR || err.code === RPC_ERRORS.DISCONNECTED))) {
     return new SubmissionOutcomeUnknownError(err.message, details, err);
   }
+  // -32005 is EIP-1474's "Request limit exceeded". Every producer of a bare
+  // -32005 in the CIP-0103 stack is a request limit: the reference transport
+  // sends it for an HTTP 429 (and an HTTP 413, with `data.status: 413`), and 5N
+  // Loop's SDK for an HTTP 429 from its ledger proxy (@fivenorth/loop-sdk 0.18.0
+  // dist/index.js:2561). None of the wallet SDKs PartyLayer ships sends it for
+  // exhausted traffic: Canton reports that as a -32003 rejection, and Loop's
+  // payment-required error becomes -32002. So a bare -32005
+  // answering a method that dispatches no command (a read, signMessage,
+  // connect) is RATE_LIMITED, never INSUFFICIENT_TRAFFIC, and an HTTP 413 is an
+  // invalid request. Answering a submission, or an unnamed method, it keeps the
+  // mapping PartyLayer's own provider surface gives it there
+  // (INSUFFICIENT_TRAFFIC), so a submission outcome class does not change here.
+  if (err.code === JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED && original === undefined && !mayHaveDispatched) {
+    if (rateLimitSignal(err)) return new RateLimitedError(err.message, err, details);
+    return new PartyLayerError(err.message, 'INVALID_REQUEST', { details });
+  }
   // -32003 is CIP-0103's "the signing provider or the ledger rejected it", for
   // any method: a definite failure, never a user rejection (that is 4001). The
   // reference SDK documents the same split for signMessage and
@@ -190,6 +212,7 @@ export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerEr
     return new TransactionRejectedError(err.message, err, { ...details, transactionStatus: 'failed' });
   }
   // Otherwise a round trip keeps the PartyLayer code it started with.
+  if (original === 'RATE_LIMITED') return new RateLimitedError(err.message, err, details);
   if (typeof original === 'string' && original in ERROR_CODE_TO_RPC) {
     return new PartyLayerError(err.message, original as ErrorCode, { details });
   }

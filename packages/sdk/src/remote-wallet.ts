@@ -143,6 +143,10 @@ class RemoteWalletRpcError extends Error {
 function httpError(method: string, status: number): RemoteWalletRpcError {
   const message = `Wallet ${method} failed with HTTP ${status}`;
   if (status === 401 || status === 403) return new RemoteWalletRpcError(message, 4100, true);
+  // Too many requests: CIP-0103's -32005 "limit exceeded", as the reference
+  // transport sends it (@canton-network/core-rpc-transport 1.22.0
+  // dist/index.js:140). The wallet refused the request before handling it.
+  if (status === 429) return new RemoteWalletRpcError(message, -32005, true);
   if (status === 408 || status >= 500) return new RemoteWalletRpcError(message, -32603, false);
   return new RemoteWalletRpcError(message, -32600, true);
 }
@@ -779,8 +783,10 @@ function createConnection(config: RemoteConfig) {
       } catch (error) {
         // The wallet refused the token: the session is over. A request that did
         // not complete (offline, a timeout, a 5xx) proves nothing, so the
-        // restore fails and the saved session is checked again later.
-        if (error instanceof RemoteWalletRpcError && error.definite) return false;
+        // restore fails and the saved session is checked again later. Neither
+        // does a rate limit (-32005, HTTP 429): the wallet said nothing about
+        // the token.
+        if (error instanceof RemoteWalletRpcError && error.definite && error.code !== -32005) return false;
         throw error;
       }
       if (!liveConnection(status)) return false;

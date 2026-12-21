@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import type { Session, TokenHoldingRef, TokenHoldingV2Ref } from '@partylayer/core';
 import { useWalletTokenHoldings, useWalletTokenHoldingsV2 } from './wallet-token-holdings';
 
@@ -74,4 +74,59 @@ it('reads equivalent wallet network IDs and keys cached holdings by the query id
   expect(view.result.current.snapshot).toBeUndefined();
   await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
   expect(state.factory).toHaveBeenLastCalledWith(state.client, expect.objectContaining({ holdingQueryInterfaceId }));
+});
+
+describe('wallet ledger proxy friendly defaults (each read is two wallet proxy calls a wallet may rate limit)', () => {
+  function shared() { const q = new QueryClient(); return { q, wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={q}>{children}</QueryClientProvider> }; }
+  afterEach(() => focusManager.setFocused(undefined));
+
+  it('defaults to staleTime 30 000 ms and refetchOnWindowFocus false', async () => {
+    const { q, wrapper: w } = shared();
+    const view = renderHook(() => useWalletTokenHoldings(options), { wrapper: w });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    const query = q.getQueryCache().getAll()[0];
+    expect((query.options as { staleTime?: unknown }).staleTime).toBe(30_000);
+    expect((query.options as { refetchOnWindowFocus?: unknown }).refetchOnWindowFocus).toBe(false);
+  });
+
+  it('a second component mounting within 30 s reuses the snapshot instead of reading the wallet again', async () => {
+    const { wrapper: w } = shared();
+    const first = renderHook(() => useWalletTokenHoldings(options), { wrapper: w });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    const second = renderHook(() => useWalletTokenHoldings(options), { wrapper: w });
+    await waitFor(() => expect(second.result.current.isSuccess).toBe(true));
+    first.unmount(); renderHook(() => useWalletTokenHoldings(options), { wrapper: w });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(state.read).toHaveBeenCalledOnce();
+  });
+
+  it('a window focus does not read the wallet again', async () => {
+    const { wrapper: w } = shared();
+    const view = renderHook(() => useWalletTokenHoldings({ ...options, query: { staleTime: 0 } }), { wrapper: w });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    focusManager.setFocused(false); focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(state.read).toHaveBeenCalledOnce();
+  });
+
+  it('the app can still opt back in: staleTime 0 rereads on mount, refetchOnWindowFocus true rereads on focus', async () => {
+    const { wrapper: w } = shared();
+    const query = { staleTime: 0, refetchOnWindowFocus: true };
+    const view = renderHook(() => useWalletTokenHoldings({ ...options, query }), { wrapper: w });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    renderHook(() => useWalletTokenHoldings({ ...options, query }), { wrapper: w });
+    await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
+    focusManager.setFocused(false); focusManager.setFocused(true);
+    await waitFor(() => expect(state.read).toHaveBeenCalledTimes(3));
+  });
+
+  it('applies the same defaults to the V2 hook and still never retries a failed read', async () => {
+    const { q, wrapper: w } = shared();
+    state.read.mockRejectedValue(Object.assign(new Error('limit'), { code: 'RATE_LIMITED' }));
+    const view = renderHook(() => useWalletTokenHoldingsV2({ networkId: options.networkId, holdingV2InterfaceId: 'v2:Splice.Api.Token.HoldingV2:Holding' }), { wrapper: w });
+    await waitFor(() => expect(view.result.current.isError).toBe(true));
+    expect(view.result.current.error).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(state.read).toHaveBeenCalledOnce();
+    expect((q.getQueryCache().getAll()[0].options as { staleTime?: unknown }).staleTime).toBe(30_000);
+  });
 });

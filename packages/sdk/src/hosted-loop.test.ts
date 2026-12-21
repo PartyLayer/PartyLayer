@@ -446,6 +446,47 @@ describe('Loop through the hosted profile and the generic discovery path', () =>
     });
   });
 
+  it('reports Loop\'s ledger proxy HTTP 429 as RATE_LIMITED on every read path, keeps the session, and never retries', async () => {
+    const { c } = await connected();
+    // Loop's real Connection.ledgerApi answering a 429 from /api/v1/.connect/ledger-api.
+    const { Connection } = await fromVendor('connection.js');
+    const proxy = vi.fn(async () => new Response('{}', { status: 429 }));
+    bridge.ledgerApi.mockImplementation(async (request: unknown) => {
+      vi.stubGlobal('fetch', proxy);
+      try { return await new Connection({ network: 'devnet' }).ledgerApi('auth', request); } finally { vi.unstubAllGlobals(); }
+    });
+    const expired = vi.fn();
+    c.on('session:expired', expired);
+    const read = { requestMethod: 'GET', resource: '/v2/state/ledger-end' } as const;
+
+    await expect(c.ledgerApi(read)).rejects.toMatchObject({ code: 'RATE_LIMITED', details: { rpcCode: -32005, walletRpcCode: -32005 } });
+    // The CIP-0103 surface keeps Loop's own code.
+    await expect(c.asProvider().request({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } }))
+      .rejects.toMatchObject({ code: -32005 });
+    const { createWalletLedgerReader } = await import('./wallet-ledger-reader');
+    await expect(createWalletLedgerReader(c, { networkId: 'canton:devnet', holdingInterfaceId: 'abc123:Splice.Api.Token.HoldingV1:Holding' }).readHoldings())
+      .rejects.toMatchObject({ code: 'RATE_LIMITED', details: { rpcCode: -32005 } });
+    // One proxy request per read: nothing retried.
+    expect(proxy).toHaveBeenCalledTimes(3);
+    expect(expired).not.toHaveBeenCalled();
+    expect(await c.getActiveSession()).toMatchObject({ walletId, partyId: 'alice::ns' });
+  });
+
+  it('asks Loop\'s proxy once for concurrent identical reads, on client.ledgerApi and on asProvider()', async () => {
+    const { c } = await connected();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    bridge.ledgerApi.mockImplementation(async () => { await gate; return { response: '{"offset":7}' }; });
+    const read = { requestMethod: 'GET', resource: '/v2/state/ledger-end' } as const;
+    const viaClient = Array.from({ length: 3 }, () => c.ledgerApi(read));
+    const viaProvider = Array.from({ length: 3 }, () => c.asProvider().request({ method: 'ledgerApi', params: { requestMethod: 'get', resource: '/v2/state/ledger-end' } }));
+    await vi.waitFor(() => expect(bridge.ledgerApi).toHaveBeenCalledTimes(2));
+    release();
+    await Promise.all([...viaClient, ...viaProvider]);
+    // One for the three client.ledgerApi reads, one for the three asProvider() reads.
+    expect(bridge.ledgerApi).toHaveBeenCalledTimes(2);
+  });
+
   // ── A session Loop ends while a transaction is pending ──
 
   it.each([

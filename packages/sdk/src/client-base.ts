@@ -40,6 +40,8 @@ import {
   SubmissionOutcomeUnknownError,
   PartyLayerError,
   jsonRpcError,
+  RateLimitedError,
+  rateLimitSignal,
   RegistryVerificationFailedError,
   RegistrySignatureMissingError,
   detectNetworkMismatch,
@@ -74,6 +76,7 @@ import { DispatchedCommands, UnboundCalls, unknownAfterDispatch, type CommandDis
 import { HeldStatuses, bridgeInflight, errorIsVerdict, resultIsVerdict } from './inflight-tx';
 import { isTransactionRejected } from './prepare-execute';
 import { parseLedgerApiResponse } from './ledger-response';
+import { InflightLedgerReads, ledgerReadKey, type LedgerReadRequest } from './ledger-read-coalescing';
 import {
   DEFAULT_REGISTRY_URL,
   type PartyLayerBaseConfig as PartyLayerConfig,
@@ -424,6 +427,13 @@ function isSuperseded(error: unknown): boolean {
   return error instanceof UserRejectedError && error.details?.reason === 'superseded';
 }
 
+/**
+ * Generic codes a wallet integration may have given a ledger read the wallet
+ * actually refused for too many requests. A specific code (a session, a
+ * capability, a user's refusal) is never rewritten.
+ */
+const RATE_LIMIT_REWRITABLE: ReadonlySet<string> = new Set(['TRANSPORT_ERROR', 'INTERNAL_ERROR', 'WALLET_REFUSED', 'TIMEOUT', 'INSUFFICIENT_TRAFFIC']);
+
 export class PartyLayerClientBase {
   private config: PartyLayerConfig;
   private adapters = new Map<WalletId, WalletAdapter>();
@@ -516,6 +526,10 @@ export class PartyLayerClientBase {
   private walletsChangedTimer: ReturnType<typeof setTimeout> | null = null;
   private origin: string;
   private readonly nativeOwner?: NativeConnectionOwner;
+  /** Identical `client.ledgerApi` reads in flight, shared (see ledger-read-coalescing.ts). */
+  private readonly ledgerReads = new InflightLedgerReads();
+  /** The same for `asProvider()` ledgerApi reads a native wallet answers; its answers keep the wallet's own shape. */
+  private readonly nativeLedgerReads = new InflightLedgerReads();
   private sessionProvider?: ReturnType<typeof createSessionProvider>;
 
   constructor(config: PartyLayerConfig, private readonly runtime: ClientRuntime = {}) {
@@ -2836,19 +2850,33 @@ export class PartyLayerClientBase {
       );
     }
 
+    const ledgerApi = adapter.ledgerApi.bind(adapter);
     try {
       this.assertNetworkOk(session);
-      const ctx = this.createAdapterContext();
-      const result = await adapter.ledgerApi(ctx, session, params);
+      // A read identical to one in flight for this session joins it: the
+      // wallet's ledger proxy is asked once. Writes are never shared.
+      const result = await this.ledgerReads.run(ledgerReadKey(session, params),
+        () => ledgerApi(this.createAdapterContext(), session, params));
       // A read answered for a session that is no longer active must not be
       // attributed to the next wallet.
       this.assertExpectedSession(this.activeSession, options);
       return result;
     } catch (err) {
-      const error = mapUnknownErrorToPartyLayerError(err, {
+      let error = mapUnknownErrorToPartyLayerError(err, {
         phase: 'ledgerApi',
         walletId: String(session.walletId),
       });
+      // A wallet integration that wrapped the wallet's rate limit in a generic
+      // error keeps it in the cause or the message: report RATE_LIMITED, never
+      // a transport failure or exhausted traffic.
+      if (RATE_LIMIT_REWRITABLE.has(error.code)) {
+        const signal = rateLimitSignal(err);
+        if (signal) {
+          error = new RateLimitedError(`The wallet's ledger proxy is rate limiting reads: ${error.message}`, err, {
+            ...error.details, walletId: String(session.walletId), phase: 'ledgerApi', ...signal,
+          });
+        }
+      }
       // The wallet's own JSON-RPC code keeps its meaning on the provider bridge
       // (a 4100 scope refusal is not "disconnected", a -32602 not "internal").
       const walletRpcCode = err instanceof PartyLayerError ? undefined : jsonRpcError(err)?.code;
@@ -3248,6 +3276,11 @@ export class PartyLayerClientBase {
         endedStatus: () => this.nativeOwner?.takeEndedStatus() ?? null,
         walletId: () => (this.activeSession ? String(this.activeSession.walletId) : undefined),
         beginSubmission: (params) => this.beginNativeSubmission(params),
+        ledgerRead: (params, send) => {
+          const session = this.activeSession;
+          const request = params && typeof params === 'object' ? params as LedgerReadRequest : undefined;
+          return this.nativeLedgerReads.run(session && request ? ledgerReadKey(session, request) : undefined, send);
+        },
         guardNetwork: async (method) => {
           const session = this.activeSession;
           if (!session) return;

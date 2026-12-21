@@ -7,6 +7,7 @@ import {
   SynchronizerError,
   SubmissionOutcomeUnknownError,
   TransportError,
+  RateLimitedError,
   type ErrorCode,
 } from '@partylayer/core';
 import { toProviderRpcError, toPartyLayerError } from '../error-map';
@@ -105,7 +106,7 @@ describe('INSUFFICIENT_TRAFFIC mapping', () => {
 describe('regression: every previously mapped code is unchanged', () => {
   // The exact forward map as it stood before INSUFFICIENT_TRAFFIC was added, asserted
   // so a future edit cannot silently repoint one of them.
-  const FORWARD: Record<Exclude<ErrorCode, 'INSUFFICIENT_TRAFFIC' | 'SYNCHRONIZER_ERROR'>, number> = {
+  const FORWARD: Record<Exclude<ErrorCode, 'INSUFFICIENT_TRAFFIC' | 'SYNCHRONIZER_ERROR' | 'RATE_LIMITED'>, number> = {
     USER_REJECTED: RPC_ERRORS.USER_REJECTED,
     WALLET_NOT_FOUND: JSON_RPC_ERRORS.RESOURCE_NOT_FOUND,
     ADAPTER_NOT_REGISTERED: JSON_RPC_ERRORS.INVALID_PARAMS,
@@ -155,7 +156,9 @@ describe('regression: every previously mapped code is unchanged', () => {
     [JSON_RPC_ERRORS.INVALID_REQUEST, 'INVALID_REQUEST'],
     [JSON_RPC_ERRORS.PARSE_ERROR, 'INVALID_REQUEST'],
     [JSON_RPC_ERRORS.METHOD_NOT_SUPPORTED, 'CAPABILITY_NOT_SUPPORTED'],
-    [JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED, 'INSUFFICIENT_TRAFFIC'],
+    // EIP-1474 -32005 "Request limit exceeded": a method that dispatches no
+    // command cannot have run out of traffic.
+    [JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED, 'RATE_LIMITED'],
   ];
 
   it('reverse maps every CIP-0103 code to its meaning', () => {
@@ -295,5 +298,60 @@ describe('reverse mapping of -32000 and -32003 from a possible submission', () =
     }
     // A user's refusal stays 4001 → USER_REJECTED.
     expect(toPartyLayerError(new ProviderRpcError('x', RPC_ERRORS.USER_REJECTED), { method: 'signMessage' }).code).toBe('USER_REJECTED');
+  });
+});
+
+describe('RATE_LIMITED: a wallet ledger proxy refusing reads for too many requests', () => {
+  it('forward maps RATE_LIMITED to -32005, kept apart from INSUFFICIENT_TRAFFIC by data.originalCode', () => {
+    const limited = toProviderRpcError(new RateLimitedError('slow down'));
+    expect(limited.code).toBe(JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED);
+    expect(limited.data).toMatchObject({ originalCode: 'RATE_LIMITED' });
+    const traffic = toProviderRpcError(new InsufficientTrafficError('no traffic'));
+    expect(traffic.code).toBe(JSON_RPC_ERRORS.RATE_LIMIT_EXCEEDED);
+    expect(traffic.data).toMatchObject({ originalCode: 'INSUFFICIENT_TRAFFIC' });
+  });
+
+  it('keeps the wallet\'s own code on the CIP-0103 surface (parity with the reference SDK)', () => {
+    const walley = new RateLimitedError('ledger proxy 429', undefined, { walletRpcCode: -32603 });
+    expect(toProviderRpcError(walley).code).toBe(-32603);
+  });
+
+  it.each(['ledgerApi', 'status', 'listAccounts', 'getPrimaryAccount', 'getActiveNetwork', 'signMessage', 'connect'])(
+    'maps a bare -32005 answering %s to RATE_LIMITED, never INSUFFICIENT_TRAFFIC',
+    (method) => {
+      const result = toPartyLayerError(new ProviderRpcError('Ledger access unavailable', -32005), { method });
+      expect(result).toBeInstanceOf(RateLimitedError);
+      expect(result.code).toBe('RATE_LIMITED');
+      expect(result.details).toMatchObject({ rpcCode: -32005, method });
+    },
+  );
+
+  it('maps the reference transport\'s HTTP 429 (-32005, data.status 429) on a read to RATE_LIMITED', () => {
+    const rpc = new ProviderRpcError('Too Many Requests', -32005, { status: 429, body: '' });
+    expect(toPartyLayerError(rpc, { method: 'ledgerApi' }).code).toBe('RATE_LIMITED');
+  });
+
+  it('maps the reference transport\'s HTTP 413 (-32005, data.status 413) on a read to INVALID_REQUEST, not a rate limit', () => {
+    const rpc = new ProviderRpcError('Payload Too Large', -32005, { status: 413, body: '' });
+    expect(toPartyLayerError(rpc, { method: 'ledgerApi' }).code).toBe('INVALID_REQUEST');
+  });
+
+  it.each(['prepareExecute', 'prepareExecuteAndWait', undefined])(
+    'keeps a bare -32005 answering a submission (%s) INSUFFICIENT_TRAFFIC, as before',
+    (method) => {
+      expect(toPartyLayerError(new ProviderRpcError('limit exceeded', -32005), { method }).code).toBe('INSUFFICIENT_TRAFFIC');
+    },
+  );
+
+  it('round trips RATE_LIMITED as a RateLimitedError, on any method', () => {
+    for (const method of ['ledgerApi', 'prepareExecute', undefined]) {
+      const result = toPartyLayerError(toProviderRpcError(new RateLimitedError('slow down')), { method });
+      expect(result, String(method)).toBeInstanceOf(RateLimitedError);
+    }
+  });
+
+  it('round trips INSUFFICIENT_TRAFFIC unchanged, on a read too', () => {
+    const wire = toProviderRpcError(new InsufficientTrafficError('no traffic'));
+    expect(toPartyLayerError(wire, { method: 'ledgerApi' }).code).toBe('INSUFFICIENT_TRAFFIC');
   });
 });

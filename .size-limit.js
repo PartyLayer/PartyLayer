@@ -774,6 +774,15 @@ module.exports = [
     // status, forwards messageSignature, parses the bridge Ledger API body and
     // maps every CIP-0103 error code as the reference dApp SDK does (~0.55 kB).
     // Measured 67.15 kB.
-    limit: '67.45 kB',
+    // 2026-12-21 wallet ledger rate limits: RATE_LIMITED (RateLimitedError and
+    // the signal reader that recognises -32005 and each wallet SDK's HTTP 429
+    // message, so a rate limited read is no longer TRANSPORT_ERROR or
+    // INSUFFICIENT_TRAFFIC), and sharing one in-flight wallet call between
+    // identical concurrent ledger reads of one session. Measured against the
+    // same build without the change: 67.28 kB before, 68.31 kB after (+1.03 kB).
+    // react-native: headless client moved by the same +1.0 kB (it bundles the
+    // sdk client source) and stays well inside its budget. 68.6 kB leaves
+    // ~0.3 kB of headroom.
+    limit: '68.6 kB',
   },
 ];

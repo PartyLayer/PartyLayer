@@ -14,11 +14,29 @@ function sourceId(client: object) {
   return id;
 }
 
+/**
+ * How long a holdings snapshot counts as fresh by default: 30 seconds.
+ *
+ * Every wallet read is two calls to the wallet's ledger proxy (ledger end, then
+ * active contracts), and a proxy may rate limit them (`RATE_LIMITED`). With
+ * TanStack Query's own default (`staleTime: 0`) every component mount, focus
+ * and reconnect read again. Holdings change only when a transaction for the
+ * party commits; refetch after your own transaction completes, and pass a
+ * shorter `staleTime` or a `refetchInterval` if you need faster updates.
+ */
+const WALLET_HOLDINGS_STALE_TIME_MS = 30_000;
+
 export interface UseWalletTokenHoldingsParameters extends WalletLedgerReaderOptions {
   holdingInterfaceId: string;
   /** Optional same-origin, server-authorized transport instead of wallet ledgerApi. */
   application?: Pick<ApplicationLedgerReaderOptions, 'endpoint' | 'sourceId' | 'origin' | 'fetch'>;
-  /** Previous-account placeholder/initial data and custom query functions are intentionally excluded. */
+  /**
+   * TanStack Query options. Previous-account placeholder/initial data and custom
+   * query functions are intentionally excluded. Defaults that differ from
+   * TanStack's: `staleTime` 30 000 ms
+   * and `refetchOnWindowFocus: false`, so mounts and tab switches do not read
+   * the wallet's ledger proxy again. Failed reads are never retried.
+   */
   query?: Pick<UseQueryOptions<WalletHoldingsSnapshot, Error>, 'staleTime' | 'gcTime' | 'refetchInterval' | 'refetchOnWindowFocus'> & { enabled?: boolean };
 }
 
@@ -27,7 +45,11 @@ export interface UseWalletTokenHoldingsV2Parameters extends Omit<UseWalletTokenH
   query?: Pick<UseQueryOptions<WalletHoldingsV2Snapshot, Error>, 'staleTime' | 'gcTime' | 'refetchInterval' | 'refetchOnWindowFocus'> & { enabled?: boolean };
 }
 
-/** Ready, authenticated holdings read via the connected wallet's CIP-0103 ledgerApi. */
+/**
+ * Ready, authenticated holdings read via the connected wallet's CIP-0103
+ * ledgerApi. Reads are cached for 30 seconds and not repeated on window focus
+ * unless `query` says otherwise; a rate limited read fails with `RATE_LIMITED`.
+ */
 export function useWalletTokenHoldings(parameters: UseWalletTokenHoldingsParameters) {
   return useScopedHoldings(parameters, 'v1', (reader, signal) => reader.readHoldings(signal));
 }
@@ -58,6 +80,10 @@ function useScopedHoldings<T extends WalletHoldingsSnapshot | WalletHoldingsV2Sn
   const onExpectedNetwork = Boolean(activeNetwork && !detectNetworkMismatch(networkId, activeNetwork));
   const result = useQuery<T, Error>({
     ...query,
+    // Each read is two wallet ledger proxy calls, which a wallet may rate
+    // limit: fresh for 30 s and no refetch on focus, unless the app says so.
+    staleTime: query?.staleTime ?? WALLET_HOLDINGS_STALE_TIME_MS,
+    refetchOnWindowFocus: query?.refetchOnWindowFocus ?? false,
     queryKey: ['partylayer', 'wallet-holdings', client ? sourceId(client) : null, session?.sessionId ?? null,
       session?.walletId ?? null, session?.partyId ?? null, activeNetwork, networkId, holdingInterfaceId, maxContracts ?? 1000,
       application?.endpoint ?? null, application?.sourceId ?? null, version, holdingV2InterfaceId ?? null,

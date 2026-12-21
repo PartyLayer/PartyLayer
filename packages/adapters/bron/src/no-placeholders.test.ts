@@ -129,3 +129,20 @@ describe('Bron ledgerApi forwards every request field', () => {
     expect(sent).not.toHaveProperty('path');
   });
 });
+
+describe('Bron ledgerApi: a rate limited proxy', () => {
+  it('keeps the HTTP status of a refused proxy request, so a 429 is reported as RATE_LIMITED', async () => {
+    const { BronApiClient } = await import('./api');
+    const fetch = vi.fn(async () => new Response('Too Many Requests', { status: 429 }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const adapter = makeAdapter(() => ({}));
+      (adapter as unknown as { apiClient: unknown }).apiClient = new BronApiClient({ baseUrl: 'https://api.example', getAccessToken: async () => 'token' } as never);
+      const error = await adapter.ledgerApi(ctx(), session(), { requestMethod: 'get', resource: '/v2/state/ledger-end' } as never).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: 'RATE_LIMITED', details: { httpStatus: 429, phase: 'ledgerApi', walletId: 'bron' } });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

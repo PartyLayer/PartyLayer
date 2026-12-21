@@ -148,7 +148,7 @@
       ]
     },
     {
-      "reason": "The ErrorCode union missed REGISTRY_SIGNATURE_MISSING; the table is now generated from packages/core/src/errors.ts (<ErrorCodes />), with each code's class. Names the hook-level UNRESOLVED_TRANSACTION code, which is not an ErrorCode. Heading as a question; the event types follow events.ts: txId optional, commandId/updateId, reason on session:connected, and the network-mismatch and wallets-changed events.",
+      "reason": "The ErrorCode union missed REGISTRY_SIGNATURE_MISSING; the table is now generated from packages/core/src/errors.ts (<ErrorCodes />), with each code's class. Names the hook-level UNRESOLVED_TRANSACTION code, which is not an ErrorCode. Heading as a question; the event types follow events.ts: txId optional, commandId/updateId, reason on session:connected, and the network-mismatch and wallets-changed events. The generated table also lists RATE_LIMITED (RateLimitedError), added for wallet ledger proxies that refuse reads for too many requests.",
       "remove": [
         "ErrorCode",
         "code: type ErrorCode =",
@@ -247,6 +247,9 @@
         "INVALID_REQUEST",
         "InvalidRequestError",
         "The request was invalid (for example a transfer amount given as a number) and was refused before anything reached a wallet. Nothing can commit.",
+        "RATE_LIMITED",
+        "RateLimitedError",
+        "The wallet's ledger proxy refused a read because it received too many requests. Nothing was read or written; read again after a pause instead of polling.",
         "useSubmitTransaction in @partylayer/react can also set an error whose code is 'UNRESOLVED_TRANSACTION'. It is a hook-level guard, not an ErrorCode.",
         "Which event payloads are there?"
       ]

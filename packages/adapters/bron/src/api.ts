@@ -207,7 +207,9 @@ export class BronApiClient {
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(`Ledger API proxy failed: ${error}`);
+      // The status stays in the message: an HTTP 429 is the proxy rate
+      // limiting reads, which the SDK reports as RATE_LIMITED.
+      throw new Error(`Ledger API proxy failed with HTTP ${response.status}: ${error}`);
     }
 
     const data = (await response.json()) as { response: string };

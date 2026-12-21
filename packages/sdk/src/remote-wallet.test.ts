@@ -545,6 +545,47 @@ describe('createRemoteWalletAdapter: session storage and restore', () => {
     expect(expired).not.toHaveBeenCalled();
   });
 
+  it('keeps a saved session when the wallet rate limits the restore (HTTP 429), and restores it later', async () => {
+    let limited = false;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (limited) return new Response('Too Many Requests', { status: 429 });
+        return auth === 'Bearer tok-login'
+          ? { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } }
+          : { connection: { isConnected: false, isNetworkConnected: false } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const session = await connectWithLogin(first, gw);
+    first.destroy();
+
+    limited = true;
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const expired = vi.fn();
+    const connected = vi.fn();
+    second.on('session:expired', expired);
+    second.on('session:connected', connected);
+    expect(await second.getActiveSession()).toBeNull();
+    // A rate limit says nothing about the token: the saved session stays.
+    expect(expired).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+
+    limited = false;
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
+  });
+
+  it('reports a rate limited ledger read (HTTP 429) as RATE_LIMITED and keeps the session', async () => {
+    const gw = gateway({ ledgerApi: () => new Response('Too Many Requests', { status: 429 }) });
+    const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    await connectWithLogin(client, gw);
+    await expect(client.ledgerApi({ requestMethod: 'GET', resource: '/v2/state/ledger-end' }))
+      .rejects.toMatchObject({ code: 'RATE_LIMITED', details: { rpcCode: -32005, httpStatus: 429 } });
+    expect(await client.getActiveSession()).toMatchObject({ partyId: PARTY });
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+  });
+
   it('a click on the wallet being restored connects it, even while the silent probe still waits on the gateway', async () => {
     let slow = false;
     let probes = 0;
