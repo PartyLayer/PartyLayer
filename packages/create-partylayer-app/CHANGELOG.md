@@ -1,5 +1,11 @@
 # create-partylayer-app
 
+## 0.7.8
+
+### Patch Changes
+
+- New projects install `@partylayer/sdk` ^0.26.0, the release that reports a wallet ledger proxy's rate limit as `RATE_LIMITED` and sends identical concurrent wallet reads once.
+
 ## 0.7.7
 
 ### Patch Changes
