@@ -115,3 +115,13 @@ describe('InflightLedgerReads', () => {
     expect(reads.size).toBe(0);
   });
 });
+
+describe('isLedgerRead on adversarial input', () => {
+  it('reads a resource of many slashes in linear time', () => {
+    const resource = `/v2/state/active-contracts${'/'.repeat(200_000)}x`;
+    const started = Date.now();
+    expect(isLedgerRead({ requestMethod: 'POST', resource })).toBe(false);
+    expect(isLedgerRead({ requestMethod: 'POST', resource: `/v2/state/active-contracts${'/'.repeat(200_000)}` })).toBe(true);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});

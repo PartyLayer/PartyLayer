@@ -38,10 +38,14 @@ export interface LedgerReadRequest {
   path?: unknown;
 }
 
-/** A path without its query string or trailing slash. */
+/** A path without its query string or trailing slashes. */
 function resourcePath(resource: string): string {
   const path = resource.split(/[?#]/, 1)[0];
-  return path.length > 1 ? path.replace(/\/+$/, '') : path;
+  // A loop, not /\/+$/: the resource is application input, and that pattern
+  // backtracks polynomially on a long run of slashes.
+  let end = path.length;
+  while (end > 1 && path[end - 1] === '/') end--;
+  return path.slice(0, end);
 }
 
 /** Whether a request only reads, so sharing one in-flight answer is correct. */
