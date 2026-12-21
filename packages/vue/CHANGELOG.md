@@ -1,5 +1,13 @@
 # @partylayer/vue
 
+## 2.1.3
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+  - @partylayer/session@1.1.15
+
 ## 2.1.2
 
 ### Patch Changes

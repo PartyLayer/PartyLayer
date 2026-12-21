@@ -10,7 +10,7 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "@partylayer/sdk": "^0.25.0",
+    "@partylayer/sdk": "^0.26.0",
     "@partylayer/session": "^1.1.13",
     "@partylayer/vue": "^2.1.1",
     "@pinia/nuxt": "^0.5.5",

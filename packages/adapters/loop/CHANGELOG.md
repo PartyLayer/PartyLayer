@@ -1,5 +1,12 @@
 # @partylayer/adapter-loop
 
+## 0.7.3
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+
 ## 0.7.2
 
 ### Patch Changes

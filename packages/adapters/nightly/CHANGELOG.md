@@ -1,5 +1,12 @@
 # @partylayer/adapter-nightly
 
+## 0.3.7
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+
 ## 0.3.6
 
 ### Patch Changes

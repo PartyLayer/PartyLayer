@@ -1,5 +1,12 @@
 # @partylayer/session
 
+## 1.1.15
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+
 ## 1.1.14
 
 ### Patch Changes
