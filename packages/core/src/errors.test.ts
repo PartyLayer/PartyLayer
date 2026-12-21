@@ -13,6 +13,8 @@ import {
   TimeoutError,
   TransportError,
   SessionExpiredError,
+  RateLimitedError,
+  rateLimitSignal,
   type ErrorMappingContext,
 } from './errors';
 
@@ -119,4 +121,65 @@ describe('SessionExpiredError', () => {
     expect(error.details).toEqual({ sessionId: 's-1' });
     expect(error.code).toBe('SESSION_EXPIRED');
   });
+});
+
+describe('RATE_LIMITED: a wallet ledger proxy refusing reads for too many requests', () => {
+  const read: ErrorMappingContext = { phase: 'ledgerApi', walletId: 'w' };
+  const rpc = (code: number, message: string, data?: unknown) => Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
+
+  it('maps a -32005 on a ledgerApi read to RateLimitedError, retryable and operational', () => {
+    const result = mapUnknownErrorToPartyLayerError(rpc(-32005, 'Ledger access unavailable'), read);
+    expect(result).toBeInstanceOf(RateLimitedError);
+    expect(result).toMatchObject({ code: 'RATE_LIMITED', retryable: true, isOperational: true,
+      details: { rpcCode: -32005, phase: 'ledgerApi', walletId: 'w', originalMessage: 'Ledger access unavailable' } });
+  });
+
+  it('reads a plain JSON-RPC error object (an extension\'s rejection) the same way', () => {
+    expect(mapUnknownErrorToPartyLayerError({ code: -32005, message: 'Limit exceeded.' }, read).code).toBe('RATE_LIMITED');
+  });
+
+  it.each([
+    ['Walley', rpc(-32603, 'ledger proxy 429 Too Many Requests — slow down'), { rpcCode: -32603, httpStatus: 429 }],
+    ['Walley over HTTP/2 (empty statusText)', rpc(-32603, 'ledger proxy 429  — slow down'), { rpcCode: -32603, httpStatus: 429 }],
+    ['Cauri', new Error('Cauri gateway ledgerApi failed with HTTP 429'), { httpStatus: 429 }],
+    ['Cauri non-JSON body', new Error('Cauri gateway ledgerApi returned non-JSON body (HTTP 429): busy'), { httpStatus: 429 }],
+    ['Supanova', rpc(-32603, 'Unexpected gateway response (429)'), { rpcCode: -32603, httpStatus: 429 }],
+    ['reference transport', rpc(-32005, 'Too Many Requests', { status: 429, body: '' }), { rpcCode: -32005, httpStatus: 429 }],
+  ])('maps %s\'s HTTP 429 on a read to RATE_LIMITED', (_wallet, error, expected) => {
+    const result = mapUnknownErrorToPartyLayerError(error, read);
+    expect(result.code).toBe('RATE_LIMITED');
+    expect(result.details).toMatchObject(expected);
+  });
+
+  it('reads a rate limit an integration wrapped in its cause', () => {
+    const wrapped = new TransportError('Ledger read failed', rpc(-32005, 'limit'));
+    expect(rateLimitSignal(wrapped)).toEqual({ rpcCode: -32005 });
+  });
+
+  it('never reads an HTTP 413 (-32005 with data.status 413) as a rate limit', () => {
+    expect(rateLimitSignal(rpc(-32005, 'Payload Too Large', { status: 413, body: '' }))).toBeUndefined();
+    expect(mapUnknownErrorToPartyLayerError(rpc(-32005, 'Payload Too Large', { status: 413 }), read).code).toBe('TRANSPORT_ERROR');
+  });
+
+  it('never reads a -32005 PartyLayer gave another meaning (data.originalCode) as a rate limit', () => {
+    expect(rateLimitSignal(rpc(-32005, 'no traffic', { originalCode: 'INSUFFICIENT_TRAFFIC' }))).toBeUndefined();
+    expect(rateLimitSignal(rpc(-32005, 'slow down', { originalCode: 'RATE_LIMITED' }))).toEqual({ rpcCode: -32005 });
+  });
+
+  it.each([
+    ['a timeout', rpc(-32002, 'Ledger request failed or timed out')],
+    ['a generic failure', new Error('Failed to get active contracts.')],
+    ['an internal error', rpc(-32603, 'Internal provider error')],
+    ['a number that is not a status', new Error('offset 4291 not found')],
+  ])('never infers a rate limit from %s', (_label, error) => {
+    expect(rateLimitSignal(error)).toBeUndefined();
+    expect(mapUnknownErrorToPartyLayerError(error, read).code).not.toBe('RATE_LIMITED');
+  });
+
+  it.each(['submitTransaction', 'signTransaction', 'requestTransfer'] as const)(
+    'leaves a -32005 on %s to the submit paths, as before (no outcome class changes)',
+    (phase) => {
+      expect(mapUnknownErrorToPartyLayerError(rpc(-32005, 'limit exceeded'), { phase }).code).toBe('TRANSPORT_ERROR');
+    },
+  );
 });

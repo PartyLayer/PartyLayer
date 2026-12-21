@@ -37,6 +37,10 @@ test.beforeEach(async ({ page }) => {
 
 test('wallet dialog keeps Tab inside and restores the opener after Escape', async ({ page }) => {
   const opener = page.getByRole('button', { name: 'Connect Wallet', exact: true });
+  // The button is server-rendered inert until the saved-session restore answers,
+  // and a disabled button takes no focus: wait for it, as a keyboard user does.
+  // (click() waits for this itself; focus() does not.)
+  await expect(opener).toBeEnabled();
   await opener.focus();
   await opener.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Connect Wallet' });

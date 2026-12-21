@@ -105,6 +105,7 @@ export {
   WalletRefusedError,
   TransactionRejectedError,
   InvalidRequestError,
+  RateLimitedError,
 } from '@partylayer/core';
 export type { ErrorCode } from '@partylayer/core';
 // WalletConnect needs the app's own project id. Check one before passing it,

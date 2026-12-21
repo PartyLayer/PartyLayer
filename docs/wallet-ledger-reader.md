@@ -45,6 +45,16 @@ reuse another account's result. Previous-account placeholder data and custom
 query functions are not exposed in this hook. Existing `useTokenHoldings({read,
 key})` remains available unchanged for application-owned transports.
 
+Wallet reads go through the wallet's own ledger proxy, which may limit how many
+requests it accepts; each holdings read is two of them (ledger end, then active
+contracts). The hook keeps a snapshot fresh for 30 seconds (`staleTime`) and does
+not read again when the window regains focus; pass `query` to change either. It
+never retries a failed read. A read the wallet refuses for too many requests
+fails with `RATE_LIMITED` (`RateLimitedError`): nothing was read or written, the
+session stays, and reading again after a pause is safe. Identical reads in flight
+at the same moment for one session reach the wallet once. Do not poll; refetch
+after your own transaction completes.
+
 Some wallet gateways accept a query by package name. Set
 `holdingQueryInterfaceId` to a selector such as
 `#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding` while keeping

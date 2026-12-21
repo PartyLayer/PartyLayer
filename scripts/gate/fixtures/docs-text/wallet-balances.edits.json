@@ -74,12 +74,32 @@
       ]
     },
     {
-      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example.",
+      "reason": "Content pass on wallet balances: the first paragraph names PartyLayer; headings answer a question; the version history 'Starting with SDK 0.21.0 / React 3.2.0' is gone; the /query hook needs the app's own QueryClientProvider, which the snippet relied on without saying so; the Holding V2 hook (useWalletTokenHoldingsV2) is mentioned; internal wording ('it is not a claim that every live wallet read has passed', 'final live-wallet acceptance') became plain instructions; missing spaces before links are fixed; a troubleshooting section follows the example. A section on wallet ledger proxy rate limits (RATE_LIMITED, the holdings hook defaults of a 30 second staleTime and no refetch on focus, no polling) now precedes the troubleshooting list.",
       "remove": [
         "Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover returned active holdings, not incomplete assignments, pending transfers, a proof of spendability or full historical activity. Backend authorization, complete reads and final live-wallet acceptance remain required."
       ],
       "add": [
         "Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover active holdings returned by the read. They do not include pending transfers or incomplete assignments, and they are not proof that funds can be spent.",
+        "What if the wallet limits how often I read?",
+        "Wallet reads go through the connected wallet's own ledger proxy, not through PartyLayer or your backend: useWalletTokenHoldings, useWalletTokenHoldingsV2, createWalletLedgerReader, useLedgerApi and client.ledgerApi. A wallet's proxy may limit how many requests it accepts, and every holdings read is two requests: the ledger end, then the active contracts. PartyLayer never reads the wallet's ledger on its own; only the reads your app makes count.",
+        "When the wallet refuses a read because it received too many requests, the read fails with RATE_LIMITED (RateLimitedError, with retryable: true). Nothing was read or written and the session stays connected. PartyLayer does not retry the read, because a retry adds to the limit. Keep showing the last snapshot you have and read again after a pause.",
+        "To stay under a wallet's limit:",
+        "Do not poll holdings on a short timer. useWalletTokenHoldings keeps a snapshot fresh for 30 seconds (staleTime) and does not read again when the window regains focus. Pass query: { staleTime, refetchOnWindowFocus, refetchInterval } to change that.",
+        "Read again when something changed instead: after your own transaction completes, call the hook's refetch().",
+        "Mount one holdings query and pass its result down, rather than calling the wallet from many components. Identical reads that run at the same moment for the same session are sent to the wallet once; reads after that are sent again.",
+        "code: import { RateLimitedError } from '@partylayer/sdk';",
+        "code: import { useWalletTokenHoldings } from '@partylayer/react/query';",
+        "code: ",
+        "code: function HoldingsNotice() {",
+        "code:   const holdings = useWalletTokenHoldings({",
+        "code:     networkId: 'canton:mainnet',",
+        "code:     holdingInterfaceId: 'pkg:Splice.Api.Token.HoldingV1:Holding',",
+        "code:   });",
+        "code:   if (holdings.error instanceof RateLimitedError) {",
+        "code:     return <p>The wallet is busy. Your balance will update shortly.</p>;",
+        "code:   }",
+        "code:   return null;",
+        "code: }",
         "What if no balances appear?",
         "The account panel shows no balances: the panel shows holdings only when their partyId and CAIP-2 networkId exactly match the active session. Check that your read returns the CAIP-2 network id (for example canton:da-devnet, not devnet) and the connected party.",
         "The wallet read fails: the connected wallet must declare ledgerApi. Otherwise read through your own endpoint with createApplicationLedgerReader."

@@ -182,7 +182,7 @@
       ]
     },
     {
-      "reason": "Says where the generated table comes from. The detail from the old table's long cells, one bullet per code; 'SDK falls back to adapters' replaced by the cached-copy behaviour, and INTERNAL_ERROR links the issue tracker. New section: which outcomes are definite and which are unknown. Heading as a question; imports from @partylayer/sdk (strict package managers do not resolve the transitive @partylayer/core); WalletNotInstalledError details carry walletId, not installUrl.",
+      "reason": "Says where the generated table comes from. The detail from the old table's long cells, one bullet per code; 'SDK falls back to adapters' replaced by the cached-copy behaviour, and INTERNAL_ERROR links the issue tracker. New section: which outcomes are definite and which are unknown. Heading as a question; imports from @partylayer/sdk (strict package managers do not resolve the transitive @partylayer/core); WalletNotInstalledError details carry walletId, not installUrl. The generated table also lists RATE_LIMITED (RateLimitedError), added for wallet ledger proxies that refuse reads for too many requests.",
       "remove": [
         "Operation timed out (e.g., wallet took too long to respond). A timeout after a transaction request was sent is SUBMISSION_OUTCOME_UNKNOWN instead. A connect to an extension that announced but did not answer within 5 seconds is TIMEOUT with details.reason: 'extension_not_responding': ask the user to open the extension and try again.",
         "Try-Catch Patterns"
@@ -210,6 +210,9 @@
         "INVALID_REQUEST",
         "InvalidRequestError",
         "The request was invalid (for example a transfer amount given as a number) and was refused before anything reached a wallet. Nothing can commit.",
+        "RATE_LIMITED",
+        "RateLimitedError",
+        "The wallet's ledger proxy refused a read because it received too many requests. Nothing was read or written; read again after a pause instead of polling.",
         "This table is generated from packages/core/src/errors.ts each time the site is built.",
         "What do some codes report in detail?",
         "WALLET_NOT_INSTALLED: an extension that announced on the page but does not answer is reported as TIMEOUT instead. connect() without a walletId when no wallet is installed on the page also reports it (details.reason: 'no_installed_wallet'): it never picks an uninstalled or popup wallet on its own, so pass a walletId from listWallets() or show a picker.",

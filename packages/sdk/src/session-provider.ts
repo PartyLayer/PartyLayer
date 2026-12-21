@@ -33,6 +33,11 @@ interface SessionProviderOptions {
    * session, read once; null when the session ended another way.
    */
   endedStatus?: () => unknown;
+  /**
+   * Runs a native `ledgerApi` request: `send` asks the wallet. The client uses
+   * it to share one in-flight answer between identical reads of one session.
+   */
+  ledgerRead?: <T>(params: unknown, send: () => Promise<T>) => Promise<T>;
   /** Refuse a call on the wrong network; a write may first ask the wallet again. */
   guardNetwork: (method: string) => void | Promise<void>;
   subscribe: (changed: () => void) => () => void;
@@ -128,6 +133,9 @@ export function createSessionProvider(options: SessionProviderOptions): {
         // outcome), so they are refused here; nothing is sent.
         if (UNGUARDED_WRITE_METHODS.has(args.method)) {
           throw new ProviderRpcError(`${args.method} is not a CIP-0103 method; use prepareExecute or prepareExecuteAndWait`, RPC_ERRORS.UNSUPPORTED_METHOD);
+        }
+        if (args.method === 'ledgerApi' && options.ledgerRead) {
+          return await options.ledgerRead<T>(args.params, () => native.request<T>(args));
         }
         if (args.method !== 'prepareExecute' && args.method !== 'prepareExecuteAndWait') {
           return await native.request<T>(args);

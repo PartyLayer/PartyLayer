@@ -1,5 +1,5 @@
 import { parseLedgerBody, readLedgerOffset } from './ledger-response';
-import { detectNetworkMismatch, isCantonUpdateId, isUnknownNetworkReport, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
+import { detectNetworkMismatch, isCantonUpdateId, RateLimitedError, rateLimitSignal, isUnknownNetworkReport, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
 export interface WalletLedgerClient {
@@ -334,10 +334,24 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
         // Query values travel in `query`, never in `resource`: proxies such as
         // Loop's forward the resource path verbatim.
         const effectiveQuery = query ?? (resource === '/v2/state/active-contracts' ? { limit: maxContracts } : undefined);
-        let result: unknown = applicationRequest ? await applicationRequest(session, resource, body, controller.signal) : await client.asProvider().request({ method: 'ledgerApi', params: {
-          requestMethod: body ? 'post' : 'get', resource, ...(body ? { body } : {}),
-          ...(effectiveQuery ? { query: effectiveQuery } : {}),
-        } });
+        let result: unknown;
+        if (applicationRequest) result = await applicationRequest(session, resource, body, controller.signal);
+        else {
+          try {
+            result = await client.asProvider().request({ method: 'ledgerApi', params: {
+              requestMethod: body ? 'post' : 'get', resource, ...(body ? { body } : {}),
+              ...(effectiveQuery ? { query: effectiveQuery } : {}),
+            } });
+          } catch (error) {
+            // The wallet's ledger proxy refused the read for too many requests:
+            // a typed RATE_LIMITED, whatever code the wallet used for it.
+            const signal = rateLimitSignal(error);
+            if (!signal) throw error;
+            throw new RateLimitedError(`The wallet's ledger proxy is rate limiting reads: ${error instanceof Error ? error.message : String(error)}`, error, {
+              walletId: String(session.walletId), phase: 'ledgerApi', resource, ...signal,
+            });
+          }
+        }
         await assertCurrent();
         // A proxy may relay the completions stream as raw NDJSON text.
         if (!applicationRequest) return parseLedgerBody(result, resource === '/v2/commands/completions');

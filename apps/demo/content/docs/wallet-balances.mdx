@@ -89,6 +89,34 @@ Keep token amounts as decimal strings. Group by both instrument admin and id; tw
 
 Reported locks remain locked in the summary, even if their timestamp is in the past. Only an updated ledger view establishes that a lock was removed. These totals cover active holdings returned by the read. They do not include pending transfers or incomplete assignments, and they are not proof that funds can be spent.
 
+## What if the wallet limits how often I read? [#rate-limits]
+
+Wallet reads go through the connected wallet's own ledger proxy, not through PartyLayer or your backend: `useWalletTokenHoldings`, `useWalletTokenHoldingsV2`, `createWalletLedgerReader`, `useLedgerApi` and `client.ledgerApi`. A wallet's proxy may limit how many requests it accepts, and every holdings read is two requests: the ledger end, then the active contracts. PartyLayer never reads the wallet's ledger on its own; only the reads your app makes count.
+
+When the wallet refuses a read because it received too many requests, the read fails with `RATE_LIMITED` (`RateLimitedError`, with `retryable: true`). Nothing was read or written and the session stays connected. PartyLayer does not retry the read, because a retry adds to the limit. Keep showing the last snapshot you have and read again after a pause.
+
+To stay under a wallet's limit:
+
+- Do not poll holdings on a short timer. `useWalletTokenHoldings` keeps a snapshot fresh for 30 seconds (`staleTime`) and does not read again when the window regains focus. Pass `query: { staleTime, refetchOnWindowFocus, refetchInterval }` to change that.
+- Read again when something changed instead: after your own transaction completes, call the hook's `refetch()`.
+- Mount one holdings query and pass its result down, rather than calling the wallet from many components. Identical reads that run at the same moment for the same session are sent to the wallet once; reads after that are sent again.
+
+```tsx
+import { RateLimitedError } from '@partylayer/sdk';
+import { useWalletTokenHoldings } from '@partylayer/react/query';
+
+function HoldingsNotice() {
+  const holdings = useWalletTokenHoldings({
+    networkId: 'canton:mainnet',
+    holdingInterfaceId: 'pkg:Splice.Api.Token.HoldingV1:Holding',
+  });
+  if (holdings.error instanceof RateLimitedError) {
+    return <p>The wallet is busy. Your balance will update shortly.</p>;
+  }
+  return null;
+}
+```
+
 ## What if no balances appear? [#troubleshooting]
 
 - **The account panel shows no balances:** the panel shows holdings only when their `partyId` and CAIP-2 `networkId` exactly match the active session. Check that your read returns the CAIP-2 network id (for example `canton:da-devnet`, not `devnet`) and the connected party.
