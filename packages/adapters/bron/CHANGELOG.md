@@ -1,5 +1,13 @@
 # @partylayer/adapter-bron
 
+## 0.7.4
+
+### Patch Changes
+
+- c61df72: A refused Bron ledger proxy request keeps its HTTP status in the error message (`Ledger API proxy failed with HTTP 429: ...`). An HTTP 429 from the proxy is now reported as `RATE_LIMITED` instead of a generic `TRANSPORT_ERROR`.
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+
 ## 0.7.3
 
 ### Patch Changes

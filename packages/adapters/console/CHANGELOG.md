@@ -1,5 +1,12 @@
 # @partylayer/adapter-console
 
+## 0.5.7
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+
 ## 0.5.6
 
 ### Patch Changes

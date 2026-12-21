@@ -1,5 +1,14 @@
 # @partylayer/testing
 
+## 1.2.1
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+  - @partylayer/provider@0.8.1
+  - @partylayer/session@1.1.15
+
 ## 1.2.0
 
 ### Minor Changes

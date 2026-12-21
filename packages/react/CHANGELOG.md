@@ -1,5 +1,27 @@
 # @partylayer/react
 
+## 3.7.0
+
+### Minor Changes
+
+- c61df72: `useWalletTokenHoldings` and `useWalletTokenHoldingsV2` read the wallet's ledger proxy less often by default: a snapshot stays fresh for 30 seconds (`staleTime: 30_000`) and is not read again when the window regains focus (`refetchOnWindowFocus: false`).
+
+  Each holdings read is two requests to the connected wallet's ledger proxy, which may rate limit them. With TanStack Query's own defaults every mount, focus and reconnect read again. Holdings change only when a transaction for the party commits, so refetch after your own transaction completes. Both values can still be set through the hook's `query` option, and a failed read is still never retried. A rate limited read fails with `RATE_LIMITED` (`RateLimitedError`).
+
+### Patch Changes
+
+- 84dc2d5: Wallet picker polish:
+  - "Detected" is quiet secondary text instead of a green label, and it no longer truncates the wallet name next to it (a detected "Console Wallet" shows in full in the compact picker).
+  - In the wide layout, "Get a wallet" opens at the top: the heading and the first wallets were above the scroll area and could not be reached, because the pane centred an overflowing list.
+  - Wallet icons load with the picker instead of lazily, so they no longer pop in after the list appears.
+  - The "Powered by PartyLayer" footer shows the real PartyLayer mark, including the ring's gradient sweep, drawn from the logo's own geometry.
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+  - @partylayer/sdk@0.26.0
+  - @partylayer/registry-client@0.8.3
+  - @partylayer/session@1.1.15
+
 ## 3.6.2
 
 ### Patch Changes

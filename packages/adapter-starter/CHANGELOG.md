@@ -1,5 +1,12 @@
 # @partylayer/adapter-starter
 
+## 0.1.27
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+  - @partylayer/core@0.20.0
+
 ## 0.1.26
 
 ### Patch Changes

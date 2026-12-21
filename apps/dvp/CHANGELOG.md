@@ -1,5 +1,15 @@
 # partylayer-dvp
 
+## 0.0.12
+
+### Patch Changes
+
+- Updated dependencies [c61df72]
+- Updated dependencies [84dc2d5]
+- Updated dependencies [c61df72]
+  - @partylayer/sdk@0.26.0
+  - @partylayer/react@3.7.0
+
 ## 0.0.11
 
 ### Patch Changes
