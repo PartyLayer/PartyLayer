@@ -67,7 +67,9 @@ const layoutCss = (): string => `@N{--pl-m-fast:150ms;--pl-m-base:220ms;--pl-m-s
 @N .pl-row-chips{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
 @N .pl-status-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:11px;font:600 11px/14px var(--pl-font);white-space:nowrap}
 @N .pl-status-chip[data-kind=last]{border:0;text-transform:none;letter-spacing:0;background:color-mix(in srgb,var(--pl-primary) 16%,var(--pl-bg));color:var(--pl-text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pl-primary) 35%,transparent)}
-@N .pl-status-chip[data-kind=detected]{background:none;padding:0;height:auto;color:var(--pl-success);letter-spacing:.01em}
+@N .pl-status-chip[data-kind=detected]{background:none;padding:0;height:auto;color:var(--pl-text-secondary);font-weight:500;font-size:11.5px;letter-spacing:0}
+@N .pl-row-chips[data-detected-only]{margin-inline-start:-4px}
+@N .pl-row-chips[data-detected-only]+.pl-row-arrow{margin-inline-start:-8px}
 @N 
 @N .pl-badge{height:19px;border-radius:6px}
 @N .pl-guide{justify-content:space-between;margin-top:6px;padding:14px 16px;border:1px dashed color-mix(in srgb,var(--pl-text) 16%,transparent);border-radius:16px;font-size:14px}
@@ -131,8 +133,10 @@ const layoutCss = (): string => `@N{--pl-m-fast:150ms;--pl-m-base:220ms;--pl-m-s
 @W .pl-pane-l{display:flex;flex-direction:column;width:340px;flex:none;min-height:0;border-inline-end:1px solid color-mix(in srgb,var(--pl-border) 70%,transparent)}
 @W .pl-pane-r{flex:1 1 auto;min-width:0;background:radial-gradient(120% 80% at 50% 0%,color-mix(in srgb,var(--pl-primary) 7%,transparent),transparent 60%),color-mix(in srgb,var(--pl-text) 2.5%,var(--pl-bg))}
 @W .pl-pane-r>.pl-view{height:100%}
-@W .pl-pane-r .pl-center{display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:40px}
+@W .pl-pane-r .pl-center{display:flex;flex-direction:column;align-items:center;padding-bottom:40px}
 @W .pl-pane-r .pl-center>*{flex-shrink:0}
+@W .pl-pane-r .pl-center>:first-child{margin-top:auto}
+@W .pl-pane-r .pl-center>:last-child{margin-bottom:auto}
 @W .pl-pane-l .pl-hdr{padding:20px 16px 14px 20px}
 @W .pl-brand-row{display:flex;align-items:center;gap:10px;min-width:0}
 @W .pl-brand-row .pl-brand-icon{border-radius:9px}
