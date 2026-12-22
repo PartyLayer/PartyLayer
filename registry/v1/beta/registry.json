@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-14T12:26:15Z",
+    "publishedAt": "2026-12-22T12:00:00Z",
     "channel": "beta",
-    "sequence": 24,
+    "sequence": 25,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -506,6 +506,47 @@
       "cip0103": {
         "native": true,
         "evidence": "https://github.com/groftywallet/grofty-dapp-sdk"
+      }
+    },
+    {
+      "id": "fordefi",
+      "name": "Fordefi",
+      "beta": true,
+      "description": "Institutional MPC wallet browser extension for Canton Mainnet.",
+      "homepage": "https://chromewebstore.google.com/detail/fordefi/hcmehenccjdmfbojapcbcofkgdpbnlle",
+      "icon": "https://registry.partylayer.xyz/wallets/fordefi.svg",
+      "supportedNetworks": ["mainnet"],
+      "capabilities": {
+        "signMessage": true,
+        "signTransaction": false,
+        "submitTransaction": true,
+        "transactionStatus": true,
+        "switchNetwork": false,
+        "multiParty": false,
+        "events": true
+      },
+      "adapter": {
+        "type": "fordefi-announce",
+        "transport": "announce",
+        "config": { "restore": true, "ledgerApi": true }
+      },
+      "installation": {
+        "extensionId": "hcmehenccjdmfbojapcbcofkgdpbnlle"
+      },
+      "providerDetection": {
+        "transport": "window.canton",
+        "matchers": [
+          {
+            "field": "provider.id",
+            "match": "exact",
+            "values": ["fordefi", "hcmehenccjdmfbojapcbcofkgdpbnlle"]
+          }
+        ]
+      },
+      "cip0103": {
+        "native": true,
+        "evidence": "https://github.com/canton-network/wallet-gateway/pull/3187",
+        "since": "2026-12-17"
       }
     }
   ]

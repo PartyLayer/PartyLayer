@@ -369,7 +369,7 @@ CIP-0103 requires a wallet to answer all ten methods; `4200` (Unsupported Method
 
 ## Which wallets still use a dedicated integration? [#a-note-on-the-five-wallets-with-a-partylayer-specific-adapter]
 
-The PartyLayer registry lists 14 wallets. Eleven declare CIP-0103 support and connect through the generic paths: Console, Nightly, Send, Ekiden and Grofty by announce (Path A), and 5N Loop, Cauri, OneSwap, Walley, Vala and Supanova through their official provider SDKs (Path B). Three connect through a dedicated integration because they do not offer a CIP-0103 provider to the page: Cantor8, Bron (an OAuth remote signer) and WalletConnect (which wraps the official Canton WalletConnect integration). [Wallets](/docs/wallets) lists each wallet's path.
+The PartyLayer registry lists 15 wallets. Twelve declare CIP-0103 support and connect through the generic paths: Console, Nightly, Send, Ekiden, Grofty and Fordefi by announce (Path A), and 5N Loop, Cauri, OneSwap, Walley, Vala and Supanova through their official provider SDKs (Path B). Three connect through a dedicated integration because they do not offer a CIP-0103 provider to the page: Cantor8, Bron (an OAuth remote signer) and WalletConnect (which wraps the official Canton WalletConnect integration). [Wallets](/docs/wallets) lists each wallet's path.
 
 New wallets use Path A or Path B; the `packages/adapters` folder in the repository is closed to new wallet packages. A wallet with a dedicated integration can move to a generic path by announcing over `canton:announceProvider` (Path A), or by shipping an official provider SDK and switching its registry entry to `adapter.transport: "discovery-adapter"` (Path B).
 

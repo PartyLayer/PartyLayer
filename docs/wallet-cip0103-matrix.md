@@ -4,8 +4,8 @@ Reviewed on 2026-12-02 against the registry and installed
 published wallet runtimes. This is an integration inventory, not a certification
 that every deployed wallet can sign or settle every transaction.
 
-The stable registry contains fourteen entries, including WalletConnect. Four of them are
-marked beta and badged in the picker: Vala on Devnet, Ekiden on Testnet and Mainnet, Grofty on Mainnet and Supanova on Devnet and Mainnet. The runtime
+The stable registry contains fifteen entries, including WalletConnect. Five of them are
+marked beta and badged in the picker: Vala on Devnet, Ekiden on Testnet and Mainnet, Grofty on Mainnet, Supanova on Devnet and Mainnet, and Fordefi on Mainnet. The runtime
 catalog filters by network, credentials and actual implemented capabilities.
 Use `client.listWallets()` and the connected session capability snapshot rather
 than interpreting registry metadata as a guarantee that a method is available.
@@ -22,6 +22,7 @@ than interpreting registry metadata as a guarantee that a method is available.
 | Vala | Official `ValaProvider` through shared discovery | Devnet, beta only | Closing the login window cancels the attempt. A stale acknowledgement is resolved only after authentication from the same popup and a positive live status. The deployment must enable dApp signing. |
 | Ekiden | CIP-0103 announce through shared discovery | Testnet, Mainnet, beta only | Install the official browser extension. Authenticated signing and ledger acceptance are open. |
 | Grofty | CIP-0103 announce through shared discovery | Mainnet, beta only | Install Grofty Wallet 2.0.4 or newer. The provider supplies approval-based submission and a limited set of ledger reads. The kit exposes the standard provider without advertising general Ledger API access. |
+| Fordefi | CIP-0103 announce through shared discovery | Mainnet, beta only | Install the Fordefi browser extension; it announces itself as `fordefi`, as the reference dApp SDK lists it. Fordefi supports Canton on Mainnet. Not yet tested with a live Fordefi vault. |
 | Supanova | Official Supanova Connect provider through shared CIP-0103 discovery | Devnet, Mainnet, beta only | Held sessions are scoped to the wallet gateway and project. Ledger reads require exact party and template or interface filters. An optional public project ID enables verified dApp identity after the domain is registered. |
 | Loop | Loop's own CIP-0103 provider (`@fivenorth/loop-sdk`) through shared discovery, hosted Loop profile | Devnet, Testnet, Mainnet | QR or popup; Loop approves over its own socket, so a closed Loop window is never read as a refusal. One Loop initialization per page: reload before changing networks. Typed transfer through the profile's hook. The bundled `LoopAdapter` is deprecated; an app that passes it keeps the old path. Sessions it saved sign out once; Loop keeps its authorization, so the reconnect shows no QR. Automated run on 2026-12-14: real pairing tickets on all three networks, close gives `USER_REJECTED` (see [acceptance](./wallet-acceptance.md)). |
 | Cantor8 | Existing compatibility integration with official C8 SDK | Devnet, Mainnet | Hosted popup. The kit uses the wallet's message signing method and checks the active party around approval. Submission acknowledgement contains the command ID. |
@@ -137,5 +138,6 @@ intent-level API separately from generic command submission.
 - [Nightly Canton commands](https://docs.nightly.app/docs/canton/canton/transaction_commands/)
 - [Vala SDK](https://www.npmjs.com/package/@vala-wallet/dapp-sdk), published 0.1.0 provider source/types
 - [Grofty dApp SDK](https://github.com/groftywallet/grofty-dapp-sdk), browser extension requirements and supported request methods
+- [Fordefi in the reference dApp SDK](https://github.com/canton-network/wallet-gateway/pull/3187), the extension's CIP-0103 announcement id, and [Fordefi's supported blockchains](https://docs.fordefi.com/user-guide/manage-chains/supported-blockchains)
 - [Supanova Connect](https://docs.supanova.app/connect/guides/discovery), the official CIP-0103 discovery and hosted wallet guide
 - [Supanova transaction and ledger guide](https://docs.supanova.app/connect/guides/transactions#reading-the-ledger), reviewed submission and scoped ledger queries

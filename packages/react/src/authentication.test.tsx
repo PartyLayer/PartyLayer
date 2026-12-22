@@ -8,6 +8,11 @@ import { ConnectButton, preloadWalletModal } from './connect-button';
 
 // The picker is its own chunk; load it once so clicks open it synchronously.
 beforeAll(async () => { await preloadWalletModal(); });
+// The first ConnectButton render in this file costs several times a later one
+// (about 300 ms against 50 ms locally, close to a second on a loaded CI runner),
+// which is the whole of waitFor's default 1 s. Each test that renders the button
+// waits longer for its first state, so it passes in any order.
+const FIRST_RENDER = { timeout: 4_000 };
 import { PartyLayerLocaleProvider } from './localization';
 
 const state = vi.hoisted(() => ({
@@ -140,7 +145,7 @@ describe('backend authentication lifecycle', () => {
     render(<PartyLayerLocaleProvider locale="en">
       <PartyLayerAuthenticationProvider adapter={adapter}><ConnectButton /></PartyLayerAuthenticationProvider>
     </PartyLayerLocaleProvider>);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Try Again' })).toBeDefined());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try Again' })).toBeDefined(), FIRST_RENDER);
     expect(state.client.signMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     await waitFor(() => expect((screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement).disabled).toBe(false));
@@ -305,7 +310,7 @@ describe('backend authentication lifecycle', () => {
     render(<PartyLayerLocaleProvider locale="tr">
       <PartyLayerAuthenticationProvider adapter={adapter}><ConnectButton accountStatus="avatar" /></PartyLayerAuthenticationProvider>
     </PartyLayerLocaleProvider>);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Giriş yap' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Giriş yap' }) as HTMLButtonElement).disabled).toBe(false), FIRST_RENDER);
     fireEvent.click(screen.getByRole('button', { name: 'Giriş yap' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Giriş yap' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Hesap alice, ID sonu a r t y, Devnet' }));

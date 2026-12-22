@@ -90,20 +90,15 @@
       ]
     },
     {
-      "reason": "Terminology: 'wallet list' instead of 'catalog'.",
+      "reason": "Terminology: 'wallet list' instead of 'catalog'. Explains that Send Connect is Send's browser extension. Fordefi (Mainnet) joins the Beta wallets, read from the registry.",
       "remove": [
-        "Network: set network to devnet, testnet or mainnet. The catalog follows network support."
-      ],
-      "add": [
-        "Network: set network to devnet, testnet or mainnet. The wallet list follows each wallet's networks."
-      ]
-    },
-    {
-      "reason": "Explains that Send Connect is Send's browser extension.",
-      "remove": [
+        "Network: set network to devnet, testnet or mainnet. The catalog follows network support.",
+        "Beta wallets (Vala, Ekiden, Supanova, Grofty): included on their networks; the picker marks them Beta.",
         "Send: Select the same Canton network in Send Connect and the dApp."
       ],
       "add": [
+        "Network: set network to devnet, testnet or mainnet. The wallet list follows each wallet's networks.",
+        "Beta wallets (Vala, Ekiden, Supanova, Grofty, Fordefi): included on their networks; the picker marks them Beta.",
         "Send: in the Send Connect browser extension, select the same Canton network as your dApp."
       ]
     },

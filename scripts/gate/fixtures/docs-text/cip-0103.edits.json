@@ -33,7 +33,7 @@
       ],
       "add": [
         "Note",
-        "Sources. Semantics on this page come from the CIP-0103 specification. Request and response shapes come from its machine-readable definition, openrpc-dapp-api.json version 0.5.0, which the CIP names as the ground truth, and were checked against the reference @canton-network/dapp-sdk 1.12.0, reviewed 2026-12-17. Later upstream releases may differ. For the reasoning behind the standard rather than its mechanics, read Canton's own Scaling Canton Apps and Canton Unlocks the Wallet Stack rather than a paraphrase here. Where those sources and this SDK disagree, the divergences section says so.",
+        "Sources. Semantics on this page come from the CIP-0103 specification. Request and response shapes come from its machine-readable definition, openrpc-dapp-api.json version 0.5.0, which the CIP names as the ground truth, and were checked against the reference @canton-network/dapp-sdk 1.14.0, reviewed 2026-12-22. Later upstream releases may differ. For the reasoning behind the standard rather than its mechanics, read Canton's own Scaling Canton Apps and Canton Unlocks the Wallet Stack rather than a paraphrase here. Where those sources and this SDK disagree, the divergences section says so.",
         "Which integration path should I use?"
       ]
     },
@@ -326,7 +326,7 @@
       ],
       "add": [
         "Where do the upstream client and this SDK differ?",
-        "This section lists where three sources differ: the method table in the CIP-0103 prose, its machine-readable definition (openrpc-dapp-api.json 0.5.0) with the reference @canton-network/dapp-sdk 1.12.0, and the PartyLayer SDK. The specification is authoritative. Some differences are optional extensions, others are compatibility limits. Passing the conformance suite does not certify a wallet or a deployment.",
+        "This section lists where three sources differ: the method table in the CIP-0103 prose, its machine-readable definition (openrpc-dapp-api.json 0.5.0) with the reference @canton-network/dapp-sdk 1.14.0, and the PartyLayer SDK. The specification is authoritative. Some differences are optional extensions, others are compatibility limits. Passing the conformance suite does not certify a wallet or a deployment.",
         "1. prepareExecuteAndWait is in the OpenRPC definition, not in the prose method table",
         "The OpenRPC definition of the synchronous dApp API lists prepareExecuteAndWait, returning { tx: TxChangedExecutedEvent }. The method table in the CIP prose does not: there, prepareExecute returns void and the result arrives as a txChanged event. The asynchronous (remote) API does not define it; the reference SDK builds it from prepareExecute plus txChanged.",
         "This SDK uses it, because a single call that returns the executed transaction is far easier to build a UI around than a void call plus an event subscription. CIP0103_METHODS includes it, while CIP0103_MANDATORY_METHODS keeps the ten methods of the prose table, so the conformance suite never requires it of a wallet. Generic providers fall back to prepareExecute only on an explicit unsupported-method error; accepted or uncertain submissions are never replayed to obtain a better receipt.",
