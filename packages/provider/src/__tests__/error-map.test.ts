@@ -147,7 +147,8 @@ describe('regression: every previously mapped code is unchanged', () => {
     [JSON_RPC_ERRORS.INTERNAL_ERROR, 'INTERNAL_ERROR'],
     [JSON_RPC_ERRORS.METHOD_NOT_FOUND, 'CAPABILITY_NOT_SUPPORTED'],
     [JSON_RPC_ERRORS.RESOURCE_NOT_FOUND, 'WALLET_NOT_FOUND'],
-    [JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, 'WALLET_NOT_INSTALLED'],
+    // -32002: the wallet, or a proxy in front of it, is unavailable.
+    [JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE, 'TRANSPORT_ERROR'],
     // CIP-0103: -32003 is a rejection by the signing provider or the ledger, never the user.
     [JSON_RPC_ERRORS.TRANSACTION_REJECTED, 'TRANSACTION_REJECTED'],
     // CIP-0103: -32000 is "invalid input", not a timeout.
@@ -233,9 +234,17 @@ describe('reverse mapping of -32002 never makes a possible submission definite',
     expect(result.details).toMatchObject({ rpcCode: -32002, ...(method ? { method } : {}) });
   });
 
-  it('keeps the definite mapping for a method that dispatches no command', () => {
-    expect(toPartyLayerError(bare(), { method: 'connect' }).code).toBe('WALLET_NOT_INSTALLED');
-    expect(toPartyLayerError(bare(), { method: 'ledgerApi' }).code).toBe('WALLET_NOT_INSTALLED');
+  it.each(['connect', 'ledgerApi', 'signMessage'])('maps a bare -32002 from %s to TRANSPORT_ERROR, never WALLET_NOT_INSTALLED', method => {
+    const result = toPartyLayerError(bare(), { method });
+    expect(result.code).toBe('TRANSPORT_ERROR');
+    expect(result.details).toMatchObject({ rpcCode: -32002, method });
+  });
+
+  it('brings WALLET_NOT_INSTALLED back only through data.originalCode', () => {
+    const missing = toProviderRpcError(new PartyLayerError('not installed', 'WALLET_NOT_INSTALLED'));
+    expect(missing.code).toBe(JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE);
+    expect(missing.data).toMatchObject({ originalCode: 'WALLET_NOT_INSTALLED' });
+    expect(toPartyLayerError(missing, { method: 'connect' }).code).toBe('WALLET_NOT_INSTALLED');
   });
 
   it('keeps a PartyLayer code that proves nothing was sent', () => {

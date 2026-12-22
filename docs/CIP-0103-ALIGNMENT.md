@@ -64,8 +64,10 @@ Transaction Rejected. A user rejection before submission stays `4001`. Other
 them apart by `data.originalCode`. `toPartyLayerError(error, { method })` maps a
 `-32002` without `originalCode` back to `SUBMISSION_OUTCOME_UNKNOWN` when the
 method is `prepareExecute`, `prepareExecuteAndWait` or not given, since CIP-0103
-wallets use that code for an unconfirmed submission; only other methods get the
-definite `WALLET_NOT_INSTALLED`. For the same methods, a bare `-32000` maps to
+wallets use that code for an unconfirmed submission; other methods get a
+definite `TRANSPORT_ERROR` (the wallet, or a proxy in front of it, could not be
+reached), and `WALLET_NOT_INSTALLED` comes back only from `data.originalCode`.
+For the same methods, a bare `-32000` maps to
 `SUBMISSION_OUTCOME_UNKNOWN` rather than `INVALID_REQUEST`, and a bare
 `-32003` maps to a definite `TRANSACTION_REJECTED` with
 `details.transactionStatus: 'failed'` rather than `USER_REJECTED`. An error that
