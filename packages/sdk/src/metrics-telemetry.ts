@@ -47,6 +47,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   private appIdHash: string | null = null;
   private originHash: string | null = null;
   private initialized = false;
+  private initializing: Promise<void> | null = null;
+  private destroyed = false;
   
   constructor(config: TelemetryConfig) {
     this.config = {
@@ -65,11 +67,15 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   }
   
   /**
-   * Initialize async components (hashing)
+   * Initialize async components (hashing). Runs once: a flush during the
+   * first run waits for it instead of starting a second one.
    */
-  private async initialize(): Promise<void> {
-    if (this.initialized) return;
-    
+  private initialize(): Promise<void> {
+    this.initializing ??= this.runInitialize();
+    return this.initializing;
+  }
+
+  private async runInitialize(): Promise<void> {
     if (this.config.appId) {
       this.appIdHash = await hashForPrivacy(this.config.appId);
     }
@@ -78,8 +84,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
       this.originHash = await hashForPrivacy(window.location.origin);
     }
     
-    // Start flush timer
-    if (this.config.enabled && this.config.flushIntervalMs) {
+    // Start flush timer, unless the adapter was destroyed while hashing
+    if (this.config.enabled && this.config.flushIntervalMs && !this.destroyed) {
       this.flushTimer = setInterval(() => {
         this.flush().catch(console.error);
       }, this.config.flushIntervalMs);
@@ -183,8 +189,9 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   private bufferEvent(event: MetricEvent): void {
     this.buffer.push(event);
     
-    // Flush if batch size reached
-    if (this.config.batchSize && this.buffer.length >= this.config.batchSize) {
+    // Flush once per batch: after a failed send the buffer stays full, and
+    // each new event must not send again
+    if (this.config.batchSize && this.buffer.length % this.config.batchSize === 0) {
       this.flush().catch(console.error);
     }
   }
@@ -194,7 +201,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
    */
   async flush(): Promise<void> {
     if (!this.config.enabled) return;
-    if (this.metrics.size === 0) return;
+    // Nothing new since the last delivered flush: do not post the same totals again
+    if (this.buffer.length === 0) return;
     if (!this.config.endpoint) {
       // No endpoint configured - just clear the buffer
       this.buffer = [];
@@ -206,6 +214,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
       await this.initialize();
     }
     
+    // Events buffered while the request is in flight are left for the next flush
+    const sent = this.buffer.length;
     try {
       const payload = createMetricsPayload({
         sdkVersion: SDK_VERSION,
@@ -215,16 +225,21 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
         originHash: this.originHash ?? undefined,
       });
       
-      await fetch(this.config.endpoint, {
+      const response = await fetch(this.config.endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
       });
+      // Refused (a 429, a 5xx): keep the buffer, so the next flush sends it
+      if (!response.ok) {
+        console.debug('[PartyLayer Telemetry] Flush failed: HTTP', response.status);
+        return;
+      }
       
       // Clear buffer on success
-      this.buffer = [];
+      this.buffer.splice(0, sent);
       // Note: We don't clear metrics - they accumulate until next flush
       // This allows calculating rates (e.g., errors per session)
     } catch (error) {
@@ -252,6 +267,7 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
    * Destroy the adapter (cleanup timers)
    */
   destroy(): void {
+    this.destroyed = true;
     if (this.flushTimer) {
       clearInterval(this.flushTimer);
       this.flushTimer = null;

@@ -161,6 +161,64 @@ describe('MetricsTelemetryAdapter', () => {
     });
   });
 
+  describe('flush schedule', () => {
+    const ENDPOINT = 'https://metrics.example.com/events';
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it('posts one event once, not again on every later interval', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(async () => new Response('', { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const telemetry = new MetricsTelemetryAdapter({ enabled: true, network: 'devnet', endpoint: ENDPOINT, flushIntervalMs: 30000 });
+      await vi.advanceTimersByTimeAsync(0);
+      telemetry.increment('test_metric');
+      await vi.advanceTimersByTimeAsync(30000 * 5);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      telemetry.destroy();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no timer when destroyed before initialization finishes, and posts nothing later', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(async () => new Response('', { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      // An appId is hashed asynchronously, so initialization is still running.
+      const telemetry = new MetricsTelemetryAdapter({ enabled: true, network: 'devnet', endpoint: ENDPOINT, appId: 'app', flushIntervalMs: 30000 });
+      telemetry.destroy();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+      telemetry.increment('test_metric');
+      await vi.advanceTimersByTimeAsync(30000 * 4);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps the data after a refused post (HTTP 429) and sends it with the next flush', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(async () => new Response('', { status: 429 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const telemetry = new MetricsTelemetryAdapter({ enabled: true, network: 'devnet', endpoint: ENDPOINT, flushIntervalMs: 30000, batchSize: 3 });
+      await vi.advanceTimersByTimeAsync(0);
+      for (let i = 0; i < 4; i++) telemetry.increment('test_metric');
+      await vi.advanceTimersByTimeAsync(0);
+      // One post for the batch; the event after it does not post again.
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      fetchMock.mockImplementation(async () => new Response('', { status: 200 }));
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const body = JSON.parse(String((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body)) as { metrics: Record<string, number> };
+      expect(body.metrics).toMatchObject({ test_metric: 4 });
+      await vi.advanceTimersByTimeAsync(30000 * 3);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      telemetry.destroy();
+    });
+  });
+
   describe('reset', () => {
     it('should clear all metrics', () => {
       adapter.increment('metric1');
