@@ -504,6 +504,9 @@ export class RegistryClient {
 
     this.lastNetworkFetchAt = Date.now();
     this.retryAfterMs = undefined;
+    // clearCache() during this fetch starts a new generation: a failure of
+    // this older fetch must not hold back the reads that follow it.
+    const generation = this.cacheGeneration;
     const refreshPromise = (async () => {
       try {
         const { registry, outcome, etag, registryJson } = await this.fetchFromNetwork();
@@ -584,10 +587,12 @@ export class RegistryClient {
 
         return registry;
       } catch (error) {
-        this.recentFailure = {
-          error,
-          until: Date.now() + Math.max(FAILED_FETCH_HOLD_MS, Math.min(this.retryAfterMs ?? 0, MAX_RETRY_AFTER_MS)),
-        };
+        if (generation === this.cacheGeneration) {
+          this.recentFailure = {
+            error,
+            until: Date.now() + Math.max(FAILED_FETCH_HOLD_MS, Math.min(this.retryAfterMs ?? 0, MAX_RETRY_AFTER_MS)),
+          };
+        }
         // Update last attempt
         this.memoryCache.lastAttempt = {
           fetchedAt: Date.now(),

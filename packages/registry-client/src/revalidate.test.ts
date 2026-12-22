@@ -126,6 +126,25 @@ describe('a failed registry fetch', () => {
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
+  it('holds back no read after clearCache() when a fetch from before it fails', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    let release!: () => void;
+    const fetchFn = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => {
+        release = () => resolve(new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '60' } }));
+      }))
+      .mockImplementation(async () => new Response(JSON.stringify(registry), { status: 200 }));
+    const client = new RegistryClient({ registryUrl: 'https://registry.test', channel: 'stable', registryPublicKeys: [], fetch: fetchFn });
+    const old = client.getRegistry().catch((error: unknown) => error);
+    await Promise.resolve();
+    client.clearCache();
+    release();
+    await expect(old).resolves.toMatchObject({ code: 'REGISTRY_FETCH_FAILED' });
+    await expect(client.getRegistry()).resolves.toEqual(registry);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it('does not start another background revalidation for 5 s while a cached catalog is served', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_000_000);
