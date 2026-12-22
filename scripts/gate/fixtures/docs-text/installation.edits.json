@@ -119,7 +119,7 @@
         "To check an existing app without changing it, run npx create-partylayer-app@latest --doctor .. It reports package, peer and Node.js compatibility offline. See Diagnose an existing application.",
         "How do I configure wallets?",
         "The wallet runtimes are included and load when needed. The network and the registry channel filter the wallet list.",
-        "Beta wallets: Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are included and marked Beta.",
+        "Beta wallets: Vala (Devnet, Mainnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are included and marked Beta.",
         "Send: in the Send Connect browser extension, select the same Canton network as your dApp.",
         "WalletConnect: pass your project ID through walletConnect.",
         "Bron: pass your OAuth and API configuration through bron.",
@@ -173,7 +173,7 @@
         "Check the configured network and registry channel first. Select the dApp network in Send Connect. Vala is Devnet only. Then check required application configuration for WalletConnect or Bron and whether the wallet is installed or logged in. See the wallet support matrix and error-handling guide."
       ],
       "add": [
-        "Check the configured network and registry channel first. Vala is listed on Devnet only. In the Send Connect extension, select the same network as the dApp. Then check the application configuration that WalletConnect and Bron need, and whether the wallet is installed and signed in. See Wallets and Error handling."
+        "Check the configured network and registry channel first. Vala is listed on Devnet and Mainnet. In the Send Connect extension, select the same network as the dApp. Then check the application configuration that WalletConnect and Bron need, and whether the wallet is installed and signed in. See Wallets and Error handling."
       ]
     },
     {

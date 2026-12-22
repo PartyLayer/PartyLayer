@@ -359,12 +359,20 @@ describe('public default wallet catalog', () => {
     expect(session.capabilitiesSnapshot).not.toContain('ledgerApi');
   });
 
-  it('does not import or synthesize Vala on stable/mainnet, including capability queries', async () => {
+  it('lists Vala on stable/mainnet and uses the registry MainNet host', async () => {
     const { c } = client({ network: 'mainnet', channel: 'stable' });
+    const wallets = await c.listWallets({ requiredCapabilities: ['signMessage'] });
+    expect(wallets.some(w => String(w.walletId) === 'vala')).toBe(true);
+    expect(c.getAdapter('vala')).toBeInstanceOf(GenericDiscoveryAdapter);
+    expect(wallets.every(w => w.channel === 'stable' && w.networks.includes('mainnet'))).toBe(true);
+    expect(mocks.create).toHaveBeenCalledWith('https://vala-wallet.cc', 'vala');
+  });
+
+  it('hides Vala on testnet because the registry has no testnet host', async () => {
+    const { c } = client({ network: 'testnet', channel: 'stable' });
     const wallets = await c.listWallets({ requiredCapabilities: ['signMessage'] });
     expect(wallets.some(w => String(w.walletId) === 'vala')).toBe(false);
     expect(c.getAdapter('vala')).toBeUndefined();
-    expect(wallets.every(w => w.channel === 'stable' && w.networks.includes('mainnet'))).toBe(true);
     expect(mocks.create.mock.calls.some(([, id]) => id === 'vala')).toBe(false);
   });
 
