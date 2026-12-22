@@ -114,7 +114,7 @@ This generated table describes the stable catalog's effective PartyLayer capabil
 
 A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
 
-**Beta wallets:** Vala (Devnet, Mainnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are in the stable catalog with a **Beta** badge in the picker. They are still in preview. The [wallet directory](https://partylayer.xyz/wallets) and [release evidence](./docs/releasing.md#default-wallet-release-validation) cover the beta entries and remaining wallet tests. Wallet marks belong to their respective owners; see [notices](./registry/wallets/NOTICE.md).
+**Beta wallets:** Vala (Devnet, Mainnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are in the stable catalog with a **Beta** badge in the picker. They are still in preview. The [wallet directory](https://partylayer.xyz/wallets) and [release evidence](./docs/releasing.md#default-wallet-release-validation) cover the beta entries and remaining wallet tests. Wallet marks belong to their respective owners; see [notices](./registry/wallets/NOTICE.md).
 
 ## Usage examples
 
