@@ -180,7 +180,7 @@ pnpm --filter partylayer-demo start --port 43173 --hostname 127.0.0.1
 ```
 
 Open `http://127.0.0.1:43173/kit-demo`. Check the actual supported wallet list,
-Vala's Devnet beta label, default PartyLayer attribution, search, language/RTL,
+Vala's beta label, default PartyLayer attribution, search, language/RTL,
 keyboard focus containment and Escape restoration, and mobile overflow. Rebuild
 and restart the local server after changing production code; reload the browser
 before collecting evidence. Record the commit and checks separately from the
@@ -235,7 +235,7 @@ Vala's post-sign requests page reported `DAPP_API_ENABLED` disabled even though 
 message signature returned to PartyLayer. This warning does not establish that
 message signing failed, or that transaction submission works. Returned signature
 bytes alone are not an independent cryptographic verification against the wallet's
-public key. Keep Vala on Devnet beta and update these results after the remaining
+public key. Keep Vala marked beta and update these results after the remaining
 tests; do not describe the full wallet matrix as live-verified.
 
 The verification runner deliberately skips four browser-required adapter

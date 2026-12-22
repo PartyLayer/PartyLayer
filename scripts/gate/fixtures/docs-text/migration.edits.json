@@ -108,7 +108,7 @@
         "getBuiltinAdapters() returns only the synchronous legacy subset (Loop and Cantor8), for a client that passes its own adapters list. The default client loads Cantor8 on demand, the first time it lists wallets or restores a session on a network Cantor8 supports; until then client.getAdapter('cantor8') returns undefined.",
         "How do I verify the upgrade?",
         "Build and typecheck the app, and exercise every hook call site you changed.",
-        "Check the network and registry channel. In the Send Connect browser extension, select the same network as the dApp. Vala is listed on Devnet only. Configure WalletConnect and Bron with your own settings.",
+        "Check the network and registry channel. In the Send Connect browser extension, select the same network as the dApp. Vala is listed on Devnet and Mainnet. Configure WalletConnect and Bron with your own settings.",
         "Test connect, rejection, reload, account and network changes, and disconnect in two tabs. A logout must not come back from a UI cache.",
         "Test backend sign-in separately from message signing, and confirm transfers and swaps with valid commands, test funds and an independent ledger check.",
         "To check an existing app offline, run npx create-partylayer-app@latest --doctor .. It checks installed packages, peers and Node.js; it does not connect a wallet or touch the ledger.",

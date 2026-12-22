@@ -21,7 +21,7 @@ export const REPOSITORY = 'https://github.com/PartyLayer/PartyLayer';
 
 export const HEADER = '# PartyLayer\n\n> CIP-0103 compliant Canton Network wallet connection kit. One React installation includes the SDK, supported wallet runtimes and a branded Connect Wallet UI.\n';
 
-export const ACCEPTANCE_SCOPE = `A wallet's listing shows the networks and capabilities it declares; check its capabilities before you offer an operation, and test the flows you depend on with that wallet. Wallets marked beta are still in testing and ship in the stable channel; Vala is listed on Devnet only. In the Send Connect browser extension, select the same network as the dApp. Wallet login, approval and funding belong to the user and the wallet. A connection or message signature does not establish a successful transfer or swap. See [Wallets](${ORIGIN}/docs/wallets) and the [published wallet test status](${REPOSITORY}/blob/main/docs/wallet-acceptance.md).`;
+export const ACCEPTANCE_SCOPE = `A wallet's listing shows the networks and capabilities it declares; check its capabilities before you offer an operation, and test the flows you depend on with that wallet. Wallets marked beta are still in testing and ship in the stable channel; Vala is listed on Devnet and Mainnet. In the Send Connect browser extension, select the same network as the dApp. Wallet login, approval and funding belong to the user and the wallet. A connection or message signature does not establish a successful transfer or swap. See [Wallets](${ORIGIN}/docs/wallets) and the [published wallet test status](${REPOSITORY}/blob/main/docs/wallet-acceptance.md).`;
 
 export const RESOURCES = [
   `- [Wallet directory](${ORIGIN}/wallets)`,

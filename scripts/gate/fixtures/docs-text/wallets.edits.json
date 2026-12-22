@@ -137,20 +137,15 @@
       ]
     },
     {
-      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "reason": "Generated wallet table: Vala Wallet is listed as Beta from the stable registry, its networks now include MainNet, and its connection path is the official provider SDK.",
       "remove": [
-        "Vala Wallet"
-      ],
-      "add": [
-        "Vala Wallet (Beta)"
-      ]
-    },
-    {
-      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
-      "remove": [
+        "Vala Wallet",
+        "devnet",
         "No"
       ],
       "add": [
+        "Vala Wallet (Beta)",
+        "devnet, mainnet",
         "CIP-0103, through its official provider SDK"
       ]
     },

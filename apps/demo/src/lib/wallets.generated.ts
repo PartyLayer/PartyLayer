@@ -114,7 +114,7 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
   {
     id: 'vala',
     name: "Vala Wallet",
-    networks: ['devnet'],
+    networks: ['devnet', 'mainnet'],
     additionalNetworks: [],
     capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: false },
     optIn: false,

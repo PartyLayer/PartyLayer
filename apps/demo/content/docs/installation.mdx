@@ -80,7 +80,7 @@ To check an existing app without changing it, run `npx create-partylayer-app@lat
 ## How do I configure wallets? [#wallet-setup]
 
 - The wallet runtimes are included and load when needed. The network and the registry channel filter the wallet list.
-- **Beta wallets:** Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are included and marked Beta.
+- **Beta wallets:** Vala (Devnet, Mainnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are included and marked Beta.
 - **Send:** in the Send Connect browser extension, select the same Canton network as your dApp.
 - **WalletConnect:** pass your project ID through `walletConnect`.
 - **Bron:** pass your OAuth and API configuration through `bron`.
@@ -126,7 +126,7 @@ Use the package manager you selected. With `--no-install`, these steps are left 
 
 ### Why is a wallet missing from Connect Wallet?
 
-Check the configured network and registry channel first. Vala is listed on Devnet only. In the Send Connect extension, select the same network as the dApp. Then check the application configuration that WalletConnect and Bron need, and whether the wallet is installed and signed in. See [Wallets](/docs/wallets) and [Error handling](/docs/error-handling).
+Check the configured network and registry channel first. Vala is listed on Devnet and Mainnet. In the Send Connect extension, select the same network as the dApp. Then check the application configuration that WalletConnect and Bron need, and whether the wallet is installed and signed in. See [Wallets](/docs/wallets) and [Error handling](/docs/error-handling).
 
 ### Does signing a message prove that transfers and swaps work?
 

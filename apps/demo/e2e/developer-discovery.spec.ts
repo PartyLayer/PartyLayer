@@ -78,7 +78,7 @@ test('AI references expose the current installation and wallet scope as plain te
   expect(text).toContain('npm install @partylayer/react @tanstack/react-query');
   expect(text).not.toContain('npm install @partylayer/sdk @partylayer/react');
   // Vala ships in the stable catalog (with a Beta badge in the picker).
-  expect(text).toContain('| Vala Wallet | devnet | stable |');
+  expect(text).toContain('| Vala Wallet | devnet, mainnet | stable |');
   expect(text).toContain('| Send | mainnet, testnet, devnet | stable |');
   expect(text).toContain('single-use nonce');
   expect(text).toContain('independently confirms ledger settlement');

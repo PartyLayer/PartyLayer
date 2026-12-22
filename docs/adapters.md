@@ -214,7 +214,7 @@ capabilityGuard(adapter, ['signMessage', 'signTransaction']);
 
 ## Built-in Adapters
 
-The full default catalog combines existing adapters, CIP-0103 announced providers, and reviewed official SDKs loaded lazily through the generic bridge. It is selected automatically by network and channel. Vala is Devnet beta; WalletConnect uses `config.walletConnect`, and Bron uses `config.bron`.
+The full default catalog combines existing adapters, CIP-0103 announced providers, and reviewed official SDKs loaded lazily through the generic bridge. It is selected automatically by network and channel. Vala is listed on Devnet and Mainnet and marked beta; WalletConnect uses `config.walletConnect`, and Bron uses `config.bron`.
 
 OneSwap's hosted profile is independently implemented inside the existing SDK and
 loads through that same bridge. Its incompatible older-core vendor package is a
