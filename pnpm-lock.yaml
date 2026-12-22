@@ -921,7 +921,7 @@ importers:
         version: 0.18.0(typescript@5.9.3)
       '@k2flabs/walley-dapp-sdk':
         specifier: 1.2.0
-        version: 1.2.0(@canton-network/dapp-sdk@1.12.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 1.2.0(@canton-network/dapp-sdk@1.13.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@lithiumdigital/cauri-dapp-sdk':
         specifier: 0.2.0
         version: 0.2.0(@canton-network/core-splice-provider@1.21.1)(@canton-network/core-types@1.14.0)(@canton-network/core-wallet-dapp-rpc-client@1.21.1)(@canton-network/core-wallet-discovery@1.20.0)
@@ -1086,8 +1086,8 @@ importers:
   tests/cip0103-parity:
     devDependencies:
       '@canton-network/dapp-sdk':
-        specifier: 1.12.0
-        version: 1.12.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 1.13.0
+        version: 1.13.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@partylayer/conformance-runner':
         specifier: workspace:^
         version: link:../../packages/conformance-runner
@@ -1482,8 +1482,8 @@ packages:
   '@canton-network/core-wallet-user-rpc-client@1.23.0':
     resolution: {integrity: sha512-HHTqEz6Acvo5xmQgkyOWtSN4U95fzuFUyzjHcQ14XqFQl+P02yo/LYTKoCazrumMJvHiFD7RekzWfgLOt1L8dg==}
 
-  '@canton-network/dapp-sdk@1.12.0':
-    resolution: {integrity: sha512-VHGkKC4U+h5qoO4ba4YJMWM1JhOKppPU3YhOZ90dGZ2izDTGp44gbj+MkNO0XQ6IP4Na/XnMuKso+TrxTkvMrg==}
+  '@canton-network/dapp-sdk@1.13.0':
+    resolution: {integrity: sha512-X5kOwRTX/YjBTOi08+PEp6tS5zQeKp2fJZpYTkbkJ31/oMUKMOtSJ2NNjjWDqL0+HnT/1IRTN70FDnPrdCTPrw==}
     peerDependencies:
       '@walletconnect/sign-client': ^2.23.8
       '@walletconnect/types': ^2.23.8
@@ -8313,7 +8313,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@canton-network/dapp-sdk@1.12.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@canton-network/dapp-sdk@1.13.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@canton-network/core-ledger-client-types': 2.7.1
       '@canton-network/core-provider-dapp': 1.21.1
@@ -9324,14 +9324,14 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@k2flabs/walley-dapp-sdk@1.2.0(@canton-network/dapp-sdk@1.12.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@k2flabs/walley-dapp-sdk@1.2.0(@canton-network/dapp-sdk@1.13.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       '@canton-network/core-rpc-errors': 0.19.2
       '@canton-network/core-splice-provider': 0.29.0
       '@canton-network/core-types': 0.23.2
       '@canton-network/core-wallet-dapp-rpc-client': 0.28.0
       '@canton-network/core-wallet-discovery': 0.5.0
-      '@canton-network/dapp-sdk': 1.12.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@canton-network/dapp-sdk': 1.13.0(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       json-rpc-2.0: 1.7.1
     transitivePeerDependencies:
       - supports-color
