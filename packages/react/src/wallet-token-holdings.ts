@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import { createWalletLedgerReader, createApplicationLedgerReader, type ApplicationLedgerReaderOptions, type WalletHoldingsSnapshot, type WalletHoldingsV2Snapshot, type WalletLedgerReader, type WalletLedgerReaderOptions } from '@partylayer/sdk';
 import { detectNetworkMismatch, toCAIP2Network } from '@partylayer/core';
@@ -69,13 +69,26 @@ function useScopedHoldings<T extends WalletHoldingsSnapshot | WalletHoldingsV2Sn
 ) {
   const { client, session } = usePartyLayerContext();
   const { networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts } = options;
+  // An inline `application` object or `fetch` is new on every render. The
+  // reader and the query key depend only on its values, and a read calls the
+  // latest `fetch`, so a rerender never starts another read.
+  const fetchRef = useRef(application?.fetch);
+  fetchRef.current = application?.fetch;
+  const hasApplication = Boolean(application);
+  const endpoint = application?.endpoint;
+  const applicationSourceId = application?.sourceId;
+  const origin = application?.origin;
+  const customFetch = Boolean(application?.fetch);
   const reader = useMemo(() => {
     if (!client) return null;
     const config = { networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts };
-    return application
-      ? createApplicationLedgerReader(client, { ...config, ...application })
-      : createWalletLedgerReader(client, config);
-  }, [client, networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts, application]);
+    if (!hasApplication) return createWalletLedgerReader(client, config);
+    const fetch: typeof globalThis.fetch | undefined = customFetch
+      ? (input, init) => (fetchRef.current ?? globalThis.fetch)(input, init)
+      : undefined;
+    return createApplicationLedgerReader(client, { ...config, endpoint: endpoint as string, sourceId: applicationSourceId as string, origin, fetch });
+  }, [client, networkId, holdingInterfaceId, holdingV2InterfaceId, holdingQueryInterfaceId, holdingV2QueryInterfaceId, timeoutMs, maxContracts,
+    hasApplication, endpoint, applicationSourceId, origin, customFetch]);
   const activeNetwork = session ? toCAIP2Network(session.network).networkId : null;
   const onExpectedNetwork = Boolean(activeNetwork && !detectNetworkMismatch(networkId, activeNetwork));
   const result = useQuery<T, Error>({
@@ -87,7 +100,7 @@ function useScopedHoldings<T extends WalletHoldingsSnapshot | WalletHoldingsV2Sn
     queryKey: ['partylayer', 'wallet-holdings', client ? sourceId(client) : null, session?.sessionId ?? null,
       session?.walletId ?? null, session?.partyId ?? null, activeNetwork, networkId, holdingInterfaceId, maxContracts ?? 1000,
       application?.endpoint ?? null, application?.sourceId ?? null, version, holdingV2InterfaceId ?? null,
-      application?.origin ?? null, application?.fetch ? sourceId(application.fetch) : null,
+      application?.origin ?? null, customFetch ? 'custom-fetch' : null,
       holdingQueryInterfaceId ?? null, holdingV2QueryInterfaceId ?? null],
     queryFn: ({ signal }) => { if (!reader) throw new Error('PartyLayer client is not ready'); return readSnapshot(reader, signal); },
     enabled: Boolean(client && session && !session.networkMismatch && onExpectedNetwork) && query?.enabled !== false,
