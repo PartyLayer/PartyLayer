@@ -439,7 +439,8 @@ const rpcError = toProviderRpcError(new UserRejectedError('connect')); // UserRe
 
 // CIP-0103 → PartyLayer. Pass the request method: a bare -32002 from
 // prepareExecute / prepareExecuteAndWait (or an unknown method) stays
-// SUBMISSION_OUTCOME_UNKNOWN; only other methods map it to WALLET_NOT_INSTALLED.
+// SUBMISSION_OUTCOME_UNKNOWN; other methods map it to TRANSPORT_ERROR (the wallet
+// could not be reached). WALLET_NOT_INSTALLED comes back only from data.originalCode.
 // For those methods a bare -32000 is also unknown. Otherwise -32000, -32602,
 // -32600 and -32700 are INVALID_REQUEST and -32004 is CAPABILITY_NOT_SUPPORTED.
 // -32003 is TRANSACTION_REJECTED for every method, never USER_REJECTED.

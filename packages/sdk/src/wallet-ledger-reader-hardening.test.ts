@@ -4,7 +4,7 @@
  * body as data.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '@partylayer/core';
+import { RateLimitedError, type Session } from '@partylayer/core';
 import { createWalletLedgerReader, type WalletLedgerClient } from './wallet-ledger-reader';
 import { parseLedgerApiResponse } from './ledger-response';
 
@@ -76,6 +76,49 @@ describe('C3: paging until the ledger end', () => {
     route([Array.from({ length: 100 }, () => completion('other', undefined))], 500);
     const result = await createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', limit: 100 });
     expect(result).toMatchObject({ status: 'unknown', reason: expect.stringMatching(/without offsets/) });
+  });
+});
+
+describe('C3b: a ledger end that could not be read', () => {
+  const failedRow = completion('cmd-1', 5, { submissionId: 's1', updateId: undefined, status: { code: 9, message: 'CONTRACT_NOT_ACTIVE' } });
+  /** One short completions page holding a proven failure, and a ledger end read that throws `endError`. */
+  function routeEndFailure(endError: unknown) {
+    request.mockImplementation(async ({ params }) => {
+      if (params.resource === '/v2/state/ledger-end') throw endError;
+      if (params.resource === '/v2/commands/completions') return [failedRow];
+      throw new Error(`unexpected ${params.resource}`);
+    });
+  }
+
+  it('is unknown, never failed, when the ledger end read is rate limited', async () => {
+    routeEndFailure(new RateLimitedError('Too many requests', undefined, { httpStatus: 429 }));
+    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
+      .resolves.toEqual({ status: 'unknown', reason: 'The ledger end could not be read (rate limited), so later completions may not have been read' });
+  });
+
+  it('is unknown, never failed, when the ledger end read answers a server error (HTTP 503)', async () => {
+    routeEndFailure(new Error('Ledger API request failed with HTTP 503'));
+    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
+      .resolves.toMatchObject({ status: 'unknown' });
+  });
+
+  it('is unknown, never failed, when the ledger end read fails for another reason', async () => {
+    routeEndFailure(new TypeError('Failed to fetch'));
+    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
+      .resolves.toEqual({ status: 'unknown', reason: 'The ledger end could not be read, so later completions may not have been read' });
+  });
+
+  it.each([
+    ['an HTTP 404', new Error('Ledger API request failed with HTTP 404')],
+    ['method not found (-32601)', Object.assign(new Error('Method not found'), { code: -32601 })],
+    ['an unsupported method (4200)', Object.assign(new Error('Unsupported method'), { code: 4200 })],
+    ['a refused scope (4100)', Object.assign(new Error('Unauthorized'), { code: 4100 })],
+    ['an invalid request (-32600)', Object.assign(new Error('Invalid request'), { code: -32600 })],
+    ['an HTTP 403', new Error('Wallet ledgerApi failed with HTTP 403')],
+  ])('keeps the short-page rule when the wallet does not serve the ledger end (%s)', async (_name, endError) => {
+    routeEndFailure(endError);
+    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
+      .resolves.toEqual({ status: 'failed', reason: 'CONTRACT_NOT_ACTIVE', code: 9 });
   });
 });
 

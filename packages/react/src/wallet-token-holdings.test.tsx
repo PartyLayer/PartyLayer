@@ -63,6 +63,36 @@ it('selects the explicit application transport and isolates a changed source', a
   expect(view.result.current.holdings).toBeUndefined(); await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
 });
 
+it('reads once with an inline application object and fetch, across rerenders, and calls the latest fetch', async () => {
+  const calls: string[] = [];
+  let label = 'first';
+  const view = renderHook(() => useWalletTokenHoldings({ ...options, application: {
+    endpoint: '/api/wallet-data', sourceId: 'source-a',
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => { calls.push(label); return fetch(input, init); },
+  } }), { wrapper: wrapper() });
+  await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(state.read).toHaveBeenCalledOnce();
+  label = 'second'; view.rerender(); view.rerender();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(state.read).toHaveBeenCalledOnce();
+  expect(state.applicationFactory).toHaveBeenCalledOnce();
+  // The reader's fetch forwards to the fetch of the latest render.
+  const { fetch: readerFetch } = state.applicationFactory.mock.calls[0][1] as { fetch: typeof globalThis.fetch };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+  try { await readerFetch('https://app.example/api/wallet-data'); } finally { vi.unstubAllGlobals(); }
+  expect(calls).toEqual(['second']);
+});
+it('reads again when the application endpoint changes, with an inline fetch', async () => {
+  let endpoint = '/api/wallet-data';
+  const view = renderHook(() => useWalletTokenHoldings({ ...options, application: { endpoint, sourceId: 'source-a', fetch: (input: RequestInfo | URL) => fetch(input) } }), { wrapper: wrapper() });
+  await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+  expect(state.read).toHaveBeenCalledOnce();
+  endpoint = '/api/other-wallet-data'; view.rerender();
+  await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
+  expect(state.applicationFactory).toHaveBeenLastCalledWith(state.client, expect.objectContaining({ endpoint }));
+});
+
 it('reads equivalent wallet network IDs and keys cached holdings by the query identifier', async () => {
   state.session = { ...state.session!, network: 'canton:devnet' as Session['network'] };
   let holdingQueryInterfaceId = '#token-holding:Splice.Api.Token.HoldingV1:Holding';

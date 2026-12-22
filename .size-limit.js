@@ -783,6 +783,12 @@ module.exports = [
     // react-native: headless client moved by the same +1.0 kB (it bundles the
     // sdk client source) and stays well inside its budget. 68.6 kB leaves
     // ~0.3 kB of headroom.
-    limit: '68.6 kB',
+    // 2026-12-22 outage fixes: a wallet that is connected but off its network
+    // fails restore with a reason, telemetry keeps a pending count and runs one
+    // flush at a time, and the ledger reader tells a lasting refusal of the
+    // ledger end from a transient one. Measured 68.31 kB before, 68.61 kB after
+    // (+0.30 kB). react-native's headless client stays inside its budget.
+    // 68.9 kB leaves ~0.3 kB of headroom.
+    limit: '68.9 kB',
   },
 ];

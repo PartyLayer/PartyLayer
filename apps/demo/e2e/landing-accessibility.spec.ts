@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { waitForHydration } from './helpers/hydration';
 
 // The landing page in both of its themes: light by default, dark when chosen.
 // The product window in the hero is excluded: it hosts the kit's own modal,
@@ -12,6 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await waitForHydration(page);
 
     // The architecture stack is a vertical tablist driven by the arrow keys.
     const tabs = page.getByRole('tablist', { name: 'PartyLayer layers' }).getByRole('tab');
