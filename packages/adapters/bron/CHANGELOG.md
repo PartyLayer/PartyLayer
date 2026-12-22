@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- df43322: Waiting for a Bron signing request no longer fails on the first rate limited (HTTP 429), failed (5xx) or unanswered status check. Polling goes on until its deadline, waiting at least the poll interval, or the `Retry-After` the endpoint sends when longer. Any other refusal, or an error that is not the request failing (such as a failing `getAccessToken`), still fails at once, and a refusal's message now includes the HTTP status (`Failed to get request status with HTTP 404: ...`). When the deadline passes, the timeout error names the last failed status read.
+
 - c61df72: A refused Bron ledger proxy request keeps its HTTP status in the error message (`Ledger API proxy failed with HTTP 429: ...`). An HTTP 429 from the proxy is now reported as `RATE_LIMITED` instead of a generic `TRANSPORT_ERROR`.
 - Updated dependencies [c61df72]
   - @partylayer/core@0.20.0

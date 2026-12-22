@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- df43322: `toPartyLayerError` maps a bare `-32002` (resource unavailable) answering a method that sends no command, such as `connect`, `ledgerApi` or `signMessage`, to `TRANSPORT_ERROR` instead of `WALLET_NOT_INSTALLED`. Wallets and the reference dApp SDK use `-32002` when the wallet, or a proxy in front of it, is unavailable or a request timed out, so telling users to install a wallet they already have was wrong. `WALLET_NOT_INSTALLED` still comes back when the error carries `data.originalCode: 'WALLET_NOT_INSTALLED'`. A bare `-32002` answering `prepareExecute` or `prepareExecuteAndWait` is unchanged: its outcome stays unknown.
+
 - c61df72: A wallet ledger proxy that refuses reads for too many requests is now reported as `RATE_LIMITED` (`RateLimitedError`), on every wallet.
 
   Wallet reads (`client.ledgerApi`, `useLedgerApi`, `createWalletLedgerReader`, the holdings hooks) go through the connected wallet's own ledger proxy, which may rate limit them. Until now such a refusal reached the app as `TRANSPORT_ERROR`, and on the `asProvider()` bridge path as `INSUFFICIENT_TRAFFIC`, which told users to top up traffic they did not need.
