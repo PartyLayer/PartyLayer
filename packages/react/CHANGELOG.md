@@ -10,6 +10,8 @@
 
 ### Patch Changes
 
+- df43322: `useWalletTokenHoldings` and `useWalletTokenHoldingsV2` no longer read again on every render when `application` or `application.fetch` is written inline. The read is keyed on the endpoint, source id and origin, and always calls the `fetch` from the latest render. To keep two different fetch functions in separate caches, give them different `sourceId` values.
+
 - 84dc2d5: Wallet picker polish:
   - "Detected" is quiet secondary text instead of a green label, and it no longer truncates the wallet name next to it (a detected "Console Wallet" shows in full in the compact picker).
   - In the wide layout, "Get a wallet" opens at the top: the heading and the first wallets were above the scroll area and could not be reached, because the pane centred an overflowing list.
