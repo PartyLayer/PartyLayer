@@ -62,6 +62,24 @@ export interface BronRequestStatus {
   };
 }
 
+/** A non-ok answer from the status endpoint, with its HTTP status. */
+class BronStatusHttpError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfterMs?: number) {
+    super(message);
+    this.name = 'BronStatusHttpError';
+  }
+}
+
+/**
+ * A status read worth repeating: a rate limit (429), a server error (5xx) or
+ * a request that never got an answer. Any other 4xx is final.
+ */
+function transientStatusError(error: unknown): boolean {
+  if (error instanceof BronStatusHttpError) return error.status === 429 || error.status >= 500;
+  // fetch rejects with a TypeError when the request could not be sent.
+  return error instanceof TypeError;
+}
+
 /**
  * Bron API client
  */
@@ -158,7 +176,14 @@ export class BronApiClient {
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(`Failed to get request status: ${error}`);
+      // The status stays in the message and on the error: polling repeats a
+      // 429 or a 5xx, and stops at any other refusal.
+      const retryAfter = response.headers.get('Retry-After')?.trim();
+      throw new BronStatusHttpError(
+        `Failed to get request status with HTTP ${response.status}: ${error}`,
+        response.status,
+        retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : undefined,
+      );
     }
 
     const data = (await response.json()) as {
@@ -217,7 +242,10 @@ export class BronApiClient {
   }
 
   /**
-   * Poll request status until complete
+   * Poll request status until complete. A rate limited (429), failed (5xx) or
+   * unanswered status read is repeated until the deadline, waiting at least
+   * `intervalMs`, or the endpoint's Retry-After when longer; any other
+   * refusal ends the poll at once.
    */
   async pollRequestStatus(
     requestId: string,
@@ -227,14 +255,24 @@ export class BronApiClient {
     const startTime = Date.now();
 
     while (Date.now() - startTime < timeoutMs) {
-      const status = await this.getRequestStatus(requestId);
+      let waitMs = intervalMs;
+      try {
+        const status = await this.getRequestStatus(requestId);
 
-      if (status.status === 'approved' || status.status === 'denied' || status.status === 'expired') {
-        return status;
+        if (status.status === 'approved' || status.status === 'denied' || status.status === 'expired') {
+          return status;
+        }
+      } catch (error) {
+        if (!transientStatusError(error)) throw error;
+        if (error instanceof BronStatusHttpError && error.retryAfterMs !== undefined) {
+          waitMs = Math.max(intervalMs, error.retryAfterMs);
+        }
       }
 
-      // Wait before next poll
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      // Wait before next poll, never past the deadline
+      const remainingMs = timeoutMs - (Date.now() - startTime);
+      if (remainingMs <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, remainingMs)));
     }
 
     throw new Error('Polling timeout');
