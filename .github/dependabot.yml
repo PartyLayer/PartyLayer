@@ -21,6 +21,13 @@ updates:
       - dependency-name: '@vala-wallet/dapp-sdk'
       - dependency-name: '@walletconnect/*'
     groups:
+      # The reference CIP-0103 dApp SDK gets a pull request of its own, so a new
+      # release is compared at once: its CI runs gate:cip0103-parity against it,
+      # which also checks the docs name the version and that every wallet it
+      # suggests is in the registry. Listed first: a dependency joins the first
+      # group it matches.
+      cip0103-reference-sdk:
+        patterns: ['@canton-network/dapp-sdk']
       wallet-sdk-patches:
         patterns: ['*']
         update-types: [patch]
