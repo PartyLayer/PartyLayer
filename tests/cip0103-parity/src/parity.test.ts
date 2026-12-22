@@ -347,6 +347,41 @@ describe('CIP-0103 reference parity', () => {
   }, 60_000);
 });
 
+/**
+ * The reference SDK release itself: the docs must name the version this test
+ * pins, so a dependency bump cannot pass with the page still naming the old
+ * one, and every wallet the reference SDK suggests must be listed in the
+ * PartyLayer registry, so a wallet it adds is noticed with the bump.
+ */
+describe('the pinned reference dApp SDK release', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+  it('is the version the CIP-0103 docs page names', () => {
+    const page = readFileSync(join(root, 'apps/demo/content/docs/cip-0103.mdx'), 'utf8');
+    const named = [...page.matchAll(/\[@canton-network\/dapp-sdk\]\([^)]*\) (\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    expect(named.length, 'apps/demo/content/docs/cip-0103.mdx no longer names the reference SDK version').toBeGreaterThan(0);
+    expect([...new Set(named)], 'Update the reference SDK version and the review date on the CIP-0103 docs page').toEqual([Official.SDK_VERSION]);
+  });
+
+  it('suggests no wallet the PartyLayer registry does not list', async () => {
+    await new Official.DappSDK().init();
+    const suggested = JSON.parse(localStorage.getItem('splice_wallet_picker_suggested_entries') ?? 'null') as
+      Array<{ name: string; providerId?: string; installUrls?: Array<{ url: string }> }> | null;
+    expect(Array.isArray(suggested) && suggested.length > 0, 'the reference SDK stored no suggested wallets').toBe(true);
+    const registry = JSON.parse(readFileSync(join(root, 'registry/v1/stable/registry.json'), 'utf8')) as {
+      wallets: Array<{ id: string; installation?: { extensionId?: string }; providerDetection?: { matchers?: Array<{ field: string; values?: string[] }> } }>;
+    };
+    const listed = (entry: NonNullable<typeof suggested>[number]) => {
+      const extensionIds = (entry.installUrls ?? []).map((u) => new URL(u.url).pathname.split('/').filter(Boolean).pop());
+      const announcedId = entry.providerId?.startsWith('browser:ext:') ? entry.providerId.slice('browser:ext:'.length) : undefined;
+      return registry.wallets.some((w) => (w.installation?.extensionId && extensionIds.includes(w.installation.extensionId)) ||
+        (announcedId !== undefined && (w.providerDetection?.matchers ?? []).some((m) => m.field === 'provider.id' && m.values?.includes(announcedId))));
+    };
+    const missing = (suggested ?? []).filter((entry) => !listed(entry)).map((entry) => `${entry.name} (${entry.providerId ?? 'no providerId'})`);
+    expect(missing, 'Wallets the reference SDK suggests that registry/v1/stable/registry.json does not list').toEqual([]);
+  });
+});
+
 afterAll(() => {
   const listed = new Map(ALLOWED.map((entry) => [entry.case, entry.reason]));
   const differing: string[] = [];

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@canton-network/dapp-sdk": "1.13.0",
+    "@canton-network/dapp-sdk": "1.14.0",
     "@partylayer/conformance-runner": "workspace:^",
     "@partylayer/core": "workspace:^",
     "@partylayer/sdk": "workspace:^",
