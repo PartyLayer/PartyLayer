@@ -140,6 +140,15 @@ class RemoteWalletRpcError extends Error {
   }
 }
 
+/** A status that reports the session connected while the wallet's network is not. */
+function connectedWithoutNetwork(status: unknown): boolean {
+  if (explicitlyDisconnected(status)) return false;
+  type State = { isConnected?: unknown; isNetworkConnected?: unknown };
+  const result = status as (State & { connection?: State }) | null;
+  const connection = result?.connection ?? result;
+  return connection?.isConnected === true && connection.isNetworkConnected === false;
+}
+
 function httpError(method: string, status: number): RemoteWalletRpcError {
   const message = `Wallet ${method} failed with HTTP ${status}`;
   if (status === 401 || status === 403) return new RemoteWalletRpcError(message, 4100, true);
@@ -789,7 +798,15 @@ function createConnection(config: RemoteConfig) {
         if (error instanceof RemoteWalletRpcError && error.definite && error.code !== -32005) return false;
         throw error;
       }
-      if (!liveConnection(status)) return false;
+      if (!liveConnection(status)) {
+        // The wallet accepted the token but cannot reach its ledger right now
+        // (down or rate limited): the session is not over, so the restore is
+        // retried later like any other request that proved nothing.
+        if (connectedWithoutNetwork(status)) {
+          throw new RemoteWalletRpcError('The wallet is not connected to its network', -32603, false);
+        }
+        return false;
+      }
       owned = true;
       openStream();
       return true;

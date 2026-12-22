@@ -576,6 +576,38 @@ describe('createRemoteWalletAdapter: session storage and restore', () => {
     expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
   });
 
+  it('keeps a saved session when the wallet accepts the token but its network is down at reload, and restores it later', async () => {
+    let networkDown = false;
+    const gw = gateway({
+      status: (_params, auth) => {
+        if (auth !== 'Bearer tok-login') return { connection: { isConnected: false, isNetworkConnected: false } };
+        return networkDown
+          ? { connection: { isConnected: true, isNetworkConnected: false } }
+          : { connection: { isConnected: true, isNetworkConnected: true }, network: { networkId: 'canton:devnet' } };
+      },
+    });
+    const first = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const session = await connectWithLogin(first, gw);
+    first.destroy();
+
+    networkDown = true;
+    const second = makeClient([createRemoteWalletAdapter(OPTIONS)]);
+    const expired = vi.fn();
+    const connected = vi.fn();
+    second.on('session:expired', expired);
+    second.on('session:connected', connected);
+    expect(await second.getActiveSession()).toBeNull();
+    // The wallet still accepts the token: the saved session stays.
+    expect(expired).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SCOPED_KEY)).not.toBeNull();
+
+    networkDown = false;
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(await second.getActiveSession()).toMatchObject({ sessionId: session.sessionId, partyId: PARTY });
+    expect(expired).not.toHaveBeenCalled();
+  });
+
   it('reports a rate limited ledger read (HTTP 429) as RATE_LIMITED and keeps the session', async () => {
     const gw = gateway({ ledgerApi: () => new Response('Too Many Requests', { status: 429 }) });
     const client = makeClient([createRemoteWalletAdapter(OPTIONS)]);
