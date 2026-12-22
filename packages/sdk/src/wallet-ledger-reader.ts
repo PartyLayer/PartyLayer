@@ -1,5 +1,5 @@
 import { parseLedgerBody, readLedgerOffset } from './ledger-response';
-import { detectNetworkMismatch, isCantonUpdateId, RateLimitedError, rateLimitSignal, isUnknownNetworkReport, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
+import { detectNetworkMismatch, isCantonUpdateId, jsonRpcError, RateLimitedError, rateLimitSignal, isUnknownNetworkReport, toCAIP2Network, parseTokenHoldingV1, parseTokenHoldingV2, type TokenHolding, type TokenHoldingV2, type TokenHoldingV2Ref, type Session, type TokenHoldingRef, type TxReceipt } from '@partylayer/core';
 
 /** The authenticated wallet owns transport and authorization. No participant credentials are accepted. */
 export interface WalletLedgerClient {
@@ -139,6 +139,33 @@ export type CommandResolution =
    */
   | { status: 'failed'; reason: string; code?: number }
   | { status: 'unknown'; reason: string };
+
+/**
+ * Codes that say the wallet does not serve a method: JSON-RPC method not
+ * found (-32601), CIP-0103 unsupported method (4200) and method not
+ * supported (-32004).
+ */
+const UNSUPPORTED_METHOD_CODES = new Set([-32601, 4200, -32004]);
+
+/**
+ * Whether a failed read says the wallet does not serve the resource at all
+ * (an unsupported method or capability, an HTTP 404), rather than that this
+ * read failed (a rate limit, a timeout, an outage).
+ */
+function unsupportedRead(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const e = current as { code?: unknown; message?: unknown; ledgerCode?: unknown; data?: unknown; cause?: unknown };
+    if (e.code === 'CAPABILITY_NOT_SUPPORTED') return true;
+    const rpc = jsonRpcError(current);
+    if (rpc && UNSUPPORTED_METHOD_CODES.has(rpc.code)) return true;
+    if (typeof e.ledgerCode === 'number' && UNSUPPORTED_METHOD_CODES.has(e.ledgerCode)) return true;
+    const status = e.data && typeof e.data === 'object' ? (e.data as { status?: unknown }).status : undefined;
+    if (status === 404 || (typeof e.message === 'string' && /\bHTTP 404\b/.test(e.message))) return true;
+    current = e.cause;
+  }
+  return false;
+}
 
 /**
  * gRPC codes whose completion proves the submission did not commit and was not
@@ -423,11 +450,23 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
     // A page shorter than `limit` does not prove the stream caught up: a proxy
     // may cap its pages. The first short page reads the ledger end once, and
     // paging goes on until the completions reach it. A wallet that does not
-    // serve the ledger end keeps the old rule: a short page is the end.
+    // serve the ledger end keeps the old rule: a short page is the end. A
+    // ledger end read that failed this time (rate limited, an outage) proves
+    // nothing: the search ends unknown, never failed.
     let ledgerEnd: number | null | undefined;
-    const readEnd = async (): Promise<number | null> => {
-      if (ledgerEnd === undefined) {
-        try { ledgerEnd = readLedgerOffset(await request('/v2/state/ledger-end')); } catch { ledgerEnd = null; }
+    let endUnreadable: string | undefined;
+    const readEnd = async (): Promise<number | null | undefined> => {
+      if (ledgerEnd === undefined && endUnreadable === undefined) {
+        let answer: unknown;
+        try {
+          answer = await request('/v2/state/ledger-end');
+        } catch (error) {
+          if (unsupportedRead(error)) return (ledgerEnd = null);
+          endUnreadable = `The ledger end could not be read${rateLimitSignal(error) ? ' (rate limited)' : ''}, so later completions may not have been read`;
+          return undefined;
+        }
+        // An answer without a usable offset: the wallet does not serve it.
+        try { ledgerEnd = readLedgerOffset(answer); } catch { ledgerEnd = null; }
       }
       return ledgerEnd;
     };
@@ -481,7 +520,8 @@ export function createScopedLedgerReader(client: WalletLedgerClient, options: Wa
       }
       if (rows.length < limit) {
         const end = await readEnd();
-        if (end === null || next >= end) return conclude('No completion for this command yet');
+        if (endUnreadable !== undefined) return { status: 'unknown', reason: endUnreadable };
+        if (end === null || end === undefined || next >= end) return conclude('No completion for this command yet');
       }
       offset = next;
     }

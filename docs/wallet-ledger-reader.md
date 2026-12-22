@@ -99,7 +99,10 @@ update id, so the reader searches the completions (with `beginExclusive`) or
 answers `unknown`, and never throws for it. The search keeps paging past a page
 a proxy capped below `limit`, until the completions reach the ledger end; tune
 it with `confirmTransaction({ completions: { limit, streamIdleTimeoutMs,
-maxPages } })` (defaults 100, 500 ms and 20). Without `beginExclusive`, or with a missing/private command id, the
+maxPages } })` (defaults 100, 500 ms and 20). When that ledger end cannot be
+read (rate limited, or no answer), the search ends `unknown` and says so, never
+`failed`; a wallet that does not serve the ledger end at all ends the search at
+the first short page. Without `beginExclusive`, or with a missing/private command id, the
 answer stays `unknown`; it is never replaced by a local UI id. OneSwap's hosted
 protocol does not carry the app's command id to the wallet, so `resolveCommand`
 cannot find a OneSwap command by that id; rely on the receipt's update id or a
