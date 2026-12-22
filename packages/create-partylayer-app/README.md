@@ -50,7 +50,7 @@ import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 </PartyLayerKit>
 ```
 
-Reviewed wallet runtimes come with the kit. Network/channel selection and wallet capabilities control availability. Vala requires Devnet with `channel="beta"`; Select the dApp network in Send Connect. WalletConnect requires your project ID and Bron requires OAuth/API configuration. No additional per-wallet package installation is required.
+Reviewed wallet runtimes come with the kit. Network/channel selection and wallet capabilities control availability. Vala is on Devnet and Mainnet. In the Send Connect browser extension, select the same network as the dApp. WalletConnect requires your project ID and Bron requires OAuth/API configuration. No additional per-wallet package installation is required.
 
 ## CLI options
 

@@ -16,7 +16,7 @@ candidate code, not live wallet or ledger acceptance. Review date: 2026-10-24.
 | Cauri | Unavailable | Official generic provider accepts application-prepared commands, not this kit intent-level verb. |
 | Walley | Unavailable | Official generic provider accepts application-prepared commands, not this kit intent-level verb. |
 | OneSwap V2 | Unavailable | Generic command execution is separate from OneSwap's protocol/API swap lifecycle. |
-| Vala | Unavailable | Devnet beta generic command execution; valid transaction acceptance remains open. |
+| Vala | Unavailable | Devnet and Mainnet beta generic command execution; valid transaction acceptance remains open. |
 | WalletConnect | Unavailable | Supported CIP methods are negotiated with the paired wallet; no universal intent-level transfer verb. |
 | Cantor8 | Unavailable | The shipped SDK integration cannot establish this API's required exact-amount/ledger-result contract from its transfer API. Generic compatibility submission returns a command acknowledgement; do not treat it as confirmation. |
 | Bron | Unavailable | Submission is not implemented by the current enterprise signer integration. |

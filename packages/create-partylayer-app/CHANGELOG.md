@@ -5,6 +5,7 @@
 ### Patch Changes
 
 - New projects install `@partylayer/sdk` ^0.26.0, the release that reports a wallet ledger proxy's rate limit as `RATE_LIMITED` and sends identical concurrent wallet reads once.
+- The README and each template's README say Vala is on Devnet and Mainnet. They no longer tell you to select the beta channel for it, which Vala has not needed since it moved to the stable catalog.
 
 ## 0.7.7
 

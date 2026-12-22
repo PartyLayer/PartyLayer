@@ -2,9 +2,9 @@
   "metadata": {
     "registryVersion": "1.0.0",
     "schemaVersion": "1.0.0",
-    "publishedAt": "2026-12-22T12:00:00Z",
+    "publishedAt": "2026-12-22T12:30:00Z",
     "channel": "beta",
-    "sequence": 25,
+    "sequence": 26,
     "publisher": "PartyLayer"
   },
   "wallets": [
@@ -358,9 +358,9 @@
       "name": "Vala Wallet",
       "beta": true,
       "description": "Vala is a non-custodial web wallet that serves as your primary gateway to Canton apps.",
-      "homepage": "https://dev.vala-wallet.cc",
+      "homepage": "https://vala-wallet.cc",
       "icon": "https://registry.partylayer.xyz/wallets/vala-logo.png",
-      "supportedNetworks": ["devnet"],
+      "supportedNetworks": ["devnet", "mainnet"],
       "capabilities": {
         "signMessage": true,
         "signTransaction": false,
@@ -376,7 +376,8 @@
         "transport": "discovery-adapter",
         "config": { "providerId": "vala" },
         "networkHosts": {
-          "devnet": "https://dev.vala-wallet.cc"
+          "devnet": "https://dev.vala-wallet.cc",
+          "mainnet": "https://vala-wallet.cc"
         }
       },
       "sdkVersion": ">=0.1.0",

@@ -95,7 +95,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
-| Vala Wallet | devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
+| Vala Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
@@ -104,7 +104,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 
 A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.
 
-Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are in the stable catalog and marked beta (`wallet.metadata.beta === 'true'`). The [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md) records integration paths, reviewed versions and restrictions.
+Vala (Devnet, Mainnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are in the stable catalog and marked beta (`wallet.metadata.beta === 'true'`). The [integration matrix](https://github.com/PartyLayer/PartyLayer/blob/main/docs/wallet-cip0103-matrix.md) records integration paths, reviewed versions and restrictions.
 
 A Splice Wallet Gateway or another remote CIP-0103 wallet reached by URL needs no second discovery client: pass `createRemoteWalletAdapter({ id, name, url, networks })` in `additionalAdapters`. See [wallet gateways and saved wallet URLs](https://partylayer.xyz/docs/generic-bridge#wallet-gateways-and-saved-wallet-urls).
 
