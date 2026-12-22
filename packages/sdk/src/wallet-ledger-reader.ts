@@ -141,16 +141,20 @@ export type CommandResolution =
   | { status: 'unknown'; reason: string };
 
 /**
- * Codes that say the wallet does not serve a method: JSON-RPC method not
- * found (-32601), CIP-0103 unsupported method (4200) and method not
- * supported (-32004).
+ * Codes that say the wallet will not serve a method, now or on a retry:
+ * JSON-RPC method not found (-32601), CIP-0103 unsupported method (4200),
+ * method not supported (-32004), a refused scope (4100) and an invalid
+ * request (-32600, a remote gateway's HTTP 400).
  */
-const UNSUPPORTED_METHOD_CODES = new Set([-32601, 4200, -32004]);
+const UNSUPPORTED_METHOD_CODES = new Set([-32601, 4200, -32004, 4100, -32600]);
+/** HTTP statuses that refuse a resource for good, unlike a 429, a 5xx or no answer. */
+const UNSERVED_HTTP_STATUSES = new Set([400, 403, 404, 405, 501]);
 
 /**
  * Whether a failed read says the wallet does not serve the resource at all
- * (an unsupported method or capability, an HTTP 404), rather than that this
- * read failed (a rate limit, a timeout, an outage).
+ * (an unsupported method or capability, a refused scope, an HTTP 400, 403,
+ * 404, 405 or 501), rather than that this read failed (a rate limit, a
+ * timeout, an outage).
  */
 function unsupportedRead(error: unknown): boolean {
   let current: unknown = error;
@@ -161,7 +165,9 @@ function unsupportedRead(error: unknown): boolean {
     if (rpc && UNSUPPORTED_METHOD_CODES.has(rpc.code)) return true;
     if (typeof e.ledgerCode === 'number' && UNSUPPORTED_METHOD_CODES.has(e.ledgerCode)) return true;
     const status = e.data && typeof e.data === 'object' ? (e.data as { status?: unknown }).status : undefined;
-    if (status === 404 || (typeof e.message === 'string' && /\bHTTP 404\b/.test(e.message))) return true;
+    if (typeof status === 'number' && UNSERVED_HTTP_STATUSES.has(status)) return true;
+    const httpStatus = typeof e.message === 'string' ? /\bHTTP (\d{3})\b/.exec(e.message)?.[1] : undefined;
+    if (httpStatus && UNSERVED_HTTP_STATUSES.has(Number(httpStatus))) return true;
     current = e.cause;
   }
   return false;

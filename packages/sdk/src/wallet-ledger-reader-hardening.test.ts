@@ -96,6 +96,12 @@ describe('C3b: a ledger end that could not be read', () => {
       .resolves.toEqual({ status: 'unknown', reason: 'The ledger end could not be read (rate limited), so later completions may not have been read' });
   });
 
+  it('is unknown, never failed, when the ledger end read answers a server error (HTTP 503)', async () => {
+    routeEndFailure(new Error('Ledger API request failed with HTTP 503'));
+    await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
+      .resolves.toMatchObject({ status: 'unknown' });
+  });
+
   it('is unknown, never failed, when the ledger end read fails for another reason', async () => {
     routeEndFailure(new TypeError('Failed to fetch'));
     await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
@@ -106,6 +112,9 @@ describe('C3b: a ledger end that could not be read', () => {
     ['an HTTP 404', new Error('Ledger API request failed with HTTP 404')],
     ['method not found (-32601)', Object.assign(new Error('Method not found'), { code: -32601 })],
     ['an unsupported method (4200)', Object.assign(new Error('Unsupported method'), { code: 4200 })],
+    ['a refused scope (4100)', Object.assign(new Error('Unauthorized'), { code: 4100 })],
+    ['an invalid request (-32600)', Object.assign(new Error('Invalid request'), { code: -32600 })],
+    ['an HTTP 403', new Error('Wallet ledgerApi failed with HTTP 403')],
   ])('keeps the short-page rule when the wallet does not serve the ledger end (%s)', async (_name, endError) => {
     routeEndFailure(endError);
     await expect(createWalletLedgerReader(client, options).resolveCommand({ commandId: 'cmd-1', submissionId: 's1', limit: 100 }))
