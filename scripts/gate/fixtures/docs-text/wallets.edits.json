@@ -15,7 +15,7 @@
     },
     {
       "field": "description",
-      "to": "The 14 Canton wallets in the PartyLayer registry: networks, capabilities and setup for each, CIP-0103 auto-detection, and custom wallet integrations.",
+      "to": "The 15 Canton wallets in the PartyLayer registry: networks, capabilities and setup for each, CIP-0103 auto-detection, and custom wallet integrations.",
       "reason": "The description named 5 of 14 wallets and led with adapters."
     }
   ],

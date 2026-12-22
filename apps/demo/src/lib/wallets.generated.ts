@@ -147,4 +147,13 @@ export const GENERATED_WALLETS: GeneratedWallet[] = [
     optIn: false,
     adapter: "grofty-announce",
   },
+  {
+    id: 'fordefi',
+    name: "Fordefi",
+    networks: ['mainnet'],
+    additionalNetworks: [],
+    capabilities: { signMessage: true, signTransaction: false, submitTransaction: true, ledgerApi: true, restore: true, events: true },
+    optIn: false,
+    adapter: "fordefi-announce",
+  },
 ];

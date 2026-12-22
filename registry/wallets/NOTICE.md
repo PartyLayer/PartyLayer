@@ -17,6 +17,7 @@ obtain your own permission from each mark's owner before redistributing these fi
 | cauri.svg | Cauri Wallet |
 | console.png | Console Wallet |
 | ekiden.png | Ekiden Wallet. From the official Chrome Web Store extension. |
+| fordefi.svg | Fordefi. The mark the reference CIP-0103 dApp SDK uses (`app.fordefi.com/favicon.svg`). |
 | grofty-wallet.png | Grofty Wallet. Supplied by the wallet team in [PR #289](https://github.com/PartyLayer/PartyLayer/pull/289). |
 | loop.svg | 5N Loop |
 | nightly.png | Nightly |

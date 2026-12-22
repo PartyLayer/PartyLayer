@@ -99,6 +99,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | Ekiden Wallet | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Supanova Wallet | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Grofty Wallet | mainnet | signMessage, submitTransaction, restore, events | No | Included |
+| Fordefi | mainnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 <!-- WALLETS:END -->
 
 A network marked *(additional)* comes from the registry entry's `additionalNetworks`: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only `supportedNetworks` do not list it.

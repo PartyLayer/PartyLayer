@@ -107,6 +107,27 @@ export const WALLET_NOTES: Record<string, WalletNote> = {
     ],
     troubleshooting: [],
   },
+  fordefi: {
+    summary:
+      'Connect to the Fordefi browser extension through standard CIP-0103 browser discovery on Mainnet. The extension announces itself as fordefi, the id the reference dApp SDK lists. The entry is marked beta until it is tested with a live Fordefi vault.',
+    installPackage: '',
+    construct: '',
+    requiresConfig: false,
+    connectionFlow:
+      'The kit matches the installed extension by its announced id and connects to its provider. Account access, message signing and transaction approval follow the policies of the Fordefi organization.',
+    transportImplication:
+      'On desktop Chromium browsers the picker links to the Chrome Web Store. A Canton vault in a Fordefi organization is needed before connecting; Fordefi enables Canton vaults on request.',
+    notAvailable: [
+      { what: 'Devnet and Testnet', why: 'Fordefi documents Canton support on Mainnet only.' },
+    ],
+    gotchas: [
+      {
+        title: 'Approvals can wait on organization policy',
+        body: 'A transaction may need approvers in the Fordefi organization before it is signed. Keep the returned update ID or an unknown outcome as it is, and reconcile it rather than submitting again.',
+      },
+    ],
+    troubleshooting: [],
+  },
   vala: {
     summary:
       'Vala is available as a Devnet beta through its published ProviderAdapter. PartyLayer wraps the official factory through the generic discovery bridge; the registry supplies the wallet host. Select the beta channel to use this integration.',
