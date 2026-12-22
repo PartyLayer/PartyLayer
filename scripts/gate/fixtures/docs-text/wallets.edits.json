@@ -182,21 +182,25 @@
       ]
     },
     {
-      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column.",
+      "reason": "Generated wallet table: the registry-backed table now shows how each wallet connects (CIP-0103 announce, official provider SDK, or a dedicated integration) and its setup, instead of an Opt-in column. Fordefi's row is added after Grofty's, so this hunk also carries Grofty's row.",
       "remove": [
         "No"
       ],
       "add": [
-        "CIP-0103, through its official provider SDK"
+        "CIP-0103, through its official provider SDK",
+        "Included",
+        "Grofty Wallet (Beta)",
+        "mainnet",
+        "CIP-0103, announced in the browser"
       ]
     },
     {
-      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "reason": "Generated wallet table: Fordefi (Beta) is listed from the stable registry, after Grofty Wallet.",
       "remove": [
         "Grofty Wallet"
       ],
       "add": [
-        "Grofty Wallet (Beta)"
+        "Fordefi (Beta)"
       ]
     },
     {
@@ -262,16 +266,33 @@
       ]
     },
     {
-      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry.",
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry. Grofty's capability row is now followed by Fordefi's.",
       "remove": [
         "Grofty Wallet"
       ],
       "add": [
-        "Grofty Wallet (Beta)"
+        "Grofty Wallet (Beta)",
+        "supported"
       ]
     },
     {
-      "reason": "Heading case. The restore column means PartyLayer attempts a resume; Nightly and OneSwap do not resume (the page's own notes), so the header and the note say so. Plainer wording ('native announce path', 'default catalog'). Plainer wording ('the default catalog connects'). Plainer wording ('official CIP-0103 announce discovery'). Fixes a missing space. The suggestion to send Bron-signed commands through ledgerApi's submit-and-wait is not provable from the code and bypasses PartyLayer's submission guards. The restore note explains the restore-attempt column. New verification section: how to read capabilities at runtime (task-page order). Heading as a question; the example is a complete component and no longer sets walletConnect without saying why. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names.",
+      "reason": "Generated capability table: the first cell of the row after Grofty's; Fordefi (Beta) is listed from the stable registry.",
+      "remove": [],
+      "add": [
+        "none"
+      ]
+    },
+    {
+      "reason": "Generated capability table: Fordefi (Beta) is listed from the stable registry, after Grofty Wallet.",
+      "remove": [],
+      "add": [
+        "Fordefi (Beta)",
+        "supported",
+        "supported"
+      ]
+    },
+    {
+      "reason": "Heading case. The restore column means PartyLayer attempts a resume; Nightly and OneSwap do not resume (the page's own notes), so the header and the note say so. Plainer wording ('native announce path', 'default catalog'). Plainer wording ('the default catalog connects'). Plainer wording ('official CIP-0103 announce discovery'). Fixes a missing space. The suggestion to send Bron-signed commands through ledgerApi's submit-and-wait is not provable from the code and bypasses PartyLayer's submission guards. The restore note explains the restore-attempt column. New verification section: how to read capabilities at runtime (task-page order). Heading as a question; the example is a complete component and no longer sets walletConnect without saying why. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names. The last cells of Fordefi's capability row come first.",
       "remove": [
         "Capability Notes",
         "Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError pointing you at this fix.",
@@ -284,6 +305,8 @@
         "Adding Bron (Enterprise)"
       ],
       "add": [
+        "supported",
+        "supported",
         "Capability notes",
         "Loop / Nightly / Send, signTransaction: these wallets combine signing and submission into a single step. Use submitTransaction directly instead of the separate sign-then-submit pattern. Calling signTransaction on any of them throws CapabilityNotSupportedError (CAPABILITY_NOT_SUPPORTED).",
         "Send: connects through the CIP-0103 announce path. In the Send Connect browser extension, select Devnet, Testnet or Mainnet to match the dApp; Send Connect handles login and passkey approval. See the Send guide.",

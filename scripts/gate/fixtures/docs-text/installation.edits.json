@@ -95,7 +95,7 @@
       ]
     },
     {
-      "reason": "Heading as a question; 'Send Connect' is explained as Send's browser extension; links to PartyLayerKit and Wallets.",
+      "reason": "Heading as a question; 'Send Connect' is explained as Send's browser extension; links to PartyLayerKit and Wallets. Heading as a question; the provider link points to the CIP-0103 page and the generic bridge guide. Fordefi (Mainnet) joins the Beta wallets, read from the registry.",
       "remove": [
         "The CLI creates the project and installs dependencies. Use next-ssr for Next.js. Vue/Nuxt, vanilla TypeScript and two demo vertical templates are also available; see the CLI guide.",
         "Recover a dependency installation failure",
@@ -105,18 +105,8 @@
         "code: npm run dev",
         "Use the package manager you selected. With --no-install, these installation steps are intentionally left to you.",
         "Wallet setup",
-        "Default runtimes are included and load as needed. Network and registry channel filter the catalog."
-      ],
-      "add": [
-        "The CLI creates the project and installs dependencies. Use --template next-ssr for Next.js. Vue and Nuxt, vanilla TypeScript and two demo templates (tokenization and delivery-versus-payment) are also available; see the CLI guide.",
-        "To check an existing app without changing it, run npx create-partylayer-app@latest --doctor .. It reports package, peer and Node.js compatibility offline. See Diagnose an existing application.",
-        "How do I configure wallets?",
-        "The wallet runtimes are included and load when needed. The network and the registry channel filter the wallet list."
-      ]
-    },
-    {
-      "reason": "Heading as a question; the provider link points to the CIP-0103 page and the generic bridge guide.",
-      "remove": [
+        "Default runtimes are included and load as needed. Network and registry channel filter the catalog.",
+        "Beta wallets: Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet) and Grofty (Mainnet) are included and marked Beta.",
         "Send: Select the same network in Send Connect and the dApp.",
         "WalletConnect: your project ID through walletConnect.",
         "Bron: your OAuth/API configuration through bron.",
@@ -125,6 +115,11 @@
         "Other application stacks"
       ],
       "add": [
+        "The CLI creates the project and installs dependencies. Use --template next-ssr for Next.js. Vue and Nuxt, vanilla TypeScript and two demo templates (tokenization and delivery-versus-payment) are also available; see the CLI guide.",
+        "To check an existing app without changing it, run npx create-partylayer-app@latest --doctor .. It reports package, peer and Node.js compatibility offline. See Diagnose an existing application.",
+        "How do I configure wallets?",
+        "The wallet runtimes are included and load when needed. The network and the registry channel filter the wallet list.",
+        "Beta wallets: Vala (Devnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are included and marked Beta.",
         "Send: in the Send Connect browser extension, select the same Canton network as your dApp.",
         "WalletConnect: pass your project ID through walletConnect.",
         "Bron: pass your OAuth and API configuration through bron.",
