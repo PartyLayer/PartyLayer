@@ -51,3 +51,18 @@ it('fails at once on another refusal (HTTP 404), with the status in the message'
   await expect(client().pollRequestStatus('req-1', 1000, 5)).rejects.toThrow(/HTTP 404/);
   expect(fetcher).toHaveBeenCalledOnce();
 });
+
+it('does not retry a failing token getter or other bug, only an unanswered request', async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json(approved));
+  vi.stubGlobal('fetch', fetcher);
+  const getAccessToken = vi.fn(async (): Promise<string> => { throw new TypeError("Cannot read properties of undefined (reading 'token')"); });
+  const broken = new BronApiClient({ baseUrl: 'https://bron.example/api', getAccessToken });
+  await expect(broken.pollRequestStatus('req-1', 1000, 5)).rejects.toThrow(/Cannot read properties/);
+  expect(getAccessToken).toHaveBeenCalledOnce();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('names the last refused status read when the deadline passes', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('Service Unavailable', { status: 503 })));
+  await expect(client().pollRequestStatus('req-1', 40, 5)).rejects.toThrow(/Polling timeout; last status read failed: .*HTTP 503/);
+});

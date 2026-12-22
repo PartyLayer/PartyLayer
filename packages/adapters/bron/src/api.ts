@@ -70,14 +70,22 @@ class BronStatusHttpError extends Error {
   }
 }
 
+/** The status request was never answered: fetch itself rejected (offline, DNS, CORS). */
+class BronStatusNetworkError extends Error {
+  constructor(cause: unknown) {
+    super(`Failed to get request status: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = 'BronStatusNetworkError';
+  }
+}
+
 /**
  * A status read worth repeating: a rate limit (429), a server error (5xx) or
- * a request that never got an answer. Any other 4xx is final.
+ * a request that never got an answer. Any other 4xx, and any other error (a
+ * failing token getter, a bug), is final.
  */
 function transientStatusError(error: unknown): boolean {
   if (error instanceof BronStatusHttpError) return error.status === 429 || error.status >= 500;
-  // fetch rejects with a TypeError when the request could not be sent.
-  return error instanceof TypeError;
+  return error instanceof BronStatusNetworkError;
 }
 
 /**
@@ -169,16 +177,20 @@ export class BronApiClient {
    */
   async getRequestStatus(requestId: string): Promise<BronRequestStatus> {
     const headers = await this.getHeaders();
-    const response = await fetch(`${this.config.baseUrl}/signatures/${requestId}`, {
-      method: 'GET',
-      headers,
-    });
+    const url = `${this.config.baseUrl}/signatures/${requestId}`;
+    let response: Response;
+    try {
+      response = await fetch(url, { method: 'GET', headers });
+    } catch (error) {
+      // Only the request itself failing is worth repeating, not a bug around it.
+      throw new BronStatusNetworkError(error);
+    }
 
     if (!response.ok) {
       const error = await response.text();
       // The status stays in the message and on the error: polling repeats a
       // 429 or a 5xx, and stops at any other refusal.
-      const retryAfter = response.headers.get('Retry-After')?.trim();
+      const retryAfter = response.headers?.get('Retry-After')?.trim();
       throw new BronStatusHttpError(
         `Failed to get request status with HTTP ${response.status}: ${error}`,
         response.status,
@@ -254,6 +266,7 @@ export class BronApiClient {
   ): Promise<BronRequestStatus> {
     const startTime = Date.now();
 
+    let lastError: unknown;
     while (Date.now() - startTime < timeoutMs) {
       let waitMs = intervalMs;
       try {
@@ -264,6 +277,7 @@ export class BronApiClient {
         }
       } catch (error) {
         if (!transientStatusError(error)) throw error;
+        lastError = error;
         if (error instanceof BronStatusHttpError && error.retryAfterMs !== undefined) {
           waitMs = Math.max(intervalMs, error.retryAfterMs);
         }
@@ -275,6 +289,9 @@ export class BronApiClient {
       await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, remainingMs)));
     }
 
-    throw new Error('Polling timeout');
+    // The deadline passed: keep the last refusal, so a run of 429s or 5xx is not reported as plain slowness.
+    throw lastError instanceof Error
+      ? new Error(`Polling timeout; last status read failed: ${lastError.message}`, { cause: lastError })
+      : new Error('Polling timeout');
   }
 }
