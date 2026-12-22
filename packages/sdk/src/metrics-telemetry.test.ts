@@ -168,6 +168,28 @@ describe('MetricsTelemetryAdapter', () => {
       vi.useRealTimers();
     });
 
+    it('lets a flush started during another one wait for it, so the totals are posted once', async () => {
+      let answer!: (response: Response) => void;
+      const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; }));
+      vi.stubGlobal('fetch', fetchMock);
+      const telemetry = new MetricsTelemetryAdapter({ enabled: true, network: 'devnet', endpoint: ENDPOINT, flushIntervalMs: 0, batchSize: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      telemetry.increment('test_metric');
+      const first = telemetry.flush();
+      const second = telemetry.flush();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      answer(new Response('', { status: 200 }));
+      await Promise.all([first, second]);
+      await telemetry.flush();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      telemetry.increment('test_metric');
+      const third = telemetry.flush();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      answer(new Response('', { status: 200 }));
+      await third;
+      telemetry.destroy();
+    });
+
     it('posts one event once, not again on every later interval', async () => {
       vi.useFakeTimers();
       const fetchMock = vi.fn(async () => new Response('', { status: 200 }));

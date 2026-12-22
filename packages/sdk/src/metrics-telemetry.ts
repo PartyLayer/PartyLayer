@@ -43,6 +43,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   private originHash: string | null = null;
   private initialized = false;
   private initializing: Promise<void> | null = null;
+  /** The flush in flight: a second flush waits for it instead of posting the same totals again. */
+  private flushing: Promise<void> | null = null;
   private destroyed = false;
   
   constructor(config: TelemetryConfig) {
@@ -184,7 +186,12 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   /**
    * Flush buffered metrics to backend
    */
-  async flush(): Promise<void> {
+  flush(): Promise<void> {
+    this.flushing ??= this.runFlush().finally(() => { this.flushing = null; });
+    return this.flushing;
+  }
+
+  private async runFlush(): Promise<void> {
     if (!this.config.enabled) return;
     // Nothing new since the last delivered flush: do not post the same totals again
     if (this.pending === 0) return;
