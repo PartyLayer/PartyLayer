@@ -89,7 +89,13 @@ const RPC_TO_ERROR_CODE: Partial<Record<number, ErrorCode>> = {
   [JSON_RPC_ERRORS.INTERNAL_ERROR]: 'INTERNAL_ERROR',
   [JSON_RPC_ERRORS.METHOD_NOT_FOUND]: 'CAPABILITY_NOT_SUPPORTED',
   [JSON_RPC_ERRORS.RESOURCE_NOT_FOUND]: 'WALLET_NOT_FOUND',
-  [JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE]: 'WALLET_NOT_INSTALLED',
+  // -32002 is "resource unavailable": the reference dApp SDK sends it when the
+  // wallet, or a proxy in front of it, is unavailable or a request timed out
+  // (@canton-network/dapp-sdk 1.12.0 dist/index.js:321 and :901), and so does
+  // PartyLayer's own forward map for TIMEOUT and REGISTRY_FETCH_FAILED. A bare
+  // -32002 therefore says the wallet could not be reached, not that it is
+  // missing; WALLET_NOT_INSTALLED comes back only through `data.originalCode`.
+  [JSON_RPC_ERRORS.RESOURCE_UNAVAILABLE]: 'TRANSPORT_ERROR',
   // -32003 is "rejected by the signing provider or the ledger", for any
   // method. A user's refusal is 4001, never -32003.
   [JSON_RPC_ERRORS.TRANSACTION_REJECTED]: 'TRANSACTION_REJECTED',
@@ -166,7 +172,7 @@ export interface ToPartyLayerErrorOptions {
  * Used by the bridge path when errors from the Provider surface
  * need to flow back into the PartyLayerClient world. Pass the request's
  * `method` when it is known: only a non-submitting method may turn -32002 into
- * the definite WALLET_NOT_INSTALLED.
+ * a definite TRANSPORT_ERROR (the wallet could not be reached).
  */
 export function toPartyLayerError(err: ProviderRpcError, options: ToPartyLayerErrorOptions = {}): PartyLayerError {
   const original = (err.data as { originalCode?: unknown } | null | undefined)?.originalCode;

@@ -96,6 +96,15 @@ export interface RegistryClientOptions {
  */
 const DEFAULT_REGISTRY_URL = 'https://registry.partylayer.xyz';
 
+/**
+ * How long a failed fetch is answered from memory, so callers that read the
+ * catalog several times in a row (listWallets does) send one request to a
+ * registry that is down or rate limiting, not one per read.
+ */
+const FAILED_FETCH_HOLD_MS = 5_000;
+/** The longest a registry's Retry-After may hold back the next fetch. */
+const MAX_RETRY_AFTER_MS = 60_000;
+
 /** Options for a catalog read. */
 export interface RegistryReadOptions {
   /**
@@ -125,6 +134,10 @@ export class RegistryClient {
   private cacheGeneration = 0;
   /** When the last network fetch started; throttles `revalidate: false` reads. */
   private lastNetworkFetchAt = 0;
+  /** The last failed fetch, answered again without a request until `until`. */
+  private recentFailure: { error: unknown; until: number } | null = null;
+  /** A 429's Retry-After from the fetch in progress, in milliseconds. */
+  private retryAfterMs: number | undefined;
 
   // In-memory cache
   private memoryCache: {
@@ -336,6 +349,7 @@ export class RegistryClient {
       }
 
       if (!registryResponse.ok) {
+        if (registryResponse.status === 429) this.retryAfterMs = retryAfterMs(registryResponse);
         await discardBody(registryResponse);
         throw new RegistryFetchFailedError(
           registryUrl,
@@ -448,7 +462,7 @@ export class RegistryClient {
       // If cache is fresh, return it
       if (age < this.cacheTtl) {
         // Trigger background refresh if not already refreshing
-        if (revalidate && !this.memoryCache.refreshPromise) {
+        if (revalidate && !this.memoryCache.refreshPromise && !this.failureHeld()) {
           this.memoryCache.refreshPromise = this.refreshRegistry();
           void this.memoryCache.refreshPromise.catch(() => { /* Error remains available through getStatus(). */ });
         }
@@ -458,7 +472,7 @@ export class RegistryClient {
       // Cache is stale but usable
       if (age < this.staleTtl) {
         // Trigger refresh
-        if (revalidate && !this.memoryCache.refreshPromise) {
+        if (revalidate && !this.memoryCache.refreshPromise && !this.failureHeld()) {
           this.memoryCache.refreshPromise = this.refreshRegistry();
           void this.memoryCache.refreshPromise.catch(() => { /* Error remains available through getStatus(). */ });
         }
@@ -479,7 +493,20 @@ export class RegistryClient {
       return await this.memoryCache.refreshPromise;
     }
 
+    // A fetch that just failed is not repeated yet: answer as it did, from the
+    // last known good catalog when there is one, or with the same error.
+    const failure = this.recentFailure;
+    if (failure && this.failureHeld()) {
+      const lastKnownGood = this.memoryCache.lastKnownGood;
+      if (lastKnownGood && !(failure.error instanceof RegistryVerificationFailedError)) return lastKnownGood.registry;
+      throw failure.error;
+    }
+
     this.lastNetworkFetchAt = Date.now();
+    this.retryAfterMs = undefined;
+    // clearCache() during this fetch starts a new generation: a failure of
+    // this older fetch must not hold back the reads that follow it.
+    const generation = this.cacheGeneration;
     const refreshPromise = (async () => {
       try {
         const { registry, outcome, etag, registryJson } = await this.fetchFromNetwork();
@@ -534,6 +561,7 @@ export class RegistryClient {
         this.memoryCache.lastAttempt = {
           fetchedAt: Date.now(),
         };
+        this.recentFailure = null;
 
         // Update status
         this.updateStatus({
@@ -559,6 +587,12 @@ export class RegistryClient {
 
         return registry;
       } catch (error) {
+        if (generation === this.cacheGeneration) {
+          this.recentFailure = {
+            error,
+            until: Date.now() + Math.max(FAILED_FETCH_HOLD_MS, Math.min(this.retryAfterMs ?? 0, MAX_RETRY_AFTER_MS)),
+          };
+        }
         // Update last attempt
         this.memoryCache.lastAttempt = {
           fetchedAt: Date.now(),
@@ -631,6 +665,11 @@ export class RegistryClient {
 
     this.memoryCache.refreshPromise = refreshPromise;
     return await refreshPromise;
+  }
+
+  /** Whether a fetch failed so recently that it is not repeated yet. */
+  private failureHeld(): boolean {
+    return this.recentFailure !== null && Date.now() < this.recentFailure.until;
   }
 
   /**
@@ -774,6 +813,7 @@ export class RegistryClient {
     this.memoryCache.lastAttempt = null;
     this.memoryCache.refreshPromise = null;
     this.lastNetworkFetchAt = 0;
+    this.recentFailure = null;
     this.currentStatus = null;
 
     if (this.storage) {
@@ -794,6 +834,13 @@ export class RegistryClient {
     const now = Date.now();
     return now - this.memoryCache.lastKnownGood.fetchedAt < this.cacheTtl;
   }
+}
+
+/** A numeric Retry-After (seconds) in milliseconds; a date or anything else is ignored. */
+function retryAfterMs(response: Response): number | undefined {
+  const value = response.headers?.get('Retry-After')?.trim();
+  if (!value || !/^\d+$/.test(value)) return undefined;
+  return Number(value) * 1000;
 }
 
 /** Read and drop a response body the client does not use; never throws. */

@@ -62,6 +62,32 @@ export interface BronRequestStatus {
   };
 }
 
+/** A non-ok answer from the status endpoint, with its HTTP status. */
+class BronStatusHttpError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfterMs?: number) {
+    super(message);
+    this.name = 'BronStatusHttpError';
+  }
+}
+
+/** The status request was never answered: fetch itself rejected (offline, DNS, CORS). */
+class BronStatusNetworkError extends Error {
+  constructor(cause: unknown) {
+    super(`Failed to get request status: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = 'BronStatusNetworkError';
+  }
+}
+
+/**
+ * A status read worth repeating: a rate limit (429), a server error (5xx) or
+ * a request that never got an answer. Any other 4xx, and any other error (a
+ * failing token getter, a bug), is final.
+ */
+function transientStatusError(error: unknown): boolean {
+  if (error instanceof BronStatusHttpError) return error.status === 429 || error.status >= 500;
+  return error instanceof BronStatusNetworkError;
+}
+
 /**
  * Bron API client
  */
@@ -151,14 +177,25 @@ export class BronApiClient {
    */
   async getRequestStatus(requestId: string): Promise<BronRequestStatus> {
     const headers = await this.getHeaders();
-    const response = await fetch(`${this.config.baseUrl}/signatures/${requestId}`, {
-      method: 'GET',
-      headers,
-    });
+    const url = `${this.config.baseUrl}/signatures/${requestId}`;
+    let response: Response;
+    try {
+      response = await fetch(url, { method: 'GET', headers });
+    } catch (error) {
+      // Only the request itself failing is worth repeating, not a bug around it.
+      throw new BronStatusNetworkError(error);
+    }
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(`Failed to get request status: ${error}`);
+      // The status stays in the message and on the error: polling repeats a
+      // 429 or a 5xx, and stops at any other refusal.
+      const retryAfter = response.headers?.get('Retry-After')?.trim();
+      throw new BronStatusHttpError(
+        `Failed to get request status with HTTP ${response.status}: ${error}`,
+        response.status,
+        retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : undefined,
+      );
     }
 
     const data = (await response.json()) as {
@@ -217,7 +254,10 @@ export class BronApiClient {
   }
 
   /**
-   * Poll request status until complete
+   * Poll request status until complete. A rate limited (429), failed (5xx) or
+   * unanswered status read is repeated until the deadline, waiting at least
+   * `intervalMs`, or the endpoint's Retry-After when longer; any other
+   * refusal ends the poll at once.
    */
   async pollRequestStatus(
     requestId: string,
@@ -226,17 +266,32 @@ export class BronApiClient {
   ): Promise<BronRequestStatus> {
     const startTime = Date.now();
 
+    let lastError: unknown;
     while (Date.now() - startTime < timeoutMs) {
-      const status = await this.getRequestStatus(requestId);
+      let waitMs = intervalMs;
+      try {
+        const status = await this.getRequestStatus(requestId);
 
-      if (status.status === 'approved' || status.status === 'denied' || status.status === 'expired') {
-        return status;
+        if (status.status === 'approved' || status.status === 'denied' || status.status === 'expired') {
+          return status;
+        }
+      } catch (error) {
+        if (!transientStatusError(error)) throw error;
+        lastError = error;
+        if (error instanceof BronStatusHttpError && error.retryAfterMs !== undefined) {
+          waitMs = Math.max(intervalMs, error.retryAfterMs);
+        }
       }
 
-      // Wait before next poll
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      // Wait before next poll, never past the deadline
+      const remainingMs = timeoutMs - (Date.now() - startTime);
+      if (remainingMs <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, remainingMs)));
     }
 
-    throw new Error('Polling timeout');
+    // The deadline passed: keep the last refusal, so a run of 429s or 5xx is not reported as plain slowness.
+    throw lastError instanceof Error
+      ? new Error(`Polling timeout; last status read failed: ${lastError.message}`, { cause: lastError })
+      : new Error('Polling timeout');
   }
 }

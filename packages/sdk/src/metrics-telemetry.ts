@@ -25,16 +25,6 @@ import type { TelemetryConfig } from './config';
 const SDK_VERSION = '0.3.0';
 
 /**
- * Internal metric event for buffering
- */
-interface MetricEvent {
-  type: 'increment' | 'gauge';
-  metric: string;
-  value: number;
-  timestamp: number;
-}
-
-/**
  * Metrics Telemetry Adapter
  * 
  * Implements TelemetryAdapter interface with metrics-specific functionality.
@@ -42,11 +32,20 @@ interface MetricEvent {
 export class MetricsTelemetryAdapter implements TelemetryAdapter {
   private config: TelemetryConfig;
   private metrics: Map<string, number> = new Map();
-  private buffer: MetricEvent[] = [];
+  /**
+   * Metric changes since the last delivered flush. The payload carries the
+   * totals in `metrics`, so a count is enough: memory stays constant however
+   * long the endpoint refuses.
+   */
+  private pending = 0;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private appIdHash: string | null = null;
   private originHash: string | null = null;
   private initialized = false;
+  private initializing: Promise<void> | null = null;
+  /** The flush in flight: a second flush waits for it instead of posting the same totals again. */
+  private flushing: Promise<void> | null = null;
+  private destroyed = false;
   
   constructor(config: TelemetryConfig) {
     this.config = {
@@ -65,11 +64,15 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   }
   
   /**
-   * Initialize async components (hashing)
+   * Initialize async components (hashing). Runs once: a flush during the
+   * first run waits for it instead of starting a second one.
    */
-  private async initialize(): Promise<void> {
-    if (this.initialized) return;
-    
+  private initialize(): Promise<void> {
+    this.initializing ??= this.runInitialize();
+    return this.initializing;
+  }
+
+  private async runInitialize(): Promise<void> {
     if (this.config.appId) {
       this.appIdHash = await hashForPrivacy(this.config.appId);
     }
@@ -78,8 +81,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
       this.originHash = await hashForPrivacy(window.location.origin);
     }
     
-    // Start flush timer
-    if (this.config.enabled && this.config.flushIntervalMs) {
+    // Start flush timer, unless the adapter was destroyed while hashing
+    if (this.config.enabled && this.config.flushIntervalMs && !this.destroyed) {
       this.flushTimer = setInterval(() => {
         this.flush().catch(console.error);
       }, this.config.flushIntervalMs);
@@ -110,7 +113,7 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
     // Convert event to increment - bypass the increment sampling since we already checked
     const current = this.metrics.get(`event_${event}`) ?? 0;
     this.metrics.set(`event_${event}`, current + 1);
-    this.bufferEvent({ type: 'increment', metric: `event_${event}`, value: 1, timestamp: Date.now() });
+    this.markPending();
     
     // Track any numeric properties as gauges
     if (properties) {
@@ -153,12 +156,7 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
     const current = this.metrics.get(metric) ?? 0;
     this.metrics.set(metric, current + value);
     
-    this.bufferEvent({
-      type: 'increment',
-      metric,
-      value,
-      timestamp: Date.now(),
-    });
+    this.markPending();
   }
   
   /**
@@ -169,22 +167,18 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
     
     this.metrics.set(metric, value);
     
-    this.bufferEvent({
-      type: 'gauge',
-      metric,
-      value,
-      timestamp: Date.now(),
-    });
+    this.markPending();
   }
   
   /**
-   * Buffer an event for batched sending
+   * Count a metric change for batched sending
    */
-  private bufferEvent(event: MetricEvent): void {
-    this.buffer.push(event);
+  private markPending(): void {
+    this.pending++;
     
-    // Flush if batch size reached
-    if (this.config.batchSize && this.buffer.length >= this.config.batchSize) {
+    // Flush once per batch: after a failed send the count stays up, and
+    // each new change must not send again
+    if (this.config.batchSize && this.pending % this.config.batchSize === 0) {
       this.flush().catch(console.error);
     }
   }
@@ -192,12 +186,18 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
   /**
    * Flush buffered metrics to backend
    */
-  async flush(): Promise<void> {
+  flush(): Promise<void> {
+    this.flushing ??= this.runFlush().finally(() => { this.flushing = null; });
+    return this.flushing;
+  }
+
+  private async runFlush(): Promise<void> {
     if (!this.config.enabled) return;
-    if (this.metrics.size === 0) return;
+    // Nothing new since the last delivered flush: do not post the same totals again
+    if (this.pending === 0) return;
     if (!this.config.endpoint) {
-      // No endpoint configured - just clear the buffer
-      this.buffer = [];
+      // No endpoint configured - just clear the count
+      this.pending = 0;
       return;
     }
     
@@ -206,6 +206,8 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
       await this.initialize();
     }
     
+    // Changes made while the request is in flight are left for the next flush
+    const sent = this.pending;
     try {
       const payload = createMetricsPayload({
         sdkVersion: SDK_VERSION,
@@ -215,16 +217,21 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
         originHash: this.originHash ?? undefined,
       });
       
-      await fetch(this.config.endpoint, {
+      const response = await fetch(this.config.endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
       });
+      // Refused (a 429, a 5xx): keep the count, so the next flush sends again
+      if (!response.ok) {
+        console.debug('[PartyLayer Telemetry] Flush failed: HTTP', response.status);
+        return;
+      }
       
-      // Clear buffer on success
-      this.buffer = [];
+      // Delivered: only what this request carried
+      this.pending -= sent;
       // Note: We don't clear metrics - they accumulate until next flush
       // This allows calculating rates (e.g., errors per session)
     } catch (error) {
@@ -245,13 +252,14 @@ export class MetricsTelemetryAdapter implements TelemetryAdapter {
    */
   reset(): void {
     this.metrics.clear();
-    this.buffer = [];
+    this.pending = 0;
   }
   
   /**
    * Destroy the adapter (cleanup timers)
    */
   destroy(): void {
+    this.destroyed = true;
     if (this.flushTimer) {
       clearInterval(this.flushTimer);
       this.flushTimer = null;
