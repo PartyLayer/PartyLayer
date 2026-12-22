@@ -22,6 +22,7 @@
 - **Automatic Caching**: Reduces network requests with configurable TTL
 - **Schema Validation**: Ensures registry entries match expected format
 - **Stale Fallback**: Uses cached data when network is unavailable
+- **Failed Fetch Hold**: A failed fetch is not repeated for 5 seconds, or for a 429's numeric `Retry-After` up to 60 seconds; reads in that time get the cached catalog or the same error. `clearCache()` ends the hold
 
 ---
 
