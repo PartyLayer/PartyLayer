@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectToMockWallet } from './helpers';
+import { waitForHydration } from './helpers/hydration';
 
 // The account button's name is "<Account> party, <ID ending …>" in each catalog; the
 // hint (`party`, isolated with U+2069 in Arabic) is followed by that catalog's comma.
@@ -33,6 +34,8 @@ test.beforeEach(async ({ page }) => {
     await route.fulfill({ status: 200, contentType: 'application/json', json: registry });
   });
   await page.goto('/kit-demo');
+  // The keyboard checks below focus and press server-rendered controls.
+  await waitForHydration(page);
 });
 
 test('wallet dialog keeps Tab inside and restores the opener after Escape', async ({ page }) => {

@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { selectWalletLanguage } from './helpers/language';
+import { waitForHydration } from './helpers/hydration';
 
-test.beforeEach(async ({ page }) => { await page.goto('/kit-demo'); });
+test.beforeEach(async ({ page }) => { await page.goto('/kit-demo'); await waitForHydration(page); });
 
 test('searchable language selection is keyboard accessible and restores focus', async ({ page }) => {
   const trigger = page.getByRole('button', { name: /^Wallet UI language:/ });
