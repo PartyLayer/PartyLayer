@@ -49,7 +49,7 @@ npm run build && npm run preview
 - [@partylayer/vue composables](https://www.npmjs.com/package/@partylayer/vue)
 
 Wallet SDKs are included. Configure the client in `plugins/partylayer.client.ts`:
-Vala needs `network: 'devnet', channel: 'beta'`; Select the dApp network in Send Connect.
+Vala is on Devnet and Mainnet (`network: 'devnet'` or `network: 'mainnet'`). In the Send Connect browser extension, select the same network as the dApp.
 WalletConnect needs your project ID in `NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (see [Enable WalletConnect](#enable-walletconnect-1-minute)); Bron needs OAuth/API
 configuration through `bron`. No per-wallet installation is required.
 

@@ -158,7 +158,7 @@ registry-defined.
 The official Splice token-standard CLI is the canonical reference for these registry
 flows.
 
-Wallet SDKs are included. Vala requires Devnet with `channel="beta"`. WalletConnect needs your project id (see [Enable WalletConnect](#enable-walletconnect-1-minute)); Bron requires OAuth/API configuration through `bron`. No separate wallet SDK installation or registration is needed.
+Wallet SDKs are included. Vala is on Devnet and Mainnet. WalletConnect needs your project id (see [Enable WalletConnect](#enable-walletconnect-1-minute)); Bron requires OAuth/API configuration through `bron`. No separate wallet SDK installation or registration is needed.
 
 The CLI installs dependencies unless `--no-install` was selected. These demo
 backend outcomes do not prove connected-wallet signing or ledger settlement.

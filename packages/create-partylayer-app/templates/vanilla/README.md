@@ -43,7 +43,7 @@ removed. Use `client.disconnect()` for an explicit wallet disconnect.
 Change the `createPartyLayer` options in `src/main.ts`:
 
 - `network: 'devnet'`, `'testnet'` or `'mainnet'` filters the catalog.
-- Vala requires `network: 'devnet', channel: 'beta'`.
+- Vala is on Devnet and Mainnet (`network: 'devnet'` or `network: 'mainnet'`).
 - Select the dApp network in Send Connect.
 - WalletConnect needs your project id in `VITE_WALLETCONNECT_PROJECT_ID` (see [Enable WalletConnect](#enable-walletconnect-1-minute)).
 - Bron needs application-owned OAuth/API configuration through `bron`.

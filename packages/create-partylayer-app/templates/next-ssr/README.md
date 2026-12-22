@@ -32,7 +32,7 @@ Change `network` in `app/providers.tsx`; keep the application name and any serve
 network assumptions aligned. The default is Devnet. Runtime dependencies are included;
 no per-wallet installation or registration is needed.
 
-- Vala: Devnet with `channel="beta"` on `PartyLayerKit`.
+- Vala: Devnet or Mainnet, set with `network` on `PartyLayerKit`.
 - Send Connect uses the network selected in the extension.
 - WalletConnect: your project ID, read from `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (see [Enable WalletConnect](#enable-walletconnect-1-minute)).
 - Bron: your OAuth/API configuration through `bron`.
