@@ -1,0 +1,128 @@
+---
+title: 'Connect a Canton wallet in React'
+navTitle: 'Connect a wallet in React'
+description: 'Connect a Canton wallet in a React or Next.js app, step by step: add the button, read the party, check the network, sign a message and test without a wallet.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+lastVerified: '2026-12-26'
+---
+
+To connect a Canton wallet in React, install `@partylayer/react`, wrap your app in `PartyLayerKit` and render `ConnectButton`. PartyLayer finds the wallets that support your Canton network and gives your app the connected party. This walkthrough builds one small screen, from the button to a signed message.
+
+## Step 1: How do I add a Connect Wallet button? [#connect]
+
+```bash
+npm install @partylayer/react @tanstack/react-query
+```
+
+```tsx title="src/App.tsx"
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+
+export default function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp">
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}
+```
+
+Set `network` to `devnet`, `testnet` or `mainnet`. The picker lists the wallets available there. In Next.js, put this in a file that starts with `'use client'`; the [quick start](/docs/quick-start#step-2) shows where the provider goes in the App Router.
+
+## Step 2: How do I show the connected party? [#account]
+
+Canton identifies a user by a party ID, not an address. `useAccount()` returns it and updates on every connect, wallet switch and disconnect. Render this inside the kit:
+
+```tsx title="src/Account.tsx"
+import { useAccount } from '@partylayer/react';
+
+export function Account() {
+  const { party, isConnected, isReconnecting, networkMismatch } = useAccount();
+
+  if (isReconnecting) return <p>Restoring your wallet session…</p>;
+  if (!isConnected) return <p>Connect a wallet to continue.</p>;
+  if (networkMismatch) return <p>Switch your wallet to {networkMismatch.expected}.</p>;
+  return <p>Connected as {party}</p>;
+}
+```
+
+`isConnected` stays true when the wallet is on another network, so check `networkMismatch` before you show actions. After a reload, the kit restores the session when the wallet allows it, and `isReconnecting` is true while it does.
+
+## Step 3: How do I ask the user to sign a message? [#sign]
+
+```tsx title="src/SignIn.tsx"
+import { useSignMessage } from '@partylayer/react';
+
+export function SignIn({ challenge }: { challenge: string }) {
+  const { signMessage, isSigning, error } = useSignMessage();
+
+  const sign = async () => {
+    const signed = await signMessage({ message: challenge });
+    if (signed) console.log(signed.partyId, signed.signature);
+  };
+
+  return (
+    <>
+      <button onClick={sign} disabled={isSigning}>
+        {isSigning ? 'Check your wallet…' : 'Sign in'}
+      </button>
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+```
+
+`signMessage` returns `null` when the user declines or the wallet fails, and puts the reason in `error`. A signature is not a login on its own: your server creates the challenge and checks the signature. Follow [authentication](/docs/authentication) to do that.
+
+## Step 4: How do I use my own button? [#own-button]
+
+Use the hooks when `ConnectButton` does not fit your design. Call `connect` from a click, because some wallets open a popup that browsers block otherwise.
+
+```tsx title="src/WalletList.tsx"
+import { useConnect, useWallets } from '@partylayer/react';
+
+export function WalletList() {
+  const { wallets } = useWallets();
+  const { connect, isConnecting, error } = useConnect();
+
+  return (
+    <>
+      {wallets.map((wallet) => (
+        <button
+          key={String(wallet.walletId)}
+          disabled={isConnecting}
+          onClick={() => connect({ walletId: wallet.walletId })}
+        >
+          {wallet.name}
+        </button>
+      ))}
+      {error && <p role="alert">{error.message}</p>}
+    </>
+  );
+}
+```
+
+To keep the wallet picker and change only the button, see [ConnectButton](/docs/connect-button#without-connect-button).
+
+## Step 5: How do I test it without a wallet? [#test]
+
+`@partylayer/testing` adds a mock wallet that behaves like a browser extension. Install it, then call this once before the app renders, in development only:
+
+```bash
+npm install --save-dev @partylayer/testing
+```
+
+```ts title="src/mock-wallet.ts"
+import { announceMockWallet } from '@partylayer/testing';
+
+announceMockWallet();
+```
+
+**Mock Wallet** then appears in the picker and approves every request. Pass `scenarios` to make it decline or fail; see [testing](/docs/testing#announce). You can also try the whole flow in the browser with nothing installed, in [PartyLayer Studio](https://studio.partylayer.xyz).
+
+## What comes next? [#next]
+
+- A wallet is missing or does not connect: [troubleshooting](/docs/troubleshooting).
+- Verify who the user is: [authentication](/docs/authentication).
+- Show balances and move tokens: [wallet balances](/docs/wallet-balances) and [token transfers](/docs/token-transfers).
+- Change colors, layout and language: [theming](/docs/theming) and [localization](/docs/localization).
