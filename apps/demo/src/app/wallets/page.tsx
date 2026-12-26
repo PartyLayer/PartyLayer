@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getRegistrySnapshot, CAPABILITY_API } from '../../lib/wallet-directory';
 import { socialMetadata } from '../../lib/og/card';
+import { WALLETS_DIRECTORY } from '../../lib/wallet-seo';
 
 /**
  * /wallets, the Canton wallet directory, generated from the registry.
@@ -11,13 +12,11 @@ import { socialMetadata } from '../../lib/og/card';
  * new registry entry produces a new row on the next build.
  */
 
-const title = 'Canton wallets: registry, transports and capabilities';
-const description =
-  'Wallets and connection options in the PartyLayer registry, with their integration paths, network coverage and SDK capabilities.';
+const { title, description } = WALLETS_DIRECTORY;
 const url = 'https://partylayer.xyz/wallets';
 
 export const metadata: Metadata = {
-  title: { absolute: title },
+  title,
   description,
   alternates: { canonical: url },
   ...socialMetadata({ title, description, url, image: '/og/wallets', alt: 'Canton wallets in the PartyLayer registry' }),
@@ -89,7 +88,7 @@ export default function WalletsDirectoryPage() {
         name: 'What does the transport column mean?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Transport is how a dApp reaches the wallet: a browser extension, a hosted popup, a mobile relay or deep link, a QR flow opened by the wallet SDK, or an enterprise API behind OAuth2. It is not stored in the registry. It is derived from each entry by the registry client, from the adapter transport and installation hints.',
+          text: 'Transport is how a dApp reaches the wallet: a browser extension, a hosted popup, a mobile relay or deep link, a QR flow opened by the wallet SDK, or an enterprise API behind OAuth2. It is not stored in the registry. It is derived from each entry by the registry client, from its transport and installation hints.',
         },
       },
       {
@@ -97,7 +96,7 @@ export default function WalletsDirectoryPage() {
         name: 'Is this list verified?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Each entry is checked against a JSON Schema on every build, and a gate asserts that wallets recorded as CIP-0103 native keep that flag. The registry is not cryptographically signed today. Capability flags describe what the PartyLayer adapter supports, not what a wallet vendor offers through their own SDK.',
+          text: 'Each entry is checked against a JSON Schema on every build, and a gate asserts that wallets recorded as CIP-0103 native keep that flag. The registry is not cryptographically signed today. Capability flags describe what the PartyLayer integration supports, not what a wallet vendor offers through their own SDK.',
         },
       },
     ],
@@ -115,10 +114,10 @@ export default function WalletsDirectoryPage() {
       />
 
       <h1 style={{ fontSize: 36, lineHeight: 1.15, margin: '0 0 16px', letterSpacing: '-0.02em' }}>
-        Canton wallets
+        Supported Canton wallets
       </h1>
       <p style={{ fontSize: 18, color: t.slate600, maxWidth: '62ch', margin: '0 0 8px' }}>
-        Every wallet in the PartyLayer registry, with how a dApp reaches it, which adapter package
+        Every wallet in the PartyLayer registry, with how a dApp reaches it, which package
         drives it, and which capability flags map to which SDK calls.
       </p>
       <p style={{ fontSize: 15, color: t.slate500, maxWidth: '62ch', margin: '0 0 28px' }}>
@@ -171,7 +170,7 @@ export default function WalletsDirectoryPage() {
           registry carries <strong>no cryptographic signature today</strong>: the tooling exists in
           the repository but no signature ships with the published file, so do not read this list as
           cryptographically attested. Capability flags describe{' '}
-          <strong>what the PartyLayer adapter supports</strong>, which is not the same as what a
+          <strong>what the PartyLayer integration supports</strong>, which is not the same as what a
           wallet vendor offers through their own SDK. For that, follow the wallet&apos;s own site.
         </p>
       </section>
@@ -262,8 +261,8 @@ export default function WalletsDirectoryPage() {
       {/* Capability matrix */}
       <h2 style={{ fontSize: 24, margin: '0 0 8px' }}>Capabilities, and the call each one enables</h2>
       <p style={{ fontSize: 15, color: t.slate600, maxWidth: '62ch', margin: '0 0 16px' }}>
-        A flag here is a statement about the PartyLayer adapter for that wallet. Where a flag is
-        false, the corresponding call has no path through that adapter, so decide before you offer
+        A flag here is a statement about the PartyLayer integration for that wallet. Where a flag is
+        false, the corresponding call has no path through that integration, so decide before you offer
         the wallet in a picker rather than after a user selects it.
       </p>
       <div style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 36 }}>
@@ -322,8 +321,8 @@ export default function WalletsDirectoryPage() {
           nothing.
         </li>
         <li>
-          <Link href="/docs/wallets">Wallets and adapters</Link> covers registering adapters,
-          discovery and writing your own.
+          <Link href="/docs/wallets">Wallet integration guide</Link> covers setup, discovery and
+          custom wallet integrations.
         </li>
         <li>
           <Link href="/docs/cip-0103">CIP-0103 provider</Link> is the standard most of these wallets
@@ -331,7 +330,7 @@ export default function WalletsDirectoryPage() {
         </li>
         <li>
           <Link href="/docs/generic-bridge">Generic bridge</Link> explains how a CIP-0103 wallet
-          works with no adapter at all.
+          works with no wallet-specific code.
         </li>
       </ul>
     </>

@@ -6,7 +6,7 @@
  */
 import { ogCard } from '@/src/lib/og/card';
 import { getAllWalletIds, getWallet } from '@/src/lib/wallet-directory';
-import { walletSeo } from '@/src/lib/wallet-seo';
+import { WALLETS_DIRECTORY, walletSeo } from '@/src/lib/wallet-seo';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
@@ -20,8 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id?
   if (!id) {
     return ogCard({
       section: 'Wallets',
-      title: 'Canton wallets: registry, transports and capabilities',
-      description: 'Wallets and connection options in the PartyLayer registry, with their integration paths, network coverage and SDK capabilities.',
+      ...WALLETS_DIRECTORY,
       path: '/wallets',
     });
   }

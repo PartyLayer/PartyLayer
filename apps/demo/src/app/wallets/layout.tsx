@@ -46,7 +46,10 @@ export default function WalletsLayout({ children }: { children: ReactNode }) {
             Docs
           </Link>
           <Link href="/docs/quick-start" style={{ color: t.slate600, textDecoration: 'none' }}>
-            Quick Start
+            Quick start
+          </Link>
+          <Link href="/kit-demo" style={{ color: t.slate600, textDecoration: 'none' }}>
+            Demo
           </Link>
         </nav>
       </header>
@@ -66,7 +69,7 @@ export default function WalletsLayout({ children }: { children: ReactNode }) {
         <p style={{ margin: 0 }}>
           Generated from the PartyLayer wallet registry.{' '}
           <Link href="/docs/wallets" style={{ color: t.slate600 }}>
-            Wallets and adapters
+            Wallet integration guide
           </Link>
           {' · '}
           <Link href="/docs/cip-0103" style={{ color: t.slate600 }}>

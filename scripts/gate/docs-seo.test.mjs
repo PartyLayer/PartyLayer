@@ -6,6 +6,8 @@
  *   twitter:card is summary_large_image. Next.js replaces a parent's
  *   openGraph/twitter objects, so a route that sets them without an image
  *   silently loses its card; this catches that.
+ * - The landing header links to pages, not on-page anchors, and every sitemap
+ *   URL is linked from another sitemap page, so no listed page is an orphan.
  * - Every /docs/<slug>.md starts with the pointer to llms.txt.
  * - With full git history (CI checks out with fetch-depth: 0), every MDX docs
  *   page has a date, and the sitemap's lastmod, the page's dateModified and
@@ -65,6 +67,26 @@ test('every sitemap URL has its own large social card, and the card is built', (
     if (path !== '/' && twitterImage !== image) missing.push(`${path}: twitter:image ${twitterImage} differs from og:image ${image}`);
   }
   assert.deepEqual(missing, []);
+});
+
+/** Paths a page links to with a plain <a href>, without query or fragment. */
+const linkedPaths = (page) => new Set([...page.matchAll(/<a\b[^>]*?\shref="(\/[^"#?]*)/g)].map(([, path]) => path));
+
+test('the landing header links to pages in the sitemap, not to on-page anchors', () => {
+  const nav = html('/').match(/<nav\b[^>]*aria-label="Main"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(nav, 'the landing page has no <nav aria-label="Main">');
+  assert.deepEqual([...nav.matchAll(/href="(#[^"]*)"/g)].map(([, anchor]) => anchor), []);
+  const listed = new Set(sitemap().map(({ path }) => path));
+  const links = [...linkedPaths(nav)].filter((path) => path !== '/');
+  assert.ok(links.length >= 4, `only ${links.length} pages linked from the header`);
+  assert.deepEqual(links.filter((path) => !listed.has(path)), []);
+});
+
+test('every sitemap URL is linked from another sitemap page', () => {
+  const paths = sitemap().map(({ path }) => path);
+  const links = new Map(paths.map((path) => [path, linkedPaths(html(path))]));
+  const orphans = paths.filter((path) => path !== '/' && !paths.some((from) => from !== path && links.get(from).has(path)));
+  assert.deepEqual(orphans, []);
 });
 
 test('every docs Markdown page starts with the pointer to llms.txt', () => {
