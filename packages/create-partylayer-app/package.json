@@ -57,6 +57,7 @@
     "vite",
     "vue",
     "typescript",
-    "connect-wallet"
+    "connect-wallet",
+    "daml"
   ]
 }

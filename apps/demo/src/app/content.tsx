@@ -11,6 +11,7 @@ import styles from './landing.module.css';
 import hs from './hero.module.css';
 import { ShowcaseKit, ShowcaseAccount } from './hero-showcase';
 import sx from './sections.module.css';
+import { AskAi } from './ask-ai';
 import hx from './how.module.css';
 import dx from './directory.module.css';
 import qx from './quickstart.module.css';
@@ -2069,6 +2070,8 @@ function Footer() {
             </a>
           </div>
         </div>
+
+        <AskAi />
 
         <div className={sx.footTop}>
           <div className={sx.footBrand}>

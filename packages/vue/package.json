@@ -37,7 +37,9 @@
     "cip-0103",
     "typescript",
     "nuxt",
-    "dapp"
+    "dapp",
+    "connect-wallet",
+    "daml"
   ],
   "author": "PartyLayer Contributors",
   "license": "MIT",

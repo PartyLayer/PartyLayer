@@ -1,6 +1,6 @@
 ---
 name: partylayer-integration
-description: Add or upgrade PartyLayer wallet connectivity in Canton applications using the maintained kit, SDK and CIP-0103 contracts. Use for PartyLayer setup and migration, not generic wallet development.
+description: Add a Connect Wallet button and Canton wallet support to a Canton Network (Daml) dApp with PartyLayer, for React, Next.js, Vue, React Native or TypeScript, or upgrade an app that already uses it. Use for wallet connection, sign-in, message signing and transactions in Canton dApps, not for building a wallet.
 ---
 
 # PartyLayer integration

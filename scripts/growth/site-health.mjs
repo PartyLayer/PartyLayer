@@ -1,10 +1,30 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const ORIGIN = 'https://partylayer.xyz';
 const LIMIT = 100;
 export const REQUIRED_PATHS = ['', '/docs', '/docs/installation', '/docs/quick-start', '/docs/migration', '/docs/ai-integration', '/docs/rainbowkit-for-canton', '/docs/integration-support', '/wallets', '/kit-demo'];
 export const AI_REFERENCE_PATHS = ['/llms.txt', '/llms-full.txt'];
+const repository = new URL('../../', import.meta.url);
+const readJson = path => JSON.parse(readFileSync(new URL(path, repository), 'utf8'));
+
+/**
+ * What each deployed reference must contain, from this checkout. The files are
+ * generated during the site build, so there is no committed copy to compare:
+ * llms.txt must link every docs page, and llms-full.txt must state the current
+ * package versions and list every stable wallet.
+ */
+export function expectedReferenceContent() {
+  const docs = readdirSync(new URL('apps/demo/content/docs/', repository), {recursive:true})
+    .map(file => String(file).replaceAll('\\','/')).filter(file => file.endsWith('.mdx'))
+    .map(file => `/docs/${file.slice(0,-'.mdx'.length)}`.replace(/\/index$/,''));
+  const versions = ['react','sdk','create-partylayer-app'].map(name => readJson(`packages/${name}/package.json`));
+  const wallets = readJson('registry/v1/stable/registry.json').wallets;
+  return {
+    '/llms.txt': docs.map(path => `(${ORIGIN}${path}.md)`),
+    '/llms-full.txt': [...versions.map(({name,version}) => `- ${name}: ${version}\n`), ...wallets.map(({name}) => `| ${name} |`)],
+  };
+}
 const hash = text => createHash('sha256').update(text).digest('hex');
 
 function attributes(tag) {
@@ -50,13 +70,14 @@ export async function siteHealth({fetcher = fetch, now = new Date()} = {}) {
     } catch (error) { failures.push({url,error:error.message}); return null; }
   };
   const [robots, sitemap] = await Promise.all([read(`${ORIGIN}/robots.txt`,'text/plain'),read(`${ORIGIN}/sitemap.xml`,'xml')]);
+  const expected = expectedReferenceContent();
   const references = await Promise.all(AI_REFERENCE_PATHS.map(async path => {
     const url = ORIGIN + path;
-    const expected = readFileSync(new URL(`../../apps/demo/public${path}`, import.meta.url), 'utf8');
     const body = await read(url, 'text/plain');
-    const matchesRepository = body !== null && hash(body) === hash(expected);
-    if (body !== null && !matchesRepository) failures.push({url,error:'AI reference differs from the current repository output; check deployment or documentation drift'});
-    return {url,sha256:body === null ? null : hash(body),expectedSha256:hash(expected),matchesRepository};
+    const missing = body === null ? [] : expected[path].filter(text => !body.includes(text)).map(text => text.trim());
+    const matchesRepository = body !== null && missing.length === 0;
+    if (body !== null && !matchesRepository) failures.push({url,error:`AI reference differs from the current repository; check deployment or documentation drift. Missing: ${missing.slice(0,5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`});
+    return {url,sha256:body === null ? null : hash(body),matchesRepository,missing};
   }));
   // This monitors our deliberate public allow-all policy, not Google's full robots parser.
   if (robots !== null && (!/^User-agent:\s*\*\s*$/im.test(robots) || /^Disallow:[ \t]*[^\s#]/im.test(robots) || !robots.includes(`Sitemap: ${ORIGIN}/sitemap.xml`))) {
@@ -97,7 +118,7 @@ export async function siteHealth({fetcher = fetch, now = new Date()} = {}) {
     pages.push(...batch);
   }
   for (const page of pages) for (const error of page.failures) failures.push({url:page.url,error});
-  return {schemaVersion:2,collectedAt:now.toISOString(),passed:failures.length===0 && pages.length>0,pageCount:pages.length,pages,references,failures,
+  return {schemaVersion:3,collectedAt:now.toISOString(),passed:failures.length===0 && pages.length>0,pageCount:pages.length,pages,references,failures,
     interpretation:'HTTP, title, canonical, public crawl-policy and deployed AI-reference checks only. This is not Googlebot verification, Search Console data, indexing confirmation, AI citation evidence or a search-ranking measurement. H1 observations are separate content warnings.'};
 }
 

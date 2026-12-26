@@ -116,9 +116,18 @@ ranges in the tarballs. The publishing job submits those exact files rather than
 repacking them with npm or publishing the source directory.
 
 Verify registry integrity, provenance, `latest` and a clean public installation
-before recording a release as complete or creating its package-version tags.
+before recording a release as complete. Package-version tags and the GitHub Release
+are created automatically from the publish receipt once the publishing run succeeds.
 Publication of one package does not complete a coordinated release: approve
 internal dependencies in the recorded order and verify the entire selected set.
+
+## How PartyLayer is described
+
+`scripts/identity.json` holds the one description of PartyLayer. `pnpm gen:readme` writes
+it into the root README and every published package's README, and the site's metadata and
+`/llms.txt` read it when they build. `pnpm gate:readme` fails when a README differs. After
+changing it, also update the GitHub repository description and topics, which need a
+maintainer's access: `gh repo edit PartyLayer/PartyLayer --description "..."`.
 
 ## Process notes
 
@@ -285,10 +294,9 @@ See the [Dependabot configuration reference](https://docs.github.com/en/code-sec
 
 ## Documentation release alignment
 
-README and installation guides state their minimum version scope: React 3.1.0,
-SDK 0.20.0 and CLI 0.6.0 for this coordinated release. Confirm those versions are
-available before claiming a public-registry installation passed. Recheck the same
-commands against npm after publication; an `@latest` tag alone is not evidence.
+READMEs name no release version, so they cannot go stale: the npm badge shows it.
+Recheck the install commands against npm after publication; an `@latest` tag alone
+is not evidence.
 
 Keep the homepage, site installation/quick-start pages, root/SDK/React/CLI READMEs
 and generated template guides aligned. Run `pnpm gate:docs-drift`,

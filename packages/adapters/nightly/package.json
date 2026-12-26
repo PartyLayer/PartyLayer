@@ -2,7 +2,7 @@
   "name": "@partylayer/adapter-nightly",
   "version": "0.3.7",
   "sideEffects": false,
-  "description": "Nightly Wallet adapter for PartyLayer",
+  "description": "Nightly support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -24,8 +24,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "keywords": [
-    "canton",
-    "wallet",
+    "partylayer",
     "nightly"
   ],
   "author": "PartyLayer Contributors",
@@ -35,7 +34,7 @@
     "url": "https://github.com/PartyLayer/PartyLayer.git",
     "directory": "packages/adapters/nightly"
   },
-  "homepage": "https://github.com/PartyLayer/PartyLayer#readme",
+  "homepage": "https://partylayer.xyz/docs/quick-start",
   "bugs": {
     "url": "https://github.com/PartyLayer/PartyLayer/issues"
   },

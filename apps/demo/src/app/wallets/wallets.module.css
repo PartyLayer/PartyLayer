@@ -1,0 +1,625 @@
+/*
+ * /wallets and /wallets/<id>. The tokens mirror landing.module.css (same names
+ * and values, same opt-in dark theme on html[data-lp-theme="dark"]). They are
+ * copied, not imported, so these pages do not ship the landing page's CSS.
+ */
+
+.root {
+  --lp-canvas: #fafaf9;
+  --lp-surface: #ffffff;
+  --lp-fg: #0b0f1a;
+  --lp-fg-2: #3d4452;
+  --lp-fg-3: #5b6270;
+  --lp-muted: #f3f4f6;
+  --lp-line: rgba(15, 23, 42, 0.09);
+  --lp-line-strong: rgba(15, 23, 42, 0.16);
+  --lp-slate-400: #94a3b8;
+  --lp-brand-50: #fffbeb;
+  --lp-brand-100: #fff5cc;
+  --lp-brand-600: #b88a00;
+  --lp-brand-line: #fde68a;
+  --lp-beta-fg: #6b5000;
+  --lp-link: #806000;
+  --lp-focus: #0b0f1a;
+  --lp-ink-btn: #0b0f1a;
+  --lp-ink-btn-fg: #ffffff;
+  --lp-ink-btn-hover: #262b36;
+  --lp-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --lp-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --lp-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lp-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  min-height: 100vh;
+  background: var(--lp-canvas);
+  color: var(--lp-fg);
+  font-family: var(--lp-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+:global(html[data-lp-theme="dark"]) .root {
+  --lp-canvas: #0b0c0e;
+  --lp-surface: #131519;
+  --lp-fg: #f4f5f7;
+  --lp-fg-2: #b4bac5;
+  --lp-fg-3: #8f96a3;
+  --lp-muted: #181a1f;
+  --lp-line: rgba(255, 255, 255, 0.08);
+  --lp-line-strong: rgba(255, 255, 255, 0.15);
+  --lp-slate-400: #6b7280;
+  --lp-brand-50: rgba(255, 204, 0, 0.07);
+  --lp-brand-100: rgba(255, 204, 0, 0.14);
+  --lp-brand-600: #ffd43b;
+  --lp-brand-line: rgba(255, 204, 0, 0.3);
+  --lp-beta-fg: #ffd43b;
+  --lp-link: #ffd43b;
+  --lp-focus: #f4f5f7;
+  --lp-ink-btn: #f4f5f7;
+  --lp-ink-btn-fg: #0b0c0e;
+  --lp-ink-btn-hover: #ffffff;
+  --lp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.root :where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--lp-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.container {
+  width: 100%;
+  max-width: 1248px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* ─── Header and footer ───────────────────────────────────────────────────── */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--lp-line);
+  background: color-mix(in srgb, var(--lp-canvas) 86%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  backdrop-filter: saturate(1.6) blur(20px);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 64px;
+}
+
+.logo img {
+  display: block;
+  width: 144px;
+  height: 30px;
+}
+
+.logo .dark,
+:global(html[data-lp-theme="dark"]) .logo .light {
+  display: none;
+}
+
+:global(html[data-lp-theme="dark"]) .logo .dark {
+  display: block;
+}
+
+.links {
+  display: flex;
+  gap: 2px;
+  margin-left: 12px;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--lp-fg-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.links a:hover,
+.links a[data-current] {
+  color: var(--lp-fg);
+  background: var(--lp-muted);
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lp-fg-2);
+  cursor: pointer;
+}
+
+.iconButton:hover {
+  color: var(--lp-fg);
+  background: var(--lp-muted);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cta:hover {
+  background: var(--lp-ink-btn-hover);
+}
+
+.footer {
+  border-top: 1px solid var(--lp-line);
+}
+
+.footer .container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding-block: 28px;
+  font-size: 13.5px;
+  color: var(--lp-fg-3);
+}
+
+.footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.footer a {
+  color: var(--lp-fg-2);
+  text-decoration: none;
+}
+
+.footer a:hover {
+  color: var(--lp-fg);
+  text-decoration: underline;
+}
+
+/* The wallet detail pages keep their single reading column. */
+.detail {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px 24px 72px;
+}
+
+/* ─── Directory ───────────────────────────────────────────────────────────── */
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: end;
+  gap: 24px 64px;
+  padding-block: 72px 44px;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: clamp(36px, 4.6vw, 56px);
+  font-weight: 650;
+  line-height: 1.04;
+  letter-spacing: -0.038em;
+  text-wrap: balance;
+}
+
+.head p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--lp-fg-2);
+  text-wrap: pretty;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-bottom: 16px;
+}
+
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filterLabel {
+  margin-right: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-fg-3);
+}
+
+.chip {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  color: var(--lp-fg-2);
+  font: 500 13.5px/1 var(--lp-font);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+
+.chip:hover {
+  color: var(--lp-fg);
+  box-shadow: inset 0 0 0 1px var(--lp-slate-400);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--lp-ink-btn);
+  color: var(--lp-ink-btn-fg);
+  box-shadow: none;
+}
+
+.status {
+  margin: 0 0 0 auto;
+  font: 500 12.5px/1 var(--lp-mono);
+  color: var(--lp-fg-3);
+}
+
+/* Positioned, so the visually hidden cell labels scroll with the table. */
+.frame {
+  position: relative;
+  overflow-x: auto;
+  border-radius: 14px;
+  background: var(--lp-surface);
+  box-shadow: 0 0 0 1px var(--lp-line), var(--lp-shadow-card);
+}
+
+.table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: 0 8px;
+  border-bottom: 1px solid var(--lp-line);
+  text-align: center;
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.table thead th {
+  height: 34px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--lp-fg-3);
+  vertical-align: bottom;
+  padding-bottom: 10px;
+}
+
+.table thead tr:first-child th {
+  height: 38px;
+  border-bottom: 0;
+  padding-bottom: 2px;
+  color: var(--lp-fg);
+  font-weight: 600;
+}
+
+.table thead tr:first-child th[rowspan] {
+  border-bottom: 1px solid var(--lp-line);
+  padding-bottom: 10px;
+}
+
+.table .text {
+  text-align: left;
+}
+
+/* A quiet rule opens each group of columns. */
+.table .start {
+  border-left: 1px solid var(--lp-line);
+}
+
+.table .walletCol {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 250px;
+  padding-left: 20px;
+  background: var(--lp-surface);
+  text-align: left;
+}
+
+.table tbody tr > * {
+  height: 64px;
+  transition: background-color 150ms var(--lp-ease);
+}
+
+.table tbody tr:hover > * {
+  background: var(--lp-muted);
+}
+
+.table tbody tr[hidden] {
+  display: none;
+}
+
+.wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.012em;
+  color: var(--lp-fg);
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.wallet:hover .walletName {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wallet img {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--lp-line);
+}
+
+.beta {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--lp-brand-100);
+  color: var(--lp-beta-fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.connects {
+  color: var(--lp-fg-2);
+  white-space: nowrap;
+}
+
+.undeclared {
+  color: var(--lp-fg-3);
+  white-space: nowrap;
+}
+
+.table td a:not(.wallet) {
+  color: var(--lp-fg-2);
+  text-decoration: underline;
+  text-decoration-color: var(--lp-line-strong);
+  text-underline-offset: 3px;
+}
+
+.yes {
+  color: var(--lp-fg);
+}
+
+.no {
+  color: var(--lp-slate-400);
+}
+
+.note {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--lp-fg-3);
+}
+
+.empty {
+  padding: 32px 20px;
+  font-size: 15px;
+  color: var(--lp-fg-2);
+}
+
+/* ─── Below the table ─────────────────────────────────────────────────────── */
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 24px 64px;
+  padding-block: 72px;
+  border-top: 1px solid var(--lp-line);
+}
+
+.section:first-of-type {
+  margin-top: 72px;
+}
+
+.section h2 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 630;
+  line-height: 1.15;
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+
+.section p {
+  margin: 12px 0 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--lp-fg-2);
+  text-wrap: pretty;
+}
+
+.section p a,
+.answers a {
+  color: var(--lp-link);
+  text-underline-offset: 3px;
+}
+
+.code {
+  margin: 0;
+  padding: 22px 24px;
+  overflow-x: auto;
+  border-radius: 14px;
+  background: #0d1016;
+  color: #e6edf3;
+  font: 13.5px/1.7 var(--lp-mono);
+  box-shadow: 0 0 0 1px var(--lp-line);
+}
+
+.calls {
+  margin: 0;
+  border-top: 1px solid var(--lp-line);
+}
+
+.calls > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--lp-line);
+  font-size: 14.5px;
+}
+
+.calls dt {
+  color: var(--lp-fg-2);
+}
+
+.calls dd {
+  margin: 0;
+  font: 13px/1.6 var(--lp-mono);
+}
+
+.answers details {
+  border-bottom: 1px solid var(--lp-line);
+}
+
+.answers details:first-child {
+  border-top: 1px solid var(--lp-line);
+}
+
+.answers summary {
+  padding: 18px 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  cursor: pointer;
+}
+
+.answers details p {
+  margin: 0 0 20px;
+  max-width: 68ch;
+}
+
+@media (max-width: 900px) {
+  .head,
+  .section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head {
+    padding-block: 48px 32px;
+  }
+  .section {
+    padding-block: 52px;
+  }
+  .status {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .container {
+    padding-inline: 20px;
+  }
+  .bar {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    height: auto;
+    padding-top: 12px;
+  }
+  .logo img {
+    width: 125px;
+    height: 26px;
+  }
+  .links {
+    order: 3;
+    width: calc(100% + 20px);
+    margin: 6px 0 0 -10px;
+    padding-bottom: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toolbar {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .filter {
+    margin-inline: -20px;
+    padding: 2px 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filterLabel {
+    min-width: 70px;
+  }
+  .table .walletCol {
+    width: 168px;
+    padding-left: 14px;
+    box-shadow: 1px 0 0 var(--lp-line);
+  }
+  .wallet {
+    gap: 9px;
+    font-size: 14px;
+  }
+  .wallet img {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+}
