@@ -1,0 +1,64 @@
+name: GitHub release after npm
+
+# Every successful npm publication gets its version tags and one GitHub Release,
+# from the publish job's own receipt. A run that only prepared files has no
+# receipt and is skipped. Dispatch it with a run id to announce an older run.
+on:
+  workflow_run:
+    workflows: ['Owner-approved npm publishing']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run id of a finished "Owner-approved npm publishing" run'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-release
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    if: >-
+      github.repository_id == '1142218754' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.run_id || github.event.workflow_run.id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.21.0'
+      - name: Find the publish receipt
+        id: receipt
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "Not a run id."; exit 1; }
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '[.path, .head_branch, .event, .conclusion] | join(" ")')
+          [ "$run" = ".github/workflows/npm-publish.yml main workflow_dispatch success" ] || { echo "Not a successful publishing run on main: $run"; exit 1; }
+          name=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false and (.name | startswith("npm-publish-receipt-")))] | sort_by(.created_at) | last | .name // empty')
+          if [ -z "$name" ]; then echo "This run published nothing: no receipt."; exit 0; fi
+          gh run download "$RUN_ID" --name "$name" --dir "$RUNNER_TEMP/receipt"
+          echo "path=$RUNNER_TEMP/receipt/publish-receipt.json" >> "$GITHUB_OUTPUT"
+      - name: Create the version tags and the GitHub Release
+        if: steps.receipt.outputs.path != ''
+        run: node scripts/release/github-release.mjs "$RECEIPT"
+        env:
+          RECEIPT: ${{ steps.receipt.outputs.path }}
