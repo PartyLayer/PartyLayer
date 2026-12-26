@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { snapshot, markdown, PACKAGES, SEARCH_QUERIES, readSearchResults } from './snapshot.mjs';
 
 function fakeFetch({ unavailable = false, mismatchedPackage = false, unavailableSearch = false } = {}) {
@@ -67,7 +66,7 @@ test('malformed or repeated npm search rows cannot produce a trustworthy positio
   assert.throws(() => readSearchResults({total:1,objects:[{package:{}}]},SEARCH_QUERIES[0]),/Invalid npm search/);
 });
 
-import { siteHealth, inspectPage, REQUIRED_PATHS, AI_REFERENCE_PATHS, healthMarkdown } from './site-health.mjs';
+import { siteHealth, inspectPage, REQUIRED_PATHS, AI_REFERENCE_PATHS, expectedReferenceContent, healthMarkdown } from './site-health.mjs';
 
 function siteFixture({badCanonical = false, noindex = false, external = false, unavailable = false, blocked = false, missing = false, staleReference = false, unavailableReference = false, challengeReference = false} = {}) {
   const calls = [];
@@ -77,7 +76,7 @@ function siteFixture({badCanonical = false, noindex = false, external = false, u
     const referencePath = new URL(url).pathname;
     if (AI_REFERENCE_PATHS.includes(referencePath)) {
       if (unavailableReference && referencePath === '/llms-full.txt') return new Response('Unavailable',{status:503});
-      const body = readFileSync(new URL(`../../apps/demo/public${referencePath}`, import.meta.url),'utf8');
+      const body = expectedReferenceContent()[referencePath].join('\n');
       return new Response(challengeReference ? '<html>Please wait</html>' : staleReference ? '# Old installation guide' : body, {headers:{'content-type':challengeReference ? 'text/html' : 'text/plain'}});
     }
     if (url.endsWith('/robots.txt')) return new Response(`User-Agent: *\n${blocked ? 'Disallow: /docs' : 'Allow: /\nDisallow:'}\nSitemap: https://partylayer.xyz/sitemap.xml\n`, {headers:{'content-type':'text/plain'}});
@@ -138,7 +137,7 @@ test('HTTP 200 with outdated AI installation instructions fails the deployed-ref
   const report = await siteHealth(siteFixture({staleReference:true}));
   assert.equal(report.passed,false);
   assert.equal(report.references[0].matchesRepository,false);
-  assert.notEqual(report.references[0].sha256,report.references[0].expectedSha256);
+  assert.ok(report.references[0].missing.includes('(https://partylayer.xyz/docs/quick-start.md)'));
   assert.ok(report.failures.some(item => /AI reference differs/.test(item.error)));
   assert.ok(report.pages.every(page => page.failures.length === 0));
 });
