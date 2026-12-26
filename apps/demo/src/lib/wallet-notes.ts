@@ -437,27 +437,22 @@ const bron = new BronAdapter({
 
   walletconnect: {
     summary:
-      'WalletConnectAdapter reaches wallets over a relay rather than through anything installed in the page. It is the one entry in the stable registry whose cip0103 block declares native: false, so it is driven through this adapter rather than treated as a CIP-0103 provider. It needs a WalletConnect Cloud project id, and it is the only adapter in this set where your application renders the pairing QR itself.',
+      'WalletConnect reaches mobile Canton wallets over a relay: the user scans a QR code, and nothing is installed in the page. It is the one wallet option that is a separate install, because the WalletConnect packages have their own license. It also needs your own project id.',
     installPackage: '@partylayer/adapter-walletconnect',
-    construct: `import { WalletConnectAdapter } from '@partylayer/adapter-walletconnect';
+    construct: `import { walletConnect } from '@partylayer/adapter-walletconnect';
+import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
-// requiresConfig: true in the registry entry. projectId is mandatory.
-const walletconnect = new WalletConnectAdapter({
-  projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID!,
-  metadata: {
-    name: 'Your dApp',
-    description: 'What the wallet shows the user during pairing',
-    url: 'https://app.example.com',
-    icons: ['https://app.example.com/icon.png'],
-  },
-  // Wire the pairing URI to your own QR UI:
-  onUri: (uri) => setPairingUri(uri),
-});`,
+// Your own project id, free at https://dashboard.reown.com
+const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';
+
+<PartyLayerKit network="devnet" appName="My dApp" walletConnect={walletConnect({ projectId })}>
+  <ConnectButton />
+</PartyLayerKit>`,
     requiresConfig: true,
     connectionFlow:
-      'The adapter fires onUri once the session proposal is created; that URI is what your QR component renders. The CAIP-2 chain is derived from the network configured on PartyLayerKit, so the two cannot drift. Set chainId only to pin a chain regardless of the configured network.',
+      'The kit shows the pairing QR code in the picker, and an "Open in wallet" button on phones. The Canton network comes from PartyLayerKit, so the two cannot drift. Set chainId only when a wallet registers another chain id.',
     transportImplication:
-      'The pairing URI is yours to display, so unlike every other adapter here there is no wallet-owned window that appears on its own: if you do not implement onUri, the user sees nothing happen. In exchange the same integration reaches any wallet on the relay rather than one vendor, and the metadata block you pass is what those wallets show the user, so it is worth filling in properly rather than leaving placeholder text.',
+      'One integration reaches any Canton wallet on the relay rather than one vendor. The wallet shows the user your app name, or the metadata you pass, so fill it in properly. Pass onUri only if you draw your own QR code.',
     notAvailable: [
       {
         what: 'signTransaction',

@@ -42,7 +42,7 @@ export default function App() {
 }
 ```
 
-`ConnectButton` opens the wallet picker and becomes the account menu after connection. Read the connected party with `useAccount()`. There is no stylesheet to import and no package to install per wallet. The [quick start](https://partylayer.xyz/docs/quick-start) covers Next.js App Router, Vite, configuration and troubleshooting.
+`ConnectButton` opens the wallet picker and becomes the account menu after connection. Read the connected party with `useAccount()`. There is no stylesheet to import, and wallets need no package of their own (WalletConnect is the one exception). The [quick start](https://partylayer.xyz/docs/quick-start) covers Next.js App Router, Vite, configuration and troubleshooting.
 
 Starting from nothing? This creates a working app:
 
