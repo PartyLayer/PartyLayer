@@ -9,6 +9,7 @@ import {
 } from '../../../lib/wallet-directory';
 import { baseName, walletSeo } from '../../../lib/wallet-seo';
 import { socialMetadata } from '../../../lib/og/card';
+import styles from '../wallets.module.css';
 
 /**
  * /wallets/<id>, one integration page per registry wallet, from one template.
@@ -68,24 +69,23 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 const t = {
-  fg: '#0B0F1A',
-  border: 'rgba(15, 23, 42, 0.10)',
-  muted: '#F5F6F8',
-  slate500: '#64748B',
-  slate600: '#475569',
-  slate700: '#334155',
-  brand50: '#FFFBEB',
-  brand600: '#E6B800',
-  warnBg: '#FFFBEB',
-  warnBorder: '#FDE68A',
-  codeBg: '#1E293B',
-  codeFg: '#E2E8F0',
-  mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fg: 'var(--lp-fg)',
+  border: 'var(--lp-line)',
+  muted: 'var(--lp-muted)',
+  slate500: 'var(--lp-fg-3)',
+  slate600: 'var(--lp-fg-2)',
+  slate700: 'var(--lp-fg-2)',
+  warnBg: 'var(--lp-brand-50)',
+  warnBorder: 'var(--lp-brand-line)',
+  codeBg: '#0d1016',
+  codeFg: '#e6edf3',
+  mono: 'var(--lp-mono)',
 };
 
 function CodeBlock({ children }: { children: string }) {
   return (
     <pre
+      tabIndex={0}
       style={{
         background: t.codeBg,
         color: t.codeFg,
@@ -136,7 +136,7 @@ export default async function WalletIntegrationPage({ params }: { params: Promis
   };
 
   return (
-    <>
+    <div className={styles.detail}>
       {articleJsonLd ? (
         <script
           type="application/ld+json"
@@ -207,7 +207,7 @@ export default async function WalletIntegrationPage({ params }: { params: Promis
 
       {/* Registry facts. Always shown, generated. */}
       <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>What the registry declares</h2>
-      <div style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 28 }}>
+      <div tabIndex={0} style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 28 }}>
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14 }}>
           <tbody>
             {[
@@ -303,7 +303,7 @@ export default function App() {
           </p>
 
           <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>What this adapter supports</h2>
-          <div style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 24 }}>
+          <div tabIndex={0} style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 24 }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14 }}>
               <thead>
                 <tr style={{ background: t.muted }}>
@@ -381,7 +381,7 @@ export default function App() {
             These examples cover the adapter in the advanced setup above,{' '}
             <code style={{ fontFamily: t.mono, fontSize: 13 }}>{w.adapterPackage}</code>.
           </p>
-          <div style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 28 }}>
+          <div tabIndex={0} style={{ overflowX: 'auto', border: `1px solid ${t.border}`, marginBottom: 28 }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14, minWidth: 680 }}>
               <thead>
                 <tr style={{ background: t.muted }}>
@@ -449,6 +449,6 @@ export default function App() {
           </p>
         </>
       ) : null}
-    </>
+    </div>
   );
 }

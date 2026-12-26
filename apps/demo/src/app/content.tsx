@@ -12,6 +12,7 @@ import styles from './landing.module.css';
 import hs from './hero.module.css';
 import { ShowcaseKit, ShowcaseAccount } from './hero-showcase';
 import sx from './sections.module.css';
+import { AskAi } from './ask-ai';
 import hx from './how.module.css';
 import dx from './directory.module.css';
 import qx from './quickstart.module.css';
@@ -384,13 +385,14 @@ function CopyGlyph({ done }: { done: boolean }) {
 
 /* ─── Nav ──────────────────────────────────────────────────────────────── */
 
+/* Every entry is a page, not an on-page anchor: this is the site's main link
+ * structure, which search engines read too. gate:docs-seo checks it. The badge
+ * is drawn by CSS from data-badge, so it stays out of the link text. */
 const navLinks: { label: string; href: string; badge?: string; external?: boolean }[] = [
   { label: 'Docs', href: '/docs' },
+  { label: 'Quick start', href: '/docs/quick-start' },
+  { label: 'Wallets', href: '/wallets' },
   { label: 'Demo', href: '/kit-demo' },
-  { label: 'Features', href: '#features' },
-  { label: 'Wallets', href: '#wallets' },
-  { label: 'Quickstart', href: '#quickstart' },
-  { label: 'FAQ', href: '#faq' },
   { label: 'Studio', href: 'https://studio.partylayer.xyz', badge: 'new', external: true },
 ];
 
@@ -461,11 +463,10 @@ function Nav({ onConnect }: { onConnect: () => void }) {
 
           <div className={styles.links}>
             {navLinks.map(link => (
-              <a key={link.href} href={link.href} className={styles.link}
+              <a key={link.href} href={link.href} className={styles.link} data-badge={link.badge}
                 {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
               >
                 {link.label}
-                {link.badge && <span className={styles.newTag}>{link.badge}</span>}
               </a>
             ))}
           </div>
@@ -503,11 +504,10 @@ function Nav({ onConnect }: { onConnect: () => void }) {
         {mobileMenuOpen && (
           <div className={styles.mobileMenu}>
             {navLinks.map(link => (
-              <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)} className={styles.mobileLink}
+              <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)} className={styles.mobileLink} data-badge={link.badge}
                 {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
               >
                 {link.label}
-                {link.badge && <span className={styles.newTag}>{link.badge}</span>}
               </a>
             ))}
             <div className={styles.mobileMeta}>
@@ -767,7 +767,7 @@ function RegistryBand() {
           <p className={styles.bandTitle}>
             <strong>{wallets.length}</strong> Canton wallets in the PartyLayer registry
           </p>
-          <a href="#wallets" className={styles.bandLink}>All wallets <ArrowRight /></a>
+          <Link href="/wallets" className={styles.bandLink}>All wallets <ArrowRight /></Link>
         </div>
         <div className={styles.gridFrame}>
           <ul className={styles.grid}>
@@ -1613,7 +1613,7 @@ function WalletGrid() {
                       <span key={n} className={dx.net} data-net={n}>{n}</span>
                     ))}
                   </span>
-                  <Link href={`/wallets/${wallet.id}`} className={dx.link}>Integration details →</Link>
+                  <Link href={`/wallets/${wallet.id}`} className={dx.link}><span className={styles.srOnly}>{wallet.name} </span>Integration details →</Link>
                 </div>
               </li>
             );
@@ -2026,10 +2026,20 @@ const footerColumns: { title: string; links: { label: string; href: string; exte
     ],
   },
   {
+    title: 'Developers',
+    links: [
+      { label: 'Quick start', href: '/docs/quick-start' },
+      { label: 'Installation', href: '/docs/installation' },
+      { label: 'React hooks', href: '/docs/hooks' },
+      { label: 'CIP-0103', href: '/docs/cip-0103' },
+    ],
+  },
+  {
     title: 'Demos',
     links: [
       { label: 'Tokenization demo', href: 'https://tokenization.partylayer.xyz', external: true },
       { label: 'DvP demo', href: 'https://dvp.partylayer.xyz', external: true },
+      { label: 'Transaction costs', href: '/cost-demo' },
     ],
   },
   {
@@ -2038,11 +2048,6 @@ const footerColumns: { title: string; links: { label: string; href: string; exte
       { label: 'GitHub', href: GITHUB_URL, external: true },
       { label: 'npm', href: NPM_URL, external: true },
       { label: 'X', href: 'https://x.com/partylayerkit', external: true },
-    ],
-  },
-  {
-    title: 'Project',
-    links: [
       { label: 'Issues', href: `${GITHUB_URL}/issues`, external: true },
       { label: 'License', href: `${GITHUB_URL}/blob/main/LICENSE`, external: true },
     ],
@@ -2066,6 +2071,8 @@ function Footer() {
             </a>
           </div>
         </div>
+
+        <AskAi />
 
         <div className={sx.footTop}>
           <div className={sx.footBrand}>

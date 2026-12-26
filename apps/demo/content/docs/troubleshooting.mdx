@@ -1,0 +1,83 @@
+---
+title: 'Canton wallet not connecting? Troubleshooting'
+navTitle: 'Troubleshooting'
+description: 'Fix a Canton wallet that is missing from the picker, does not connect, opens no popup, is on the wrong network, loses its session or refuses to sign.'
+appliesTo:
+  - '@partylayer/react >=3.6.1'
+  - '@partylayer/sdk >=0.24.1'
+lastVerified: '2026-12-26'
+---
+
+Most Canton wallet connection problems are one of three things: the wallet does not support the network your app uses, the browser blocked its window, or the wallet is not installed or unlocked. Find your symptom below. Each section names the PartyLayer error code, which you can read from `error.code`.
+
+## Where do I start? [#start]
+
+Check your setup first. This command reads the project and changes nothing:
+
+```bash
+npx create-partylayer-app@latest --doctor .
+```
+
+Then find out which side the problem is on. Open the [kit demo](/kit-demo), choose the same network and connect the same wallet. If it fails there too, the cause is the wallet, the browser or the network. If it works there, compare your configuration.
+
+## Why is my wallet missing from the picker? [#missing-wallet]
+
+- **Another network.** Each wallet supports certain networks, and the picker lists only those that support yours. Compare them in the [wallet directory](/wallets).
+- **WalletConnect or Bron.** Both stay hidden until you configure them. See [Enable WalletConnect](/docs/quick-start#enable-walletconnect).
+- **You passed `adapters`.** It replaces the default list. Use `additionalAdapters` to add to it.
+- **A browser extension.** It must be installed and allowed to run on your site. Reload the page after installing it.
+- **The registry could not be loaded** (`REGISTRY_FETCH_FAILED`). Check that your content security policy and network allow `https://registry.partylayer.xyz`.
+
+## Why does nothing happen when I click a wallet? [#no-popup]
+
+The browser probably blocked the wallet's window (`POPUP_BLOCKED`). Allow popups for the site and click again. In your own UI, call `connect` directly in the click handler: a browser may block a window opened after an `await` or a timer. `ConnectButton` already does this.
+
+## Why does the connection time out? [#timeout]
+
+`TIMEOUT` means the wallet did not answer. Ask the user to open the wallet, unlock it and try again. When `details.reason` is `extension_not_responding`, the extension announced itself on the page but did not answer within 5 seconds. Reloading the page or the extension usually helps.
+
+`WALLET_NOT_INSTALLED` means the wallet is not on this page at all, and `TRANSPORT_ERROR` means it could not be reached.
+
+## Why does it say I am on the wrong network? [#wrong-network]
+
+`NETWORK_MISMATCH` means the wallet is on another Canton network than the app. Change the network in the wallet, then connect again. Your app sets its own network with the `network` prop on `PartyLayerKit`. While the networks differ, `useAccount().networkMismatch` holds both and, by default, PartyLayer refuses signing and transactions.
+
+## Why does the wallet refuse my website? [#origin]
+
+`ORIGIN_NOT_ALLOWED` means the wallet does not accept your site's address. Some wallets accept only origins they have registered, and may treat `localhost` differently from your deployed domain. For WalletConnect, add the domain to your project in the Reown dashboard. For other wallets, ask the wallet's team.
+
+## Why is the user disconnected after a reload? [#session]
+
+PartyLayer tries to restore the session after a reload, but the wallet decides whether that works. Nightly and OneSwap ask for a new connection every time; the [wallet list](/docs/wallets) shows what each one supports. A wallet may also end a session itself (`SESSION_EXPIRED`). While a restore runs, `useAccount().isReconnecting` is true, so wait for it before you show a signed-out screen. Private windows and cleared site data also remove the saved session.
+
+## Why does signing or sending fail after connecting? [#signing]
+
+| Error code | What to do |
+| --- | --- |
+| `USER_REJECTED` | The user declined. Let them try again; do not retry for them |
+| `CAPABILITY_NOT_SUPPORTED` | This wallet cannot do that operation. Check `wallet.capabilities` before you offer it |
+| `INSUFFICIENT_TRAFFIC` | The traffic allowance is used up. Top up traffic, then submit again |
+| `RATE_LIMITED` | The wallet's ledger proxy got too many reads. Wait, and read less often |
+| `TRANSACTION_REJECTED` | The transaction did not commit. Read the message, fix the command and submit a new one |
+| `SUBMISSION_OUTCOME_UNKNOWN` | It may still commit. Never resubmit; [check the ledger](/docs/transaction-lifecycle) |
+
+[Error handling](/docs/error-handling#error-codes) lists every code.
+
+## Why do I get a hydration error in Next.js? [#nextjs]
+
+`PartyLayerKit` and `ConnectButton` must run in a client component. Put them in a file that starts with `'use client'`, and keep the root layout a server component. The [quick start](/docs/quick-start#step-2) shows both files.
+
+## How do I report a problem? [#report]
+
+Log the error with its code and details:
+
+```tsx
+import { PartyLayerError } from '@partylayer/sdk';
+
+export function describeError(error: unknown): string {
+  if (error instanceof PartyLayerError) return JSON.stringify(error.toJSON());
+  return String(error);
+}
+```
+
+Then [open an integration request](https://github.com/PartyLayer/PartyLayer/issues/new?template=integration.yml) with that output, your package versions, browser, wallet and network. Issues are public: remove party IDs, tokens and private ledger data first.

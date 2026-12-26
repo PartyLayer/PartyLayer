@@ -10,8 +10,8 @@
   "headEdits": [
     {
       "field": "title",
-      "to": "Wallets | PartyLayer",
-      "reason": "The page is now titled 'Wallets': wallets come first, and adapters are one advanced section."
+      "to": "Wallet Integration Guide | PartyLayer",
+      "reason": "The page is titled 'Wallets'. Its browser title says what the page is for, so it does not compete with the wallet directory at /wallets."
     },
     {
       "field": "description",

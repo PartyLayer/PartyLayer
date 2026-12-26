@@ -4,6 +4,13 @@
  */
 import type { DirectoryWallet } from './wallet-directory';
 
+/** Title and description of /wallets, shared by the page and its social card. */
+export const WALLETS_DIRECTORY = {
+  title: 'Supported Canton Wallets',
+  description:
+    'Wallets and connection options in the PartyLayer registry, with their integration paths, network coverage and SDK capabilities.',
+};
+
 /**
  * Several registry names already end in "Wallet" (Console Wallet, Cauri Wallet,
  * OneSwap V2 Wallet). Appending the word again reads as a typo in the title and

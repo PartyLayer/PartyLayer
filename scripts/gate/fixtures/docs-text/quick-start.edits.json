@@ -195,6 +195,20 @@
       "add": [
         "Migration for existing apps."
       ]
+    },
+    {
+      "reason": "Points to the new symptom-by-symptom troubleshooting guide before the short list.",
+      "remove": [],
+      "add": [
+        "The troubleshooting guide goes through each symptom and its error code. The short version:"
+      ]
+    },
+    {
+      "reason": "Links the new React walkthrough as a next step.",
+      "remove": [],
+      "add": [
+        "Connect a wallet in React, a walkthrough from the button to a signed message."
+      ]
     }
   ]
 }

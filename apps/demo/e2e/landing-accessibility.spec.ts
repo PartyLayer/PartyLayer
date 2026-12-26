@@ -40,3 +40,28 @@ test('the theme is light by default whatever the OS prefers, and a choice persis
   await expect(page.locator('html')).toHaveAttribute('data-lp-theme', 'dark');
   await expect(page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the wallet directory filters and has no WCAG A/AA violations in the ${theme} theme`, async ({ page }) => {
+    if (theme === 'dark') await page.addInitScript(() => localStorage.setItem('partylayer:landing-theme', 'dark'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/wallets');
+    await waitForHydration(page);
+
+    const rows = page.getByRole('table').getByRole('rowheader');
+    const total = await rows.count();
+    await page.getByRole('group', { name: 'Filter by network' }).getByRole('button', { name: 'Testnet' }).click();
+    const shown = await rows.count();
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(total);
+    await expect(page.getByRole('status')).toHaveText(`${shown} of ${total} wallets`);
+
+    // The table scrolls inside its frame; the page itself never scrolls sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    for (const path of ['/wallets', '/wallets/console']) {
+      await page.goto(path);
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+      expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    }
+  });
+}

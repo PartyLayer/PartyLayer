@@ -934,8 +934,44 @@ a:hover > .arrow {
   grid-template-columns: minmax(0, 1fr);
   gap: 36px;
   padding: 96px 0 72px;
+  border-bottom: 1px solid var(--lp-line);
+}
+
+/* Assistant links, between the closing row and the footer columns. */
+.ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px 48px;
+  padding: 40px 0;
   margin-bottom: 64px;
   border-bottom: 1px solid var(--lp-line);
+}
+
+.askTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--lp-fg);
+}
+
+.askNote {
+  margin: 6px 0 0;
+  max-width: 34em;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--lp-fg-2);
+}
+
+.askLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .closingLine {
@@ -1000,7 +1036,20 @@ a:hover > .arrow {
 @media (max-width: 640px) {
   .closing {
     padding: 64px 0 48px;
+  }
+  .ask {
+    padding: 32px 0;
     margin-bottom: 48px;
+  }
+  .askLinks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .askLinks a {
+    display: flex;
+    justify-content: center;
+    height: 44px;
   }
   .closingActions {
     flex-direction: column;

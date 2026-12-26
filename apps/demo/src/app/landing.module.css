@@ -202,7 +202,9 @@
   background: var(--lp-muted);
 }
 
-.newTag {
+.link[data-badge]::after,
+.mobileLink[data-badge]::after {
+  content: attr(data-badge);
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
@@ -346,7 +348,7 @@
 /* Small laptops: below 1120px the full bar would wrap the Connect Wallet
    label, so the GitHub and npm marks and the NEW tag step out first. */
 @media (max-width: 1119px) {
-  .links .newTag,
+  .link[data-badge]::after,
   .github {
     display: none;
   }
@@ -369,7 +371,7 @@
     padding: 0 5px;
     font-size: 13px;
   }
-  .links .newTag,
+  .link[data-badge]::after,
   .github {
     display: none;
   }

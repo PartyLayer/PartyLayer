@@ -116,7 +116,8 @@ ranges in the tarballs. The publishing job submits those exact files rather than
 repacking them with npm or publishing the source directory.
 
 Verify registry integrity, provenance, `latest` and a clean public installation
-before recording a release as complete or creating its package-version tags.
+before recording a release as complete. Package-version tags and the GitHub Release
+are created automatically from the publish receipt once the publishing run succeeds.
 Publication of one package does not complete a coordinated release: approve
 internal dependencies in the recorded order and verify the entire selected set.
 
