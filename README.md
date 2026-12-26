@@ -83,7 +83,7 @@ Your app still provides its own sign-in check, valid Canton commands and confirm
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
-| WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
+| WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Its package and your project ID |
 | Vala Wallet (Beta) | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Ekiden Wallet (Beta) | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Supanova Wallet (Beta) | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
@@ -94,7 +94,7 @@ Your app still provides its own sign-in check, valid Canton commands and confirm
 The table is generated from the wallet registry and lists what each wallet declares, not a live test result. Check the connected wallet's capabilities at runtime. A network marked *(additional)* is offered only when the wallet's integration has a host for it.
 
 - **Beta** wallets are included and marked in the picker. They are still in testing.
-- **WalletConnect** needs your own project id, passed as `walletConnect={{ projectId }}`. [Set it up](https://partylayer.xyz/docs/quick-start#enable-walletconnect).
+- **WalletConnect** is a separate install, `@partylayer/adapter-walletconnect`, and needs your own project id. [Set it up](https://partylayer.xyz/docs/quick-start#enable-walletconnect).
 - **Bron** needs your own OAuth and API settings, passed through `bron`.
 - **Your own list:** `additionalAdapters` extends the wallet list and `adapters` replaces it.
 
@@ -159,4 +159,4 @@ Use the pinned pnpm version and Node.js 18 or later. `pnpm --filter partylayer-d
 
 PartyLayer is [MIT licensed](./LICENSE).
 
-`@partylayer/sdk` also installs WalletConnect's packages, which have [their own license](https://unpkg.com/@walletconnect/sign-client/LICENSE.md), not MIT. That license asks for a commercial license above 500 monthly active users or 2.5 million RPC calls a month. PartyLayer loads those packages only when you set `walletConnect`. Read the license before you ship.
+WalletConnect support is a separate package, `@partylayer/adapter-walletconnect`. The WalletConnect packages it installs have [their own license](https://unpkg.com/@walletconnect/sign-client/LICENSE.md), not MIT. That license asks for a commercial license above 500 monthly active users or 2.5 million RPC calls a month. Read it before you ship WalletConnect.

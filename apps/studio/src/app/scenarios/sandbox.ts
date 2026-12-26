@@ -19,18 +19,27 @@ const LIVE_CATALOG = JSON.parse(process.env.STUDIO_LIVE_CATALOG ?? 'null') as {
   channel: 'stable' | 'beta';
   walletOrder: string[];
   walletConnectProjectId: string;
+  walletConnectPackage?: boolean;
 } | null;
 
 function catalogSource(typed: boolean): string {
   const c = LIVE_CATALOG ?? { channel: 'stable', walletOrder: [], walletConnectProjectId: '' };
   const asConst = typed ? ' as const' : '';
-  return `// The wallet catalog settings partylayer.xyz uses, so this sandbox lists the
+  const separate = 'walletConnectPackage' in c && c.walletConnectPackage;
+  const walletConnect = separate
+    ? `walletConnect({ projectId: '${c.walletConnectProjectId}' })`
+    : `{ projectId: '${c.walletConnectProjectId}' }`;
+  const channelType = "channel: 'stable' | 'beta'";
+  const annotation = separate
+    ? `/** @type {{ ${channelType}, walletConnect: ReturnType<typeof walletConnect> }} */\n`
+    : `/** @type {{ ${channelType}, walletConnect: { projectId: string } }} */\n`;
+  return `${separate ? "import { walletConnect } from '@partylayer/adapter-walletconnect';\n\n" : ''}// The wallet catalog settings partylayer.xyz uses, so this sandbox lists the
 // same wallets, in the same sections and order: the registry channel and
 // WalletConnect (the site's public project id) for the client, plus the
 // picker's wallet order for PartyLayerKit.
-${typed ? '' : "/** @type {{ channel: 'stable' | 'beta', walletConnect: { projectId: string } }} */\n"}export const clientCatalog = {
+${typed ? '' : annotation}export const clientCatalog = {
   channel: '${c.channel}',
-  walletConnect: { projectId: '${c.walletConnectProjectId}' },
+  walletConnect: ${walletConnect},
 }${asConst};
 
 export const catalog = {
@@ -335,12 +344,18 @@ export function resolveSdkImports(source: string): string {
   return out;
 }
 
+/** WalletConnect's package, once the released SDK takes it separately (package-versions.js). */
+export const WALLETCONNECT_DEPENDENCY: Record<string, string> = PACKAGE_VERSIONS['@partylayer/adapter-walletconnect']
+  ? { '@partylayer/adapter-walletconnect': PACKAGE_VERSIONS['@partylayer/adapter-walletconnect'] }
+  : {};
+
 /** Packages a React sandbox installs, at the versions this repository publishes. */
 export function reactDependencies(extra: Record<string, string> = {}): Record<string, string> {
   return {
     '@partylayer/react': PACKAGE_VERSIONS['@partylayer/react'],
     '@partylayer/testing': PACKAGE_VERSIONS['@partylayer/testing'],
     '@tanstack/react-query': PACKAGE_VERSIONS['@tanstack/react-query'],
+    ...WALLETCONNECT_DEPENDENCY,
     ...extra,
   };
 }

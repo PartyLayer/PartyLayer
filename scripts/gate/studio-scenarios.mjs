@@ -29,7 +29,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const studio = join(root, 'apps/studio');
 const require = createRequire(import.meta.url);
 const { liveCatalog, sdkSubpathImports, studioPackageVersions } = require(join(studio, 'package-versions.js'));
-const versions = studioPackageVersions();
+// Scenarios are checked against this repository's packages, which take
+// WalletConnect from its own package even before that release is versioned.
+const versions = studioPackageVersions(true);
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -68,7 +70,7 @@ try {
   const sdkImports = sdkSubpathImports();
   process.env.STUDIO_SDK_IMPORTS = JSON.stringify(sdkImports);
   // Throws when apps/demo no longer exposes the catalog settings Studio mirrors.
-  process.env.STUDIO_LIVE_CATALOG = JSON.stringify(liveCatalog());
+  process.env.STUDIO_LIVE_CATALOG = JSON.stringify(liveCatalog(true));
   const { SCENARIOS, DRIVER_OPTIONS } = await import(pathToFileURL(join(moduleDir, 'catalog.mjs')).href);
   const { DEFINITIONS } = await import(pathToFileURL(join(moduleDir, 'definitions.mjs')).href);
 
@@ -88,7 +90,7 @@ try {
   assert.deepEqual([...slugs].sort(), Object.keys(DEFINITIONS).sort(), 'catalog.ts and definitions.ts list the same scenarios');
 
   // ── 2. Versions ─────────────────────────────────────────────────────────────
-  for (const [dir, name] of [['react', '@partylayer/react'], ['sdk', '@partylayer/sdk'], ['testing', '@partylayer/testing'], ['vue', '@partylayer/vue']]) {
+  for (const [dir, name] of [['react', '@partylayer/react'], ['sdk', '@partylayer/sdk'], ['testing', '@partylayer/testing'], ['vue', '@partylayer/vue'], ['adapters/walletconnect', '@partylayer/adapter-walletconnect']]) {
     const published = JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')).version;
     if (versions[name] !== published) fail(`${name}: Studio installs ${versions[name]}, the repository is at ${published}`);
   }

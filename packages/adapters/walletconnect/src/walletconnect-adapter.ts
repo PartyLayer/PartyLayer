@@ -12,8 +12,9 @@
  * pulls `@walletconnect/sign-client` and breaks webpack/Next consumers that
  * haven't installed it. So the barrel is imported ONLY via dynamic `import()`
  * inside `connect()`/`restore()` — never statically — and this adapter is
- * OPT-IN (NOT in `getBuiltinAdapters()`): an app enables it by registering it
- * via `config.adapters` and installing the optional `@walletconnect/*` peers.
+ * OPT-IN: an app installs this package and passes `walletConnect({ projectId })`.
+ * `@partylayer/sdk` never depends on it, so other apps do not download
+ * WalletConnect or meet its license.
  */
 
 import {
@@ -47,11 +48,13 @@ import {
   type Session,
   type SignedMessage,
   type SignedTransaction,
+  type SignInWithCantonParams,
   type SignMessageParams,
   type SignTransactionParams,
   type SubmitTransactionParams,
   type TxReceipt,
   type WalletAdapter,
+  type WalletConnectAdapterConfig,
 } from '@partylayer/core';
 
 const WALLET_ID = 'walletconnect';
@@ -77,54 +80,7 @@ const WC_CAPABILITIES: CapabilityKey[] = [
   'deeplink',
 ];
 
-/** SIWX (Sign-In-With-Canton) params, forwarded verbatim to the official adapter. */
-export interface SignInWithCantonParams {
-  domain: string;
-  uri: string;
-  version: string;
-  statement?: string;
-  nonce?: string;
-  requestId?: string;
-  notBefore?: string;
-  issuedAt?: string;
-  expirationTime?: string;
-  resources?: string[];
-}
-
-export interface WalletConnectAdapterConfig {
-  /**
-   * Your application's WalletConnect (Reown) project id, from https://dashboard.reown.com (required).
-   * Empty or placeholder values throw `WalletConnectSetupError`.
-   */
-  projectId: string;
-  /** dApp metadata shown to the wallet during pairing. */
-  metadata?: {
-    name: string;
-    description: string;
-    url: string;
-    icons: string[];
-  };
-  /**
-   * Called with the WalletConnect pairing URI. Wire this to the connect modal's
-   * QR UI (mirrors how adapter-loop surfaces its pairing QR). The official
-   * adapter fires it once the session proposal is created.
-   */
-  onUri?: (uri: string) => void;
-  /** Optional SIWX request triggered after the session is established. */
-  signInWithCanton?: SignInWithCantonParams;
-  /** Callback for the SIWX result. */
-  onSignInWithCanton?: (result: unknown) => void;
-  /**
-   * Optional explicit CAIP-2 chain override. If unset, the chain is derived
-   * from the PartyLayer-configured network (`ctx.network`): 'devnet' →
-   * 'canton:devnet', 'testnet' → 'canton:testnet', 'mainnet' →
-   * 'canton:mainnet', the ids the official dApp SDK and Canton wallets register.
-   * Canton WalletConnect chain ids are wallet-defined, so set this when your
-   * wallet registers another id (for example 'canton:production'). A wallet that
-   * reports exactly this chain is treated as being on the configured network.
-   */
-  chainId?: string;
-}
+export type { SignInWithCantonParams, WalletConnectAdapterConfig };
 
 /**
  * Structural view of the official adapter we drive. Declared locally (NOT

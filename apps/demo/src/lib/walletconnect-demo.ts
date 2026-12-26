@@ -1,8 +1,8 @@
 /**
  * Demo WalletConnect configuration.
  *
- * The adapter itself is constructed by the shared set in
- * the public SDK; this module supplies the two values that are
+ * Each page passes these values to `walletConnect()` from
+ * `@partylayer/adapter-walletconnect`; this module supplies the two that are
  * specific to this app. It cannot live in the shared module: Next inlines
  * `process.env.NEXT_PUBLIC_*` at build time and Vite inlines
  * `import.meta.env.VITE_*`, so neither expression survives the other bundler.

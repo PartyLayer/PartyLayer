@@ -152,7 +152,9 @@ module.exports = [
     // The SDK's WalletConnect setup exports add ~10 B of re-export surface (main).
     // 2026-12-14 polish: 55.51 kB.
     // 2026-12-14 post-release fixes: 55.67 kB (the same additions as the initial surface).
-    limit: '55.75 kB',
+    // 2026-12-26 WalletConnect as a separate install: one development-only string
+    // in each of the 14 catalogs. Measured 55.754 kB; the first load is unchanged.
+    limit: '55.9 kB',
   },
   {
     name: 'react/query: useTokenHoldings',

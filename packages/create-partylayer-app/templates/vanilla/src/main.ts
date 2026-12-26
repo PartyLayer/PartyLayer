@@ -1,15 +1,13 @@
 import { createPartyLayer, type Session } from '@partylayer/sdk';
 import './style.css';
+import { walletConnect } from './walletconnect';
 
 // The PartyLayer client — the dApp connect API (listWallets / connect / session).
 // The public SDK supplies the supported default wallet catalog.
-// WalletConnect needs your own project id (see .env.example). Without one the
-// WalletConnect entry stays hidden and development builds log how to enable it.
-const walletConnectProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
 const client = createPartyLayer({
   network: 'devnet',
   app: { name: '{{PROJECT_NAME}}' },
-  ...(walletConnectProjectId ? { walletConnect: { projectId: walletConnectProjectId } } : {}),
+  walletConnect,
 });
 
 const app = document.querySelector<HTMLDivElement>('#app')!;

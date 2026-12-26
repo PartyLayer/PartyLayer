@@ -39,7 +39,8 @@ const ALLOWLIST = JSON.parse(readFileSync(join(ROOT, 'scripts/gate/fixtures/docs
 /** Every published entry point: `@partylayer/<dir>` plus its `exports` subpaths. */
 function entryPoints() {
   const out = [];
-  for (const dir of readdirSync(join(ROOT, 'packages'))) {
+  // WalletConnect's is the one wallet package an app installs, so the docs name it.
+  for (const dir of [...readdirSync(join(ROOT, 'packages')), 'adapters/walletconnect']) {
     let manifest;
     try { manifest = JSON.parse(readFileSync(join(ROOT, 'packages', dir, 'package.json'), 'utf8')); } catch { continue; }
     if (manifest.private || !manifest.name.startsWith('@partylayer/') || !manifest.exports) continue;

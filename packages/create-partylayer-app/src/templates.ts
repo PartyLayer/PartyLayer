@@ -19,9 +19,11 @@ export interface WalletConnectEnv {
   variable: string;
   /** Git-ignored file the framework loads in development (`.env.local`, or `.env` for Nuxt). */
   file: string;
+  /** The template file that turns WalletConnect on; replaced by an "off" version without a project id. */
+  module: string;
 }
 
-const VITE_ENV: WalletConnectEnv = { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local' };
+const VITE_ENV: WalletConnectEnv = { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', module: 'src/walletconnect.ts' };
 
 export const TEMPLATES: TemplateMeta[] = [
   {
@@ -46,13 +48,13 @@ export const TEMPLATES: TemplateMeta[] = [
     id: 'next-ssr',
     label: 'Next.js (SSR)',
     hint: 'App Router, server-side session via cookieStorage',
-    walletConnect: { variable: 'NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env.local' },
+    walletConnect: { variable: 'NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env.local', module: 'lib/walletconnect.ts' },
   },
   {
     id: 'vue-nuxt-pinia',
     label: 'Vue + Nuxt + Pinia',
     hint: 'Nuxt 3 SSR session, PartyLayer session in a Pinia store',
-    walletConnect: { variable: 'NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env' },
+    walletConnect: { variable: 'NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env', module: 'lib/walletconnect.ts' },
   },
   {
     id: 'vanilla',

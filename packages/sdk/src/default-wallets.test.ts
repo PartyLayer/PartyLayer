@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { registryEntryToWalletInfo, type WalletRegistryV1 } from '@partylayer/registry-client';
 import { createPartyLayer } from './client';
 import { GenericDiscoveryAdapter } from './discovery-adapter';
+import { walletConnect } from '@partylayer/adapter-walletconnect';
 import { resetWalletConnectSetupWarning } from './walletconnect-dev-warning';
 import { toWalletId, toPartyId, type WalletAdapter, type SignedMessage } from '@partylayer/core';
 // Canton update ids are SHA-256 multihashes (1220 + 64 hex); receipts accept only those.
@@ -101,7 +102,7 @@ describe('public default wallet catalog', () => {
 
   it.each(['stable', 'beta'] as const)('checks every %s registry wallet across all three networks', async (channel) => {
     for (const network of ['devnet', 'testnet', 'mainnet'] as const) {
-      const { c, r } = client({ channel, network, walletConnect: { projectId: 'catalog-test' }, bron: {
+      const { c, r } = client({ channel, network, walletConnect: walletConnect({ projectId: 'catalog-test' }), bron: {
         auth: { authorizationUrl: 'https://auth.example/authorize', tokenUrl: 'https://auth.example/token',
           clientId: 'catalog-test', redirectUri: 'https://dapp.example/callback' },
         api: { baseUrl: 'https://signer.example' },
@@ -384,7 +385,7 @@ describe('public default wallet catalog', () => {
   });
 
   it('registers configured WalletConnect/Bron through the existing SDK and deduplicates concurrent discovery', async () => {
-    const { c } = client({ walletConnect: { projectId: 'my-project' } });
+    const { c } = client({ walletConnect: walletConnect({ projectId: 'my-project' }) });
     await Promise.all([c.listWallets(), c.listWallets()]);
     expect(c.getAdapter('walletconnect')).toBeDefined();
     expect(c.getAdapter('bron')).toBeUndefined();
@@ -421,14 +422,14 @@ describe('WalletConnect setup guidance', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^\[PartyLayer\] WalletConnect is off: no project id is configured/);
     expect(lines[0]).toContain('https://dashboard.reown.com');
-    expect(lines[0]).toContain('walletConnect: { projectId }');
+    expect(lines[0]).toContain('walletConnect: walletConnect({ projectId })');
   });
 
   it.each([['   ', /is empty/], ['YOUR_PROJECT_ID', /"YOUR_PROJECT_ID" is a placeholder/]])(
     'hides WalletConnect and explains the unusable id %j in development', async (projectId, reason) => {
       vi.stubEnv('NODE_ENV', 'development');
       const warn = warnings();
-      const { c } = client({ walletConnect: { projectId } });
+      const { c } = client({ walletConnect: walletConnect({ projectId }) });
       expect(await listsWalletConnect(c)).toBe(false);
       expect(c.getAdapter('walletconnect')).toBeUndefined();
       expect(warn).toHaveBeenCalledTimes(1);
@@ -438,7 +439,7 @@ describe('WalletConnect setup guidance', () => {
   it.each(['production', 'test'])('stays silent when NODE_ENV is %s', async (mode) => {
     vi.stubEnv('NODE_ENV', mode);
     const warn = warnings();
-    expect(await listsWalletConnect(client({ walletConnect: { projectId: 'YOUR_PROJECT_ID' } }).c)).toBe(false);
+    expect(await listsWalletConnect(client({ walletConnect: walletConnect({ projectId: 'YOUR_PROJECT_ID' }) }).c)).toBe(false);
     expect(await listsWalletConnect(client().c)).toBe(false);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -450,10 +451,23 @@ describe('WalletConnect setup guidance', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('hides WalletConnect and names the package when the option is a plain object', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const plain = { projectId: '0123456789abcdef0123456789abcdef' } as ReturnType<typeof walletConnect>;
+    const { c } = client({ walletConnect: plain });
+    expect(await listsWalletConnect(c)).toBe(false);
+    expect(c.getAdapter('walletconnect')).toBeUndefined();
+    const lines = warn.mock.calls.map(([line]) => String(line)).filter(line => line.includes('WalletConnect'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('Install @partylayer/adapter-walletconnect');
+    c.destroy();
+  });
+
   it('registers WalletConnect with a trimmed real id and does not warn', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const warn = warnings();
-    const { c } = client({ walletConnect: { projectId: ' 0123456789abcdef0123456789abcdef ' } });
+    const { c } = client({ walletConnect: walletConnect({ projectId: ' 0123456789abcdef0123456789abcdef ' }) });
     await c.listWallets();
     expect(c.getAdapter('walletconnect')).toBeDefined();
     expect(warn).not.toHaveBeenCalled();

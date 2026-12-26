@@ -15,7 +15,7 @@ import {
   FRAMEWORK_VUE_MAIN,
 } from './code/frameworks';
 import { PACKAGE_VERSIONS } from './versions';
-import { PREVIEW_STYLES, STUDIO_BRIDGE_JS, STUDIO_BRIDGE_TS, reactDependencies, reactFiles } from './sandbox';
+import { PREVIEW_STYLES, STUDIO_BRIDGE_JS, STUDIO_BRIDGE_TS, WALLETCONNECT_DEPENDENCY, reactDependencies, reactFiles } from './sandbox';
 
 export type SandpackTemplate = 'react-ts' | 'vue' | 'vanilla-ts';
 
@@ -62,6 +62,7 @@ const VUE: ScenarioVariant = {
     '@partylayer/testing': PACKAGE_VERSIONS['@partylayer/testing'],
     '@tanstack/vue-query': PACKAGE_VERSIONS['@tanstack/vue-query'],
     vue: PACKAGE_VERSIONS.vue,
+    ...WALLETCONNECT_DEPENDENCY,
   },
   activeFile: '/src/App.vue',
 };
@@ -79,6 +80,7 @@ const VANILLA: ScenarioVariant = {
   dependencies: {
     '@partylayer/sdk': PACKAGE_VERSIONS['@partylayer/sdk'],
     '@partylayer/testing': PACKAGE_VERSIONS['@partylayer/testing'],
+    ...WALLETCONNECT_DEPENDENCY,
   },
   activeFile: '/index.ts',
 };

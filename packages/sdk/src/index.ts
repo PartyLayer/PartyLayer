@@ -112,6 +112,7 @@ export type { ErrorCode } from '@partylayer/core';
 // or to show setup guidance in a custom picker.
 export {
   getWalletConnectSetup,
+  getWalletConnectOptionSetup,
   WalletConnectSetupError,
   WALLETCONNECT_SETUP_URL,
   WALLETCONNECT_SETUP_DOCS_URL,
@@ -239,4 +240,4 @@ export type {
   PartyLayerProviderOptions,
 } from '@partylayer/provider';
 
-export type { WalletConnectAdapterConfig } from '@partylayer/adapter-walletconnect';
+export type { WalletConnectAdapterConfig, WalletConnectOption } from '@partylayer/core';

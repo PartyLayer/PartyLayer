@@ -15,6 +15,7 @@ import {
   themes,
   type SynchronizerOption,
 } from '@partylayer/react';
+import { walletConnect } from '@partylayer/adapter-walletconnect';
 import type { BronAdapterConfig } from '@partylayer/sdk';
 import { DemoProvider } from './context/DemoContext';
 import { demoBackend } from './lib/backend';
@@ -30,7 +31,7 @@ import { RetryBanner } from './ui/RetryBanner';
 import { CopyId } from './ui/primitives';
 import './App.css';
 
-// The public SDK supplies every wallet; this app only supplies application credentials.
+// The public SDK supplies every wallet; this app adds WalletConnect and its credentials.
 const WC_PROJECT_ID =
   (import.meta.env.VITE_WALLETCONNECT_PROJECT_ID as string | undefined) ||
   '577414f6b46f09a7383d3c306c013a57';
@@ -56,7 +57,7 @@ function makeBronConfig(): BronAdapterConfig | undefined {
 
 const BRON_CONFIG = makeBronConfig();
 
-const WALLET_CONNECT = { projectId: WC_PROJECT_ID };
+const WALLET_CONNECT = walletConnect({ projectId: WC_PROJECT_ID });
 
 // The demo only ever talks to Canton DevNet: live mode routes to the DevNet gateway and
 // demo mode simulates it. List DevNet alone so the switcher cannot offer a network the app

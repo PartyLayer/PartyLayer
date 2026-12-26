@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url';
  * recorded in docs/security-production.md. An exception covers one advisory in
  * one package, only while the listed packages are the only ones that depend on
  * the affected copy, and only until it expires. Everything else still fails.
+ * They apply only to an app that installs @partylayer/adapter-walletconnect: the
+ * kit alone must pass without any exception.
  */
 export const ACCEPTED_ADVISORIES = [{
   advisory: 'https://github.com/advisories/GHSA-mc5p-3gj7-h877',
@@ -32,15 +34,15 @@ function seriousCauses(name, vulnerabilities, seen = new Set()) {
     : isSerious(via?.severity) ? [{ ...via, dependents: entry.effects }] : []);
 }
 
-function isAccepted(cause, now) {
-  return ACCEPTED_ADVISORIES.some(exception => cause.url === exception.advisory && cause.name === exception.package &&
+function isAccepted(cause, now, exceptions) {
+  return exceptions.some(exception => cause.url === exception.advisory && cause.name === exception.package &&
     cause.severity === exception.severity && now < new Date(exception.expires) &&
     Array.isArray(cause.dependents) && cause.dependents.length > 0 &&
     cause.dependents.every(name => exception.dependents.includes(name)));
 }
 
 /** Inspect the actual clean consumer graph, not workspace dev peers. */
-export function inspectConsumerAudit(report, now = new Date()) {
+export function inspectConsumerAudit(report, now = new Date(), exceptions = []) {
   const counts = report?.metadata?.vulnerabilities;
   if (report?.error || report?.auditReportVersion !== 2 || !counts || !report.vulnerabilities ||
     typeof report.vulnerabilities !== 'object' || Array.isArray(report.vulnerabilities) ||
@@ -52,13 +54,13 @@ export function inspectConsumerAudit(report, now = new Date()) {
   const serious = Object.keys(report.vulnerabilities).filter(name => isSerious(report.vulnerabilities[name].severity));
   const causes = serious.map(name => seriousCauses(name, report.vulnerabilities));
   // A finding passes only when its cause is known and every cause is accepted.
-  if (counts.high + counts.critical !== serious.length || causes.some(list => !list.length || !list.every(cause => isAccepted(cause, now)))) {
+  if (counts.high + counts.critical !== serious.length || causes.some(list => !list.length || !list.every(cause => isAccepted(cause, now, exceptions)))) {
     throw new Error('The clean consumer has high/critical dependency findings; inspect its saved audit report');
   }
   return { ...counts, accepted: [...new Set(causes.flat().map(cause => cause.url))] };
 }
 
-export async function auditConsumer(directory, reportPath) {
+export async function auditConsumer(directory, reportPath, exceptions = []) {
   let result; let failure;
   try {
     result = await promisify(execFile)('npm', ['audit', '--omit=dev', '--audit-level=high', '--json', '--registry=https://registry.npmjs.org'],
@@ -66,10 +68,10 @@ export async function auditConsumer(directory, reportPath) {
   } catch (error) { result = error; failure = error; }
   await mkdir(dirname(reportPath), { recursive: true });
   await writeFile(reportPath, result.stdout ?? JSON.stringify({ error: 'npm audit did not produce a report' }));
-  const counts = inspectConsumerAudit(JSON.parse(result.stdout ?? '{}'));
+  const counts = inspectConsumerAudit(JSON.parse(result.stdout ?? '{}'), new Date(), exceptions);
   // npm audit exits 1 when it reports findings; that is expected only for accepted ones.
   if (failure && !(failure.code === 1 && counts.accepted.length)) throw new Error('npm audit command failed; dependency security was not verified');
-  for (const { advisory, expires } of ACCEPTED_ADVISORIES.filter(({ advisory }) => counts.accepted.includes(advisory))) {
+  for (const { advisory, expires } of exceptions.filter(({ advisory }) => counts.accepted.includes(advisory))) {
     console.warn(`Accepted until ${expires.slice(0, 10)}: ${advisory} (see docs/security-production.md)`);
   }
   console.log(`Clean consumer audit: ${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate. Full report: ${reportPath}`);

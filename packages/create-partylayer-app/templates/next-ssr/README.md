@@ -53,14 +53,29 @@ your own free project id; PartyLayer does not ship a shared one.
    NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=<your project id>
    ```
 
-3. Restart the dev server. **WalletConnect** now appears in Connect Wallet.
-4. Before you deploy, add your production domain to the project's allowed domains in the
+3. Turn on WalletConnect support. It is a separate package, so apps that do not use it never
+   download it. (Skip this step if you passed the id when scaffolding: it is already done.)
+
+   ```bash
+   npm install @partylayer/adapter-walletconnect
+   ```
+
+   ```ts
+   // lib/walletconnect.ts
+   import { walletConnect as enableWalletConnect } from '@partylayer/adapter-walletconnect';
+
+   const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
+   export const walletConnect = projectId ? enableWalletConnect({ projectId }) : undefined;
+   ```
+
+4. Restart the dev server. **WalletConnect** now appears in Connect Wallet.
+5. Before you deploy, add your production domain to the project's allowed domains in the
    Reown dashboard, and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in your host's environment.
 
 `.env.local` is git-ignored. You can also pass the id when scaffolding:
 `npm create partylayer-app@latest -- --walletconnect-project-id <id>`. Until an id is set the
 WalletConnect row stays hidden, and development builds log one console warning that explains
-how to enable it. `app/providers.tsx` reads the variable.
+how to enable it. `lib/walletconnect.ts` reads the variable.
 
 ## Build
 

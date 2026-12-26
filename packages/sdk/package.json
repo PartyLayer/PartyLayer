@@ -66,17 +66,15 @@
     "@partylayer/adapter-loop": "workspace:^",
     "@partylayer/adapter-nightly": "workspace:^",
     "@partylayer/adapter-send": "workspace:^",
-    "@partylayer/adapter-walletconnect": "workspace:^",
     "@partylayer/core": "workspace:^",
     "@partylayer/provider": "workspace:^",
     "@partylayer/registry-client": "workspace:^",
-    "@vala-wallet/dapp-sdk": "0.1.0",
-    "@walletconnect/sign-client": "^2.26.0",
-    "@walletconnect/types": "^2.26.0"
+    "@vala-wallet/dapp-sdk": "0.1.0"
   },
   "devDependencies": {
     "@edel-finance/supanova-connect": "0.9.0",
     "@oneswap/wallet-cip0103-adapter": "0.2.0",
+    "@partylayer/adapter-walletconnect": "workspace:^",
     "@types/node": "^20.11.0",
     "fake-indexeddb": "^6.0.0",
     "typescript": "^5.3.3"

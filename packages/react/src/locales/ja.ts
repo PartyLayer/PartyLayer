@@ -163,6 +163,7 @@ const messages: LocaleMessages = {
   "wcSetupNotConfigured": "QR 接続を有効にするにはプロジェクト ID を追加してください。",
   "wcSetupEmpty": "プロジェクト ID が空です。環境変数は設定されていますか？",
   "wcSetupPlaceholder": "プロジェクト ID がまだプレースホルダーです。",
+  "wcSetupNotInstalled": "QR 接続を有効にするには WalletConnect パッケージをインストールしてください。",
   "wcSetupDevOnly": "開発時のみ",
   "wcSetupHowTo": "有効にする方法",
   "wcSetupAria": "WalletConnect の設定が必要です（開発時のみ）。Reown ダッシュボードを新しいタブで開きます。",
