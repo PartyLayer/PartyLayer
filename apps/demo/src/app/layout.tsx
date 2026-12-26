@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { WebsiteAnalytics } from './components/WebsiteAnalytics';
+import identity from '../../../../scripts/identity.json';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://partylayer.xyz'),
   title: {
-    default: 'PartyLayer — Canton Wallet SDK & React Connect Kit',
+    default: 'PartyLayer: Canton Wallet Connection Kit for React and TypeScript',
     template: '%s | PartyLayer',
   },
-  description:
-    'CIP-0103 compliant Canton wallet integration. Install the React kit once for supported wallet runtimes, a branded Connect Wallet button, themes and typed APIs.',
+  description: identity.description,
   keywords: [
     'Canton wallet',
     'Canton Network',
@@ -50,24 +50,22 @@ export const metadata: Metadata = {
     // No `url` here on purpose. openGraph.url is inherited by every descendant
     // route, so a value set at the root makes each page announce the homepage's
     // identity. Each route sets its own alongside its canonical.
-    title: 'PartyLayer — Canton Wallet SDK & React Connect Kit',
-    description:
-      'CIP-0103 compliant Canton wallet integration with included supported wallet runtimes and a branded React connection UI.',
+    title: 'PartyLayer: Canton Wallet Connection Kit for React and TypeScript',
+    description: identity.description,
     images: [
       {
         url: '/opengraph-image',
         width: 1200,
         height: 630,
-        alt: 'PartyLayer — Canton Wallet SDK & React Connect Kit',
+        alt: 'PartyLayer: Canton Wallet Connection Kit for React and TypeScript',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
     site: '@partylayerkit',
-    title: 'PartyLayer — Canton Wallet SDK & React Connect Kit',
-    description:
-      'CIP-0103 compliant Canton wallet integration with included supported wallet runtimes and a branded React connection UI.',
+    title: 'PartyLayer: Canton Wallet Connection Kit for React and TypeScript',
+    description: identity.description,
     images: ['/opengraph-image'],
   },
   // No `alternates.canonical` here on purpose. Next.js inherits root metadata
@@ -108,8 +106,7 @@ const softwareJsonLd = {
   url: 'https://partylayer.xyz',
   applicationCategory: 'DeveloperApplication',
   operatingSystem: 'Web',
-  description:
-    'CIP-0103 wallet integration SDK for the Canton Network, with a wallet catalog, React connection UI and TypeScript APIs.',
+  description: identity.description,
 };
 
 export default function RootLayout({

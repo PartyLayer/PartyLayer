@@ -35,7 +35,7 @@ function indexMarkdown(): string {
 
 export function llmsTxt(): string {
   return `${HEADER}
-PartyLayer connects Canton Network dApps to wallets through CIP-0103. Start with the quick start for the complete installation and provider/button examples. Wallet support depends on the selected network, channel and application configuration.
+The React installation includes the SDK, the supported wallet runtimes and a ready-made Connect Wallet button. Start with the quick start for the complete installation and provider/button examples. Wallet support depends on the selected network, channel and application configuration.
 
 ## Documentation
 

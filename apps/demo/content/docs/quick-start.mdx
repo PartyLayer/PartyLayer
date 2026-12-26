@@ -227,6 +227,8 @@ const walletConnect = projectId ? { projectId } : undefined;
 
 Before deploying, add your production domain to the project's allowed domains in the Reown dashboard.
 
+WalletConnect's packages have [their own license](https://unpkg.com/@walletconnect/sign-client/LICENSE.md), not PartyLayer's MIT license. It asks for a commercial license above 500 monthly active users or 2.5 million RPC calls a month. `@partylayer/sdk` installs them, and PartyLayer loads them only when you set `walletConnect`. Read the license before you ship.
+
 <Callout type="note">
   Without a usable project ID, WalletConnect is not offered. In a development build
   (`NODE_ENV=development`), the picker ends with a "WalletConnect: setup needed" row and the
