@@ -2,7 +2,7 @@
   "name": "@partylayer/adapter-walletconnect",
   "version": "0.5.6",
   "sideEffects": false,
-  "description": "WalletConnect support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
+  "description": "WalletConnect support for PartyLayer. Install it next to @partylayer/react or @partylayer/sdk to offer WalletConnect.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -40,19 +40,9 @@
   },
   "dependencies": {
     "@partylayer/core": "workspace:^",
-    "@canton-network/dapp-sdk": "1.8.0"
-  },
-  "peerDependencies": {
+    "@canton-network/dapp-sdk": "1.8.0",
     "@walletconnect/sign-client": "^2.26.0",
     "@walletconnect/types": "^2.26.0"
-  },
-  "peerDependenciesMeta": {
-    "@walletconnect/sign-client": {
-      "optional": true
-    },
-    "@walletconnect/types": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

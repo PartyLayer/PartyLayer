@@ -20,7 +20,7 @@ import { writeLastWallet } from './last-wallet';
 import { ThemeProvider } from './theme';
 import { adapterListKey, optionsKey, withLatestCallbacks } from './stable-options';
 import { PartyLayerLocaleProvider, type PartyLayerDirection } from './localization';
-import { getWalletConnectSetup } from '@partylayer/core';
+import { getWalletConnectOptionSetup } from '@partylayer/core';
 import { isDevelopmentBuild, type ConnectLayout, type WalletConnectSetupStatus } from './connect-layout';
 import { PartyLayerAuthenticationProvider, type PartyLayerAuthenticationAdapter } from './authentication';
 import type { ThemeInput } from './theme';
@@ -136,7 +136,7 @@ export interface PartyLayerKitProps {
    * wallet's `configKey` (URL and networks) changes under the same wallet id.
    */
   additionalAdapters?: PartyLayerConfig['additionalAdapters'];
-  /** WalletConnect Cloud project id and optional pairing metadata. */
+  /** WalletConnect: `walletConnect({ projectId })` from `@partylayer/adapter-walletconnect`, installed separately. */
   walletConnect?: PartyLayerConfig['walletConnect'];
   /** Bron OAuth/API configuration; omitted means Bron is hidden. */
   bron?: PartyLayerConfig['bron'];
@@ -218,7 +218,7 @@ export function PartyLayerKit({
   layout,
   appIcon,
 }: PartyLayerKitProps) {
-  // Configuration props are often written inline (`walletConnect={{ projectId }}`),
+  // Configuration props are often written inline (`walletConnect={walletConnect({ projectId })}`),
   // so they are new objects on every parent render. The client is keyed on what
   // they contain, never on their identity: rebuilding it would destroy the live
   // client, abort an open wallet approval and drop the session. Adapter lists are
@@ -284,7 +284,7 @@ export function PartyLayerKit({
   // the app chose its wallets): tell the developer WalletConnect is off and why.
   const walletConnectSetup = useMemo(() => {
     if (!isDevelopmentBuild() || adapters) return null;
-    const setup = getWalletConnectSetup(latest.current.walletConnect);
+    const setup = getWalletConnectOptionSetup(latest.current.walletConnect);
     return setup.status === 'needs-setup' ? setup : null;
   }, [adaptersKey, walletConnectKey]); // keyed on content, like the client
   const attribution = useMemo<AttributionConfig>(

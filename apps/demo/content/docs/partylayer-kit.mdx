@@ -47,11 +47,11 @@ const network = process.env.NODE_ENV === 'production' ? 'mainnet' : 'devnet';
 The kit supplies the wallet list for your network and registry channel. WalletConnect and Bron need your own settings:
 
 ```tsx
+import { walletConnect } from '@partylayer/adapter-walletconnect'; // installed separately
 import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
 // Your own project id from https://dashboard.reown.com (see Quick start: Enable WalletConnect).
-const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
-const walletConnect = projectId ? { projectId } : undefined;
+const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';
 const bron = {
   auth: {
     clientId: 'your-client-id',
@@ -64,7 +64,7 @@ const bron = {
 
 export function App() {
   return (
-    <PartyLayerKit network="mainnet" appName="My dApp" walletConnect={walletConnect} bron={bron}>
+    <PartyLayerKit network="mainnet" appName="My dApp" walletConnect={walletConnect({ projectId })} bron={bron}>
       <ConnectButton />
     </PartyLayerKit>
   );

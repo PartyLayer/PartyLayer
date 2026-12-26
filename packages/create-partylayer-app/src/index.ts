@@ -27,7 +27,7 @@ import pc from 'picocolors';
 import { runPrompts, type PackageManager } from './prompts.js';
 import { scaffold } from './scaffold.js';
 import { getTemplate, isTemplateId, TEMPLATES } from './templates.js';
-import { checkProjectIdInput, enableWalletConnectNote, REOWN_DASHBOARD_URL, writeProjectIdEnv } from './walletconnect.js';
+import { checkProjectIdInput, enableWalletConnectNote, REOWN_DASHBOARD_URL, removeWalletConnect, writeProjectIdEnv } from './walletconnect.js';
 
 const HELP = `${pc.bold('create-partylayer-app')} — scaffold a PartyLayer dApp
 
@@ -135,6 +135,8 @@ async function main(): Promise<void> {
   await scaffold(templateDir, targetDir, { PROJECT_NAME: opts.projectName });
   if (opts.walletConnectProjectId) {
     await writeProjectIdEnv(targetDir, walletConnectEnv, opts.walletConnectProjectId);
+  } else {
+    await removeWalletConnect(targetDir, walletConnectEnv);
   }
   s.stop(`Created ${pc.cyan(opts.projectDir)}`);
 

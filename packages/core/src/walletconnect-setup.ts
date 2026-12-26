@@ -18,8 +18,10 @@ export const WALLETCONNECT_SETUP_DOCS_URL = 'https://partylayer.xyz/docs/quick-s
  * - `not-configured`: no `walletConnect` option, or no `projectId` in it.
  * - `empty-project-id`: the id is empty or whitespace, usually an unset environment variable.
  * - `placeholder-project-id`: the id is example text such as `YOUR_PROJECT_ID`.
+ * - `not-installed`: the id is fine, but the option was not made with `walletConnect()`
+ *   from `@partylayer/adapter-walletconnect`, so nothing can open the connection.
  */
-export type WalletConnectSetupIssue = 'not-configured' | 'empty-project-id' | 'placeholder-project-id';
+export type WalletConnectSetupIssue = 'not-configured' | 'empty-project-id' | 'placeholder-project-id' | 'not-installed';
 
 /** The result of {@link getWalletConnectSetup}. */
 export type WalletConnectSetup =
@@ -29,7 +31,7 @@ export type WalletConnectSetup =
       issue: WalletConnectSetupIssue;
       /** One sentence for a developer: what is wrong and how to fix it. */
       message: string;
-      /** {@link WALLETCONNECT_SETUP_URL}. */
+      /** Where to fix it: {@link WALLETCONNECT_SETUP_URL}, or the guide when support is not installed. */
       setupUrl: string;
     };
 
@@ -41,7 +43,7 @@ const PLACEHOLDER =
 
 const ENABLE =
   `Create a free project id at ${WALLETCONNECT_SETUP_URL}, add your site's domain to its allowed domains, ` +
-  `and pass walletConnect: { projectId } (e.g. from NEXT_PUBLIC_ or VITE_WALLETCONNECT_PROJECT_ID). ` +
+  `and pass walletConnect: walletConnect({ projectId }) with walletConnect from @partylayer/adapter-walletconnect. ` +
   `Guide: ${WALLETCONNECT_SETUP_DOCS_URL}`;
 
 function needsSetup(issue: WalletConnectSetupIssue, problem: string): WalletConnectSetup {
@@ -71,6 +73,24 @@ export function getWalletConnectSetup(config?: { projectId?: unknown } | null): 
       `WalletConnect is off: walletConnect.projectId "${projectId}" is a placeholder.`);
   }
   return { status: 'ready', projectId };
+}
+
+/**
+ * Check a client's or kit's `walletConnect` option: the project id, as
+ * {@link getWalletConnectSetup} does, and that the option can open a
+ * connection. WalletConnect ships in its own package, so an option written as a
+ * plain object (the form before it was split out) is reported as `not-installed`.
+ */
+export function getWalletConnectOptionSetup(option?: { projectId?: unknown; createAdapter?: unknown } | null): WalletConnectSetup {
+  const setup = getWalletConnectSetup(option);
+  if (setup.status !== 'ready' || typeof option?.createAdapter === 'function') return setup;
+  return {
+    status: 'needs-setup',
+    issue: 'not-installed',
+    message: 'WalletConnect is off: its support is a separate package. Install @partylayer/adapter-walletconnect and ' +
+      `pass walletConnect: walletConnect({ projectId }) from it. Guide: ${WALLETCONNECT_SETUP_DOCS_URL}`,
+    setupUrl: WALLETCONNECT_SETUP_DOCS_URL,
+  };
 }
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Structural identity for configuration props written inline in JSX.
  *
- * `<PartyLayerKit walletConnect={{ projectId }}>` creates a new object on every
+ * `<PartyLayerKit walletConnect={walletConnect({ projectId })}>` creates a new object on every
  * parent render. Keyed on object identity, that rebuilt (and destroyed) the
  * client or the session store each time, aborting an open wallet approval and
  * dropping the session. These helpers key such props on what they contain:

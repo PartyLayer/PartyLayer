@@ -71,7 +71,7 @@
       ]
     },
     {
-      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed.",
+      "reason": "The createPartyLayer options table follows PartyLayerConfig (config-base.ts, config.ts): 'local' network, networkEnforcement, additionalAdapters, walletConnect, bron, supanova, discovery, logLevel, deferInitialization and the real defaults; the signTransaction example with an invented tx shape and the duplicate session declaration are removed. WalletConnect is a separate install since React 4.0.",
       "remove": [],
       "add": [
         "adapters",
@@ -83,9 +83,9 @@
         "—",
         "Adds wallets (for example a remote CIP-0103 wallet or a test wallet) without replacing the list.",
         "walletConnect",
-        "WalletConnectAdapterConfig",
+        "WalletConnectOption",
         "—",
-        "{ projectId } from your WalletConnect Cloud project. Without it, WalletConnect is hidden.",
+        "walletConnect({ projectId }) from @partylayer/adapter-walletconnect, installed separately. Without it, WalletConnect is hidden.",
         "bron",
         "BronAdapterConfig",
         "—",

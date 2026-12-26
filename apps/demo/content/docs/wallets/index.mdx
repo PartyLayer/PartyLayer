@@ -20,7 +20,7 @@ Wallets marked **(Beta)** are still in testing and carry a Beta badge in the con
 
 <Callout type="note">
 
-WalletConnect and Bron need your own configuration: pass `walletConnect` with your Cloud project ID, and `bron` with your OAuth and API settings. Their runtime code is included. Every other wallet in this table is offered automatically on its networks.
+WalletConnect and Bron need your own configuration: install `@partylayer/adapter-walletconnect` and pass `walletConnect({ projectId })`, and pass `bron` with your OAuth and API settings. Bron's runtime code is included. Every other wallet in this table is offered automatically on its networks.
 
 </Callout>
 
@@ -78,7 +78,7 @@ export function App() {
 }
 ```
 
-Bron stays hidden until you pass `bron`. To enable WalletConnect as well, add `walletConnect={{ projectId }}` (see the [quick start](/docs/quick-start#enable-walletconnect)).
+Bron stays hidden until you pass `bron`. To enable WalletConnect as well, install `@partylayer/adapter-walletconnect` and add `walletConnect={walletConnect({ projectId })}` (see the [quick start](/docs/quick-start#enable-walletconnect)).
 
 ## How are wallets discovered? [#discovery]
 

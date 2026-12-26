@@ -163,6 +163,7 @@ const messages: LocaleMessages = {
   "wcSetupNotConfigured": "أضف معرّف المشروع لتفعيل الاتصال عبر رمز QR.",
   "wcSetupEmpty": "معرّف المشروع فارغ. هل متغير البيئة مضبوط؟",
   "wcSetupPlaceholder": "معرّف المشروع ما زال نصًا مؤقتًا.",
+  "wcSetupNotInstalled": "ثبّت حزمة WalletConnect لتفعيل الاتصال عبر رمز QR.",
   "wcSetupDevOnly": "للتطوير فقط",
   "wcSetupHowTo": "طريقة التفعيل",
   "wcSetupAria": "يلزم إعداد WalletConnect (للتطوير فقط). يفتح لوحة Reown في علامة تبويب جديدة.",

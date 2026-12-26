@@ -6,9 +6,9 @@
  * @walletconnect/sign-client → relay → real `wc:` pairing URI. This is the leg
  * a pure-Node harness can't run (dapp-sdk needs a DOM).
  *
- * The demo mounts WalletConnect via buildDemoAdapters() inside the apex
+ * The demo passes walletConnect() from that package to the apex
  * <PartyLayerKit network="devnet" …> (projectId from NEXT_PUBLIC_WC_PROJECT_ID
- * or a local-dev fallback), so A1 derives canton:da-devnet for the proposal.
+ * or a local-dev fallback), so the proposal names canton:devnet.
  *
  * Resilient: if the relay/projectId is unavailable in this env (no `wc:` URI
  * within the timeout), the test SKIPS with a clear message instead of hanging.
@@ -57,7 +57,9 @@ async function dumpClientStorage(page: Page): Promise<string> {
 }
 
 test.describe('WalletConnect — real relay pairing in the browser', () => {
-  test('produces a real wc: pairing URI and a canton:da-devnet proposal', async ({ page }) => {
+  test.setTimeout(90_000); // the relay wait alone may take 35 s
+
+  test('produces a real wc: pairing URI and a canton:devnet proposal', async ({ page }) => {
     await page.goto('/');
 
     const connectBtn = page.getByRole('button', { name: /Connect Wallet/i }).first();
@@ -76,7 +78,8 @@ test.describe('WalletConnect — real relay pairing in the browser', () => {
     // adapter→dapp-sdk→relay produces the pairing URI (onDisplayUri path).
     const wcLink = modal.locator('a[href^="wc:"]');
     try {
-      await expect(wcLink).toBeVisible({ timeout: URI_TIMEOUT });
+      // "Open in wallet" shows on phones only; on a desktop the link is in the page but hidden.
+      await expect(wcLink).toBeAttached({ timeout: URI_TIMEOUT });
     } catch {
       test.skip(true, `No wc: pairing URI within ${URI_TIMEOUT}ms — WalletConnect relay/projectId unavailable in this env (set NEXT_PUBLIC_WC_PROJECT_ID + ensure relay reachability).`);
       return;
@@ -91,25 +94,23 @@ test.describe('WalletConnect — real relay pairing in the browser', () => {
     // dapp-sdk DOM is slow/variable). Tolerating that latency does not weaken
     // coverage — the wc: URI above already proves the relay path.
     await expect(modal.getByText(/Scan with your Canton wallet/i)).toBeVisible({ timeout: 20_000 });
-    await expect(modal.locator('svg').first()).toBeVisible({ timeout: 20_000 }); // rendered QR
+    await expect(modal.getByTestId('partylayer-qr-image')).toBeVisible({ timeout: 20_000 }); // rendered QR
 
-    // (b) Proposal carries the demo's configured network (canton:da-devnet, via A1).
+    // (b) Proposal carries the demo's configured network (canton:devnet, the id wallets register).
     // The relayed proposal is symKey-encrypted, but WC persists the dApp's own
     // proposal (incl. optionalNamespaces.canton.chains) locally in plaintext.
     let storage = '';
     await expect(async () => {
       storage = await dumpClientStorage(page);
-      expect(storage).toContain('canton:da-devnet');
+      expect(storage).toContain('canton:devnet');
     }).toPass({ timeout: 10_000 });
 
     // attach evidence for the report
     test.info().annotations.push(
       { type: 'wc-uri', description: wcUri.slice(0, 48) + '…' },
-      { type: 'proposal-chain', description: 'canton:da-devnet (found in WC client storage)' },
+      { type: 'proposal-chain', description: 'canton:devnet (found in WC client storage)' },
     );
 
-    // Clean: close the modal; Playwright closes the page/context after the test,
-    // tearing down the relay socket — no hanging connections.
-    await page.locator('[role="dialog"][aria-label="Connect Wallet"] button[aria-label="Close"]').first().click().catch(() => {});
+    // Playwright closes the page after the test, which ends the relay connection.
   });
 });

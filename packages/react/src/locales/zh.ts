@@ -163,6 +163,7 @@ const messages: LocaleMessages = {
   "wcSetupNotConfigured": "添加项目 ID 以启用二维码连接。",
   "wcSetupEmpty": "项目 ID 为空。环境变量是否已设置？",
   "wcSetupPlaceholder": "项目 ID 仍是占位符。",
+  "wcSetupNotInstalled": "安装 WalletConnect 软件包以启用二维码连接。",
   "wcSetupDevOnly": "仅限开发",
   "wcSetupHowTo": "如何启用",
   "wcSetupAria": "需要设置 WalletConnect（仅限开发）。在新标签页中打开 Reown 控制台。",

@@ -54,7 +54,7 @@ import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 </PartyLayerKit>
 ```
 
-Reviewed wallet runtimes come with the kit. Network/channel selection and wallet capabilities control availability. Vala is on Devnet and Mainnet. In the Send Connect browser extension, select the same network as the dApp. WalletConnect requires your project ID and Bron requires OAuth/API configuration. No additional per-wallet package installation is required.
+Reviewed wallet runtimes come with the kit. Network/channel selection and wallet capabilities control availability. Vala is on Devnet and Mainnet. In the Send Connect browser extension, select the same network as the dApp. WalletConnect needs `@partylayer/adapter-walletconnect` and your project ID; the CLI adds both when you pass an ID. Bron requires OAuth/API configuration. No other per-wallet package is required.
 
 ## CLI options
 
@@ -65,7 +65,7 @@ Reviewed wallet runtimes come with the kit. Network/channel selection and wallet
 | `--pm <manager>` | `npm`, `pnpm` or `yarn` |
 | `--no-install` | Generate files without installing dependencies |
 | `--no-git` | Skip Git initialization |
-| `--walletconnect-project-id <id>` | Enable WalletConnect with your project ID (free at the Reown dashboard); written to the app's env file. Optional |
+| `--walletconnect-project-id <id>` | Enable WalletConnect with your project ID (free at the Reown dashboard); installs `@partylayer/adapter-walletconnect` and writes the ID to the app's env file. Optional |
 | `--doctor [dir]` | Diagnose an existing app without changing it |
 | `--json` | Machine-readable doctor report (requires `--doctor`) |
 | `-h, --help` | Print help |

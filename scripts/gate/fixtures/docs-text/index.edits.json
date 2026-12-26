@@ -80,7 +80,7 @@
       ]
     },
     {
-      "reason": "Headings answer a question (writing rule). The wallet notes point to the Wallets page instead of repeating Send and Vala details ('Vala is Devnet beta' suggested the beta channel was needed), and internal 'acceptance' wording became a plain testing instruction. Heading phrased as the question it answers (writing rule); wording tightened. Heading phrased as a question; the list adds @partylayer/react-native, @partylayer/testing and create-partylayer-app, which were missing. Heading phrased as a question; the references are generated from these pages, and the AI integration page is linked. Wording tightened.",
+      "reason": "Headings answer a question (writing rule). The wallet notes point to the Wallets page instead of repeating Send and Vala details ('Vala is Devnet beta' suggested the beta channel was needed), and internal 'acceptance' wording became a plain testing instruction. Heading phrased as the question it answers (writing rule); wording tightened. Heading phrased as a question; the list adds @partylayer/react-native, @partylayer/testing and create-partylayer-app, which were missing. Heading phrased as a question; the references are generated from these pages, and the AI integration page is linked. Wording tightened. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "14 UI languages, searchable language selection, automatic Arabic RTL, light/dark/auto themes, keyboard navigation and typed React APIs.",
         "Wallet availability",
@@ -103,7 +103,7 @@
       "add": [
         "14 UI languages with a searchable selector, automatic right-to-left layout for Arabic, light, dark and auto themes, keyboard navigation and typed React APIs.",
         "Which wallets will my users see?",
-        "Your network, registry channel and each wallet's capabilities decide which wallets appear. Some wallets are marked Beta, and some run on only one network. WalletConnect needs your own project ID, and Bron needs your OAuth and API configuration. Users still sign in to, or install, their wallet.",
+        "Your network, registry channel and each wallet's capabilities decide which wallets appear. Some wallets are marked Beta, and some run on only one network. WalletConnect needs its own package and your project ID, and Bron needs your OAuth and API configuration. Users still sign in to, or install, their wallet.",
         "See Wallets for each wallet's networks, capabilities and setup, and the Canton wallet directory for a page per wallet. A wallet's listing shows what it declares: check its capabilities before you offer an operation, and test the flows you depend on with that wallet.",
         "What does my application still provide?",
         "Authentication: a backend challenge and independent signature or key verification for application login.",

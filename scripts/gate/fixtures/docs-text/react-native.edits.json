@@ -123,12 +123,12 @@
       ]
     },
     {
-      "reason": "Softened: the AsyncStorage peer note read as a known defect and could not be re-verified against the current SDK.",
+      "reason": "Softened: the AsyncStorage peer note read as a known defect and could not be re-verified against the current SDK. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "The current web SDK's WalletConnect storage dependency declares an optional AsyncStorage 1.x peer, so installing the web SDK alongside AsyncStorage 2.x produces an invalid npm peer tree. This does not apply to the native-only package."
       ],
       "add": [
-        "If your web build also installs AsyncStorage 2.x, npm may report a peer conflict from the web SDK's WalletConnect storage dependency, which declares an optional AsyncStorage 1.x peer. The native-only package is not affected."
+        "If your web build installs both @partylayer/adapter-walletconnect and AsyncStorage 2.x, npm may report a peer conflict from WalletConnect's storage dependency, which declares an optional AsyncStorage 1.x peer. The SDK and the native-only package are not affected."
       ]
     },
     {

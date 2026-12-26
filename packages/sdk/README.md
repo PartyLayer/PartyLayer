@@ -55,15 +55,19 @@ Use one client for the lifetime of your application integration. Call `await cli
 ## Configuration
 
 ```ts
+// Optional: npm install @partylayer/adapter-walletconnect
+import { walletConnect } from '@partylayer/adapter-walletconnect';
+import { createPartyLayer } from '@partylayer/sdk';
+
 // Your own WalletConnect project id from https://dashboard.reown.com.
 // Without one, WalletConnect stays hidden and development builds say how to enable it.
-const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
+const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID ?? '';
 
 const client = createPartyLayer({
   network: 'devnet',
   app: { name: 'My dApp' },
   channel: 'stable',
-  ...(projectId ? { walletConnect: { projectId } } : {}),
+  walletConnect: walletConnect({ projectId }),
 });
 ```
 
@@ -72,7 +76,7 @@ const client = createPartyLayer({
 | `network` | Required: `devnet`, `testnet` or `mainnet`; filters the catalog |
 | `app.name` | Required: application name presented during connection |
 | `channel` | `stable` by default; `beta` is the preview channel for wallets not yet in stable |
-| `walletConnect` | Project ID and optional pairing metadata; omitted means hidden |
+| `walletConnect` | `walletConnect({ projectId })` from `@partylayer/adapter-walletconnect`; omitted means hidden |
 | `bron` | Application-owned OAuth/API configuration; omitted means hidden |
 | `additionalAdapters` | Extends the included catalog |
 | `adapters` | Replaces the included catalog |
@@ -96,7 +100,7 @@ Generated from the stable registry and active SDK integrations. This is capabili
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
-| WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
+| WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Its package and your project ID |
 | Vala Wallet (Beta) | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Ekiden Wallet (Beta) | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Supanova Wallet (Beta) | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
@@ -199,8 +203,3 @@ validation and independent server authorization.
 ## License
 
 MIT
-
-This package also installs WalletConnect's packages, which have
-[their own license](https://unpkg.com/@walletconnect/sign-client/LICENSE.md), not MIT. It asks for a commercial
-license above 500 monthly active users or 2.5 million RPC calls a month. PartyLayer loads them only when you
-set `walletConnect`.

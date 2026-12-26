@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@partylayer/adapter-walletconnect": "^0.5.6",
     "@partylayer/react": "^3.6.1",
     "@partylayer/sdk": "^0.26.0",
     "@partylayer/session": "^1.1.13",
