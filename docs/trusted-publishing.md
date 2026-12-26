@@ -118,7 +118,12 @@ alone does not prove that no other trusted-publisher connection exists.
    automatically repeated. Preserve the partial receipt and inspect the registry
    before recovery: npm may finish processing after a local deadline. Verify
    provenance/signatures and a clean public installation before marking the full
-   release complete and creating package-version tags at the source commit.
+   release complete.
+8. When the publishing run succeeds, **GitHub release after npm**
+   (`github-release.yml`) reads its receipt, tags every newly published package at
+   the source commit and creates one GitHub Release from the changelogs. It never
+   moves a tag and does nothing for a preparation-only run. To announce an older
+   run, dispatch it with that run's id, oldest first.
 
 Keep the release window serial across workflow runs. A changed main/check/approval policy at preflight,
 changed registry latest, mismatched file or unknown outcome stops the operation.
