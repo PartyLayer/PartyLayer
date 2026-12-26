@@ -52,7 +52,9 @@
     "canton-network",
     "wallet-integration",
     "typescript",
-    "dapp"
+    "dapp",
+    "connect-wallet",
+    "daml"
   ],
   "author": "PartyLayer Contributors",
   "license": "MIT",

@@ -38,7 +38,9 @@
     "wallet-integration",
     "wallet-discovery",
     "typescript",
-    "web3"
+    "web3",
+    "daml",
+    "canton-wallet"
   ],
   "author": "PartyLayer Contributors",
   "license": "MIT",

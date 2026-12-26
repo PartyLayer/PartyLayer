@@ -2,7 +2,7 @@
   "name": "@partylayer/adapter-console",
   "version": "0.5.7",
   "sideEffects": false,
-  "description": "Console Wallet adapter for PartyLayer",
+  "description": "Console Wallet support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -24,8 +24,7 @@
     "test": "vitest run"
   },
   "keywords": [
-    "canton",
-    "wallet",
+    "partylayer",
     "console"
   ],
   "author": "PartyLayer Contributors",
@@ -35,7 +34,7 @@
     "url": "https://github.com/PartyLayer/PartyLayer.git",
     "directory": "packages/adapters/console"
   },
-  "homepage": "https://github.com/PartyLayer/PartyLayer#readme",
+  "homepage": "https://partylayer.xyz/docs/quick-start",
   "bugs": {
     "url": "https://github.com/PartyLayer/PartyLayer/issues"
   },

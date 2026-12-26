@@ -2,7 +2,7 @@
   "name": "@partylayer/adapter-send",
   "version": "1.2.15",
   "sideEffects": false,
-  "description": "Send Canton Wallet adapter for PartyLayer (CIP-0103, passkey-based via Sigilry)",
+  "description": "Send support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -25,14 +25,7 @@
   },
   "keywords": [
     "partylayer",
-    "canton",
-    "send",
-    "wallet",
-    "adapter",
-    "cip-0103",
-    "sigilry",
-    "passkey",
-    "webauthn"
+    "send"
   ],
   "author": "PartyLayer Contributors",
   "license": "MIT",
@@ -41,7 +34,7 @@
     "url": "https://github.com/PartyLayer/PartyLayer.git",
     "directory": "packages/adapters/send"
   },
-  "homepage": "https://github.com/PartyLayer/PartyLayer#readme",
+  "homepage": "https://partylayer.xyz/docs/quick-start",
   "bugs": {
     "url": "https://github.com/PartyLayer/PartyLayer/issues"
   },

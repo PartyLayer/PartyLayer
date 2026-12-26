@@ -2,7 +2,7 @@
   "name": "@partylayer/adapter-walletconnect",
   "version": "0.5.6",
   "sideEffects": false,
-  "description": "WalletConnect adapter for PartyLayer — wraps @canton-network/dapp-sdk's WalletConnectAdapter (opt-in)",
+  "description": "WalletConnect support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -24,10 +24,8 @@
     "test": "vitest run"
   },
   "keywords": [
-    "canton",
-    "wallet",
-    "walletconnect",
-    "cip-0103"
+    "partylayer",
+    "walletconnect"
   ],
   "author": "PartyLayer Contributors",
   "license": "MIT",
@@ -36,7 +34,7 @@
     "url": "https://github.com/PartyLayer/PartyLayer.git",
     "directory": "packages/adapters/walletconnect"
   },
-  "homepage": "https://github.com/PartyLayer/PartyLayer#readme",
+  "homepage": "https://partylayer.xyz/docs/quick-start",
   "bugs": {
     "url": "https://github.com/PartyLayer/PartyLayer/issues"
   },

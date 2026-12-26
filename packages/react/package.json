@@ -48,7 +48,9 @@
     "wallet-connect",
     "typescript",
     "nextjs",
-    "dapp"
+    "dapp",
+    "daml",
+    "canton-wallet"
   ],
   "author": "PartyLayer Contributors",
   "license": "MIT",

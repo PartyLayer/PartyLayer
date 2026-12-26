@@ -1,0 +1,5 @@
+{
+  "tagline": "Open-source wallet connection kit for Canton Network",
+  "description": "PartyLayer is an open-source wallet connection kit for Canton Network dApps. One integration connects React, Vue, React Native and TypeScript apps to Canton wallets, built on CIP-0103, the Canton dApp standard.",
+  "topics": ["canton", "canton-network", "daml", "cip-0103", "cip0103", "wallet", "connect-wallet", "wallet-connection", "wallet-integration", "dapp", "web3", "sdk", "react", "nextjs", "vue", "react-native", "typescript", "open-source", "dev-tools"]
+}

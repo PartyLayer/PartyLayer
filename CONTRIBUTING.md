@@ -21,12 +21,7 @@ Thank you for your interest in contributing to PartyLayer! This document provide
 
 ## Code of Conduct
 
-By participating in this project, you agree to maintain a respectful and inclusive environment. We expect all contributors to:
-
-- Be respectful and constructive in discussions
-- Welcome newcomers and help them get started
-- Focus on what is best for the community
-- Show empathy towards other community members
+Read and follow the [code of conduct](./CODE_OF_CONDUCT.md).
 
 ---
 

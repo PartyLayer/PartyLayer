@@ -1,0 +1,31 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "PartyLayer",
+  "description": "PartyLayer is an open-source wallet connection kit for Canton Network dApps. One integration connects React, Vue, React Native and TypeScript apps to Canton wallets, built on CIP-0103, the Canton dApp standard.",
+  "folders": [
+    "apps/demo/content/docs",
+    "docs",
+    "packages/react",
+    "packages/sdk",
+    "packages/vue",
+    "packages/react-native",
+    "packages/testing",
+    "packages/create-partylayer-app",
+    "skills"
+  ],
+  "excludeFolders": [
+    "docs/growth",
+    "docs/releases",
+    "packages/create-partylayer-app/templates"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md"
+  ],
+  "rules": [
+    "In a React or Next.js app, install @partylayer/react and @tanstack/react-query and render PartyLayerKit with ConnectButton. Do not install a package per wallet.",
+    "In Next.js App Router, put PartyLayerKit and ConnectButton in a client component.",
+    "Check the connected wallet's capabilities before offering message signing or transactions.",
+    "Connecting a wallet or signing a message is not a verified login. Verify a backend challenge for sign-in.",
+    "WalletConnect needs the app's own project id, passed as walletConnect={{ projectId }}."
+  ]
+}
