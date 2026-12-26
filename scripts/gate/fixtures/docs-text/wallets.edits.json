@@ -208,7 +208,7 @@
       ]
     },
     {
-      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry. Explains the Beta label and the (additional) networks. Plainer callout; 'Opt-in' wording replaced by what to configure. Heading as a question; says the matrix is what the SDK enables and can be narrower than the registry's own capability list.",
+      "reason": "Generated wallet table: Beta labels, homepages and the connection path come from the stable registry. Explains the Beta label and the (additional) networks. Plainer callout; 'Opt-in' wording replaced by what to configure. Heading as a question; says the matrix is what the SDK enables and can be narrower than the registry's own capability list. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "ℹ️ Note",
         "Wallets marked Opt-in (Bron, WalletConnect) require explicit configuration: pass bron for OAuth/API access and walletConnectwith your Cloud project id. Their runtime dependencies are included. The default catalog supplies the other supported wallets for the configured network and channel.",
@@ -219,7 +219,7 @@
       "add": [
         "Wallets marked (Beta) are still in testing and carry a Beta badge in the connect modal; test them on your target network before you rely on them in production. A network marked (additional) comes from the registry entry's additionalNetworks: the SDK offers it only when the wallet's integration has a host for it (5N Loop on Testnet), and registry clients that read only supportedNetworks do not list it.",
         "Note",
-        "WalletConnect and Bron need your own configuration: pass walletConnect with your Cloud project ID, and bron with your OAuth and API settings. Their runtime code is included. Every other wallet in this table is offered automatically on its networks.",
+        "WalletConnect and Bron need your own configuration: install @partylayer/adapter-walletconnect and pass walletConnect({ projectId }), and pass bron with your OAuth and API settings. Bron's runtime code is included. Every other wallet in this table is offered automatically on its networks.",
         "What can each wallet do?",
         "Not every wallet supports every operation. This matrix shows what the SDK enables for each wallet, generated from the SDK and the registry when the site is built. It can be narrower than the capabilities a wallet lists in the registry. Check it before you build a feature that depends on a capability."
       ]
@@ -331,7 +331,7 @@
       "add": []
     },
     {
-      "reason": "Explains when Bron appears and how to add WalletConnect. Heading phrased as a question (writing rule). States registry signing plainly (not signed; registryPublicKeys for a self-hosted signed registry) instead of as a weakness; the offline fallback says what the client keeps. 'Adapter-only discovery, which can preserve known wallet entries' was vague; registry-client keeps a last-known-good copy. The modal decides 'CIP-0103 Native' from the registry, the row badge reads 'CIP-0103', and installed wallets get a 'Detected' chip (modal.tsx); announce discovery was missing. The deprecated classes (LoopAdapter, NightlyAdapter, ConsoleAdapter, SendAdapter, getBuiltinAdapters) moved to the migration page. Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code.",
+      "reason": "Explains when Bron appears and how to add WalletConnect. Heading phrased as a question (writing rule). States registry signing plainly (not signed; registryPublicKeys for a self-hosted signed registry) instead of as a weakness; the offline fallback says what the client keeps. 'Adapter-only discovery, which can preserve known wallet entries' was vague; registry-client keeps a last-known-good copy. The modal decides 'CIP-0103 Native' from the registry, the row badge reads 'CIP-0103', and installed wallets get a 'Detected' chip (modal.tsx); announce discovery was missing. The deprecated classes (LoopAdapter, NightlyAdapter, ConsoleAdapter, SendAdapter, getBuiltinAdapters) moved to the migration page. Wording: no 'adapter' in prose; 'wallet integration' instead, with identifiers kept in code. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "code: <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect} bron={bron}>",
         "code:   <ConnectButton />",
@@ -354,7 +354,7 @@
         "code: ",
         "code: const adapters = getBuiltinAdapters();",
         "code: // → [LoopAdapter, Cantor8Adapter]",
-        "The default client registers neither LoopAdapter nor NightlyAdapter. It connects Loop through Loop's own CIP-0103 provider and Nightly through the generic announce path. Both classes are still exported from @partylayer/sdk but are deprecated. To keep the old Loop path during the deprecation window, pass new LoopAdapter() in adapters or additionalAdapters: it shadows the default path, and the two never both initialize Loop on one page. Remove NightlyAdapter: Nightly 1.51.54 no longer has the methods it submits and transfers with.",
+        "The default client registers neither LoopAdapter nor NightlyAdapter. It connects Loop through Loop's own CIP-0103 provider and Nightly through the generic announce path. Both classes are still exported from @partylayer/sdk but are deprecated. To keep the old Loop path during the deprecation window, pass new LoopAdapter() in adapters or additionalAdapters: it shadows the default path, and the two never both initialize Loop on one page. Remove NightlyAdapter: Nightly <version> no longer has the methods it submits and transfers with.",
         "The default client loads Cantor8's adapter on demand, the first time it lists wallets or restores a session and the registry offers Cantor8 on the client's network. Until then client.getAdapter('cantor8') returns undefined.",
         "ConsoleAdapter is still exported from @partylayer/sdk but is deprecated: the default client connects Console through the generic CIP-0103 announce path. If you need its mobile QR mode, import it from @partylayer/adapter-console and pass it in adapters.",
         "SendAdapter is deprecated the same way: Send Connect speaks CIP-0103 natively, and the default client connects it through the generic announce path. Remove it from adapters or additionalAdapters.",
@@ -369,7 +369,7 @@
         "code:     </PartyLayerKit>",
         "code:   );",
         "code: }",
-        "Bron stays hidden until you pass bron. To enable WalletConnect as well, add walletConnect={{ projectId }} (see the quick start).",
+        "Bron stays hidden until you pass bron. To enable WalletConnect as well, install @partylayer/adapter-walletconnect and add walletConnect={walletConnect({ projectId })} (see the quick start).",
         "How are wallets discovered?",
         "1. The registry",
         "On initialization, the SDK fetches the wallet registry from registry.partylayer.xyz: wallet names, icons, capabilities, install hints and supported networks. Every entry is checked against the registry schema before it is published. The public registry is served over HTTPS and is not signed; if you host your own signed registry, pass its trust roots with registryPublicKeys.",

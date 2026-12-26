@@ -36,20 +36,20 @@
       ]
     },
     {
-      "reason": "Heading as a question; wording tightened.",
+      "reason": "Heading as a question; wording tightened. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "Use the existing package manager. The kit includes the SDK and supported wallet runtimes. Remove an old direct dependency only after checking the app no longer imports it. Existing compatibility integrations may remain intentional; there is no need to add a new wallet-specific package or upgrade every vendor SDK to the same major version.",
         "Mount one connection owner",
         "For the default React experience, mount one PartyLayerKit and use ConnectButton. For Next.js App Router, put it in a client provider and keep the root layout server-side. An advanced application-owned client with PartyLayerProvider should keep that architecture unless you deliberately migrate it; adding another kit would create another owner."
       ],
       "add": [
-        "Use your existing package manager and lockfile. The kit includes the SDK and the wallet runtimes, so do not add per-wallet PartyLayer packages. Remove an old direct dependency only after you confirm the app no longer imports it. You do not need to upgrade every wallet vendor SDK to the same major version.",
+        "Use your existing package manager and lockfile. The kit includes the SDK and the wallet runtimes, so do not add per-wallet PartyLayer packages; WalletConnect is the one exception. Remove an old direct dependency only after you confirm the app no longer imports it. You do not need to upgrade every wallet vendor SDK to the same major version.",
         "Where does the kit go?",
         "For the default React experience, mount one PartyLayerKit and use ConnectButton. In the Next.js App Router, put it in a client provider and keep the root layout a Server Component. An app that owns its client through PartyLayerProvider can keep that architecture; adding a kit around it would create a second owner."
       ]
     },
     {
-      "reason": "Heading as a question. The hook list became the mapping table from docs/migration.md. New section: the behaviour changes in React 3.6.0 and 3.6.1 that an upgrade meets (locale default, networkMismatch, cookie SSR snapshot, layout), from the package CHANGELOG. Heading as a question. 'The official discovery client owns' was jargon, 'OneSwap requires a fresh connection' is put in context, and the links to internal decision records are removed. The deprecated per-wallet classes moved here from the Wallets page, which now describes the current wallet list only. Heading as a question; steps instead of dense bullets. 'Vala requires Devnet beta' was wrong (Vala is in the stable registry, Devnet only, marked Beta), and the CLI note dropped release-time wording ('published on npm ... verified') and 'acceptance'. The --doctor note without release-time wording. Wording tightened. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does.",
+      "reason": "Heading as a question. The hook list became the mapping table from docs/migration.md. New section: the behaviour changes in React 3.6.0 and 3.6.1 that an upgrade meets (locale default, networkMismatch, cookie SSR snapshot, layout), from the package CHANGELOG. Heading as a question. 'The official discovery client owns' was jargon, 'OneSwap requires a fresh connection' is put in context, and the links to internal decision records are removed. The deprecated per-wallet classes moved here from the Wallets page, which now describes the current wallet list only. Heading as a question; steps instead of dense bullets. 'Vala requires Devnet beta' was wrong (Vala is in the stable registry, Devnet only, marked Beta), and the CLI note dropped release-time wording ('published on npm ... verified') and 'acceptance'. The --doctor note without release-time wording. Wording tightened. Corrected 2026-12-17 to the CIP-0103 OpenRPC definition (openrpc-dapp-api.json 0.5.0) and the reference @canton-network/dapp-sdk 1.12.0: signMessage returns { signature }, ledgerApi returns the parsed body ({ response: string } was dapp-sdk 0.x), ConnectResult carries isNetworkConnected, connected is a StatusEvent from async wallets only, messageSignature is an event, and -32003/-32000/timeouts map as the reference SDK does. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "The QueryClientProvider wrapper is needed for optional /query hooks. The base connection UI can use PartyLayerKit alone. See the quick start for the complete root layout, Vite setup and default branded button.",
         "Review hook contracts",
@@ -65,7 +65,7 @@
         "Check network/channel policy: Match the dApp network in Send Connect. Vala requires Devnet beta. Configure WalletConnect/Bron with your own settings.",
         "Verify backend authentication independently. Validate transfers and swaps with valid commands, test funds and independent ledger confirmation.",
         "ℹ️ Note",
-        "CLI 0.7.0 and newer include offline --doctor diagnostics. CLI 0.7.0 is published on npm, with public installation and a generated React production build verified. Doctor checks installation metadata; it does not establish wallet or ledger acceptance.",
+        "CLI <version> and newer include offline --doctor diagnostics. CLI <version> is published on npm, with public installation and a generated React production build verified. Doctor checks installation metadata; it does not establish wallet or ledger acceptance.",
         "Use the AI integration guide to give a coding assistant this same migration contract."
       ],
       "add": [
@@ -84,6 +84,22 @@
         "TanStack Query data and mutation hooks",
         "@partylayer/react/query, inside your own QueryClientProvider",
         "The two entry points have different return shapes: the main-entry useConnect() returns connect(options), while the query mutations return TanStack mutation state. Keep one stable QueryClient, and check the hooks reference before you move an import.",
+        "What changes in React 4.0?",
+        "WalletConnect support moved to its own package. @partylayer/react and @partylayer/sdk no longer install WalletConnect's packages, which have their own license. Nothing else changes: an app that does not use WalletConnect only updates the version.",
+        "If you use WalletConnect, install the package and wrap the settings you already pass:",
+        "code: npm install @partylayer/adapter-walletconnect",
+        "code: import { walletConnect } from '@partylayer/adapter-walletconnect';",
+        "code: import { PartyLayerKit } from '@partylayer/react';",
+        "code: ",
+        "code: // Before: walletConnect={{ projectId }}",
+        "code: export function Kit({ projectId, children }: { projectId: string; children: React.ReactNode }) {",
+        "code:   return (",
+        "code:     <PartyLayerKit network=\"mainnet\" appName=\"My dApp\" walletConnect={walletConnect({ projectId })}>",
+        "code:       {children}",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }",
+        "TypeScript reports the old form as an error. In plain JavaScript the WalletConnect row disappears from the picker, and a development build shows why. createPartyLayer({ walletConnect }) from @partylayer/sdk 0.27 changes in the same way. Remove @walletconnect/sign-client and @walletconnect/types from your own dependencies if you added them only for PartyLayer.",
         "What changes in React 3.6?",
         "Language: the wallet UI is English unless you set locale. To follow the browser language as before, pass locale=\"auto\".",
         "Wrong network: useAccount() and useSession() return networkMismatch ({ expected, actual } or null). isConnected stays true, so gate usable UI on isConnected && !networkMismatch.",
@@ -102,7 +118,7 @@
         "Which wallet classes are deprecated?",
         "The default client no longer uses the per-wallet classes that older releases exported:",
         "LoopAdapter: Loop now connects through Loop's own CIP-0103 provider. To keep the old path for now, pass new LoopAdapter() in adapters or additionalAdapters; it replaces the default path, and the two never both start on one page. A session saved by LoopAdapter signs out once after the upgrade.",
-        "NightlyAdapter: remove it. Nightly connects through the generic announce path, and Nightly 1.51.54 no longer has the methods this class used.",
+        "NightlyAdapter: remove it. Nightly connects through the generic announce path, and Nightly <version> no longer has the methods this class used.",
         "ConsoleAdapter: Console connects through the generic announce path. For its mobile QR mode, import the class from @partylayer/adapter-console and pass it in adapters.",
         "SendAdapter: remove it. Send connects through the generic announce path.",
         "getBuiltinAdapters() returns only the synchronous legacy subset (Loop and Cantor8), for a client that passes its own adapters list. The default client loads Cantor8 on demand, the first time it lists wallets or restores a session on a network Cantor8 supports; until then client.getAdapter('cantor8') returns undefined.",
