@@ -126,6 +126,7 @@
         "code: import { walletConnect } from '@partylayer/adapter-walletconnect';",
         "code: import { PartyLayerKit, ConnectButton } from '@partylayer/react';",
         "code: ",
+        "code: // Next.js. In Vite: import.meta.env.VITE_WALLETCONNECT_PROJECT_ID",
         "code: const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';"
       ]
     },
@@ -156,7 +157,7 @@
       "add": [
         "WalletConnect's packages have their own license, not PartyLayer's MIT license. It asks for a commercial license above 500 monthly active users or 2.5 million RPC calls a month. You get them only by installing @partylayer/adapter-walletconnect. Read the license before you ship.",
         "Note",
-        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup({ projectId }) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id. A plain walletConnect={{ projectId }}, the form before React 4.0, shows the same row until you install the package.",
+        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup({ projectId }) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id. A plain walletConnect={{ projectId }}, the form before React 4.0, shows the same row until you install the package and wrap the options in walletConnect().",
         "Wallet runtimes ship with the kit and load when needed. A wallet's listing shows what it declares; see wallet capabilities before you rely on an operation, and the published wallet test status."
       ]
     },
