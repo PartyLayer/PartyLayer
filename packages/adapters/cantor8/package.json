@@ -1,6 +1,6 @@
 {
   "name": "@partylayer/adapter-cantor8",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "sideEffects": false,
   "description": "Cantor8 (C8) support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
   "main": "./dist/index.js",

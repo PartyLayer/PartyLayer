@@ -1,5 +1,13 @@
 # @partylayer/studio
 
+## 0.0.13
+
+### Patch Changes
+
+- Updated dependencies [b743552]
+- Updated dependencies [7277ab7]
+  - @partylayer/adapter-walletconnect@0.6.0
+
 ## 0.0.12
 
 ### Patch Changes

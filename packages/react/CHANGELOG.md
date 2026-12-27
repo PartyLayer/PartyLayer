@@ -1,5 +1,23 @@
 # @partylayer/react
 
+## 4.0.0
+
+### Major Changes
+
+- 7277ab7: WalletConnect support is now a separate install, so apps that do not offer it no longer download WalletConnect's packages or meet their license.
+
+  If you use WalletConnect, install `@partylayer/adapter-walletconnect` and change `walletConnect={{ projectId }}` to `walletConnect={walletConnect({ projectId })}`, with `walletConnect` imported from that package. Apps that do not use WalletConnect change nothing. See https://partylayer.xyz/docs/migration#react-4-0.
+
+### Patch Changes
+
+- b743552: Package pages on npm describe PartyLayer the same way, show the wallet picker and link to the live demo. The single-wallet packages now point dApp developers to `@partylayer/react`, which already includes them. The React and SDK pages say that WalletConnect's packages have their own license.
+- Updated dependencies [b743552]
+- Updated dependencies [7277ab7]
+  - @partylayer/sdk@0.27.0
+  - @partylayer/session@1.1.16
+  - @partylayer/core@0.21.0
+  - @partylayer/registry-client@0.8.4
+
 ## 3.7.0
 
 ### Minor Changes
