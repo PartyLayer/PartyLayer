@@ -48,6 +48,8 @@ export interface WalletNote {
   summary: string;
   /** Extra package to install beyond @partylayer/react, if any. */
   installPackage: string;
+  /** True when @partylayer/react does not include this wallet: the page then installs installPackage and shows `construct` as the main example. */
+  separateInstall?: boolean;
   /** Real construction, mirroring apps/shared-adapters/src/index.ts. */
   construct: string;
   /** Whether construction needs configuration the app must supply. */
@@ -439,15 +441,21 @@ const bron = new BronAdapter({
     summary:
       'WalletConnect reaches mobile Canton wallets over a relay: the user scans a QR code, and nothing is installed in the page. It is the one wallet option that is a separate install, because the WalletConnect packages have their own license. It also needs your own project id.',
     installPackage: '@partylayer/adapter-walletconnect',
+    separateInstall: true,
     construct: `import { walletConnect } from '@partylayer/adapter-walletconnect';
 import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
 // Your own project id, free at https://dashboard.reown.com
+// Next.js shown. In Vite, read import.meta.env.VITE_WALLETCONNECT_PROJECT_ID.
 const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';
 
-<PartyLayerKit network="devnet" appName="My dApp" walletConnect={walletConnect({ projectId })}>
-  <ConnectButton />
-</PartyLayerKit>`,
+export default function App() {
+  return (
+    <PartyLayerKit network="devnet" appName="My dApp" walletConnect={walletConnect({ projectId })}>
+      <ConnectButton />
+    </PartyLayerKit>
+  );
+}`,
     requiresConfig: true,
     connectionFlow:
       'The kit shows the pairing QR code in the picker, and an "Open in wallet" button on phones. The Canton network comes from PartyLayerKit, so the two cannot drift. Set chainId only when a wallet registers another chain id.',
@@ -474,19 +482,19 @@ const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';
       },
       {
         title: 'The project id is not optional',
-        body: 'Without a WalletConnect Cloud project id there is no pairing to establish, so the constructor rejects rather than failing later. Supply it from your own environment rather than hardcoding one.',
+        body: 'Without a usable project id, WalletConnect is not offered. A development build ends the picker with a "WalletConnect: setup needed" row; a production build leaves it out. Supply the id from your own environment.',
       },
     ],
     troubleshooting: [
       {
-        symptom: '"WalletConnectAdapter requires a `projectId`."',
-        cause: 'The adapter was constructed with no project id, usually an environment variable that did not reach the browser bundle.',
-        fix: 'Check the variable is exposed to client code. In Next.js that means a NEXT_PUBLIC_ prefix; a bare name is undefined in the browser.',
+        symptom: 'WalletConnect is missing from the picker, or a "WalletConnect: setup needed" row appears',
+        cause: 'The package is not installed, the options are not wrapped in walletConnect(), or the project id is empty, often because the environment variable did not reach the browser.',
+        fix: 'Install @partylayer/adapter-walletconnect and pass walletConnect({ projectId }). In Next.js the variable needs a NEXT_PUBLIC_ prefix, in Vite a VITE_ prefix. A development build names the exact cause.',
       },
       {
-        symptom: 'Nothing visible happens after the user picks the wallet',
-        cause: 'onUri was not wired, so the pairing URI was produced and discarded with no QR rendered.',
-        fix: 'Pass onUri and render the URI as a QR code. This adapter has no window of its own to open.',
+        symptom: 'The picker stays on "Opening WalletConnect…" for about a minute, then says the wallet could not be reached',
+        cause: 'WalletConnect does not know the project id. The browser console shows "Project not found".',
+        fix: 'Copy the Project ID again from dashboard.reown.com.',
       },
       {
         symptom: 'signTransaction rejects pointing at submitTransaction',

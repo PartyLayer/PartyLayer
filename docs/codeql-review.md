@@ -51,6 +51,13 @@ not sent. The registry-verification test checks the fixed origin and matching
 version/integrity. This is classified individually as a false positive, with the
 reason preserved in GitHub; no query or path exclusion is introduced.
 
+Alert 78 (`js/file-access-to-http`) in `scripts/release/github-release.mjs` is the
+request that creates the version tags and the GitHub Release after a publish. It goes
+to this repository under the constant `https://api.github.com` origin; redirects are
+forbidden. It sends allowlisted package names, versions, the published commit and the
+public changelog text, all checked against the publish receipt first. No secret file is
+read. It is classified as a false positive in the same way.
+
 ## Scope
 
 Validate the corrective changes with the full repository gate, new regression

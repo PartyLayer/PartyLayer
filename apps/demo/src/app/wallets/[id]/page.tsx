@@ -267,14 +267,25 @@ export default async function WalletIntegrationPage({ params }: { params: Promis
       {note ? (
         <>
           <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Install</h2>
-          <CodeBlock>{`npm install @partylayer/react @tanstack/react-query`}</CodeBlock>
+          <CodeBlock>{`npm install @partylayer/react @tanstack/react-query${note.separateInstall ? ` ${note.installPackage}` : ''}`}</CodeBlock>
 
-          <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Connect with the default catalog</h2>
-          <p style={{ fontSize: 15, color: t.slate700, maxWidth: '62ch', margin: '0 0 16px' }}>
-            Supported wallet SDKs are included. Choose a supported network and channel;
-            no wallet-specific import or registration is required.
-          </p>
-          <CodeBlock>{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
+          {note.separateInstall ? (
+            <>
+              <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Add it to the kit</h2>
+              <p style={{ fontSize: 15, color: t.slate700, maxWidth: '62ch', margin: '0 0 16px' }}>
+                {w.name} is not included in the kit. Install its package, then pass it to
+                PartyLayerKit as shown.
+              </p>
+              <CodeBlock>{note.construct}</CodeBlock>
+            </>
+          ) : (
+            <>
+              <h2 style={{ fontSize: 22, margin: '0 0 12px' }}>Connect with the default catalog</h2>
+              <p style={{ fontSize: 15, color: t.slate700, maxWidth: '62ch', margin: '0 0 16px' }}>
+                Supported wallet SDKs are included. Choose a supported network and channel;
+                no wallet-specific import or registration is required.
+              </p>
+              <CodeBlock>{`import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 
 export default function App() {
   return (
@@ -283,8 +294,10 @@ export default function App() {
     </PartyLayerKit>
   );
 }`}</CodeBlock>
+            </>
+          )}
 
-          {note.construct && (
+          {note.construct && !note.separateInstall && (
             <details style={{ marginBottom: 24 }}>
               <summary>Advanced: custom provider construction</summary>
               <p>Only for applications replacing the default catalog.</p>
