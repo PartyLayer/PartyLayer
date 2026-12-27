@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, readFile, writeFile, readdir, copyFile } from 'node:fs/
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { auditConsumer } from '../security/audit-consumer.mjs';
+import { ACCEPTED_ADVISORIES, auditConsumer } from '../security/audit-consumer.mjs';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -87,6 +87,10 @@ try {
   }));
   console.log('Installing the single-command React consumer…');
   await run('npm', ['install', '@partylayer/react', '@tanstack/react-query', ...npmFlags], minimal);
+  // WalletConnect has its own package and license: the kit must not install it.
+  const { packages: installed } = JSON.parse(await readFile(join(minimal, 'package-lock.json'), 'utf8'));
+  const unwanted = Object.keys(installed).filter(path => /node_modules\/(@walletconnect\/|@reown\/|@partylayer\/adapter-walletconnect$)/.test(path));
+  if (unwanted.length) throw new Error(`The React kit installs WalletConnect packages: ${unwanted.join(', ')}`);
   await auditConsumer(minimal, join(root, 'artifacts/packed-wallets/react-audit.json'));
   const beta = await readFile(join(root, 'registry/v1/beta/registry.json'), 'utf8');
   await writeFile(join(minimal, 'registry.json'), beta);
@@ -140,6 +144,34 @@ console.log('Single npm command: ESM, CommonJS, SSR initialization and all offic
   const probe = await run('node', ['probe.mjs'], minimal);
   console.log(probe.stdout.trim());
 
+  // Then the same app adds WalletConnect, as the quick start says.
+  console.log('Adding WalletConnect to the React consumer…');
+  await run('npm', ['install', '@partylayer/adapter-walletconnect', ...npmFlags], minimal);
+  await auditConsumer(minimal, join(root, 'artifacts/packed-wallets/walletconnect-audit.json'), ACCEPTED_ADVISORIES);
+  await writeFile(join(minimal, 'walletconnect-probe.mjs'), `
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { walletConnect } from '@partylayer/adapter-walletconnect';
+import { createPartyLayer } from '@partylayer/sdk';
+import { registryEntryToWalletInfo } from '@partylayer/registry-client';
+const require = createRequire(import.meta.url);
+assert.equal(typeof require('@partylayer/adapter-walletconnect').walletConnect, 'function');
+const registry = JSON.parse(readFileSync(new URL('./registry.json', import.meta.url)));
+async function offersWalletConnect(option) {
+  const client = createPartyLayer({ network: 'devnet', channel: 'beta', app: { name: 'Packed consumer' }, discovery: { announce: false }, walletConnect: option });
+  client.registryClient.getRegistry = async () => registry;
+  client.registryClient.getWallets = async () => registry.wallets.map(w => registryEntryToWalletInfo(w, 'beta'));
+  client.registryClient.getWalletEntry = async id => registry.wallets.find(w => w.id === id);
+  try { return (await client.listWallets()).some(w => String(w.walletId) === 'walletconnect'); } finally { client.destroy(); }
+}
+const projectId = '0123456789abcdef0123456789abcdef';
+assert.equal(await offersWalletConnect(undefined), false);
+assert.equal(await offersWalletConnect(walletConnect({ projectId })), true);
+console.log('WalletConnect as a separate install: ESM, CommonJS and the wallet list passed');
+`);
+  console.log((await run('node', ['walletconnect-probe.mjs'], minimal)).stdout.trim());
+
   // A separate backend declares core directly. A transitive peer may legally
   // hoist an older core at the app root; never test imports an app did not install.
   const backend = join(staging, 'authentication-backend');
@@ -163,18 +195,27 @@ console.log('Packed server authentication: clean npm, ESM and CommonJS passed');
   console.log((await run('node', ['probe.mjs'], backend)).stdout.trim());
 
   const cliVersion = packages.get('create-partylayer-app').pkg.version;
-  const templates = ['react-vite', 'next-ssr'];
+  // The first two do not offer WalletConnect and must build without its packages;
+  // the third is the Next.js app with it turned on.
+  const consumers = [
+    { name: 'react-vite', template: 'react-vite' },
+    { name: 'next-ssr', template: 'next-ssr' },
+    { name: 'next-ssr-walletconnect', template: 'next-ssr', walletConnect: true },
+  ];
   // npm exec uses the same _npx directory for an identical package spec. Do not
   // let two first-time invocations extract the CLI into that directory at once.
-  for (const template of templates) {
-    const target = join(staging, template);
-    console.log(`Checking packed CLI and clean ${template} consumer…`);
-    await run('npm', ['exec', '--yes', `--registry=${registry}`, `--package=create-partylayer-app@${cliVersion}`,
-      '--', 'create-partylayer-app', target, '--template', template, '--pm', 'npm', '--no-install', '--no-git'], staging);
+  for (const { name, template, walletConnect } of consumers) {
+    const target = join(staging, name);
+    console.log(`Checking packed CLI and clean ${name} consumer…`);
+    // Its own cache: npx reuses an earlier extraction of the same version, which
+    // on a developer's machine is an older build of the CLI.
+    await run('npm', ['exec', '--yes', `--cache=${join(staging, 'npx-cache')}`, `--registry=${registry}`, `--package=create-partylayer-app@${cliVersion}`,
+      '--', 'create-partylayer-app', target, '--template', template, '--pm', 'npm', '--no-install', '--no-git',
+      '--walletconnect-project-id', walletConnect ? '0123456789abcdef0123456789abcdef' : ''], staging);
   }
-  const outcomes = await Promise.allSettled(templates.map(async template => {
-    const target = join(staging, template);
-    console.log(`Installing ${template} dependencies…`);
+  const outcomes = await Promise.allSettled(consumers.map(async ({ name, template }) => {
+    const target = join(staging, name);
+    console.log(`Installing ${name} dependencies…`);
     await run('npm', ['install', ...npmFlags], target);
     // Compile the actual optional exports under both React 18 (Vite) and
     // React 19 (Next), without workspace aliases or type-path workarounds.
@@ -197,23 +238,23 @@ export function OperationContract() {
     <TransferInbox networkId="canton:da-devnet" /><OperationStatus transaction={null} /></>;
 }
 `);
-    console.log(`Building ${template}…`);
+    console.log(`Building ${name}…`);
     const built = await run('npm', ['run', 'build'], target);
-    await writeFile(join(staging, `${template}-build.log`), built.stdout + built.stderr);
-    console.log(`Packed CLI → ${template}: clean npm installation and production build passed`);
+    await writeFile(join(staging, `${name}-build.log`), built.stdout + built.stderr);
+    console.log(`Packed CLI → ${name}: clean npm installation and production build passed`);
   }));
   for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason;
   const result = JSON.stringify({ passed: true,
     sdk: packages.get('@partylayer/sdk').pkg.version,
     react: packages.get('@partylayer/react').pkg.version, cli: cliVersion,
-    checks: ['single-command-install', 'clean-consumer-security-audit', 'esm', 'commonjs', 'ssr', 'official-defaults', 'authentication-backend', 'react-vite', 'next-ssr', 'operations-esm-cjs-ssr', 'operations-react18-react19-types', 'v1-v2-return-types'],
+    checks: ['single-command-install', 'clean-consumer-security-audit', 'esm', 'commonjs', 'ssr', 'official-defaults', 'authentication-backend', 'react-vite', 'next-ssr', 'next-ssr-walletconnect', 'operations-esm-cjs-ssr', 'operations-react18-react19-types', 'v1-v2-return-types'],
   }, null, 2);
   await writeFile(join(staging, 'result.json'), result);
   const evidence = join(root, 'artifacts/packed-wallets');
   await mkdir(evidence, { recursive: true });
   await writeFile(join(evidence, 'result.json'), result);
-  for (const template of ['react-vite', 'next-ssr']) {
-    await copyFile(join(staging, `${template}-build.log`), join(evidence, `${template}-build.log`));
+  for (const { name } of consumers) {
+    await copyFile(join(staging, `${name}-build.log`), join(evidence, `${name}-build.log`));
   }
 } finally {
   server.closeAllConnections();

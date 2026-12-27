@@ -26,6 +26,6 @@
     "In Next.js App Router, put PartyLayerKit and ConnectButton in a client component.",
     "Check the connected wallet's capabilities before offering message signing or transactions.",
     "Connecting a wallet or signing a message is not a verified login. Verify a backend challenge for sign-in.",
-    "WalletConnect needs the app's own project id, passed as walletConnect={{ projectId }}."
+    "WalletConnect is a separate install: @partylayer/adapter-walletconnect. Pass walletConnect={walletConnect({ projectId })} with the app's own project id."
   ]
 }

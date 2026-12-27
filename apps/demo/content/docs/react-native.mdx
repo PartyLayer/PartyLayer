@@ -189,7 +189,7 @@ import { ConnectButton } from '@partylayer/react-native/ui';
 const client = createReactNativeClient({ network: 'devnet', app: { name: 'Web app' } });
 ```
 
-If your web build also installs AsyncStorage 2.x, npm may report a peer conflict from the web SDK's WalletConnect storage dependency, which declares an optional AsyncStorage 1.x peer. The native-only package is not affected.
+If your web build installs both `@partylayer/adapter-walletconnect` and AsyncStorage 2.x, npm may report a peer conflict from WalletConnect's storage dependency, which declares an optional AsyncStorage 1.x peer. The SDK and the native-only package are not affected.
 
 ### Deep link building block [#deep-links]
 

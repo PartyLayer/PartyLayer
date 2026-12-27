@@ -13,6 +13,7 @@
  * arrive after hydration into fixed-size slots. Every option is in the URL.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { walletConnect } from '@partylayer/adapter-walletconnect';
 import { PartyLayerKit } from '@partylayer/react';
 import { createTransactionJournal } from '@partylayer/react/journal';
 import { buildDemoAdapters } from '../../lib/canton-demo-adapter';
@@ -32,7 +33,7 @@ import st from './studio.module.css';
 // Devnet showcases opt into beta so newly integrated wallets are usable before
 // stable promotion. The shared set supplies their official factories.
 const DEMO_ADDITIONAL_ADAPTERS = buildDemoAdapters();
-const DEMO_WALLET_CONNECT = { projectId: wcProjectId(), metadata: WC_METADATA };
+const DEMO_WALLET_CONNECT = walletConnect({ projectId: wcProjectId(), metadata: WC_METADATA });
 
 type Channel = 'stable' | 'beta';
 

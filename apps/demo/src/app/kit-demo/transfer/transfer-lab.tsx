@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { walletConnect } from '@partylayer/adapter-walletconnect';
 import { ConnectButton, PartyLayerKit, RecentTransactions, useClientSession, usePartyLayer, useTransactionFlow, type UseTransactionFlowParameters } from '@partylayer/react';
 import { createTransactionJournal } from '@partylayer/react/journal';
 import { TransferForm, type OperationOutcome, type OperationPreparationContext } from '@partylayer/react/operations';
@@ -17,7 +18,7 @@ import { DEMO_WALLET_ICONS } from '../../../lib/demo-registry';
 import { WC_METADATA, wcProjectId } from '../../../lib/walletconnect-demo';
 import styles from '../../transfer-preview/transfer-preview.module.css';
 
-const walletConnect = { projectId: wcProjectId(), metadata: WC_METADATA };
+const DEMO_WALLET_CONNECT = walletConnect({ projectId: wcProjectId(), metadata: WC_METADATA });
 
 function Transfer({ instrument, network }: { instrument: TokenInstrumentId; network: CantonCoinNetwork }) {
   const { label, networkId } = cantonCoinNetworks[network];
@@ -157,7 +158,7 @@ export function TransferLab({ network }: { network: CantonCoinNetwork }) {
     },
   }), [network]);
   return <PartyLayerKit key={network} network={network} channel="beta" registryUrl="/registry"
-    appName={`PartyLayer ${label} Transfer Test`} walletIcons={DEMO_WALLET_ICONS} walletConnect={walletConnect} transactionJournal={journal}>
+    appName={`PartyLayer ${label} Transfer Test`} walletIcons={DEMO_WALLET_ICONS} walletConnect={DEMO_WALLET_CONNECT} transactionJournal={journal}>
     <main className={styles.page}>
       <div className={styles.container}>
         <nav className={styles.nav} aria-label="Test navigation">

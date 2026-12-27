@@ -163,6 +163,7 @@ const messages: LocaleMessages = {
   "wcSetupNotConfigured": "Añade tu id de proyecto para activar las conexiones por QR.",
   "wcSetupEmpty": "El id de proyecto está vacío. ¿Está definida la variable de entorno?",
   "wcSetupPlaceholder": "El id de proyecto sigue siendo un marcador de posición.",
+  "wcSetupNotInstalled": "Instala el paquete de WalletConnect para activar las conexiones por QR.",
   "wcSetupDevOnly": "solo desarrollo",
   "wcSetupHowTo": "Cómo activarlo",
   "wcSetupAria": "Falta configurar WalletConnect (solo desarrollo). Abre el panel de Reown en una pestaña nueva.",

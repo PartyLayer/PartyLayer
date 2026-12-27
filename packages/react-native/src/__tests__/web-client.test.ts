@@ -30,7 +30,7 @@ describe('React Native Web factory', () => {
   it('retains automatic browser configuration and explicit storage precedence', async () => {
     let reads = 0;
     const storage = { get: async () => { reads++; return null; }, set: async () => {}, remove: async () => {}, clear: async () => {} };
-    const client = createReactNativeClient({ network: 'devnet', app: { name: 'Web fixture' }, walletConnect: { projectId: 'configured-test-project' }, storage, deferInitialization: true });
+    const client = createReactNativeClient({ network: 'devnet', app: { name: 'Web fixture' }, walletConnect: { projectId: 'configured-test-project', createAdapter: () => { throw new Error('not reached'); } }, storage, deferInitialization: true });
     try { await client.getActiveSession(); expect(reads).toBeGreaterThan(0); } finally { client.destroy(); }
   });
 });

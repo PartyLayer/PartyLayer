@@ -35,12 +35,15 @@ function walletConnectReport() {
 const during = new Date('2026-12-27T00:00:00Z');
 
 test('accepts the recorded es-toolkit advisory through WalletConnect, and reports it', () => {
-  assert.deepEqual(inspectConsumerAudit(walletConnectReport(), during).accepted, [ACCEPTED_ADVISORIES[0].advisory]);
+  assert.deepEqual(inspectConsumerAudit(walletConnectReport(), during, ACCEPTED_ADVISORIES).accepted, [ACCEPTED_ADVISORIES[0].advisory]);
   assert.deepEqual(inspectConsumerAudit(report(), during).accepted, []);
+});
+test('the kit alone gets no exception', () => {
+  assert.throws(() => inspectConsumerAudit(walletConnectReport(), during), /high\/critical/);
 });
 test('the exception ends on its date and never lasts more than 31 days', () => {
   const expires = new Date(ACCEPTED_ADVISORIES[0].expires);
-  assert.throws(() => inspectConsumerAudit(walletConnectReport(), expires), /high\/critical/);
+  assert.throws(() => inspectConsumerAudit(walletConnectReport(), expires, ACCEPTED_ADVISORIES), /high\/critical/);
   assert.ok(expires - new Date('2026-12-26T00:00:00Z') <= 31 * 86_400_000);
 });
 test('the exception covers nothing but that advisory, package, severity and path', () => {
@@ -55,6 +58,6 @@ test('the exception covers nothing but that advisory, package, severity and path
   };
   for (const [name, change] of Object.entries(changes)) {
     const value = walletConnectReport(); change(value);
-    assert.throws(() => inspectConsumerAudit(value, during), /high\/critical/, name);
+    assert.throws(() => inspectConsumerAudit(value, during, ACCEPTED_ADVISORIES), /high\/critical/, name);
   }
 });

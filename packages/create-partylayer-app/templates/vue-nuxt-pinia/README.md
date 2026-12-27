@@ -28,8 +28,24 @@ your own free project id; PartyLayer does not ship a shared one.
    NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID=<your project id>
    ```
 
-3. Restart the dev server. **WalletConnect** now appears in Connect Wallet.
-4. Before you deploy, add your production domain to the project's allowed domains in the
+3. Turn on WalletConnect support. It is a separate package, so apps that do not use it never
+   download it. (Skip this step if you passed the id when scaffolding: it is already done.)
+
+   ```bash
+   npm install @partylayer/adapter-walletconnect
+   ```
+
+   ```ts
+   // lib/walletconnect.ts
+   import { walletConnect } from '@partylayer/adapter-walletconnect';
+
+   export function walletConnectOption(projectId: string) {
+     return projectId ? walletConnect({ projectId }) : undefined;
+   }
+   ```
+
+4. Restart the dev server. **WalletConnect** now appears in Connect Wallet.
+5. Before you deploy, add your production domain to the project's allowed domains in the
    Reown dashboard, and set `NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in your host's environment.
 
 `.env` is git-ignored. You can also pass the id when scaffolding:

@@ -135,14 +135,16 @@ A maintainer can accept one finding for a limited time when no patched version
 exists. An exception in `scripts/security/audit-consumer.mjs` names one advisory,
 one package, the only packages allowed to depend on the affected copy, and an
 expiry date at most 31 days away. After that date, or if anything else about the
-finding changes, the gate fails again. Accepted findings:
+finding changes, the gate fails again. Exceptions never apply
+to the kit itself, only to an app that also installs `@partylayer/adapter-walletconnect`;
+its report is saved at `artifacts/packed-wallets/walletconnect-audit.json`. Accepted findings:
 
 | Advisory | Path | Why it is accepted | Until |
 | --- | --- | --- | --- |
 | [GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877) (high) | `@walletconnect/core` 2.26.2 → `es-toolkit` 1.45.1 | The latest WalletConnect release pins the affected version. It imports only `isEqual`; the advisory is in `template`. | 2027-01-25 |
 
 Remove the exception as soon as WalletConnect publishes a release with
-`es-toolkit` 1.53.1 or later and the kit uses it.
+`es-toolkit` 1.53.1 or later and our WalletConnect package uses it.
 
 Review direct and transitive findings against their advisories and the real
 installed versions. Re-test vendor contracts when upgrading wallet runtimes.

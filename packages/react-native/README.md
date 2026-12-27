@@ -63,12 +63,10 @@ const client = createReactNativeClient({ network: 'devnet', app: { name: 'Web ap
 The root's `browser` export condition also selects the web factory in browser-aware
 bundlers. Use the explicit `/web` import for unambiguous browser runtime and types.
 The SDK peer is optional for native applications and required for the web factory.
-The web SDK brings its own vendor dependency constraints. In particular, its current
-WalletConnect storage dependency declares an optional AsyncStorage 1.x peer; installing
-the web SDK alongside AsyncStorage 2.x produces an invalid npm peer tree. Web applications
-can use the SDK's default browser storage without AsyncStorage, or select a peer-compatible
-storage version. This constraint does not apply to the native-only package, which supports
-AsyncStorage 2.x without installing the browser SDK or WalletConnect dependencies.
+If your web build also installs `@partylayer/adapter-walletconnect`, WalletConnect's storage
+dependency declares an optional AsyncStorage 1.x peer, so npm may report a conflict with
+AsyncStorage 2.x. Use the SDK's default browser storage, or a peer-compatible version. The
+SDK itself and the native-only package do not have this constraint.
 
 ## Upgrading from 2.x and later
 

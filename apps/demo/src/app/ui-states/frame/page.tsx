@@ -15,7 +15,7 @@ import { LAST_WALLET_KEY_FOR_DEMO } from '../shared';
 /** The app's icon in the brand-header state: a neutral shape, no real brand. */
 const APP_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0EA5E9"/><stop offset="1" stop-color="#6366F1"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><path d="M18 40l10-16 8 11 5-6 7 11z" fill="#fff" fill-opacity=".9"/></svg>')}`;
 
-const WC_MESSAGE = 'WalletConnect is off: no project id is configured. Create a free project id at https://dashboard.reown.com, add your site\'s domain to its allowed domains, and pass walletConnect: { projectId }.';
+const WC_MESSAGE = 'WalletConnect is off: no project id is configured. Create a free project id at https://dashboard.reown.com, add your site\'s domain to its allowed domains, and pass walletConnect: walletConnect({ projectId }) with walletConnect from @partylayer/adapter-walletconnect.';
 
 function AppChrome({ look, children, start }: { look: Look; children?: React.ReactNode; start?: boolean }) {
   const c = pageColors(look);

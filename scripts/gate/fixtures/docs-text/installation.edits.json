@@ -95,7 +95,7 @@
       ]
     },
     {
-      "reason": "Heading as a question; 'Send Connect' is explained as Send's browser extension; links to PartyLayerKit and Wallets. Heading as a question; the provider link points to the CIP-0103 page and the generic bridge guide. Fordefi (Mainnet) joins the Beta wallets, read from the registry.",
+      "reason": "Heading as a question; 'Send Connect' is explained as Send's browser extension; links to PartyLayerKit and Wallets. Heading as a question; the provider link points to the CIP-0103 page and the generic bridge guide. Fordefi (Mainnet) joins the Beta wallets, read from the registry. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "The CLI creates the project and installs dependencies. Use next-ssr for Next.js. Vue/Nuxt, vanilla TypeScript and two demo vertical templates are also available; see the CLI guide.",
         "Recover a dependency installation failure",
@@ -121,7 +121,7 @@
         "The wallet runtimes are included and load when needed. The network and the registry channel filter the wallet list.",
         "Beta wallets: Vala (Devnet, Mainnet), Ekiden (Testnet, Mainnet), Supanova (Devnet, Mainnet), Grofty (Mainnet) and Fordefi (Mainnet) are included and marked Beta.",
         "Send: in the Send Connect browser extension, select the same Canton network as your dApp.",
-        "WalletConnect: pass your project ID through walletConnect.",
+        "WalletConnect: install @partylayer/adapter-walletconnect and pass walletConnect({ projectId }). See Enable WalletConnect.",
         "Bron: pass your OAuth and API configuration through bron.",
         "Use additionalAdapters to add wallets to the list; adapters replaces the list.",
         "Wallet accounts, wallet login, approval and test funding are separate prerequisites. See PartyLayerKit for every option, and Wallets for each wallet's networks.",

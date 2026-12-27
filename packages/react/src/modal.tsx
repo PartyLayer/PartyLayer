@@ -1246,11 +1246,11 @@ export function WalletModal({
     </span>
   ) : null;
 
-  /** Development builds only: WalletConnect is off because its project id is missing or unusable. */
+  /** Development builds only: WalletConnect is off because its project id or its package is missing. */
   const renderSetupRow = () => walletConnectSetup && !query && (
     <div className="pl-setup">
       <a className="pl-row pl-row-setup" href={walletConnectSetup.setupUrl} target="_blank" rel="noopener noreferrer"
-        title={walletConnectSetup.message} aria-label={t('wcSetupAria')}>
+        title={walletConnectSetup.message} aria-label={walletConnectSetup.issue === 'not-installed' ? undefined : t('wcSetupAria')}>
         <span className="pl-row-icon pl-setup-icon" aria-hidden="true"><Icon name="qr" size={20} /></span>
         <span className="pl-row-main">
           <span className="pl-row-name">
@@ -1259,7 +1259,8 @@ export function WalletModal({
           </span>
           <span className="pl-row-sub" style={{ display: 'block' }}>
             <bdi dir="auto">{t(walletConnectSetup.issue === 'empty-project-id' ? 'wcSetupEmpty'
-              : walletConnectSetup.issue === 'placeholder-project-id' ? 'wcSetupPlaceholder' : 'wcSetupNotConfigured')}</bdi>
+              : walletConnectSetup.issue === 'placeholder-project-id' ? 'wcSetupPlaceholder'
+              : walletConnectSetup.issue === 'not-installed' ? 'wcSetupNotInstalled' : 'wcSetupNotConfigured')}</bdi>
           </span>
         </span>
         <span className="pl-dev-tag"><bdi dir="auto">{t('wcSetupDevOnly')}</bdi></span>

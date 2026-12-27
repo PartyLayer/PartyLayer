@@ -28,7 +28,7 @@ The [v1-to-v2 guide](https://github.com/PartyLayer/PartyLayer/blob/main/docs/rea
 npm install @partylayer/react @tanstack/react-query
 ```
 
-Use your existing package manager and lockfile. The kit includes the SDK and the wallet runtimes, so do not add per-wallet PartyLayer packages. Remove an old direct dependency only after you confirm the app no longer imports it. You do not need to upgrade every wallet vendor SDK to the same major version.
+Use your existing package manager and lockfile. The kit includes the SDK and the wallet runtimes, so do not add per-wallet PartyLayer packages; WalletConnect is the one exception. Remove an old direct dependency only after you confirm the app no longer imports it. You do not need to upgrade every wallet vendor SDK to the same major version.
 
 ## Where does the kit go? [#providers]
 
@@ -65,6 +65,32 @@ The `QueryClientProvider` wrapper is needed only for the `@partylayer/react/quer
 | TanStack Query data and mutation hooks | `@partylayer/react/query`, inside your own `QueryClientProvider` |
 
 The two entry points have different return shapes: the main-entry `useConnect()` returns `connect(options)`, while the query mutations return TanStack mutation state. Keep one stable `QueryClient`, and check the [hooks reference](/docs/hooks) before you move an import.
+
+## What changes in React 4.0? [#react-4-0]
+
+WalletConnect support moved to its own package. `@partylayer/react` and `@partylayer/sdk` no longer install WalletConnect's packages, which have their own license. Nothing else changes: an app that does not use WalletConnect only updates the version.
+
+If you use WalletConnect, install the package and wrap the settings you already pass:
+
+```bash
+npm install @partylayer/adapter-walletconnect
+```
+
+```tsx
+import { walletConnect } from '@partylayer/adapter-walletconnect';
+import { PartyLayerKit } from '@partylayer/react';
+
+// Before: walletConnect={{ projectId }}
+export function Kit({ projectId, children }: { projectId: string; children: React.ReactNode }) {
+  return (
+    <PartyLayerKit network="mainnet" appName="My dApp" walletConnect={walletConnect({ projectId })}>
+      {children}
+    </PartyLayerKit>
+  );
+}
+```
+
+TypeScript reports the old form as an error. In plain JavaScript the WalletConnect row disappears from the picker, and a development build shows why. `createPartyLayer({ walletConnect })` from `@partylayer/sdk` 0.27 changes in the same way. Remove `@walletconnect/sign-client` and `@walletconnect/types` from your own dependencies if you added them only for PartyLayer.
 
 ## What changes in React 3.6? [#react-3-6]
 

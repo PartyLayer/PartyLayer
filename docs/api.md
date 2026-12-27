@@ -53,26 +53,29 @@ interface PartyLayerConfig {
   /** Custom logger */
   logger?: LoggerAdapter;
   /**
-   * WalletConnect with your own project id from https://dashboard.reown.com.
+   * `walletConnect({ projectId })` from `@partylayer/adapter-walletconnect`, with your
+   * own project id from https://dashboard.reown.com.
    * Omitted, empty or placeholder ids keep WalletConnect hidden.
    */
-  walletConnect?: WalletConnectAdapterConfig;
+  walletConnect?: WalletConnectOption;
 }
 ```
 
 #### WalletConnect setup check
 
 WalletConnect needs the application's own project id; PartyLayer never ships a shared one.
-`getWalletConnectSetup(config.walletConnect)` reports whether an id can work:
+`getWalletConnectSetup({ projectId })` reports whether an id can work, and
+`getWalletConnectOptionSetup(config.walletConnect)` also checks that the option came from
+`@partylayer/adapter-walletconnect`:
 
 ```typescript
 type WalletConnectSetup =
   | { status: 'ready'; projectId: string } // trimmed
   | {
       status: 'needs-setup';
-      issue: 'not-configured' | 'empty-project-id' | 'placeholder-project-id';
+      issue: 'not-configured' | 'empty-project-id' | 'placeholder-project-id' | 'not-installed';
       message: string;  // what is wrong and how to fix it
-      setupUrl: string; // https://dashboard.reown.com
+      setupUrl: string; // where to fix it
     };
 ```
 
@@ -302,7 +305,7 @@ import { PartyLayerKit } from '@partylayer/react';
 | `walletIcons` | `Record<string, string>` | `{}` | Custom wallet icon URLs by walletId |
 | `authentication` | `PartyLayerAuthenticationAdapter` | Omitted | Application backend challenge/verify/session/logout integration |
 
-Configuration props written inline (`walletConnect={{ projectId }}`, `sessionOptions={{ storage }}`)
+Configuration props written inline (`walletConnect={walletConnect({ projectId })}`, `sessionOptions={{ storage }}`)
 are compared by content, not by object identity, so a parent re-render never rebuilds the client or
 the session store. The client is rebuilt when `network`, `appName`, `registryUrl`, `channel`, the
 content of `walletConnect`, `bron` or `registryPublicKeys`, or the wallet ids in `adapters` or

@@ -19,12 +19,12 @@ function linksToReownDashboard(text) {
 // Each template reads the id from its framework's public variable, in the file
 // that framework loads in development.
 const TEMPLATES = {
-  'react-vite': { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/App.tsx' },
-  'react-tokenization': { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/App.tsx' },
-  'react-dvp': { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/App.tsx' },
-  vanilla: { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/main.ts' },
-  'next-ssr': { variable: 'NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'app/providers.tsx' },
-  'vue-nuxt-pinia': { variable: 'NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env', wired: 'nuxt.config.ts' },
+  'react-vite': { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/walletconnect.ts', module: 'src/walletconnect.ts' },
+  'react-tokenization': { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/walletconnect.ts', module: 'src/walletconnect.ts' },
+  'react-dvp': { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/walletconnect.ts', module: 'src/walletconnect.ts' },
+  vanilla: { variable: 'VITE_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'src/walletconnect.ts', module: 'src/walletconnect.ts' },
+  'next-ssr': { variable: 'NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env.local', wired: 'lib/walletconnect.ts', module: 'lib/walletconnect.ts' },
+  'vue-nuxt-pinia': { variable: 'NUXT_PUBLIC_WALLETCONNECT_PROJECT_ID', file: '.env', wired: 'nuxt.config.ts', module: 'lib/walletconnect.ts' },
 };
 
 /** Run the shipped CLI non-interactively (no TTY, every scaffold flag given). */
@@ -42,7 +42,7 @@ function scaffold(template, extra = [], { git = false } = {}) {
   return { result, output: result.stdout + result.stderr, project, read, cleanup: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
-for (const [template, { variable, file, wired }] of Object.entries(TEMPLATES)) {
+for (const [template, { variable, file, wired, module }] of Object.entries(TEMPLATES)) {
   test(`${template}: --walletconnect-project-id writes ${variable} to ${file}; .env.example and README document it`, (t) => {
     const run = scaffold(template, ['--walletconnect-project-id', ID]);
     t.after(run.cleanup);
@@ -57,6 +57,8 @@ for (const [template, { variable, file, wired }] of Object.entries(TEMPLATES)) {
     assert.match(readme, /## Enable WalletConnect \(1 minute\)/);
     assert.ok(readme.includes(variable) && linksToReownDashboard(readme));
     assert.match(run.output, /WalletConnect enabled/);
+    assert.ok(JSON.parse(run.read('package.json')).dependencies['@partylayer/adapter-walletconnect']);
+    assert.match(run.read(module), /from '@partylayer\/adapter-walletconnect'/);
   });
 
   test(`${template}: without the flag a non-interactive run never prompts and explains how to enable WalletConnect`, (t) => {
@@ -69,6 +71,8 @@ for (const [template, { variable, file, wired }] of Object.entries(TEMPLATES)) {
     assert.ok(run.output.includes(variable));
     assert.ok(linksToReownDashboard(run.output));
     assert.doesNotMatch(run.output, /WalletConnect project id\?/);
+    assert.doesNotMatch(run.read('package.json'), /walletconnect/i, 'WalletConnect is not installed unless asked for');
+    assert.doesNotMatch(run.read(module), /import/);
   });
 }
 

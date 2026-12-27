@@ -22,6 +22,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walletConnect } from '../packages/adapters/walletconnect/dist/index.mjs';
 import { createPartyLayer } from '../packages/sdk/dist/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,7 +49,7 @@ const wallets = registry.wallets;
 const effectiveCapabilities = new Map();
 for (const network of ['devnet', 'testnet', 'mainnet']) {
   const client = createPartyLayer({ network, app: { name: 'Documentation generator' },
-    discovery: { announce: false }, walletConnect: { projectId: 'documentation-only' },
+    discovery: { announce: false }, walletConnect: walletConnect({ projectId: 'documentation-only' }),
     bron: { auth: { clientId: 'documentation-only', authorizationUrl: 'https://auth.example',
       tokenUrl: 'https://auth.example/token', redirectUri: 'https://app.example/callback' },
       api: { baseUrl: 'https://signer.example' } },
@@ -75,7 +76,7 @@ function markdownTable() {
     '| Wallet | Networks | Capabilities | Opt-in | Additional setup |',
     '|--------|----------|--------------|--------|---------|',
     ...wallets.map(
-      (w) => `| ${w.name}${w.beta ? ' (Beta)' : ''} | ${[...w.supportedNetworks, ...(w.additionalNetworks ?? []).map((n) => `${n} (additional)`)].join(', ')} | ${capabilities(w)} | ${optIn(w)} | ${w.id === 'walletconnect' ? 'Your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'} |`,
+      (w) => `| ${w.name}${w.beta ? ' (Beta)' : ''} | ${[...w.supportedNetworks, ...(w.additionalNetworks ?? []).map((n) => `${n} (additional)`)].join(', ')} | ${capabilities(w)} | ${optIn(w)} | ${w.id === 'walletconnect' ? 'Its package and your project ID' : w.id === 'bron' ? 'Your OAuth/API configuration' : 'Included'} |`,
     ),
   ];
   return lines.join('\n');
@@ -152,6 +153,11 @@ const npmLink = (name) => `[\`${name}\`](https://www.npmjs.com/package/${name})`
 function walletPackageIntro(id) {
   const wallet = wallets.find((w) => w.id === id);
   if (!wallet) throw new Error(`No registry entry for the wallet package "${id}".`);
+  // The one wallet package an app installs itself: the kit does not include it.
+  if (id === 'walletconnect') {
+    return `**WalletConnect for Canton dApps built with PartyLayer.** Install it next to ${npmLink('@partylayer/react')} or\n` +
+      `${npmLink('@partylayer/sdk')} to offer WalletConnect. Every other wallet comes with the kit.`;
+  }
   return `> **Building a Canton dApp? Install ${npmLink('@partylayer/react')} instead of this package.**\n` +
     `> The kit already supports ${wallet.name} and includes a ready-made Connect Wallet button. Start with the\n` +
     `> [quick start](https://partylayer.xyz/docs/quick-start). Provider paths and limits are in the\n` +

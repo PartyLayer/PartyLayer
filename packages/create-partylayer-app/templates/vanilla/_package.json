@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@partylayer/adapter-walletconnect": "^0.5.6",
     "@partylayer/sdk": "^0.26.0"
   },
   "devDependencies": {

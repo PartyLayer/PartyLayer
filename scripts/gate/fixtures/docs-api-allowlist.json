@@ -65,7 +65,7 @@
       "/^(CANTON_NETWORKS|CIP0103\\w+|DiscoveredProvider|JSON_RPC_ERRORS|PartyLayerProviderOptions|RPC_ERRORS|createProviderBridge)$/": "Re-exports of @partylayer/provider; the CIP-0103 page documents them there.",
       "/^(GenericAnnounceAdapterArgs|GenericDiscoveryAdapterArgs|GenericWindowRules|RemoteWalletAdapterOptions|isOfficialAdapterFactory|isOfficialProviderAdapter)$/": "Option types and guards of the generic CIP-0103 paths; the generic bridge page documents the paths.",
       "/^(TRANSFER_INTENT_FIELDS|TokenInstrumentId|TransferIntent|TransferResult|toTransferIntent)$/": "Typed transfer types; the typed transfer guide (docs/typed-transfer.md) is their reference.",
-      "/^(DEFAULT_REGISTRY_URL|EventHandler|PartyLayerEventListener|PartyLayerEventType|WalletFilter|PartyLayerConfig|WALLETCONNECT_SETUP_DOCS_URL|WALLETCONNECT_SETUP_URL|WalletConnectSetup|WalletConnectSetupIssue|_PartyLayerClientInternal)$/": "Config, event-listener and constant types of documented APIs; _PartyLayerClientInternal is internal."
+      "/^(DEFAULT_REGISTRY_URL|EventHandler|PartyLayerEventListener|PartyLayerEventType|WalletFilter|PartyLayerConfig|WALLETCONNECT_SETUP_DOCS_URL|WALLETCONNECT_SETUP_URL|WalletConnectAdapterConfig|getWalletConnectOptionSetup|WalletConnectSetup|WalletConnectSetupIssue|_PartyLayerClientInternal)$/": "Config, event-listener and constant types of documented APIs; _PartyLayerClientInternal is internal."
     },
     "@partylayer/provider": {
       "/^(CANTON_NETWORKS|CIP0103\\w+)$/": "CIP-0103 protocol types and network constants; the CIP-0103 page documents the methods, events and networks they describe.",

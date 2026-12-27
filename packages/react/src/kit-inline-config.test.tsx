@@ -19,6 +19,9 @@ vi.mock('@partylayer/sdk', () => ({ createPartyLayer: (config: Record<string, an
 vi.mock('./context', () => ({ PartyLayerProvider: ({ children }: { children: React.ReactNode }) => children }));
 import { PartyLayerKit } from './kit';
 
+/** What `walletConnect()` from the WalletConnect package puts on the option. */
+const createAdapter = () => ({}) as never;
+
 afterEach(() => { cleanup(); clients.created.length = 0; });
 
 it('keeps one client across parent renders with inline walletConnect, bron, registry keys and adapters', async () => {
@@ -28,7 +31,7 @@ it('keeps one client across parent renders with inline walletConnect, bron, regi
     <PartyLayerKit
       network="devnet"
       appName="Inline"
-      walletConnect={{ projectId: 'p1', onUri, metadata: { name: 'a', description: 'b', url: 'https://a.test', icons: [] } }}
+      walletConnect={{ createAdapter, projectId: 'p1', onUri, metadata: { name: 'a', description: 'b', url: 'https://a.test', icons: [] } }}
       registryPublicKeys={['k1']}
       additionalAdapters={[{ providerId: 'walley', create: () => ({}) as never }]}
     >
@@ -48,8 +51,8 @@ it('keeps one client across parent renders with inline walletConnect, bron, regi
 });
 
 it('rebuilds the client when the configuration content changes', async () => {
-  const view = render(<PartyLayerKit network="devnet" appName="Inline" walletConnect={{ projectId: 'p1' }}>Ready</PartyLayerKit>);
-  view.rerender(<PartyLayerKit network="devnet" appName="Inline" walletConnect={{ projectId: 'p2' }}>Ready</PartyLayerKit>);
+  const view = render(<PartyLayerKit network="devnet" appName="Inline" walletConnect={{ createAdapter, projectId: 'p1' }}>Ready</PartyLayerKit>);
+  view.rerender(<PartyLayerKit network="devnet" appName="Inline" walletConnect={{ createAdapter, projectId: 'p2' }}>Ready</PartyLayerKit>);
   expect(clients.created).toHaveLength(2);
   expect(clients.created[1].config.walletConnect.projectId).toBe('p2');
   await waitFor(() => expect(clients.created[0].destroy).toHaveBeenCalledTimes(1));

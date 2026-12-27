@@ -163,6 +163,7 @@ const messages: LocaleMessages = {
   "wcSetupNotConfigured": "Tambahkan id proyek untuk mengaktifkan koneksi QR.",
   "wcSetupEmpty": "Id proyek kosong. Apakah variabel lingkungan sudah diatur?",
   "wcSetupPlaceholder": "Id proyek masih berupa placeholder.",
+  "wcSetupNotInstalled": "Pasang paket WalletConnect untuk mengaktifkan koneksi QR.",
   "wcSetupDevOnly": "khusus pengembangan",
   "wcSetupHowTo": "Cara mengaktifkan",
   "wcSetupAria": "WalletConnect perlu disiapkan (khusus pengembangan). Membuka dasbor Reown di tab baru.",

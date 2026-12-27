@@ -4,6 +4,7 @@
 // edit by hand. gate:studio-scenarios typechecks every scenario against the
 // same packages.
 export type StudioPackage =
+  | '@partylayer/adapter-walletconnect'
   | '@partylayer/react'
   | '@partylayer/sdk'
   | '@partylayer/testing'

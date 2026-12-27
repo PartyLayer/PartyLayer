@@ -17,8 +17,17 @@ function rangeOf(name) {
   return value;
 }
 
-function studioPackageVersions() {
+/** SDK 0.27 moved WalletConnect to @partylayer/adapter-walletconnect. */
+function walletConnectIsSeparate() {
+  const [major, minor] = versionOf('sdk').split('.').map(Number);
+  return major > 0 || minor >= 27;
+}
+
+// Both take the form as a parameter so gate:studio-scenarios can check the new
+// one against the workspace packages before the release is versioned.
+function studioPackageVersions(separate = walletConnectIsSeparate()) {
   return {
+    ...(separate ? { '@partylayer/adapter-walletconnect': versionOf('adapters/walletconnect') } : {}),
     '@partylayer/react': versionOf('react'),
     '@partylayer/sdk': versionOf('sdk'),
     '@partylayer/testing': versionOf('testing'),
@@ -51,7 +60,7 @@ function sdkSubpathImports() {
  * the beta registry channel, the canonical wallet order and WalletConnect's
  * project id (the site's public fallback id).
  */
-function liveCatalog() {
+function liveCatalog(separate = walletConnectIsSeparate()) {
   const demo = path.join(repo, 'apps', 'demo', 'src');
   const fs = require('fs');
   const order = /CANONICAL_WALLET_ORDER = \[([\s\S]*?)\]/.exec(fs.readFileSync(path.join(demo, 'lib', 'wallet-order.ts'), 'utf8'));
@@ -63,6 +72,10 @@ function liveCatalog() {
     channel: channel[1],
     walletOrder: [...order[1].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]),
     walletConnectProjectId: projectId[1],
+    // Sandboxes install the versions in this repository's package.json files.
+    // Until the release that split WalletConnect out is versioned, npm still has
+    // the SDK that includes it, and the sandbox must use that SDK's form.
+    walletConnectPackage: separate,
   };
 }
 

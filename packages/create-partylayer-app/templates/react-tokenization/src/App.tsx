@@ -25,13 +25,9 @@ import { Incoming } from './sections/Incoming';
 import { Issuer } from './sections/Issuer';
 import { Allocations } from './sections/Allocations';
 import './App.css';
+import { walletConnect } from './walletconnect';
 
 // PartyLayerKit uses the public SDK default wallet catalog.
-// WalletConnect needs your own project id (see .env.example). Without one the
-// WalletConnect row stays hidden and development builds log how to enable it.
-const walletConnectProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
-const walletConnect = walletConnectProjectId ? { projectId: walletConnectProjectId } : undefined;
-
 const SYNCHRONIZERS: SynchronizerOption[] = [
   { networkId: 'canton:da-devnet', label: 'DevNet' },
   { networkId: 'canton:da-testnet', label: 'TestNet' },

@@ -54,8 +54,9 @@ import { PartyLayerKit, ConnectButton } from '@partylayer/react';
 ```
 
 The SDK and reviewed official wallet SDKs are included. Wallets are filtered by network
-and channel. Beta wallets are included and marked with a Beta badge. Enable WalletConnect with
-`walletConnect={{ projectId: 'your-project-id' }}` and Bron with `bron={oauthAndApiConfig}`.
+and channel. Beta wallets are included and marked with a Beta badge. Enable WalletConnect by installing
+`@partylayer/adapter-walletconnect` and passing `walletConnect={walletConnect({ projectId })}`, and Bron with
+`bron={oauthAndApiConfig}`.
 Keep configuration objects stable (outside the component or with `useMemo`). No wallet
 SDK imports or per-wallet installs are required. `adapters` replaces defaults;
 `additionalAdapters` extends them. Hosted wallets still require the user's own login.
@@ -79,7 +80,7 @@ application-owned configuration. Select the dApp network in Send Connect.
 | OneSwap V2 Wallet | devnet, mainnet | signMessage, submitTransaction, restore | No | Included |
 | Send | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore, events | No | Included |
 | Walley | mainnet, testnet, devnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
-| WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Your project ID |
+| WalletConnect | devnet, testnet, mainnet | signMessage, submitTransaction, ledgerApi, restore, events | Yes | Its package and your project ID |
 | Vala Wallet (Beta) | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
 | Ekiden Wallet (Beta) | testnet, mainnet | signMessage, submitTransaction, restore, events | No | Included |
 | Supanova Wallet (Beta) | devnet, mainnet | signMessage, submitTransaction, ledgerApi, restore | No | Included |
@@ -633,11 +634,6 @@ rejection, timeout, accessibility and account-state presentation.
 ## License
 
 MIT
-
-`@partylayer/sdk`, a dependency of this package, also installs WalletConnect's packages, which have
-[their own license](https://unpkg.com/@walletconnect/sign-client/LICENSE.md), not MIT. It asks for a commercial
-license above 500 monthly active users or 2.5 million RPC calls a month. PartyLayer loads them only when you
-set `walletConnect`.
 
 ## Session hooks
 

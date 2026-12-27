@@ -5,6 +5,7 @@ import { createContext, useContext, useMemo, useState, useRef, useEffect, useSyn
 import Link from 'next/link';
 // Note: useClientSession = the legacy SDK-layer getter (partyId/walletId here);
 // useAccount = the new reactive session-store hook (the live session indicator).
+import { walletConnect } from '@partylayer/adapter-walletconnect';
 import { PartyLayerKit, WalletModal, useClientSession, ConnectButton, truncatePartyId, useAccount, PartyAvatar, formatPartyId, ThemeProvider, lightTheme, darkTheme, accentPresets, useWallets } from '@partylayer/react';
 import { flushSync } from 'react-dom';
 import styles from './landing.module.css';
@@ -28,7 +29,7 @@ import { WORDMARK_PATH, WORDMARK_VIEWBOX } from '../lib/brand-wordmark';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { DemoNetworkSelector, useDemoNetwork, type DemoNetworkControl } from './components/DemoNetworkSelector';
 const DEMO_ADDITIONAL_ADAPTERS = buildDemoAdapters();
-const DEMO_WALLET_CONNECT = { projectId: wcProjectId(), metadata: WC_METADATA };
+const DEMO_WALLET_CONNECT = walletConnect({ projectId: wcProjectId(), metadata: WC_METADATA });
 
 
 /* ─── Links ────────────────────────────────────────────────────────────── */

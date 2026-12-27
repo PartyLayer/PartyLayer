@@ -35,7 +35,7 @@ const client = createPartyLayer({
 | `channel` | `"stable" \| "beta"` | `"stable"` | Registry channel. |
 | `adapters` | `(WalletAdapter \| AdapterClass \| OfficialProviderAdapter \| OfficialAdapterFactory)[]` | the default wallet list | Replaces the default wallet list. Omit it to offer every registry wallet. |
 | `additionalAdapters` | same as `adapters` | — | Adds wallets (for example a remote CIP-0103 wallet or a test wallet) without replacing the list. |
-| `walletConnect` | `WalletConnectAdapterConfig` | — | `{ projectId }` from your WalletConnect Cloud project. Without it, WalletConnect is hidden. |
+| `walletConnect` | `WalletConnectOption` | — | `walletConnect({ projectId })` from `@partylayer/adapter-walletconnect`, installed separately. Without it, WalletConnect is hidden. |
 | `bron` | `BronAdapterConfig` | — | Bron OAuth and API settings. Without it, Bron is hidden. |
 | `supanova` | `{ projectId: string }` | — | Optional public Supanova project ID, for the dApp identity shown during approval. |
 | `discovery` | `{ announce?: boolean; announceTimeoutMs?: number }` | announce on in the browser | CIP-0103 announce discovery (`canton:requestProvider` / `canton:announceProvider`). |

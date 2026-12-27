@@ -2,7 +2,7 @@
 import type { NetworkId, WalletAdapter } from '@partylayer/core';
 import type { DefaultWalletFactory } from './client-base';
 import type { PartyLayerConfig } from './config';
-import { getWalletConnectSetup, toCAIP2Network } from '@partylayer/core';
+import { getWalletConnectOptionSetup, toCAIP2Network } from '@partylayer/core';
 import { markOwnWindowRules } from './hosted-window';
 import { warnWalletConnectSetupOnce } from './walletconnect-dev-warning';
 
@@ -89,18 +89,19 @@ export async function loadDefaultWallet(
 ): Promise<DefaultWalletFactory | WalletAdapter | undefined> {
   if (id === 'walletconnect') {
     // The catalog offers WalletConnect on this network. It needs the app's own
-    // project id; PartyLayer never substitutes a shared one. Without a usable id
-    // the row stays hidden and a development build says how to enable it.
-    const setup = getWalletConnectSetup(config.walletConnect);
+    // project id (PartyLayer never substitutes a shared one) and the separate
+    // WalletConnect package, whose factory the option carries. Without either the
+    // row stays hidden and a development build says how to enable it.
+    const setup = getWalletConnectOptionSetup(config.walletConnect);
     if (setup.status !== 'ready' || !config.walletConnect) {
       warnWalletConnectSetupOnce(setup);
       return undefined;
     }
-    const { WalletConnectAdapter } = await import('@partylayer/adapter-walletconnect');
-    return new WalletConnectAdapter({
-      ...config.walletConnect,
+    const { createAdapter, ...options } = config.walletConnect;
+    return createAdapter({
+      ...options,
       projectId: setup.projectId,
-      metadata: config.walletConnect.metadata ?? {
+      metadata: options.metadata ?? {
         name: config.app.name, description: config.app.name,
         url: origin === 'unknown' ? '' : origin, icons: [],
       },

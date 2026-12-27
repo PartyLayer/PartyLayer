@@ -140,7 +140,7 @@
         "connect surface, every lazy chunk included (ceiling)",
         "@partylayer/react",
         "{ PartyLayerProvider, ConnectButton }",
-        "55.75 kB",
+        "55.9 kB",
         "useTokenHoldings",
         "@partylayer/react/query",
         "{ useTokenHoldings }"

@@ -90,16 +90,18 @@
       ]
     },
     {
-      "reason": "Terminology: 'wallet list' instead of 'catalog'. Explains that Send Connect is Send's browser extension. Fordefi (Mainnet) joins the Beta wallets, read from the registry.",
+      "reason": "Terminology: 'wallet list' instead of 'catalog'. Explains that Send Connect is Send's browser extension. Fordefi (Mainnet) joins the Beta wallets, read from the registry. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "Network: set network to devnet, testnet or mainnet. The catalog follows network support.",
         "Beta wallets (Vala, Ekiden, Supanova, Grofty): included on their networks; the picker marks them Beta.",
-        "Send: Select the same Canton network in Send Connect and the dApp."
+        "Send: Select the same Canton network in Send Connect and the dApp.",
+        "WalletConnect: supply your own project ID through walletConnect."
       ],
       "add": [
         "Network: set network to devnet, testnet or mainnet. The wallet list follows each wallet's networks.",
         "Beta wallets (Vala, Ekiden, Supanova, Grofty, Fordefi): included on their networks; the picker marks them Beta.",
-        "Send: in the Send Connect browser extension, select the same Canton network as your dApp."
+        "Send: in the Send Connect browser extension, select the same Canton network as your dApp.",
+        "WalletConnect: install its package and supply your own project ID; see Enable WalletConnect."
       ]
     },
     {
@@ -112,16 +114,49 @@
       ]
     },
     {
-      "reason": "WalletConnectAdapter is not exported from the packages this page installs, and development builds show a 'WalletConnect: setup needed' row rather than hiding it (kit.tsx); the callout describes getWalletConnectSetup, which is exported. Internal 'acceptance evidence' link text replaced by the published wallet test status; 'catalog listing is not proof' rephrased as a plain instruction. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names. WalletConnect's packages are installed with the SDK under their own license, which asks for a commercial license above a usage limit. The setup section now says so.",
+      "reason": "WalletConnect is a separate install since React 4.0.",
+      "remove": [
+        "Pass it to the kit. No extra wallet package is needed.",
+        "code: const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;",
+        "code: const walletConnect = projectId ? { projectId } : undefined;"
+      ],
+      "add": [
+        "Install WalletConnect support and pass it to the kit. It is a separate package, so apps that do not offer WalletConnect never download it.",
+        "code: npm install @partylayer/adapter-walletconnect",
+        "code: import { walletConnect } from '@partylayer/adapter-walletconnect';",
+        "code: import { PartyLayerKit, ConnectButton } from '@partylayer/react';",
+        "code: ",
+        "code: const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';"
+      ]
+    },
+    {
+      "reason": "WalletConnect is a separate install since React 4.0.",
+      "remove": [
+        "code: <PartyLayerKit network=\"devnet\" appName=\"My dApp\" walletConnect={walletConnect}>",
+        "code:   <ConnectButton />",
+        "code: </PartyLayerKit>"
+      ],
+      "add": [
+        "code: export default function App() {",
+        "code:   return (",
+        "code:     <PartyLayerKit network=\"devnet\" appName=\"My dApp\" walletConnect={walletConnect({ projectId })}>",
+        "code:       <ConnectButton />",
+        "code:     </PartyLayerKit>",
+        "code:   );",
+        "code: }"
+      ]
+    },
+    {
+      "reason": "WalletConnectAdapter is not exported from the packages this page installs, and development builds show a 'WalletConnect: setup needed' row rather than hiding it (kit.tsx); the callout describes getWalletConnectSetup, which is exported. Internal 'acceptance evidence' link text replaced by the published wallet test status; 'catalog listing is not proof' rephrased as a plain instruction. Fact-check against the code before launch (2026-12-16): corrected statements that did not match packages/*/src (discovery of injected providers, client network prop, registry revalidation, error messages, wallet capabilities, CIP-0103 4200 guidance, timeouts, type sources) and replaced repo file names in link text with page names. WalletConnect's packages are installed with the SDK under their own license, which asks for a commercial license above a usage limit. The setup section now says so. WalletConnect is a separate install since React 4.0.",
       "remove": [
         "ℹ️ Note",
         "Without a usable id the WalletConnect row is hidden. In a development build (NODE_ENV=development) the SDK logs one console warning that says how to enable it; production builds stay silent. An empty or whitespace id (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no id. new WalletConnectAdapter() throws WalletConnectSetupError for them, with an issue of not-configured, empty-project-id or placeholder-project-id. To check an id yourself, call getWalletConnectSetup(config) from @partylayer/sdk.",
         "Runtimes ship with the kit and load as needed. A listing or capability declaration is not proof of completed live testing. See wallet capabilities and the acceptance evidence."
       ],
       "add": [
-        "WalletConnect's packages have their own license, not PartyLayer's MIT license. It asks for a commercial license above 500 monthly active users or 2.5 million RPC calls a month. @partylayer/sdk installs them, and PartyLayer loads them only when you set walletConnect. Read the license before you ship.",
+        "WalletConnect's packages have their own license, not PartyLayer's MIT license. It asks for a commercial license above 500 monthly active users or 2.5 million RPC calls a month. You get them only by installing @partylayer/adapter-walletconnect. Read the license before you ship.",
         "Note",
-        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup(walletConnect) (the { projectId } object you pass to the kit) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id.",
+        "Without a usable project ID, WalletConnect is not offered. In a development build (NODE_ENV=development), the picker ends with a \"WalletConnect: setup needed\" row and the console logs one warning that explains the fix; production builds stay silent. An empty or whitespace ID (usually an unset variable) and example text such as YOUR_PROJECT_ID count as no ID. To check an ID yourself, call getWalletConnectSetup({ projectId }) from @partylayer/sdk: it returns needs-setup with an issue of not-configured, empty-project-id or placeholder-project-id. A plain walletConnect={{ projectId }}, the form before React 4.0, shows the same row until you install the package.",
         "Wallet runtimes ship with the kit and load when needed. A wallet's listing shows what it declares; see wallet capabilities before you rely on an operation, and the published wallet test status."
       ]
     },
