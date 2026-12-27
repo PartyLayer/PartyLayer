@@ -56,9 +56,11 @@ const nextConfig = {
   // Webpack configuration to resolve workspace packages
   webpack: (config, { isServer, dev }) => {
     // Use memory cache in dev to prevent stale chunk errors after file edits
-    if (dev) {
-      config.cache = { type: 'memory' };
-    }
+    // Production builds never reuse compiled modules from an earlier build. The
+    // docs pages render facts from files webpack does not track (package
+    // versions, wallets, errors, git dates), so Vercel's restored cache kept
+    // showing the previous release's versions.
+    config.cache = dev ? { type: 'memory' } : false;
 
     // Resolve workspace packages
     config.resolve.alias = {
