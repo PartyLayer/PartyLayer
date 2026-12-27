@@ -1,5 +1,13 @@
 # @partylayer/registry-client
 
+## 0.8.4
+
+### Patch Changes
+
+- Updated dependencies [b743552]
+- Updated dependencies [7277ab7]
+  - @partylayer/core@0.21.0
+
 ## 0.8.3
 
 ### Patch Changes

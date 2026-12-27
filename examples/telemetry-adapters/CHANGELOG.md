@@ -1,5 +1,14 @@
 # partylayer-telemetry-adapters
 
+## 1.0.12
+
+### Patch Changes
+
+- Updated dependencies [b743552]
+- Updated dependencies [7277ab7]
+  - @partylayer/react@4.0.0
+  - @partylayer/sdk@0.27.0
+
 ## 1.0.11
 
 ### Patch Changes

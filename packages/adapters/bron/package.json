@@ -1,6 +1,6 @@
 {
   "name": "@partylayer/adapter-bron",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "sideEffects": false,
   "description": "Bron support for PartyLayer. Already included in @partylayer/react and @partylayer/sdk: install one of those instead.",
   "main": "./dist/index.js",

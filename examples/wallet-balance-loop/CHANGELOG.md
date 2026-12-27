@@ -1,5 +1,13 @@
 # wallet-balance-loop-example
 
+## 1.0.20
+
+### Patch Changes
+
+- Updated dependencies [b743552]
+- Updated dependencies [7277ab7]
+  - @partylayer/react@4.0.0
+
 ## 1.0.19
 
 ### Patch Changes

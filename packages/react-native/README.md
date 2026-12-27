@@ -71,7 +71,7 @@ SDK itself and the native-only package do not have this constraint.
 ## Upgrading from 2.x and later
 
 Majors after 2.0 follow the optional `@partylayer/sdk` peer range: 3.x pairs with
-`@partylayer/sdk` 0.23, 4.x with 0.24, 5.x with 0.25 and 6.x with 0.26. If your app installs
+`@partylayer/sdk` 0.23, 4.x with 0.24, 5.x with 0.25, 6.x with 0.26 and 7.x with 0.27. If your app installs
 `@partylayer/sdk` itself, upgrade it with this package. There are no other breaking changes; 4.0 adds the account
 sheet on the connected `ConnectButton` (with an `onCopy` prop for Copy party ID), a
 `messages` prop to translate the UI chrome and `lastWalletStorage`. See the

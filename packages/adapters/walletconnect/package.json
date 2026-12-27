@@ -1,6 +1,6 @@
 {
   "name": "@partylayer/adapter-walletconnect",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "sideEffects": false,
   "description": "WalletConnect support for PartyLayer. Install it next to @partylayer/react or @partylayer/sdk to offer WalletConnect.",
   "main": "./dist/index.js",

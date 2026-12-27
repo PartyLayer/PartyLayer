@@ -1,5 +1,14 @@
 # @partylayer/provider
 
+## 0.8.2
+
+### Patch Changes
+
+- b743552: Package pages on npm describe PartyLayer the same way, show the wallet picker and link to the live demo. The single-wallet packages now point dApp developers to `@partylayer/react`, which already includes them. The React and SDK pages say that WalletConnect's packages have their own license.
+- Updated dependencies [b743552]
+- Updated dependencies [7277ab7]
+  - @partylayer/core@0.21.0
+
 ## 0.8.1
 
 ### Patch Changes
