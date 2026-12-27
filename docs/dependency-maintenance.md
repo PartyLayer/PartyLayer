@@ -13,6 +13,13 @@ one React Query instance so library and application providers share a context.
 The Next starter labels a persisted identity as a display hint until the wallet
 is revalidated; a cookie projection is not application authentication.
 
+Starter build tools are reviewed separately, because a new project does not inherit
+the workspace overrides. Since 2026-12-27 the four Vite starters use **Vite 6.4.6**:
+Vite 5 has no release that fixes the critical development-server advisory. The Next
+starter uses **Next 15.5.31** and an npm `overrides` entry that moves Next's own
+PostCSS copy to a patched release. pnpm and Yarn read overrides from their own
+settings, so projects created with them keep the PostCSS version that Next pins.
+
 PartyLayer's React peer contract still supports React 18+. The normal single-command
 consumer check exercises React 18 and the Next starter check exercises React 19;
 both must install and build outside the workspace. No forced peer resolution,
