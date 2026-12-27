@@ -1,5 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/partylayer/partylayer",
+  "public_key": "pk_5zx2jXPqizSdvSYzKwx2M",
   "projectTitle": "PartyLayer",
   "description": "PartyLayer is an open-source wallet connection kit for Canton Network dApps. One integration connects React, Vue, React Native and TypeScript apps to Canton wallets, built on CIP-0103, the Canton dApp standard.",
   "folders": [
