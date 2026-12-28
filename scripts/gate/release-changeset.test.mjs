@@ -35,7 +35,11 @@
  *     a package legitimately has a bumped version with no tag yet (the tag follows
  *     at `changeset publish`). That expected state is recognized by its CHANGELOG
  *     heading for the new version, the deterministic output of `changeset version`,
- *     so it is exempted while a version set by hand (no such heading) still fails.
+ *     so it is exempted while a version set by hand (no such heading) still fails;
+ *   - a compatible update of an existing third-party dependency, with nothing else
+ *     changed, passes: `pnpm version-packages` writes that changeset itself
+ *     (scripts/release/dependency-changesets.mjs). On a version PR it still fails,
+ *     because there it means the package was left out of the release.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,6 +47,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
+import { dependencyUpdates } from '../release/dependency-changesets.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const git = (...args) =>
@@ -217,14 +222,28 @@ function shippingPathChanges(pkg, tag) {
   return hits;
 }
 
+/** The package.json published under a release tag, or null. */
+function releasedManifest(pkg, tag) {
+  try {
+    return JSON.parse(git('show', `${tag}:${pkg.dir}/package.json`));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when the only unreleased change is one `pnpm version-packages` writes a
+ * changeset for: compatible updates of existing third-party dependencies.
+ */
+function isRoutineDependencyUpdate({ pathHits, fieldHits, updates, versionPr }) {
+  if (versionPr || pathHits.length > 0) return false;
+  return fieldHits.length === 1 && fieldHits[0] === 'dependencies' && (updates?.length ?? 0) > 0;
+}
+
 /** Consumer-facing package.json fields that differ between tag and HEAD. */
 function manifestFieldChanges(pkg, tag) {
-  let old;
-  try {
-    old = JSON.parse(git('show', `${tag}:${pkg.dir}/package.json`));
-  } catch {
-    return [];
-  }
+  const old = releasedManifest(pkg, tag);
+  if (!old) return [];
   const now = pkg.pkg;
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   return SHIPPING_FIELDS.filter((f) => !same(old[f], now[f]));
@@ -232,6 +251,8 @@ function manifestFieldChanges(pkg, tag) {
 
 const PACKAGES = publishablePackages();
 const { named: COVERED, hasEmpty: EMPTY_CHANGESET } = pendingChangesets();
+/** A version PR (or its merge, before publishing): some package is bumped and untagged. */
+const VERSION_PR = PACKAGES.some((p) => !tagExists(`${p.name}@${p.version}`) && changelogHasCurrentVersion(p));
 
 test('every publishable package is released or is a pending version bump', () => {
   // A missing `<name>@<version>` tag is a finding UNLESS the package is mid-release:
@@ -308,6 +329,16 @@ test('release gate: a version tag or a CHANGELOG heading is never a violation', 
   );
 });
 
+test('release gate: a dependency update alone waits for its generated changeset, except on a version PR', () => {
+  const updates = [{ name: '@canton-network/dapp-sdk', from: '1.8.0', to: '1.14.0' }];
+  const routine = { pathHits: [], fieldHits: ['dependencies'], updates, versionPr: false };
+  assert.equal(isRoutineDependencyUpdate(routine), true);
+  assert.equal(isRoutineDependencyUpdate({ ...routine, versionPr: true }), false);
+  assert.equal(isRoutineDependencyUpdate({ ...routine, updates: null }), false);
+  assert.equal(isRoutineDependencyUpdate({ ...routine, pathHits: ['packages/sdk/src/index.ts'] }), false);
+  assert.equal(isRoutineDependencyUpdate({ ...routine, fieldHits: ['dependencies', 'exports'] }), false);
+});
+
 for (const pkg of PACKAGES) {
   test(`${pkg.name}: shipping changes since ${pkg.name}@${pkg.version} are covered by a changeset`, (t) => {
     const tag = `${pkg.name}@${pkg.version}`;
@@ -323,6 +354,11 @@ for (const pkg of PACKAGES) {
     if (pathHits.length === 0 && fieldHits.length === 0) return; // nothing that ships changed
     if (EMPTY_CHANGESET) return; // sanctioned "no release intended" marker
     if (COVERED.has(pkg.name)) return; // a changeset already names this package
+    const updates = dependencyUpdates(releasedManifest(pkg, tag)?.dependencies, pkg.pkg.dependencies);
+    if (isRoutineDependencyUpdate({ pathHits, fieldHits, updates, versionPr: VERSION_PR })) {
+      t.diagnostic(`pnpm version-packages will write the changeset: ${updates.map((u) => `${u.name} ${u.from} -> ${u.to}`).join(', ')}`);
+      return;
+    }
 
     const what = [];
     if (pathHits.length) what.push(`changed shipping paths: ${pathHits.join(', ')}`);
