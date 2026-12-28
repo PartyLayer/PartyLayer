@@ -125,6 +125,13 @@ need no version bump. While one is present the guard stays quiet, and it is cons
 next `changeset version` like any other. It is a deliberate, reviewable statement, so a
 reviewer sees it in the diff.
 
+**Dependency updates need no changeset by hand.** When the only change is a compatible
+update of an existing third-party dependency (what Dependabot proposes), the guard passes
+and `pnpm version-packages` writes the changeset from the release tag
+(`scripts/release/dependency-changesets.mjs`). A new major, an added or removed dependency,
+or any other change in the package still needs one. On a version PR the guard fails if such
+an update was left out of the release.
+
 **Not crying wolf.** Tests, snapshots, stories, `dist`, package-root docs and config, and
 non-consumer `package.json` fields are all excluded, and the exclusion list is printed in
 every failure so a developer can see why a file did or did not count. A firing that a

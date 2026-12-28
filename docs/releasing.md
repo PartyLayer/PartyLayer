@@ -75,6 +75,7 @@ pnpm version-packages
 ```
 
 This:
+- Writes the missing changesets for compatible third-party dependency updates
 - Updates package.json versions based on changesets
 - Generates CHANGELOG.md entries
 - Removes used changeset files
@@ -263,12 +264,14 @@ public SDK, legacy integrations and workspace lockfile, including Canton dApp SD
 Loop, Console, Cantor8, Walley, Cauri, OneSwap, Vala and WalletConnect.
 
 These PRs use the same build, unit, conformance, packed-consumer and browser gates
-as product changes. Review changed public APIs, approved loader pins, registry
-metadata and release changesets before merging. A newly published vendor version
-is an update candidate; a compatible, tested version is what PartyLayer ships.
+as product changes. Review changed public APIs, approved loader pins and
+registry metadata before merging. A patch or minor update needs no changeset:
+`pnpm version-packages` writes it. A major update needs one written by hand. A newly
+published vendor version is an update candidate; a compatible, tested version is what
+PartyLayer ships.
 
 The candidate uses official discovery **1.15.0** for browser-native connections
-and reviewed Canton dApp SDK **1.8.0** for the existing WalletConnect compatibility path.
+and reviewed Canton dApp SDK **1.14.0** for the existing WalletConnect compatibility path.
 Native cached sessions need one explicit reconnect when the official provider hint
 is absent. Native `asProvider` Ledger API reads now return raw JSON; review
 [the migration guide](./protocol-ownership.md#storage-and-api-migration) before release. Walley's
