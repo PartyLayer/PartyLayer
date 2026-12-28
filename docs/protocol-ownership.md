@@ -15,6 +15,11 @@ complete asset capabilities from the registry. A newer vendor version is not
 automatically treated as live-wallet acceptance. The published baseline above
 remains historical until the coordinated npm release is verified.
 
+The 2026-12-28 update pins official discovery **1.22.0** and moves the WalletConnect
+compatibility path from dApp SDK **1.8.0** to **1.14.0**. Its `WalletConnectAdapter` keeps
+the methods, default chain, disconnect status and QR popup name that PartyLayer relies on.
+It now loads the WalletConnect client on demand and drops events buffered before a connect.
+
 The 2026-12-02 update pins official discovery **1.20.0**. The native owner still
 uses the public adapter lifecycle. The separate **0.24.0** dApp SDK remains the
 runtime peer required by Walley.
@@ -77,7 +82,7 @@ when the vendor exposes the required lifecycle and message guarantees.
 
 ## Current compatibility versions
 
-WalletConnect's existing compatibility integration uses reviewed dApp SDK **1.8.0**.
+WalletConnect's existing compatibility integration uses reviewed dApp SDK **1.14.0**.
 Walley **1.2.0** declares a dApp SDK **^0.24.0** peer, explicitly provided as **0.24.0**.
 Cauri **0.2.0** requires core types **^1.7.0**; the SDK provides **1.14.0**, while the
 new discovery engine resolves its own **2.1.0** dependency. These peer contracts are
