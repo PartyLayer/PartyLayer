@@ -917,8 +917,8 @@ importers:
   packages/sdk:
     dependencies:
       '@canton-network/core-types':
-        specifier: 1.14.0
-        version: 1.14.0
+        specifier: 2.8.0
+        version: 2.8.0
       '@canton-network/core-wallet-discovery':
         specifier: 1.22.0
         version: 1.22.0
@@ -933,7 +933,7 @@ importers:
         version: 1.2.0(@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@lithiumdigital/cauri-dapp-sdk':
         specifier: 0.2.0
-        version: 0.2.0(@canton-network/core-splice-provider@1.22.0)(@canton-network/core-types@1.14.0)(@canton-network/core-wallet-dapp-rpc-client@1.22.0)(@canton-network/core-wallet-discovery@1.22.0)
+        version: 0.2.0(@canton-network/core-splice-provider@1.22.0)(@canton-network/core-types@2.8.0)(@canton-network/core-wallet-dapp-rpc-client@1.22.0)(@canton-network/core-wallet-discovery@1.22.0)
       '@partylayer/adapter-bron':
         specifier: workspace:^
         version: link:../adapters/bron
@@ -1606,9 +1606,6 @@ packages:
   '@csstools/css-tokenizer@3.0.4':
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
-
-  '@daml/types@3.6.2':
-    resolution: {integrity: sha512-GYZI+KxUicGaCdZ9CVY9V9KoM9zW/doacd6qfTe2+96qvwU1LTU5SG49Sf3b3NUTBHlF0P9Ldm87Xo5r90v57g==}
 
   '@daml/types@3.8.1':
     resolution: {integrity: sha512-AcXtZKrRQc96BvoeJ6Yq3oXeNI7kZL3Ctn0lD6yXQuPRfvgHs8vGNb6LKTS1sGHMvXNoOS9rkim0gGHh4bC2Cw==}
@@ -3228,9 +3225,6 @@ packages:
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
-
-  '@types/lodash@4.17.24':
-    resolution: {integrity: sha512-gIW7lQLZbue7lRSWEFql49QJJWThrTFFeIMJdp3eH4tKoxm1OvEPg02rm4wCCSHS0cL3/Fizimb35b7k8atwsQ==}
 
   '@types/lodash@4.17.28':
     resolution: {integrity: sha512-2iP9dTMtHQOGZq086o7CyIVz5h3hCS7xqG1dZg3hfbxqcB5/ZaFD+vOp9ebR8YlbCQr84OQjBiv/qgITjHSrYA==}
@@ -8012,7 +8006,7 @@ snapshots:
 
   '@canton-network/core-types@1.14.0':
     dependencies:
-      '@daml/types': 3.6.2
+      '@daml/types': 3.8.1
       uuid: 14.0.3
       zod: 4.6.7
 
@@ -8527,12 +8521,6 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
 
   '@csstools/css-tokenizer@3.0.4': {}
-
-  '@daml/types@3.6.2':
-    dependencies:
-      '@mojotech/json-type-validation': 3.1.0
-      '@types/lodash': 4.17.24
-      lodash: 4.18.1
 
   '@daml/types@3.8.1':
     dependencies:
@@ -9191,10 +9179,10 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@lithiumdigital/cauri-dapp-sdk@0.2.0(@canton-network/core-splice-provider@1.22.0)(@canton-network/core-types@1.14.0)(@canton-network/core-wallet-dapp-rpc-client@1.22.0)(@canton-network/core-wallet-discovery@1.22.0)':
+  '@lithiumdigital/cauri-dapp-sdk@0.2.0(@canton-network/core-splice-provider@1.22.0)(@canton-network/core-types@2.8.0)(@canton-network/core-wallet-dapp-rpc-client@1.22.0)(@canton-network/core-wallet-discovery@1.22.0)':
     dependencies:
       '@canton-network/core-splice-provider': 1.22.0
-      '@canton-network/core-types': 1.14.0
+      '@canton-network/core-types': 2.8.0
       '@canton-network/core-wallet-dapp-rpc-client': 1.22.0
       '@canton-network/core-wallet-discovery': 1.22.0
 
@@ -9880,8 +9868,6 @@ snapshots:
       '@types/istanbul-lib-report': 3.0.3
 
   '@types/json-schema@7.0.15': {}
-
-  '@types/lodash@4.17.24': {}
 
   '@types/lodash@4.17.28': {}
 
