@@ -39,7 +39,7 @@
     "url": "https://github.com/PartyLayer/PartyLayer/issues"
   },
   "dependencies": {
-    "@cantor8/wallet-connect-sdk": "^0.9.0",
+    "@cantor8/wallet-connect-sdk": "^0.9.1",
     "@partylayer/core": "workspace:^"
   },
   "devDependencies": {

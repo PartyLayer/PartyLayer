@@ -562,8 +562,8 @@ importers:
   packages/adapters/cantor8:
     dependencies:
       '@cantor8/wallet-connect-sdk':
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.9.1
+        version: 0.9.1
       '@partylayer/core':
         specifier: workspace:^
         version: link:../../core
@@ -600,8 +600,8 @@ importers:
   packages/adapters/loop:
     dependencies:
       '@fivenorth/loop-sdk':
-        specifier: ^0.18.0
-        version: 0.18.0(typescript@5.9.3)
+        specifier: ^0.18.1
+        version: 0.18.1(typescript@5.9.3)
       '@partylayer/core':
         specifier: workspace:^
         version: link:../../core
@@ -655,16 +655,16 @@ importers:
     dependencies:
       '@canton-network/dapp-sdk':
         specifier: 1.14.0
-        version: 1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.2)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@partylayer/core':
         specifier: workspace:^
         version: link:../../core
       '@walletconnect/sign-client':
-        specifier: ^2.26.0
-        version: 2.26.0(typescript@5.9.3)(zod@4.6.7)
+        specifier: ^2.26.2
+        version: 2.26.2(typescript@5.9.3)(zod@4.6.7)
       '@walletconnect/types':
-        specifier: ^2.26.0
-        version: 2.26.0
+        specifier: ^2.26.2
+        version: 2.26.2
     devDependencies:
       '@types/node':
         specifier: ^20.11.0
@@ -926,11 +926,11 @@ importers:
         specifier: 3.0.0
         version: 3.0.0(react@19.3.1)
       '@fivenorth/loop-sdk':
-        specifier: 0.18.0
-        version: 0.18.0(typescript@5.9.3)
+        specifier: 0.18.1
+        version: 0.18.1(typescript@5.9.3)
       '@k2flabs/walley-dapp-sdk':
         specifier: 1.2.0
-        version: 1.2.0(@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 1.2.0(@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.2)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@lithiumdigital/cauri-dapp-sdk':
         specifier: 0.2.0
         version: 0.2.0(@canton-network/core-splice-provider@1.22.0)(@canton-network/core-types@1.14.0)(@canton-network/core-wallet-dapp-rpc-client@1.22.0)(@canton-network/core-wallet-discovery@1.22.0)
@@ -1090,7 +1090,7 @@ importers:
     devDependencies:
       '@canton-network/dapp-sdk':
         specifier: 1.14.0
-        version: 1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.2)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@partylayer/conformance-runner':
         specifier: workspace:^
         version: link:../../packages/conformance-runner
@@ -1460,8 +1460,8 @@ packages:
   '@canton-network/wallet-sdk@1.9.0':
     resolution: {integrity: sha512-kNlSLC+EueTLVWNC7Bc60kOwb5v4XxsXtxw7b2scqVQuc4+BaiAHCmjl3k4vSW+ythO7RWXVszXLj/iSZUklHQ==}
 
-  '@cantor8/wallet-connect-sdk@0.9.0':
-    resolution: {integrity: sha512-YtjimPiyLVOGlAmk5CZHU9frivX0RBkHK+Tk6EIeJ5zpCrjPj7gATE1XBQeMEyypJG9G39cD3E5dHKel2BTqdA==}
+  '@cantor8/wallet-connect-sdk@0.9.1':
+    resolution: {integrity: sha512-dmnd/LESac7hBQ6tSzScc/ikA+HFnSar71R+Rqs/rKzLt2qDX0iNUMSPhbswRQq6UfvegfkBGo1bPtjB4wpiBQ==}
 
   '@changesets/apply-release-plan@7.0.14':
     resolution: {integrity: sha512-ddBvf9PHdy2YY0OUiEl3TV78mH9sckndJR14QAt87KLEbIov81XO0q0QAmvooBxXlqRRP8I9B7XOzZwQG7JkWA==}
@@ -2276,8 +2276,8 @@ packages:
   '@exodus/schemasafe@1.3.0':
     resolution: {integrity: sha512-5Aap/GaRupgNx/feGBwLLTVv8OQFfv3pq2lPRzPg9R+IOBnDgghTGW7l7EuVXOvg5cc/xSAlRW8rBrjIC3Nvqw==}
 
-  '@fivenorth/loop-sdk@0.18.0':
-    resolution: {integrity: sha512-hWxNPkNs/VnHGv9GhHIBg7T2LQhpdqN4CG82k4FWJagg0bL+Fun14n42mJhsnRVT43saSasTWskuvgKlyN//pA==}
+  '@fivenorth/loop-sdk@0.18.1':
+    resolution: {integrity: sha512-sWU+uGtjADVJU8CA+nbccXlwiDM3UOgAHKMZxlXt0cTXa+D2vryIvnWURRAyHDtQlHkWydCevn4UQk+NMHYIQA==}
     peerDependencies:
       node-forge: ^1.3.3
       typescript: ^5
@@ -3450,8 +3450,8 @@ packages:
       '@vue/server-renderer':
         optional: true
 
-  '@walletconnect/core@2.26.0':
-    resolution: {integrity: sha512-lvnqCLEp5Z3DqUFih/FPKbgJHauby5XNAe1clwIf2jYhACFWusRCgUoCK8ULyIopW9FIAqF87ldw/V0Z9v5GAQ==}
+  '@walletconnect/core@2.26.2':
+    resolution: {integrity: sha512-sGDUTVozf2C4cO+a2jUPu/mA1vUVcmy88PxF4rAQ/BOQWn54cPX9h60tRKeVuhCd70E0mRpOb7uaczA6ITnbTg==}
     engines: {node: '>=18.20.8'}
 
   '@walletconnect/environment@1.0.1':
@@ -3495,17 +3495,17 @@ packages:
   '@walletconnect/safe-json@1.0.2':
     resolution: {integrity: sha512-Ogb7I27kZ3LPC3ibn8ldyUr5544t3/STow9+lzz7Sfo808YD7SBWk7SAsdBFlYgP2zDRy2hS3sKRcuSRM0OTmA==}
 
-  '@walletconnect/sign-client@2.26.0':
-    resolution: {integrity: sha512-zu15NhOmGp1o0LsV9t6V1w+DFYx0UdljNLspqXu2L0GDJlU0Nv5Z70gadrbQGHn8tN70aQrrbOxfMCB48GTe8Q==}
+  '@walletconnect/sign-client@2.26.2':
+    resolution: {integrity: sha512-w5Reu2ZdrEQQfQetpVLaUBB05IWbGTfZiSNf8DM6QxVbzIxEci8WDiNNZcUeU/go6pm8fQOcry3cQKWNzWPgaQ==}
 
   '@walletconnect/time@1.0.2':
     resolution: {integrity: sha512-uzdd9woDcJ1AaBZRhqy5rNC9laqWGErfc4dxA9a87mPdKOgWMD85mcFo9dIYIts/Jwocfwn07EC6EzclKubk/g==}
 
-  '@walletconnect/types@2.26.0':
-    resolution: {integrity: sha512-XmM6ZFeIvL0oJ+cK8xq8FKk6G9qVXGhXIsWl0lyTZ921Tjvn5eYOd3qIZW34E+8V2alP6uv8c7Fy5GWgz/j7aw==}
+  '@walletconnect/types@2.26.2':
+    resolution: {integrity: sha512-eeFpR/1iFiGHEuBAwdz/f9DWoADOFDMNH1RD/jQ4Y6lpS7vmerxv5NL7aWyoUm1Xe3ZBkPBxNV6i6ZVvc9hD2A==}
 
-  '@walletconnect/utils@2.26.0':
-    resolution: {integrity: sha512-zCpuG8vVvL+vHiX2wE+pChr123prvlQE37lJoHNcRiD2+3RxXFPoHnjJ/zAhN+ivdjK743FHsrP2DRXXqno1fg==}
+  '@walletconnect/utils@2.26.2':
+    resolution: {integrity: sha512-7OlABEG3FMa8iVU4Uz99POPT8rkWPr7Id+drYLs8ORmaXeWMAmit9t1Lun8pscVyDeldoL+OD2TDNpt3c+H/vQ==}
 
   '@walletconnect/window-getters@1.0.1':
     resolution: {integrity: sha512-vHp+HqzGxORPAN8gY03qnbTMnhqIwjeRJNOMOAzePRg4xVEEE2WvYsI9G2NMjOknA8hnuYbU3/hwLcKbjhc8+Q==}
@@ -3517,8 +3517,8 @@ packages:
     resolution: {integrity: sha512-6/mh1E2u2YgEsCHdY0Yx5oW+61gZU+1vXaoiHHrpKeuRNNgFvS+/jrwHiQhB5apAf5oB7UB7E19ol2R2LKH8hQ==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  abitype@1.2.4:
-    resolution: {integrity: sha512-dpKH+N27vRjarMVTFFkeY445VTKftzGWpL0FiT7xmVmzQRKazZexzC5uHG0f6XKsVLAuUlndnbGau6lRejClxg==}
+  abitype@1.3.0:
+    resolution: {integrity: sha512-fk6Te+bojIFrMvMZrnOO+SxCB+RUksTGOzq/60ZRvs1L+BVzvi2bqt9L3W/17ZLdZsyM1FuYf65P5nlmoiH1Bg==}
     peerDependencies:
       typescript: '>=5.0.4'
       zod: 4.6.7
@@ -4956,8 +4956,8 @@ packages:
     resolution: {integrity: sha512-im9DjEDQ55s9fL4EYzOAv0yMqmMBSZp6G0VvFyTMPKWxiSBHUj9NW/qqLmXUwXrrM7AvqSlTCfvqRb0cM8yYqw==}
     engines: {node: '>=0.10.0'}
 
-  idb-keyval@6.2.5:
-    resolution: {integrity: sha512-eKQkTnS0relYsSOYomx8ozIbmdsQCKUdhyuIaQ2DZgKuaxtyQQMkyD/wlnQN32pO3yutN1b1L8uqwcDKaJd7/Q==}
+  idb-keyval@6.3.0:
+    resolution: {integrity: sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow==}
 
   idb@8.0.3:
     resolution: {integrity: sha512-LtwtVyVYO5BqRvcsKuB2iUMnHwPVByPCXFXOpuU96IZPPoPN6xjOGxZQ74pgSVVLQWtUOYgyeL4GE98BY5D3wg==}
@@ -5017,8 +5017,8 @@ packages:
     resolution: {integrity: sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==}
     engines: {node: '>= 0.10'}
 
-  iron-webcrypto@1.2.1:
-    resolution: {integrity: sha512-feOM6FaSr6rEABp/eDfVseKyTMDt+KGpeB35SkVn9Tyn0CqvVsY3EwI0v5i8nMHyJnzCIQf7nsy3p41TPkJZhg==}
+  iron-webcrypto@1.2.2:
+    resolution: {integrity: sha512-vZ/7btuGd6tR4dqG3jofweqKdhv6MdTStoLGYlBDosMAOXjYYEMQnbqIcwWsE2ToWh2kZ9yTf8NpR/JWuaTqwA==}
 
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
@@ -5368,8 +5368,8 @@ packages:
   lru-cache@10.4.3:
     resolution: {integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==}
 
-  lru-cache@11.3.2:
-    resolution: {integrity: sha512-wgWa6FWQ3QRRJbIjbsldRJZxdxYngT/dO0I5Ynmlnin8qy7tC6xYzbcJjtN4wHLXtkbVwHzk0C+OejVw1XM+DQ==}
+  lru-cache@11.6.8:
+    resolution: {integrity: sha512-i5hM0ZXY5JtjWdztpdosleuUR+K6aeGoSVFH/Z7lDjIqUnnBtE/2HtDUvlunLvWM1o/iGRUmjzV6mN1iDgtCyA==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -5804,8 +5804,8 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
-  node-mock-http@1.0.4:
-    resolution: {integrity: sha512-8DY+kFsDkNXy1sJglUfuODx1/opAGJGyrTuFqEoN90oRc2Vk0ZbD4K2qmKXBBEhZQzdKHIVfEJpDU8Ak2NJEvQ==}
+  node-mock-http@1.0.5:
+    resolution: {integrity: sha512-KQyt/wLjG3TAc7DOUhpqWzgd4ERxR80JOlTK5VE5R1S12IaPVN5qkj4klBce9HPG1Njuup4Sb5bljaT34lIyjw==}
 
   node-readfiles@0.2.0:
     resolution: {integrity: sha512-SU00ZarexNlE4Rjdm83vglt5Y9yiQ+XI1XpflWlb7q7UTN1JUItm69xMeiQCTxtTfnzt+83T8Cx+vI2ED++VDA==}
@@ -6398,10 +6398,6 @@ packages:
   readdirp@4.1.2:
     resolution: {integrity: sha512-GDhwkLfywWL2s6vEjyhri+eXmfH6j1L7JE27WhqLeYzoh/A3DBaYGEj2H/HFZCn/kMfim73FXxEJTw06WtxQwg==}
     engines: {node: '>= 14.18.0'}
-
-  readdirp@5.0.0:
-    resolution: {integrity: sha512-9u/XQ1pvrQtYyMpZe7DXKv2p5CNvyVwzUB6uhLAnQwHMSgKMBR62lc7AHljaeteeHXn11XTAaLLUVZYVZyuRBQ==}
-    engines: {node: '>= 20.19.0'}
 
   readdirp@5.1.1:
     resolution: {integrity: sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==}
@@ -7070,6 +7066,9 @@ packages:
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
 
+  tslib@2.9.1:
+    resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
+
   tsup@8.5.1:
     resolution: {integrity: sha512-xtgkqwdhpKWr3tKPmCkvYmS9xnQK3m3XgxZHwSUjvfTjp7YfXe5tT3GgWi0F2N+ZSMsOeWeZFh7ZZFg5iPhing==}
     engines: {node: '>=18'}
@@ -7156,6 +7155,9 @@ packages:
   ufo@1.6.3:
     resolution: {integrity: sha512-yDJTmhydvl5lJzBmy/hyOAA0d+aqCBuwl818haVdYCRrWV84o7YyeVm4QlVHStqNrrJSTb6jKuFAVqAFsr+K3Q==}
 
+  ufo@1.6.4:
+    resolution: {integrity: sha512-JFNbkD1Svwe0KvGi8GOeLcP4kAWQ609twvCdcHxq1oSL8svv39ZuSvajcD8B+5D0eL4+s1Is2D/O6KN3qcTeRA==}
+
   uint8arrays@3.1.1:
     resolution: {integrity: sha512-+QJa8QRnbdXVpHYjLoTpJIdCTiw9Ir62nocClWuXIq2JIh4Uta0cQsTSpFL678p2CN8B+XSApwcU+pQEqVpKWg==}
 
@@ -7208,8 +7210,8 @@ packages:
     resolution: {integrity: sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ==}
     engines: {node: '>= 0.8'}
 
-  unstorage@1.17.5:
-    resolution: {integrity: sha512-0i3iqvRfx29hkNntHyQvJTpf5W9dQ9ZadSoRU8+xVlhVtT7jAX57fazYO9EHvcRCfBCyi5YRya7XCDOsbTgkPg==}
+  unstorage@1.17.6:
+    resolution: {integrity: sha512-gjKtcmn/KwZuJZO9o2sc0esAQnhmTw0LviDHwevTXbJMYs0dRTp8ZEEWXHU0vTpzbN3cA0yxlTeyXssMp3zDqw==}
     peerDependencies:
       '@azure/app-configuration': ^1.8.0
       '@azure/cosmos': ^4.2.0
@@ -7219,7 +7221,7 @@ packages:
       '@azure/storage-blob': ^12.26.0
       '@capacitor/preferences': ^6 || ^7 || ^8
       '@deno/kv': '>=0.9.0'
-      '@netlify/blobs': ^6.5.0 || ^7.0.0 || ^8.1.0 || ^9.0.0 || ^10.0.0
+      '@netlify/blobs': ^6.5.0 || ^7.0.0 || ^8.1.0 || ^9.0.0 || ^10.0.0 || ^11.0.0
       '@planetscale/database': ^1.19.0
       '@upstash/redis': ^1.34.3
       '@vercel/blob': '>=0.27.1'
@@ -7495,6 +7497,18 @@ packages:
 
   ws@7.5.11:
     resolution: {integrity: sha512-zS54Oen9bITtp7kp2XM3AydrCIq1D+HwJOuH+c+e4LfpL/lotP5osijd+UoMnxwAam1GN8R4KtLAyIrIcBNpiA==}
+    engines: {node: '>=8.3.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: ^5.0.2
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@7.5.16:
+    resolution: {integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -8134,7 +8148,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.2)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@canton-network/core-ledger-client-types': 2.8.0
       '@canton-network/core-provider-dapp': 1.22.0
@@ -8148,8 +8162,8 @@ snapshots:
       '@canton-network/core-wallet-ui-components': 1.25.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       qrcode: 1.5.4
     optionalDependencies:
-      '@walletconnect/sign-client': 2.26.0(typescript@5.9.3)(zod@4.6.7)
-      '@walletconnect/types': 2.26.0
+      '@walletconnect/sign-client': 2.26.2(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.26.2
     transitivePeerDependencies:
       - '@canton-network/core-token-standard'
       - '@canton-network/core-token-standard-service'
@@ -8192,7 +8206,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@cantor8/wallet-connect-sdk@0.9.0': {}
+  '@cantor8/wallet-connect-sdk@0.9.1': {}
 
   '@changesets/apply-release-plan@7.0.14':
     dependencies:
@@ -8567,7 +8581,7 @@ snapshots:
 
   '@emnapi/runtime@1.11.3':
     dependencies:
-      tslib: 2.8.1
+      tslib: 2.9.1
     optional: true
 
   '@esbuild/aix-ppc64@0.21.5':
@@ -8918,7 +8932,7 @@ snapshots:
 
   '@exodus/schemasafe@1.3.0': {}
 
-  '@fivenorth/loop-sdk@0.18.0(typescript@5.9.3)':
+  '@fivenorth/loop-sdk@0.18.1(typescript@5.9.3)':
     dependencies:
       '@types/qrcode': 1.5.6
       qrcode: 1.5.4
@@ -9119,14 +9133,14 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@k2flabs/walley-dapp-sdk@1.2.0(@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@k2flabs/walley-dapp-sdk@1.2.0(@canton-network/dapp-sdk@1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.2)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       '@canton-network/core-rpc-errors': 0.19.2
       '@canton-network/core-splice-provider': 0.29.0
       '@canton-network/core-types': 0.23.2
       '@canton-network/core-wallet-dapp-rpc-client': 0.28.0
       '@canton-network/core-wallet-discovery': 0.5.0
-      '@canton-network/dapp-sdk': 1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.0)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@canton-network/dapp-sdk': 1.14.0(@canton-network/core-token-standard-service@2.9.0)(@canton-network/core-token-standard-v2@1.11.0)(@canton-network/core-token-standard@1.23.0)(@canton-network/core-tx-parser@1.23.0)(@popperjs/core@2.11.8)(@types/react@19.3.0)(@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7))(@walletconnect/types@2.26.2)(decimal.js@10.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       json-rpc-2.0: 1.7.1
     transitivePeerDependencies:
       - supports-color
@@ -10180,7 +10194,7 @@ snapshots:
     optionalDependencies:
       '@vue/server-renderer': 3.5.38(vue@3.5.38(typescript@5.9.3))
 
-  '@walletconnect/core@2.26.0(typescript@5.9.3)(zod@4.6.7)':
+  '@walletconnect/core@2.26.2(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-provider': 1.0.14
@@ -10193,8 +10207,8 @@ snapshots:
       '@walletconnect/relay-auth': 1.1.0
       '@walletconnect/safe-json': 1.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.26.0
-      '@walletconnect/utils': 2.26.0(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.26.2
+      '@walletconnect/utils': 2.26.2(typescript@5.9.3)(zod@4.6.7)
       '@walletconnect/window-getters': 1.0.1
       es-toolkit: 1.45.1
       events: 3.3.0
@@ -10261,7 +10275,7 @@ snapshots:
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/safe-json': 1.0.2
       events: 3.3.0
-      ws: 7.5.11
+      ws: 7.5.16
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -10269,8 +10283,8 @@ snapshots:
   '@walletconnect/keyvaluestorage@1.1.1':
     dependencies:
       '@walletconnect/safe-json': 1.0.2
-      idb-keyval: 6.2.5
-      unstorage: 1.17.5(idb-keyval@6.2.5)
+      idb-keyval: 6.3.0
+      unstorage: 1.17.6(idb-keyval@6.3.0)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -10312,14 +10326,14 @@ snapshots:
     dependencies:
       tslib: 1.14.1
 
-  '@walletconnect/sign-client@2.26.0(typescript@5.9.3)(zod@4.6.7)':
+  '@walletconnect/sign-client@2.26.2(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
-      '@walletconnect/core': 2.26.0(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/core': 2.26.2(typescript@5.9.3)(zod@4.6.7)
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/logger': 3.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.26.0
-      '@walletconnect/utils': 2.26.0(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.26.2
+      '@walletconnect/utils': 2.26.2(typescript@5.9.3)(zod@4.6.7)
       events: 3.3.0
     transitivePeerDependencies:
       - '@azure/app-configuration'
@@ -10350,7 +10364,7 @@ snapshots:
     dependencies:
       tslib: 1.14.1
 
-  '@walletconnect/types@2.26.0':
+  '@walletconnect/types@2.26.2':
     dependencies:
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
@@ -10379,7 +10393,7 @@ snapshots:
       - ioredis
       - uploadthing
 
-  '@walletconnect/utils@2.26.0(typescript@5.9.3)(zod@4.6.7)':
+  '@walletconnect/utils@2.26.2(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@msgpack/msgpack': 3.1.3
       '@noble/ciphers': 1.3.0
@@ -10392,7 +10406,7 @@ snapshots:
       '@walletconnect/relay-api': 1.0.11
       '@walletconnect/relay-auth': 1.1.0
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.26.0
+      '@walletconnect/types': 2.26.2
       '@walletconnect/window-getters': 1.0.1
       '@walletconnect/window-metadata': 1.0.1
       blakejs: 1.2.1
@@ -10433,7 +10447,7 @@ snapshots:
 
   abbrev@2.0.0: {}
 
-  abitype@1.2.4(typescript@5.9.3)(zod@4.6.7):
+  abitype@1.3.0(typescript@5.9.3)(zod@4.6.7):
     optionalDependencies:
       typescript: 5.9.3
       zod: 4.6.7
@@ -10755,7 +10769,7 @@ snapshots:
 
   chokidar@5.0.0:
     dependencies:
-      readdirp: 5.0.0
+      readdirp: 5.1.1
 
   chokidar@6.0.1:
     dependencies:
@@ -11951,10 +11965,10 @@ snapshots:
       crossws: 0.3.5
       defu: 6.1.7
       destr: 2.0.5
-      iron-webcrypto: 1.2.1
-      node-mock-http: 1.0.4
+      iron-webcrypto: 1.2.2
+      node-mock-http: 1.0.5
       radix3: 1.1.2
-      ufo: 1.6.3
+      ufo: 1.6.4
       uncrypto: 0.1.3
 
   happy-dom@14.12.3:
@@ -12135,7 +12149,7 @@ snapshots:
     dependencies:
       safer-buffer: 2.1.2
 
-  idb-keyval@6.2.5: {}
+  idb-keyval@6.3.0: {}
 
   idb@8.0.3: {}
 
@@ -12183,7 +12197,7 @@ snapshots:
 
   ipaddr.js@1.9.1: {}
 
-  iron-webcrypto@1.2.1: {}
+  iron-webcrypto@1.2.2: {}
 
   is-alphabetical@2.0.1: {}
 
@@ -12545,7 +12559,7 @@ snapshots:
 
   lru-cache@10.4.3: {}
 
-  lru-cache@11.3.2: {}
+  lru-cache@11.6.8: {}
 
   lru-cache@5.1.1:
     dependencies:
@@ -13331,7 +13345,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-mock-http@1.0.4: {}
+  node-mock-http@1.0.5: {}
 
   node-readfiles@0.2.0:
     dependencies:
@@ -13437,7 +13451,7 @@ snapshots:
     dependencies:
       destr: 2.0.5
       node-fetch-native: 1.6.7
-      ufo: 1.6.3
+      ufo: 1.6.4
 
   ohash@2.0.11: {}
 
@@ -13504,10 +13518,10 @@ snapshots:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.4(typescript@5.9.3)(zod@4.6.7)
+      abitype: 1.3.0(typescript@5.9.3)(zod@4.6.7)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3
@@ -13592,7 +13606,7 @@ snapshots:
 
   path-scurry@2.0.2:
     dependencies:
-      lru-cache: 11.3.2
+      lru-cache: 11.6.8
       minipass: 7.1.3
 
   path-to-regexp@0.1.13: {}
@@ -13980,8 +13994,6 @@ snapshots:
       strip-bom: 3.0.0
 
   readdirp@4.1.2: {}
-
-  readdirp@5.0.0: {}
 
   readdirp@5.1.1: {}
 
@@ -14814,6 +14826,9 @@ snapshots:
 
   tslib@2.8.1: {}
 
+  tslib@2.9.1:
+    optional: true
+
   tsup@8.5.1(jiti@2.6.1)(postcss@8.5.23)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.8.3):
     dependencies:
       bundle-require: 5.1.0(esbuild@0.27.2)
@@ -14913,6 +14928,8 @@ snapshots:
 
   ufo@1.6.3: {}
 
+  ufo@1.6.4: {}
+
   uint8arrays@3.1.1:
     dependencies:
       multiformats: 9.9.0
@@ -14979,18 +14996,18 @@ snapshots:
 
   unpipe@1.0.0: {}
 
-  unstorage@1.17.5(idb-keyval@6.2.5):
+  unstorage@1.17.6(idb-keyval@6.3.0):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
       destr: 2.0.5
       h3: 1.15.11
-      lru-cache: 11.3.2
+      lru-cache: 11.6.8
       node-fetch-native: 1.6.7
       ofetch: 1.5.1
-      ufo: 1.6.3
+      ufo: 1.6.4
     optionalDependencies:
-      idb-keyval: 6.2.5
+      idb-keyval: 6.3.0
 
   update-browserslist-db@1.2.3(browserslist@4.28.7):
     dependencies:
@@ -15295,6 +15312,8 @@ snapshots:
   wrappy@1.0.2: {}
 
   ws@7.5.11: {}
+
+  ws@7.5.16: {}
 
   ws@8.23.2: {}
 
